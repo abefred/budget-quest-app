@@ -29,10 +29,10 @@
       <p class="muted">Choose how to store your expenses.</p>
 
       <button id="googleSignInBtn" type="button" class="btn primary block">Sign in with Google (easiest)</button>
-      <p class="muted small setup-note">Creates a “Budget Quest” spreadsheet in your own Google Drive. No deployment, no URL, no key.</p>
+      <p class="muted small setup-note">Creates a private “Budget Quest” spreadsheet in your Google Drive. Nothing else to set up.</p>
 
       <div id="appsAlt" class="setup-alt">
-        <button id="appsChoiceBtn" type="button" class="setup-alt-link">I already use an Apps Script URL + key</button>
+        <button id="appsChoiceBtn" type="button" class="setup-alt-link">Advanced: connect with an Apps Script link</button>
       </div>
 
       <div id="appsForm" hidden>
@@ -60,7 +60,7 @@
 
       <button id="setupBackBtn" type="button" class="btn soft block" hidden>← Back to Budget Quest</button>
       <div id="setupMsg" class="msg err" hidden></div>
-      <p class="privacy">Your data stays in your own Google Drive. This app has no server and cannot see your data. It can only access the file it created.</p>
+      <p class="privacy">Your data stays in your own Google Drive. We never see it, and the app can only open the one spreadsheet it created.</p>
       <p class="policy-link"><a href="privacy.html" target="_blank" rel="noopener">Privacy policy</a></p>
     </div>
     <p class="powered"><a href="https://www.netlify.com" target="_blank" rel="noopener">This site is powered by Netlify</a></p>
@@ -89,6 +89,7 @@
       <!-- LOG -->
       <section id="view-log" class="view">
         <h2>Log expense</h2>
+        <div id="logHint" class="msg warn log-hint" hidden></div>
         <div id="batchBar" class="batch-bar" hidden></div>
         <div id="rowsContainer"></div>
 
@@ -142,6 +143,19 @@
           <div class="muted small" id="txCount">&nbsp;</div>
           <div class="excl" id="exclNote" hidden></div>
           <div class="stale" id="staleNote" hidden></div>
+        </div>
+
+        <div class="card" id="cashCard" hidden>
+          <div class="card-title-row">
+            <div class="card-title">Cash flow <span class="hint" id="cashPeriod"></span></div>
+            <button type="button" class="link-btn" id="trendToggle" aria-expanded="false">Monthly trends ›</button>
+          </div>
+          <div id="cashBody"></div>
+        </div>
+
+        <div class="card" id="trendCard" hidden>
+          <div class="card-title">Monthly trends</div>
+          <div id="trendBody"></div>
         </div>
 
         <div class="card" id="catCard" hidden>
@@ -212,7 +226,7 @@
           <div class="card-title">Connection</div>
           <div class="conn-rows">
             <div class="conn-row"><span class="conn-k">Connected account</span><span class="conn-v" id="connAccount">—</span></div>
-            <div class="conn-row"><span class="conn-k">Storage mode</span><span class="conn-v" id="connMode">—</span></div>
+            <div class="conn-row"><span class="conn-k">Where your data lives</span><span class="conn-v" id="connMode">—</span></div>
             <div class="conn-row" id="openSheetRow" hidden><span class="conn-k">Spreadsheet</span><a id="openSheetBtn" class="conn-link" href="#" target="_blank" rel="noopener">Open the Sheet in Google ↗</a></div>
           </div>
           <div class="conn-actions">
@@ -228,7 +242,7 @@
           <div id="testConnMsg" class="msg" hidden></div>
           <div class="muted small conn-ver" id="connInfo"></div>
           <div class="muted small conn-ver">Budget Quest by Abe Luther</div>
-          <p class="privacy small">Your data stays in your own Google Drive. This app has no server and cannot see your data. It can only access the file it created.</p>
+          <p class="privacy small">Your data stays in your own Google Drive. We never see it, and the app can only open the one spreadsheet it created.</p>
           <p class="policy-link"><a href="privacy.html" target="_blank" rel="noopener">Privacy policy</a></p>
         </div>
         <div class="card">

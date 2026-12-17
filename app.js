@@ -1,7 +1,7 @@
 "use strict";
 /*! Budget Quest · © 2026 Abe Luther · MIT License */
 (function () {
-  const APP_VERSION = "1.9.6";
+  const APP_VERSION = "1.9.8";
   // Public OAuth Client ID for Google mode (safe to ship in client-side code — there is NO client secret).
   // Read from config.js (gitignored, see config.example.js) so the real client id is not in the repo;
   // falls back to the placeholder, which keeps Google mode disabled with a friendly message.
@@ -179,7 +179,7 @@
     "Date", "Category", "Expense Item", "Description",
     "Payment Method", "Amount (RM)", "Old Payee", "Logged At", "Entry ID"
   ];
-  const SCHEMA_VERSION = "v2"; // Code.gs SCHEMA_VERSION
+  const SCHEMA_VERSION = "v3"; // Code.gs SCHEMA_VERSION
 
   // Port of Code.gs XP rules
   const XP = {
@@ -225,19 +225,21 @@
     ["Everyday", "Lifestyle", "Subscriptions", 0, ""],
     ["Everyday", "Lifestyle", "Shopping & Personal", 0, ""],
     ["Everyday", "Misc", "Family & Misc", 0, ""],
-    ["Transfer", "Transfers", "Top-up / Move Money", 0, ""]
+    ["Transfer", "Transfers", "Top-up / Move Money", 0, ""],
+    ["Income", "Income", "Salary", 0, ""],
+    ["Income", "Income", "Other Income", 0, ""]
   ];
 
   // Default payment methods for a new Google sheet (generic).
   const DEFAULT_METHODS = ["Cash", "Debit Card", "Credit Card", "Online Banking", "E-Wallet", "Other"];
 
   // Port of Code.gs ITEM_TYPES
-  const ITEM_TYPES = ["Fixed", "Variable", "Periodic", "Everyday", "Transfer"];
+  const ITEM_TYPES = ["Fixed", "Variable", "Periodic", "Everyday", "Transfer", "Income"];
 
   // Port of Code.gs seedExtras_ help text (Settings!A3)
   const SETTINGS_NOTE = "This tab drives the whole app: the form dropdowns, the dashboard and the game all read from it. " +
     "Add a row to add an item (Category groups it in the form). Only entries on/after the start date earn XP. " +
-    "Types: Fixed + Variable = monthly bills (Bills Cleared), Periodic = paid now and then, Everyday = daily spending, Transfer = moving your own money (not counted as spending).";
+    "Types: Fixed + Variable = monthly bills (Bills Cleared), Periodic = paid now and then, Everyday = daily spending, Transfer = moving your own money (not counted as spending), Income = money you receive (not spending, shown in Cash flow).";
 
   // Port of Code.gs STALE_MSG
   const STALE_MSG = "This entry changed or moved in the Sheet. Refresh the page and try again.";
@@ -383,8 +385,8 @@
   function computeGame_(allRows, st, todayStr) {
     const itemMap = {};
     st.items.forEach(i => { itemMap[i.item] = i; });
-    const isTransferRow = r => !!(itemMap[r.item] && itemMap[r.item].type === "Transfer");
-    // ignore future-dated entries, and transfers (moving your own money is not spending, no XP)
+    const isTransferRow = r => !!(itemMap[r.item] && (itemMap[r.item].type === "Transfer" || itemMap[r.item].type === "Income"));
+    // ignore future-dated entries, transfers and income (neither is spending, no XP)
     const rows = allRows.filter(r => r.date <= todayStr && !isTransferRow(r));
     const bills = st.items.filter(i => i.type === "Fixed" || i.type === "Variable");
 
@@ -477,7 +479,7 @@
     // Monthly plan summary from Settings
     let plannedOutflow = 0, everydayBudget = 0;
     st.items.forEach(i => {
-      if (i.type === "Transfer") return;
+      if (i.type === "Transfer" || i.type === "Income") return;
       plannedOutflow += i.budget;
       if (i.type === "Everyday") everydayBudget += i.budget;
     });
@@ -491,6 +493,7 @@
       levelStartXp: curFloor,
       nextLevelXp: nextFloor,
       streak: { current: sk.current, longest: sk.longest },
+      lastLogged: days.length ? days[days.length - 1] : "",
       breakdown: parts,
       badges: badges,
       bills: {
@@ -602,6 +605,7 @@
       categories: order.map(name => ({ name: name, items: byCat[name] })),
       methods: st.methods,
       transfers: st.items.filter(i => i.type === "Transfer").map(i => i.item),
+      incomes: st.items.filter(i => i.type === "Income").map(i => i.item),
       types: types
     };
   }
@@ -1117,10 +1121,28 @@
     }
   }
 
+  // Port of Code.gs upgradeSettingsIncome_: adds starter Income items if there is no Income-type item.
+  async function upgradeSettingsIncome_() {
+    await ensureSettings_();
+    const vals = padGrid_(await readGrid_(SETTINGS_SHEET, 3), 3);
+    while (vals.length < 5) vals.push(padRow_([], 3));
+    let lastItemRow = 4, hasIncome = false;
+    for (let i = 4; i < vals.length; i++) {
+      const r = vals[i];
+      if (r[2]) lastItemRow = i + 1;
+      if (String(r[0]).trim() === "Income") hasIncome = true;
+    }
+    if (!hasIncome) {
+      await sheetUpdate_(`'${SETTINGS_SHEET}'!A${lastItemRow + 1}:E${lastItemRow + 2}`,
+        [["Income", "Income", "Salary", 0, ""], ["Income", "Income", "Other Income", 0, ""]], "USER_ENTERED");
+    }
+  }
+
   // Port of Code.gs runUpgrades_
   async function runUpgrades_() {
     await migrateDescription_();
     await upgradeSettingsTransfer_();
+    await upgradeSettingsIncome_();
     const done = load(K.gschema, {});
     const id = currentSheetId();
     if (id) { done[id] = SCHEMA_VERSION; save(K.gschema, done); }
@@ -1980,7 +2002,8 @@
     { value: "Variable", label: "Variable — monthly bill (in checklist)", hint: "Monthly bill whose amount changes (utilities, credit card). Appears in Progress → Bills cleared." },
     { value: "Periodic", label: "Periodic — occasional (not in checklist)", hint: "Paid only now and then (insurance, road tax). Not part of the monthly checklist." },
     { value: "Everyday", label: "Everyday — daily spending (not in checklist)", hint: "Daily spending. Counted as Everyday spending on the Dashboard." },
-    { value: "Transfer", label: "Transfer — moving your own money (not spending)", hint: "Moving your own money (e.g. topping up an e-wallet). Not counted as spending and earns no XP." }
+    { value: "Transfer", label: "Transfer — moving your own money (not spending)", hint: "Moving your own money (e.g. topping up an e-wallet). Not counted as spending and earns no XP." },
+    { value: "Income", label: "Income — money you receive (not spending)", hint: "Salary or other money coming in. Shown in Cash flow on the Dashboard. Not counted as spending and earns no XP." }
   ];
   const isBillType = t => t === "Fixed" || t === "Variable";
   let itemsEd = null; // { back, orig, usage, cur, loading, error, msg, msgKind, saving, stale, warnKey, discardArmed, leaving, openOther, openMore, addAfterLoad }
@@ -2197,7 +2220,7 @@
       </div>
       <div class="card">
         <details class="items-details" id="otherDetails"${itemsEd.openOther ? " open" : ""}>
-          <summary>Other items <span class="hint">Periodic · Everyday · Transfer</span></summary>
+          <summary>Other items <span class="hint">Periodic · Everyday · Transfer · Income</span></summary>
           <div class="items-editor-list" id="otherList">${others.length ? others.map(itemsRowHtml).join("") : '<div class="empty">No other items yet.</div>'}</div>
           <button type="button" class="btn outline block" id="addOtherBtn">+ Add item</button>
         </details>
@@ -2503,7 +2526,8 @@
     "Savings & Investments": "💰",
     "Misc": "📦",
     "Miscellaneous": "📦",
-    "Transfers": "🔁"
+    "Transfers": "🔁",
+    "Income": "💵"
   };
 
   function catIcon(name) {
@@ -2519,12 +2543,22 @@
   }
 
   function isTransferCat(name) { return /^transfers?$/i.test(String(name || "").trim()); }
+  // A category whose items are all Income-type items (the starter "Income" category, or one the user made).
+  function isIncomeCat(name) {
+    const inc = (opts && opts.incomes) || [];
+    const c = opts && (opts.categories || []).find(x => x.name === name);
+    return !!(c && c.items && c.items.length && c.items.every(i => inc.indexOf(i) !== -1));
+  }
+  function incomeCatName() {
+    const c = opts && (opts.categories || []).find(x => isIncomeCat(x.name));
+    return c ? c.name : "";
+  }
 
   // The three tiles: the two most-logged categories, plus either the last pick from "More"
   // or the third most-logged. Fresh installs fall back to Settings order.
   function gridCats() {
     if (!opts || !opts.categories) return [];
-    const prime = opts.categories.map(c => c.name).filter(n => !isTransferCat(n));
+    const prime = opts.categories.map(c => c.name).filter(n => !isTransferCat(n) && !isIncomeCat(n));
     const order = {};
     prime.forEach((n, i) => { order[n] = i; });
     const sorted = prime.slice().sort((a, b) => (catCount[b] || 0) - (catCount[a] || 0) || order[a] - order[b]);
@@ -2610,10 +2644,33 @@
     updateSaveLabel();
   }
 
+  // Expense / Income switch on a Log card. Income pins the category to the Income category and shows its items.
+  function setKind(card, kind) {
+    const inc = kind === "income" ? incomeCatName() : "";
+    if (kind === "income" && !inc) return;
+    card.dataset.kind = kind;
+    card.dataset.picked = "1";
+    card.querySelectorAll(".kind-seg button").forEach(b => {
+      const on = b.dataset.kind === kind;
+      b.classList.toggle("on", on);
+      b.setAttribute("aria-pressed", on);
+    });
+    const catInp = card.querySelector(".f-cat");
+    card.querySelector(".f-item").value = "";
+    if (kind === "income") catInp.value = inc;
+    else catInp.value = lastUsed.__cat && opts.categories.some(c => c.name === lastUsed.__cat) && !isIncomeCat(lastUsed.__cat) ? lastUsed.__cat : "";
+    card.querySelector(".cat-grid").hidden = kind === "income";
+    card.querySelector(".cat-label").hidden = kind === "income";
+    card.querySelector(".pay-field label").firstChild.textContent = kind === "income" ? "Received via " : "Paid with ";
+    renderTiles(card);
+    renderItems(card);
+    updateSaveLabel();
+  }
+
   function openMoreSheet(card) {
     sheetCard = card;
     const cur = card.querySelector(".f-cat").value;
-    $("catSheetList").innerHTML = (opts.categories || []).map(c =>
+    $("catSheetList").innerHTML = (opts.categories || []).filter(c => !isIncomeCat(c.name)).map(c =>
       `<button type="button" class="sheet-cat${c.name === cur ? " on" : ""}" data-cat="${esc(c.name)}">` +
       `<span class="ci">${catIcon(c.name)}</span><span>${esc(c.name)}</span></button>`
     ).join("");
@@ -2650,8 +2707,9 @@
           <button type="button" class="del-btn" aria-label="Remove this entry" title="Remove this entry">🗑</button>
         </div>
       </div>
+      <div class="kind-seg" role="group" aria-label="Entry type"><button type="button" data-kind="expense" class="on" aria-pressed="true">Expense</button><button type="button" data-kind="income" aria-pressed="false">Income</button></div>
       <div class="amt-box"><span class="amt-rm">RM</span><input type="number" step="0.01" min="0" inputmode="decimal" placeholder="0.00" class="f-amt" aria-label="Amount (RM)"></div>
-      <label>Category</label>
+      <label class="cat-label">Category</label>
       <div class="cat-grid"></div>
       <input type="hidden" class="f-cat" value="">
       <div class="items-field" hidden>
@@ -2682,12 +2740,13 @@
     });
 
     // Start blank except for the remembered defaults (category, payment method, today's date).
-    if (lastUsed.__cat && opts.categories.some(c => c.name === lastUsed.__cat)) {
+    if (lastUsed.__cat && opts.categories.some(c => c.name === lastUsed.__cat) && !isIncomeCat(lastUsed.__cat)) {
       card.querySelector(".f-cat").value = lastUsed.__cat;
     }
     setMethod(card, lastUsed.__method && opts.methods.indexOf(lastUsed.__method) !== -1 ? lastUsed.__method : (opts.methods[0] || ""));
     renderTiles(card);
     renderItems(card);
+    card.querySelector(".kind-seg").hidden = !incomeCatName(); // nothing to switch to until Settings has an Income item
 
     $("rowsContainer").appendChild(card);
     return card;
@@ -2776,8 +2835,14 @@
     const b = $("saveBtn");
     if (!b) return;
     const rows = pageCards().map(readCard).filter(d => !d.blank);
-    if (!rows.length) { b.textContent = "Save"; return; }
     const sum = rows.reduce((s, d) => s + d.amt, 0);
+    // Save stays disabled until at least one entry has an amount above 0, so "Save · RM 0.00" never shows.
+    if (!(sum > 0)) {
+      b.disabled = true;
+      b.textContent = rows.length ? "Enter an amount" : "Save";
+      return;
+    }
+    b.disabled = false;
     b.textContent = (rows.length === 1 ? "Save · " : "Save " + rows.length + " · ") + rm(sum);
   }
 
@@ -2917,7 +2982,8 @@
       catCount[e.category] = (catCount[e.category] || 0) + 1;
     });
     const lastEntry = entries[entries.length - 1];
-    lastUsed.__cat = lastEntry.category;
+    const lastExp = entries.filter(e => !isIncomeCat(e.category)).pop();
+    if (lastExp) lastUsed.__cat = lastExp.category;
     lastUsed.__method = lastEntry.method;
     save(K.last, lastUsed);
     save(K.catCount, catCount);
@@ -3196,11 +3262,13 @@
     const c = load(K.dash, {});
     Object.keys(c).forEach(k => { c[k].dirty = true; });
     save(K.dash, c);
+    trend.ts = 0; // the trend cache is stale too
   }
   // Entries the Sheet has accepted but the dashboard hasn't re-read yet, so they never blink out of the list.
   let justSaved = [];
 
   async function loadDashboard() {
+    if (trend.open && Date.now() - trend.ts > 60000) loadTrend();
     const win = computePeriods().fetch, start = win.start, end = win.end;
     if (!start || !end || start > end) return;
     dash.start = start;
@@ -3278,7 +3346,7 @@
       <div class="tx-item ${r.pending ? "is-pending" : ""} ${isTransfer(r) ? "is-transfer" : ""}"${editable ? ` data-edit="${Number(r.row)}" role="button" tabindex="0"` : ""}>
         <div class="tx-main">
           <div class="tx-title">${esc(r.expenseItem)}</div>
-          <div class="tx-meta">${esc(r.date)} • ${isTransfer(r) ? "↔ Transfer (not counted)" : esc(r.category)}${r.method ? " (" + esc(r.method) + ")" : ""}</div>
+          <div class="tx-meta">${esc(r.date)} • ${isTransfer(r) ? "↔ Transfer (not counted)" : isIncome(r) ? "💵 Income" : esc(r.category)}${r.method ? " (" + esc(r.method) + ")" : ""}</div>
           ${desc ? `<div class="tx-remark">"${esc(desc)}"</div>` : ""}
         </div>
         <div class="tx-right">
@@ -3292,8 +3360,10 @@
 
   // Transfers (moving your own money, e.g. a TnG top-up) are listed but never counted as spending.
   const isTransfer = r => ((opts && opts.transfers) || []).indexOf(r.expenseItem) !== -1;
-  // Spending that counts: not a transfer, and inside the chosen scope.
-  const counts = r => !isTransfer(r) && inScope(r);
+  // Income (salary etc.) is listed and feeds Cash flow, but is never spending.
+  const isIncome = r => ((opts && opts.incomes) || []).indexOf(r.expenseItem) !== -1;
+  // Spending that counts: not a transfer, not income, and inside the chosen scope.
+  const counts = r => !isTransfer(r) && !isIncome(r) && inScope(r);
   const sumOf = rows => rows.reduce((t, r) => t + r.amount, 0);
 
   const SKELETON = '<div class="skel"><div class="sk sk-line w80"></div><div class="sk sk-line w55"></div>' +
@@ -3334,6 +3404,7 @@
       excl.hidden = true;
       stale.hidden = true;
       $("catCard").hidden = true;
+      $("cashCard").hidden = true;
       $("entryInfo").textContent = "";
       $("txList").innerHTML = dash.error
         ? `<div class="err-block"><div class="err-title">${esc(dash.error)}</div>` +
@@ -3359,7 +3430,7 @@
       pill.hidden = true;
     }
 
-    const skipped = currentRows.filter(r => !isTransfer(r) && !inScope(r));
+    const skipped = currentRows.filter(r => !isTransfer(r) && !isIncome(r) && !inScope(r));
     if (skipped.length) {
       excl.hidden = false;
       excl.innerHTML = "Excluded: bills &amp; periodic payments · " + esc(rm(sumOf(skipped))) + " (" + skipped.length + ")" +
@@ -3380,8 +3451,131 @@
     } else {
       stale.hidden = true;
     }
+    renderCashFlow();
     renderCategories();
     renderEntries();
+  }
+
+
+  // ======================= Cash flow card + monthly trends =======================
+  const cashOf = rows => {
+    const real = rows.filter(r => !isTransfer(r));
+    return { inc: sumOf(real.filter(isIncome)), exp: sumOf(real.filter(r => !isIncome(r))) };
+  };
+  const signedRm = n => (n < 0 ? "−" : "+") + rm(Math.abs(n));
+
+  function renderCashFlow() {
+    const card = $("cashCard"), body = $("cashBody");
+    if (!(opts && (opts.incomes || []).length)) { card.hidden = true; return; } // Settings has no Income item yet
+    card.hidden = false;
+    $("cashPeriod").textContent = P.title + (P.toDate ? " · so far" : "");
+    const { inc, exp } = cashOf(currentRows);
+    if (!inc && !exp) { body.innerHTML = '<div class="empty">Nothing logged in this period.</div>'; return; }
+    if (!inc) {
+      body.innerHTML = `<div class="cf-head">${esc(rm(exp))} spent</div>` +
+        '<div class="cf-sub">No income logged in this period yet.</div>' +
+        '<button type="button" class="btn soft block cf-cta" data-act="log-income">Log your income</button>';
+      return;
+    }
+    const net = inc - exp, tot = inc + exp;
+    const ip = Math.round(inc / tot * 100), ep = 100 - ip;
+    const kept = net > 0 ? `Kept ${Math.round(net / inc * 100)}% of income` : "";
+    body.innerHTML =
+      `<div class="cf-head ${net >= 0 ? "pos" : "neg"}">${net >= 0 ? "You're " + esc(rm(net)) + " ahead" : "You're " + esc(rm(-net)) + " behind"}</div>` +
+      `<div class="cf-sub">${esc(kept || "Spending is more than the income logged so far")}</div>` +
+      `<div class="cf-stats"><div class="cf-stat inc"><div class="cf-k">Income received</div><div class="cf-v">${esc(rm(inc))}</div></div>` +
+      `<div class="cf-stat exp"><div class="cf-k">Expenses paid</div><div class="cf-v">${esc(rm(exp))}</div></div></div>` +
+      `<div class="cf-bar" role="img" aria-label="Income ${ip}%, expenses ${ep}%"><i class="i" style="flex:${inc}"></i><i class="e" style="flex:${exp}"></i></div>` +
+      `<div class="cf-legend"><span>${ip}% income</span><span>${ep}% expenses</span></div>` +
+      '<div class="cf-note">Expenses include bills and periodic payments. Transfers are not counted.</div>';
+  }
+
+  // Last four calendar months, loaded on demand when the card is opened.
+  let trend = { rows: [], ts: 0, loading: false, error: "", open: false, sel: -1 };
+  async function loadTrend() {
+    const today = todayISO();
+    trend.loading = true;
+    trend.error = "";
+    renderTrend();
+    try {
+      const res = await api("getExpensesInRange", { start: D.addMonths(D.monthStart(today), -3), end: today });
+      trend.rows = res.rows || [];
+      trend.ts = Date.now();
+      trend.sel = -1;
+    } catch (e) {
+      if (handleAuth(e)) return;
+      trend.error = e.code === "network" && !navigator.onLine ? "You're offline." : "Couldn't load your trends.";
+    }
+    trend.loading = false;
+    renderTrend();
+  }
+
+  function niceMax(v) {
+    if (v <= 0) return 100;
+    const p = Math.pow(10, Math.floor(Math.log10(v))), f = v / p;
+    return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 5 ? 5 : 10) * p;
+  }
+  const kfmt = n => (n >= 1000 ? (n / 1000).toFixed(n % 1000 ? 1 : 0).replace(/\.0$/, "") + "k" : String(Math.round(n)));
+
+  function trendMonths() {
+    const today = todayISO(), cur = D.monthStart(today);
+    return [-3, -2, -1, 0].map(k => {
+      const start = D.addMonths(cur, k), end = D.monthEnd(start);
+      const rows = trend.rows.filter(r => r.date >= start && r.date <= end);
+      const c = cashOf(rows);
+      return { start: start, short: monthShort(start), name: fmtD(start, { month: "long" }), inc: c.inc, exp: c.exp, net: c.inc - c.exp, n: rows.length, partial: k === 0 };
+    });
+  }
+
+  function renderTrend() {
+    const box = $("trendBody");
+    if (!box) return;
+    if (trend.loading && !trend.ts) { box.innerHTML = SKELETON; return; }
+    if (trend.error) { box.innerHTML = `<div class="empty">${esc(trend.error)}</div>`; return; }
+    const ms = trendMonths();
+    if (ms.filter(m => m.n > 0).length < 2) {
+      box.innerHTML = '<div class="empty">Your trends appear after your second month of entries.</div>';
+      return;
+    }
+    const sel = trend.sel >= 0 ? trend.sel : ms.length - 1;
+    const W = 320, H = 170, L = 34, T = 8, PH = 118, gw = (W - L) / ms.length, bw = Math.min(26, gw * 0.34);
+    const max = niceMax(Math.max(...ms.map(m => Math.max(m.inc, m.exp))));
+    const y = v => T + PH - (v / max) * PH;
+    let g = [0, 0.5, 1].map(f => `<line class="tr-grid" x1="${L}" x2="${W}" y1="${y(max * f)}" y2="${y(max * f)}"/><text x="${L - 4}" y="${y(max * f) + 3}" text-anchor="end">${esc(kfmt(max * f))}</text>`).join("");
+    ms.forEach((m, i) => {
+      const cx = L + gw * i + gw / 2, p = m.partial ? " partial" : "";
+      g += `<g data-i="${i}">${i === sel ? `<rect class="tr-sel" x="${cx - gw / 2 + 2}" y="${T - 4}" width="${gw - 4}" height="${PH + 40}" rx="8"/>` : ""}` +
+        `<rect class="tr-inc${p}" x="${cx - bw - 1}" y="${y(m.inc)}" width="${bw}" height="${Math.max(0, T + PH - y(m.inc))}" rx="4"/>` +
+        `<rect class="tr-exp${p}" x="${cx + 1}" y="${y(m.exp)}" width="${bw}" height="${Math.max(0, T + PH - y(m.exp))}" rx="4"/>` +
+        `<text class="tr-mon" x="${cx}" y="${T + PH + 15}" text-anchor="middle">${esc(m.short)}${m.partial ? "*" : ""}</text>` +
+        `<text x="${cx}" y="${T + PH + 28}" text-anchor="middle">${m.n ? esc(kfmt(Math.abs(m.net))) : "–"}${m.n ? (m.net < 0 ? " over" : " kept") : ""}</text></g>`;
+    });
+    const m = ms[sel];
+    const read = `${esc(m.name)}${m.partial ? " (so far)" : ""} · Income ${esc(rm(m.inc))} · Spent ${esc(rm(m.exp))} · ${m.net >= 0 ? "Kept " + esc(rm(m.net)) : "Over by " + esc(rm(-m.net))}`;
+
+    const done = ms.filter(x => !x.partial && x.n > 0), ins = [];
+    if (done.length >= 2) {
+      const a = done[done.length - 1], b = done[done.length - 2];
+      const di = a.inc - b.inc, de = a.exp - b.exp;
+      if (Math.abs(di) >= 0.5) ins.push(`Income ${di > 0 ? "up" : "down"} ${rm(Math.abs(di))} in ${a.name} vs ${b.name}.`);
+      if (Math.abs(de) >= 0.5) ins.push(`Spending ${de > 0 ? "up" : "down"} ${rm(Math.abs(de))} in ${a.name} vs ${b.name}.`);
+      ins.push(a.net >= 0 ? `You kept ${rm(a.net)} in ${a.name} (${rm(b.net)} in ${b.name}).` : `You spent ${rm(-a.net)} more than you earned in ${a.name}.`);
+    }
+    box.innerHTML =
+      `<svg class="tr-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="Income and expenses for the last four months">${g}</svg>` +
+      '<div class="tr-legend"><span><i style="background:var(--inc)"></i>Income</span><span><i style="background:var(--exp)"></i>Expenses</span></div>' +
+      `<div class="tr-read">${read}</div>` +
+      (ins.length ? "<ul class=\"tr-ins\">" + ins.slice(0, 3).map(t => `<li>${esc(t)}</li>`).join("") + "</ul>" : "") +
+      (ms[ms.length - 1].n ? '<div class="cf-note">* This month so far. Complete months are used for the comparison above. Tap a month for its figures.</div>' : "");
+  }
+
+  function toggleTrend() {
+    trend.open = !trend.open;
+    $("trendCard").hidden = !trend.open;
+    const b = $("trendToggle");
+    b.textContent = trend.open ? "Hide trends ‹" : "Monthly trends ›";
+    b.setAttribute("aria-expanded", trend.open);
+    if (trend.open && (!trend.ts || Date.now() - trend.ts > 60000)) loadTrend(); else if (trend.open) renderTrend();
   }
 
   // Current vs previous period, per category. Top 5 + an "Other" row so the rows always add up to the total.
@@ -3442,7 +3636,7 @@
 
   function renderEntries() {
     const listBox = $("txList"), info = $("entryInfo");
-    const base = currentRows.filter(r => isTransfer(r) || inScope(r)); // the list follows the chosen scope, like the total
+    const base = currentRows.filter(r => isTransfer(r) || isIncome(r) || inScope(r)); // the list follows the chosen scope, like the total
     if (!base.length) {
       listBox.innerHTML = '<div class="empty">No entries found in this period.</div>';
       info.textContent = "";
@@ -3457,7 +3651,7 @@
       })
       .sort((a, b) => b.date.localeCompare(a.date));
     if (activeCat || terms.length) {
-      const sum = list.filter(r => !isTransfer(r)).reduce((s, r) => s + r.amount, 0);
+      const sum = list.filter(r => !isTransfer(r) && !isIncome(r)).reduce((s, r) => s + r.amount, 0);
       info.innerHTML = `Showing ${list.length} of ${base.length} · ${rm(sum)}<a href="#" data-clear="1">Clear</a>`;
     } else {
       info.textContent = "";
@@ -3472,13 +3666,35 @@
     renderEntries();
   }
 
+  // One gentle nudge on the Log tab. First matching rule wins; stays hidden when there is nothing to say.
+  function renderLogHint() {
+    const el = $("logHint");
+    if (!el) return;
+    const g = game;
+    let msg = "";
+    if (g) {
+      const today = todayISO();
+      const last = g.lastLogged || "";
+      const gap = last ? dayNum_(today) - dayNum_(last) : null;
+      const b = g.bills || {};
+      if (last === "" && g.lastLogged !== undefined) msg = "Log your first expense to start your streak.";
+      else if (gap === 1 && g.streak && g.streak.current >= 1) msg = "Log something today to keep your " + g.streak.current + "-day streak.";
+      else if (gap !== null && gap >= 2) msg = "It's been " + gap + " days since your last log. A quick catch-up keeps your numbers honest.";
+      else if (b.total > 0 && b.cleared < b.total && +todayISO().slice(8, 10) >= 15) msg = (b.total - b.cleared) + " of " + b.total + " monthly bills still to log this month.";
+    }
+    el.hidden = !msg;
+    el.textContent = msg;
+  }
+
   // ======================= game =======================
   function renderGame() {
     renderConnection();
+    renderLogHint();
     const g = game;
     if (!g) return;
     $("lvlTitle").textContent = `Lv ${g.level} · ${g.title}`;
-    $("lvlSub").textContent = `${g.xp} XP total · counting from ${g.startStr}`;
+    $("lvlSub").textContent = `${g.xp} XP earned`;
+    $("lvlSub").title = `Counting from ${g.startStr}`;
     $("streakBox").textContent = `🔥 ${g.streak.current} day${g.streak.current === 1 ? "" : "s"}`;
     const span = Math.max(1, g.nextLevelXp - g.levelStartXp);
     $("xpFill").style.width = Math.min(100, Math.max(0, ((g.xp - g.levelStartXp) / span) * 100)) + "%";
@@ -3550,7 +3766,7 @@
     // (The drive.file scope doesn't reveal the user's email address, so the account row names the
     // storage rather than an email — asking for the email would need a broader sign-in scope.)
     $("connAccount").textContent = g ? "Google Drive (signed in on this device)" : (host || "Apps Script web app");
-    $("connMode").textContent = g ? "Google mode — no server, data in your Drive" : "Apps Script mode — URL + key";
+    $("connMode").textContent = g ? "Google Drive: saved to your own spreadsheet" : "Apps Script: your own web app link";
     $("openSheetRow").hidden = !g;
     if (g) $("openSheetBtn").href = "https://docs.google.com/spreadsheets/d/" + encodeURIComponent(cfg.spreadsheetId) + "/edit";
     $("signOutBtn").hidden = !g;
@@ -3912,6 +4128,9 @@
       const card = e.target.closest(".row-card");
       if (!card) return;
 
+      const kindBtn = e.target.closest(".kind-seg button");
+      if (kindBtn) { setKind(card, kindBtn.dataset.kind); return; }
+
       const tile = e.target.closest(".cat-tile");
       if (tile) {
         if (tile.dataset.more) openMoreSheet(card);
@@ -4012,6 +4231,17 @@
     $("txList").addEventListener("keydown", openOnKey);
     $("searchResults").addEventListener("keydown", openOnKey);
     $("view-dashboard").addEventListener("click", e => { if (e.target.closest("[data-retry]")) loadDashboard(); });
+    $("trendToggle").addEventListener("click", toggleTrend);
+    $("trendBody").addEventListener("click", e => {
+      const g = e.target.closest("g[data-i]");
+      if (g) { trend.sel = +g.dataset.i; renderTrend(); }
+    });
+    $("cashBody").addEventListener("click", e => {
+      if (!e.target.closest('[data-act="log-income"]')) return;
+      showTab("log");
+      const card = pageCards()[pageIdx];
+      if (card) setKind(card, "income");
+    });
 
     $("searchGoBtn").addEventListener("click", runSearch);
     $("searchInput").addEventListener("input", () => { clearTimeout(searchTimer); searchTimer = setTimeout(runSearch, 400); });

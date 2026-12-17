@@ -49,14 +49,16 @@ const SEED_ITEMS = [
   ["Everyday", "Lifestyle", "Subscriptions", 0, ""],
   ["Everyday", "Lifestyle", "Shopping & Personal", 0, ""],
   ["Everyday", "Misc", "Family & Misc", 0, ""],
-  ["Transfer", "Transfers", "Top-up / Move Money", 0, ""]
+  ["Transfer", "Transfers", "Top-up / Move Money", 0, ""],
+  ["Income", "Income", "Salary", 0, ""],
+  ["Income", "Income", "Other Income", 0, ""]
 ];
 
 // Seeded into column G of the Settings tab; edit them there afterwards.
 const DEFAULT_METHODS = ["Cash", "Debit Card", "Credit Card", "Online Banking", "E-Wallet", "Other"];
 
 // Transfer = moving your own money (e.g. topping up an e-wallet). Logged for the record, never counted as spending or XP.
-const ITEM_TYPES = ["Fixed", "Variable", "Periodic", "Everyday", "Transfer"];
+const ITEM_TYPES = ["Fixed", "Variable", "Periodic", "Everyday", "Transfer", "Income"];
 
 // ======================= Web app =======================
 
@@ -177,7 +179,7 @@ function seedExtras_(sh) {
   sh.getRange("A3").setValue(
     "This tab drives the whole app: the form dropdowns, the dashboard and the game all read from it. " +
     "Add a row to add an item (Category groups it in the form). Only entries on/after the start date earn XP. " +
-    "Types: Fixed + Variable = monthly bills (Bills Cleared), Periodic = paid now and then, Everyday = daily spending, Transfer = moving your own money (not counted as spending)."
+    "Types: Fixed + Variable = monthly bills (Bills Cleared), Periodic = paid now and then, Everyday = daily spending, Transfer = moving your own money (not counted as spending), Income = money you receive (not spending, shown in Cash flow)."
   );
   sh.getRange("G4").setValue("Payment Methods").setFontWeight("bold");
   sh.getRange(5, 7, DEFAULT_METHODS.length, 1).setValues(DEFAULT_METHODS.map(m => [m]));
@@ -225,12 +227,13 @@ function migrateDescription() {
   return msg;
 }
 
-const SCHEMA_VERSION = "v2"; // bump when a new one-time sheet upgrade is added
+const SCHEMA_VERSION = "v3"; // bump when a new one-time sheet upgrade is added
 
 // Runs once per deployment (then the SCHEMA flag skips it): every one-time sheet upgrade lives here.
 function runUpgrades_() {
   migrateDescription_();
   upgradeSettingsTransfer_();
+  upgradeSettingsIncome_();
   PropertiesService.getScriptProperties().setProperty("SCHEMA", SCHEMA_VERSION);
 }
 
@@ -249,6 +252,24 @@ function upgradeSettingsTransfer_() {
   });
   if (!hasTransfer) {
     sh.getRange(lastItemRow + 1, 1, 1, 5).setValues([["Transfer", "Transfers", "Top-up / Move Money", 0, ""]]);
+  }
+}
+
+// Adds starter Income items (Salary, Other Income) if the Settings tab has no Income-type item yet.
+function upgradeSettingsIncome_() {
+  const sh = ensureSettings_();
+  sh.getRange("A5:A200").setDataValidation(
+    SpreadsheetApp.newDataValidation().requireValueInList(ITEM_TYPES, true).setAllowInvalid(false).build()
+  );
+  const last = Math.max(sh.getLastRow(), 5);
+  const vals = sh.getRange(5, 1, last - 4, 3).getValues();
+  let lastItemRow = 4, hasIncome = false;
+  vals.forEach((r, i) => {
+    if (r[2]) lastItemRow = 5 + i;
+    if (String(r[0]).trim() === "Income") hasIncome = true;
+  });
+  if (!hasIncome) {
+    sh.getRange(lastItemRow + 1, 1, 2, 5).setValues([["Income", "Income", "Salary", 0, ""], ["Income", "Income", "Other Income", 0, ""]]);
   }
 }
 
@@ -323,6 +344,7 @@ function formOptionsFrom_(st) {
     categories: order.map(name => ({ name: name, items: byCat[name] })),
     methods: st.methods,
     transfers: st.items.filter(i => i.type === "Transfer").map(i => i.item),
+    incomes: st.items.filter(i => i.type === "Income").map(i => i.item),
     types: types
   };
 }
@@ -574,8 +596,8 @@ function streakInfo_(days, todayStr) {
 function computeGame_(allRows, st, todayStr) {
   const itemMap = {};
   st.items.forEach(i => { itemMap[i.item] = i; });
-  const isTransfer = r => !!(itemMap[r.item] && itemMap[r.item].type === "Transfer");
-  // ignore future-dated entries, and transfers (moving your own money is not spending, no XP)
+  const isTransfer = r => !!(itemMap[r.item] && (itemMap[r.item].type === "Transfer" || itemMap[r.item].type === "Income"));
+  // ignore future-dated entries, transfers and income (neither is spending, no XP)
   const rows = allRows.filter(r => r.date <= todayStr && !isTransfer(r));
   const bills = st.items.filter(i => i.type === "Fixed" || i.type === "Variable");
 
@@ -668,7 +690,7 @@ function computeGame_(allRows, st, todayStr) {
   // Monthly plan summary from Settings
   let plannedOutflow = 0, everydayBudget = 0;
   st.items.forEach(i => {
-    if (i.type === "Transfer") return;
+    if (i.type === "Transfer" || i.type === "Income") return;
     plannedOutflow += i.budget;
     if (i.type === "Everyday") everydayBudget += i.budget;
   });
@@ -682,6 +704,7 @@ function computeGame_(allRows, st, todayStr) {
     levelStartXp: curFloor,
     nextLevelXp: nextFloor,
     streak: { current: sk.current, longest: sk.longest },
+    lastLogged: days.length ? days[days.length - 1] : "",
     breakdown: parts,
     badges: badges,
     bills: {
