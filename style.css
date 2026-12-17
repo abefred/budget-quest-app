@@ -306,6 +306,20 @@ input:focus, select:focus { outline: 2px solid var(--accent); outline-offset: 0;
 .conn-ver { margin-top: 10px; }
 .privacy { margin: 14px 0 0; font-size: 12px; line-height: 1.45; color: var(--muted); }
 .privacy.small { margin-top: 10px; font-size: 12px; }
+.policy-link { margin: 6px 0 0; font-size: 12px; }
+.policy-link a, .policy a { color: var(--accent); font-weight: 700; }
+.policy-link a:hover, .policy-link a:focus, .policy a:hover, .policy a:focus { text-decoration: underline; }
+
+/* ---------- standalone privacy policy page ---------- */
+.policy { max-width: 720px; margin: 0 auto; padding: 16px 12px 48px; }
+.policy .card { padding: 18px 16px; }
+.policy h1 { margin: 0 0 4px; font-size: 24px; color: var(--head); }
+.policy h2 { margin: 22px 0 8px; font-size: 17px; color: var(--head); }
+.policy h3 { margin: 14px 0 6px; font-size: 15px; color: var(--text); }
+.policy p { margin: 0 0 10px; font-size: 14px; line-height: 1.55; }
+.policy ul { margin: 0 0 10px; padding-left: 20px; font-size: 14px; line-height: 1.55; }
+.policy li { margin-bottom: 6px; }
+.policy .policy-back { display: inline-block; margin: 0; font-size: 14px; text-decoration: none; }
 
 /* ---------- Google re-auth banner ---------- */
 .reauth {

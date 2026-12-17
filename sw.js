@@ -1,9 +1,10 @@
 // Budget Quest service worker: opens instantly and works offline.
 // Bump VERSION whenever you change any file in SHELL so phones pick up the update.
-const VERSION = "bq-v1.9.2";
+const VERSION = "bq-v1.9.3";
 const SHELL = [
   "./",
   "index.html",
+  "privacy.html",
   "style.css",
   "app.js",
   "manifest.webmanifest",
@@ -40,12 +41,14 @@ self.addEventListener("fetch", event => {
   if (/(^|\.)googleapis\.com$/.test(url.hostname) || url.hostname === "accounts.google.com") return;
 
   // Opening the app: serve the cached shell instantly, refresh it in the background.
+  // The standalone privacy page is navigated directly; every other navigation maps to index.html.
   if (req.mode === "navigate") {
     event.respondWith((async () => {
       const cache = await caches.open(VERSION);
-      const cached = await cache.match("index.html");
+      const key = /\/privacy(?:\.html)?\/?$/.test(url.pathname) ? "privacy.html" : "index.html";
+      const cached = await cache.match(key);
       const update = fetch(req)
-        .then(res => { if (res.ok) cache.put("index.html", res.clone()); return res; })
+        .then(res => { if (res.ok) cache.put(key, res.clone()); return res; })
         .catch(() => null);
       event.waitUntil(update);
       return cached || (await update) || new Response("Offline", { status: 503 });

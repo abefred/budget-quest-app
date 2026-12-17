@@ -158,7 +158,7 @@ Google button, paste the URL and key. To skip typing, open a pairing link once:
 Netlify/Cloudflare Pages/GitHub Pages: drag the `budget-quest-app` folder in (or deploy the repo root of that
 folder). Any static host with HTTPS works.
 
-After you change any file, bump `APP_VERSION` in `app.js` and `VERSION` in `sw.js` (e.g. `bq-v1.9.1`) so
+After you change any file, bump `APP_VERSION` in `app.js` and `VERSION` in `sw.js` (e.g. `bq-v1.9.3`) so
 phones pick up the new files. The service worker never caches or intercepts requests to `googleapis.com` or
 `accounts.google.com` (or anything else off-origin); those always go straight to the network.
 
@@ -244,6 +244,9 @@ Shown in the app on the setup screen and in Settings:
 
 > Your data stays in your own Google Drive. This app has no server and cannot see your data. It can only access the file it created.
 
+The full privacy policy is a standalone page at `privacy.html` (linked from the setup screen and Settings).
+Use `https://<your-site>/privacy.html` as the privacy policy URL for Google OAuth verification.
+
 No server, no database, no analytics. No broader Google scopes. The service worker does not cache Google API
 or sign-in traffic.
 
@@ -285,6 +288,13 @@ in the OAuth client, and real `drive.file` visibility rules in a user's Drive. T
 credentials should be done by you once after deploying.
 
 ## Version notes
+### v1.9.3 – Privacy policy page
+- New standalone **`privacy.html`** covering what the app accesses (`drive.file` scope only), on-device
+  storage, the Google API Services User Data Policy / Limited Use disclosure, deletion and revocation.
+  Linked from the setup screen and Settings. Use its URL (`https://<your-site>/privacy.html`) as the
+  privacy policy link for Google OAuth verification.
+- Service worker caches `privacy.html` and serves it directly for `/privacy.html` navigations.
+
 ### v1.9.2 – Public credit without email
 - Public author credit now shows **Abe Luther** only — the email address was removed from `README.md`,
   `LICENSE`, `app.js`, `Code.gs`, the Settings page and version notes.
