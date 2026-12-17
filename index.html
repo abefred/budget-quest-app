@@ -1,0 +1,342 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#1b4332">
+  <meta name="color-scheme" content="light dark">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Budget Quest">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" type="image/png" href="icons/icon-192.png">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="stylesheet" href="style.css">
+  <title>Budget Quest</title>
+</head>
+<body>
+
+  <!-- ============ First-run setup ============ -->
+  <div id="setup" class="setup" hidden>
+    <div class="setup-card">
+      <div class="logo">🪙</div>
+      <h1>Budget Quest</h1>
+      <p class="muted">Choose how to store your expenses.</p>
+
+      <button id="googleSignInBtn" type="button" class="btn primary block">Sign in with Google (easiest)</button>
+      <p class="muted small setup-note">Creates a “Budget Quest” spreadsheet in your own Google Drive. No deployment, no URL, no key.</p>
+
+      <div id="appsAlt" class="setup-alt">
+        <button id="appsChoiceBtn" type="button" class="setup-alt-link">I already use an Apps Script URL + key</button>
+      </div>
+
+      <div id="appsForm" hidden>
+        <p class="muted small">Connect to your existing Google Sheet through your Apps Script web app. Your key stays on this device.</p>
+
+        <label for="setupUrl">API URL</label>
+        <input id="setupUrl" type="url" inputmode="url" placeholder="https://script.google.com/macros/s/.../exec"
+               autocomplete="off" autocapitalize="off" spellcheck="false">
+
+        <label for="setupKey">API key</label>
+        <input id="setupKey" type="password" placeholder="Paste the key from setupApiKey()"
+               autocomplete="off" autocapitalize="off" spellcheck="false">
+
+        <button id="setupBtn" type="button" class="btn primary block">Connect</button>
+
+        <details>
+          <summary>Where do I find these?</summary>
+          <ol>
+            <li>In Apps Script, run <code>setupApiKey</code>, then open the execution log to copy the key.</li>
+            <li>Deploy as a Web app: Execute as <b>Me</b>, access <b>Anyone</b>.</li>
+            <li>Copy the Web app URL (it ends in <code>/exec</code>).</li>
+          </ol>
+        </details>
+      </div>
+
+      <button id="setupBackBtn" type="button" class="btn soft block" hidden>← Back to Budget Quest</button>
+      <div id="setupMsg" class="msg err" hidden></div>
+      <p class="privacy">Your data stays in your own Google Drive. This app has no server and cannot see your data. It can only access the file it created.</p>
+    </div>
+  </div>
+
+  <!-- ============ App ============ -->
+  <div id="app" hidden>
+    <header class="topbar">
+      <div class="brand"><span class="brand-ico">🪙</span> Budget Quest</div>
+      <div class="top-right">
+        <span id="syncPill" class="pill">…</span>
+        <button id="searchBtn" type="button" class="icon-btn" aria-label="Search all entries">🔍</button>
+        <button id="refreshBtn" type="button" class="icon-btn" aria-label="Refresh">↻</button>
+        <button id="settingsBtn" type="button" class="icon-btn" aria-label="Settings">⚙️</button>
+      </div>
+      <div id="loadBar" class="loadbar" hidden></div>
+    </header>
+
+    <div id="reauthBar" class="reauth" hidden role="alert">
+      <span>🔑 Google sign-in expired. Your entries are safe on this device.</span>
+      <button id="reauthBtn" type="button" class="btn primary">Sign in again</button>
+    </div>
+
+    <main>
+      <!-- LOG -->
+      <section id="view-log" class="view">
+        <h2>Log expense</h2>
+        <div id="batchBar" class="batch-bar" hidden></div>
+        <div id="rowsContainer"></div>
+
+        <div id="pendingCard" class="card" hidden>
+          <div class="card-title">Waiting to sync <span id="pendingCount"></span></div>
+          <div id="pendingList"></div>
+          <button id="syncBtn" type="button" class="btn soft block">Sync now</button>
+        </div>
+
+        <div id="logDock" class="log-dock">
+          <div class="log-dock-inner">
+            <div id="logStatus" class="msg" hidden></div>
+            <div class="toolbar">
+              <button id="addRowBtn" type="button" class="btn outline">+ Add another</button>
+              <button id="saveBtn" type="button" class="btn primary">Save</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- DASHBOARD -->
+      <section id="view-dashboard" class="view" hidden>
+        <div class="card dash-head">
+          <div class="seg" id="periodSeg" role="group" aria-label="Period">
+            <button type="button" data-mode="week">Week</button>
+            <button type="button" data-mode="month">Month</button>
+            <button type="button" data-mode="custom">Custom</button>
+          </div>
+          <div class="period-nav">
+            <button id="dashPrev" type="button" class="icon-btn plain" aria-label="Previous period">‹</button>
+            <div class="period-title"><div id="periodTitle">&nbsp;</div><div class="muted small" id="periodSub">&nbsp;</div></div>
+            <button id="dashNext" type="button" class="icon-btn plain" aria-label="Next period">›</button>
+          </div>
+          <div class="date-controls" id="customRange" hidden>
+            <div><label for="startDate">From</label><input type="date" id="startDate"></div>
+            <div><label for="endDate">To</label><input type="date" id="endDate"></div>
+            <button id="applyBtn" type="button" class="btn primary">Apply</button>
+          </div>
+          <div class="opt-row" id="scopeRow" hidden>
+            <button type="button" class="chip" data-scope="everyday">Everyday spending</button>
+            <button type="button" class="chip" data-scope="all">All spending</button>
+          </div>
+          <div class="opt-row" id="basisRow" hidden>
+            <button type="button" class="chip" data-basis="todate">To date</button>
+            <button type="button" class="chip" data-basis="full" id="basisFull">Full month</button>
+          </div>
+          <div class="total-row">
+            <div class="hero-total" id="totalAmount">---</div>
+            <div class="delta-pill" id="deltaPill" hidden></div>
+          </div>
+          <div class="muted small" id="txCount">&nbsp;</div>
+          <div class="excl" id="exclNote" hidden></div>
+          <div class="stale" id="staleNote" hidden></div>
+        </div>
+
+        <div class="card" id="catCard" hidden>
+          <div class="card-title">Spending by category <span class="hint">tap one to filter entries</span></div>
+          <div class="legend" id="cmpLegend"></div>
+          <div id="categoryBreakdown"></div>
+          <div class="insight" id="insight" hidden></div>
+        </div>
+
+        <div class="card">
+          <div class="card-title">Entries</div>
+          <input type="search" class="field" id="entryFilter" placeholder="Filter these entries..." autocomplete="off">
+          <div class="filter-info" id="entryInfo"></div>
+          <div id="txList"></div>
+        </div>
+      </section>
+
+      <!-- GAME -->
+      <section id="view-game" class="view" hidden>
+        <div class="card game-card">
+          <div class="lvl-row">
+            <div>
+              <div class="lvl-title" id="lvlTitle">Level 1</div>
+              <div class="lvl-sub" id="lvlSub">Loading...</div>
+            </div>
+            <div class="streak" id="streakBox">🔥 0</div>
+          </div>
+          <div class="xp-bg"><div class="xp-fill" id="xpFill" style="width:0%"></div></div>
+          <div class="lvl-sub" id="xpToNext"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-title card-title-row">
+            <span>Bills cleared · <span id="billsMonth"></span></span>
+            <button id="editBillsBtn" type="button" class="link-btn">Edit</button>
+          </div>
+          <div class="muted small" id="billsCount">Loading...</div>
+          <div id="billsBar">
+            <div class="bar-bg spaced"><div class="bar-fill bill-fill" id="billsFill" style="width:0%"></div></div>
+            <div id="billsList"></div>
+            <div class="chest" id="chestNote" hidden></div>
+          </div>
+          <div id="billsEmpty" class="bills-empty" hidden>
+            <p class="muted small">Monthly bills are the items whose Type is <b>Fixed</b> or <b>Variable</b>. Add one to track it here every month.</p>
+            <button id="addBillsBtn" type="button" class="btn primary block">+ Add your monthly bills</button>
+          </div>
+        </div>
+
+        <div class="card" id="planCard" hidden>
+          <div class="card-title">Monthly plan</div>
+          <div class="plan-grid" id="planGrid"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-title">Badges</div>
+          <div class="badges" id="badges"></div>
+        </div>
+
+      </section>
+
+      <!-- SETTINGS -->
+      <section id="view-settings" class="view" hidden>
+        <div class="search-head">
+          <button id="settingsBackBtn" type="button" class="icon-btn plain" aria-label="Back">←</button>
+          <h2>Settings</h2>
+        </div>
+        <div class="card">
+          <div class="card-title">Connection</div>
+          <div class="conn-rows">
+            <div class="conn-row"><span class="conn-k">Connected account</span><span class="conn-v" id="connAccount">—</span></div>
+            <div class="conn-row"><span class="conn-k">Storage mode</span><span class="conn-v" id="connMode">—</span></div>
+            <div class="conn-row" id="openSheetRow" hidden><span class="conn-k">Spreadsheet</span><a id="openSheetBtn" class="conn-link" href="#" target="_blank" rel="noopener">Open the Sheet in Google ↗</a></div>
+          </div>
+          <div class="conn-actions">
+            <button id="testConnBtn" type="button" class="btn soft">Test connection</button>
+            <button id="installBtn" type="button" class="btn soft" hidden>Install app</button>
+            <button id="updateBtn" type="button" class="btn soft">Check for update</button>
+            <button id="switchModeBtn" type="button" class="btn soft">Switch mode</button>
+            <button id="migrateBtn" type="button" class="btn soft" hidden>Copy my Apps Script Sheet to Google Drive</button>
+            <button id="signOutBtn" type="button" class="btn danger-soft" hidden>Sign out</button>
+            <button id="disconnectBtn" type="button" class="btn danger-soft">Disconnect</button>
+          </div>
+          <div id="migrateMsg" class="msg" hidden></div>
+          <div id="testConnMsg" class="msg" hidden></div>
+          <div class="muted small conn-ver" id="connInfo"></div>
+          <div class="muted small conn-ver">Budget Quest by Abe Luther</div>
+          <p class="privacy small">Your data stays in your own Google Drive. This app has no server and cannot see your data. It can only access the file it created.</p>
+        </div>
+        <div class="card">
+          <div class="card-title">Bills &amp; items</div>
+          <div class="muted small">Edit your monthly bills, other items, income, game start date and payment methods. The Log form, Dashboard and Progress all read from these.</div>
+          <div class="conn-actions">
+            <button id="settingsItemsBtn" type="button" class="btn soft">Edit bills &amp; items</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- BILLS & ITEMS EDITOR -->
+      <section id="view-items" class="view" hidden>
+        <div class="search-head">
+          <button id="itemsBackBtn" type="button" class="icon-btn plain" aria-label="Back">←</button>
+          <h2>Bills &amp; items</h2>
+        </div>
+        <div id="itemsEditor"></div>
+        <div class="log-dock" id="itemsDock" hidden>
+          <div class="log-dock-inner">
+            <div id="itemsMsg" class="msg" hidden></div>
+            <div class="toolbar">
+              <button id="itemsReloadBtn" type="button" class="btn outline" hidden>Reload</button>
+              <button id="itemsSaveBtn" type="button" class="btn primary" disabled>Save changes</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- SEARCH -->
+      <section id="view-search" class="view" hidden>
+        <div class="search-head">
+          <button id="searchBackBtn" type="button" class="icon-btn plain" aria-label="Back">←</button>
+          <h2>Search</h2>
+        </div>
+        <div class="card">
+          <div class="search-row">
+            <input type="search" class="field" id="searchInput" placeholder="Search all entries (e.g. flight, airasia, dec 2026)" autocomplete="off">
+            <button id="searchGoBtn" type="button" class="btn primary">Search</button>
+          </div>
+          <div id="searchResults"></div>
+        </div>
+      </section>
+    </main>
+
+    <nav class="tabbar" aria-label="Sections">
+      <button type="button" data-tab="log" class="active"><span>➕</span>Log</button>
+      <button type="button" data-tab="dashboard"><span>📊</span>Dashboard</button>
+      <button type="button" data-tab="game"><span>🏆</span>Progress</button>
+    </nav>
+
+    <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+    <!-- Edit modal -->
+    <div class="modal" id="editModal" hidden>
+      <div class="modal-box">
+        <h3>Edit entry</h3>
+        <div class="f"><label for="e-date">Date</label><input type="date" id="e-date"></div>
+        <div class="f"><label for="e-cat">Category</label><select id="e-cat"></select></div>
+        <div class="f"><label for="e-item">Expense Item</label><select id="e-item"></select></div>
+        <div class="f"><label for="e-amt">Amount (RM)</label><input type="number" step="0.01" min="0" inputmode="decimal" id="e-amt"></div>
+        <div class="f"><label for="e-desc">Description</label><input type="text" id="e-desc"></div>
+        <div class="f"><label for="e-method">Payment Method</label><select id="e-method"></select></div>
+        <div class="msg err" id="editMsg" hidden></div>
+        <div class="modal-actions">
+          <button type="button" class="btn danger-soft" id="delBtn">Delete</button>
+          <button type="button" class="btn soft" id="cancelEditBtn">Cancel</button>
+          <button type="button" class="btn primary" id="saveEditBtn">Save</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Bill / item editor modal (Bills & items) -->
+    <div class="modal" id="itemModal" hidden>
+      <div class="modal-box">
+        <h3 id="itemModalTitle">Add bill</h3>
+        <div class="f">
+          <label for="i-type">Type</label>
+          <select id="i-type"></select>
+          <div class="muted small type-hint" id="i-typeHint"></div>
+          <button type="button" class="link-btn remove-bill-btn" id="i-removeBill" hidden>Remove from checklist</button>
+        </div>
+        <div class="f">
+          <label for="i-cat">Category</label>
+          <input type="text" id="i-cat" list="i-catList" autocomplete="off" autocapitalize="words">
+          <datalist id="i-catList"></datalist>
+        </div>
+        <div class="f"><label for="i-item">Expense Item</label><input type="text" id="i-item" autocomplete="off" autocapitalize="words"></div>
+        <div class="f"><label for="i-budget">Budget (RM / month)</label><input type="number" step="0.01" min="0" inputmode="decimal" id="i-budget" placeholder="0.00"></div>
+        <div class="f"><label for="i-due">Due Day <span class="hint">(1–31, blank = any day)</span></label><input type="number" step="1" min="1" max="31" inputmode="numeric" id="i-due" placeholder="e.g. 28"></div>
+        <div class="msg err" id="itemMsg" hidden></div>
+        <div class="modal-actions">
+          <button type="button" class="btn danger-soft" id="itemDelBtn" hidden>Delete</button>
+          <button type="button" class="btn soft" id="itemCancelBtn">Cancel</button>
+          <button type="button" class="btn primary" id="itemOkBtn">Add item</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- All categories sheet (Log → More) -->
+    <div class="modal sheet-back" id="catSheet" hidden>
+      <div class="sheet" role="dialog" aria-modal="true" aria-label="All categories">
+        <div class="sheet-head">
+          <h3>All categories</h3>
+          <button type="button" class="icon-btn plain" id="catSheetClose" aria-label="Close">✕</button>
+        </div>
+        <div class="sheet-cats" id="catSheetList"></div>
+      </div>
+    </div>
+  </div>
+
+  <noscript>Budget Quest needs JavaScript.</noscript>
+  <!-- Local deploy config: config.js is gitignored (copy config.example.js to create it). Optional —
+       without it the app falls back to a placeholder and Google mode stays disabled. -->
+  <script src="config.js"></script>
+  <!-- Google Identity Services (token model) is loaded lazily by app.js only when Google mode needs it. -->
+  <script src="app.js"></script>
+</body>
+</html>

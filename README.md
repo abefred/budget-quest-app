@@ -1,0 +1,368 @@
+# Budget Quest (installable app)
+
+By **Abe Luther** · MIT License (see `LICENSE`).
+
+A static app. Host these files anywhere with HTTPS; the data stays in your own Google Drive.
+
+There are two storage modes behind the same screens:
+
+| | **Google mode** (new in v1.7.0) | **Apps Script mode** (original) |
+|---|---|---|
+| Setup | Tap **Sign in with Google (easiest)** | Paste an Apps Script web app URL + secret key |
+| Server | None. The browser talks straight to Google Sheets/Drive with your own sign-in | Your Apps Script deployment (runs as you) |
+| Data | A spreadsheet called **Budget Quest** that the app creates in your Drive | Your existing spreadsheet |
+| Scope | `drive.file` only — the app can only see the one file it created/opened | N/A |
+| Token | 1-hour access token, kept in memory only, never stored or logged | Secret key stored in `localStorage` |
+
+Nothing else changes: same Sheet layout, same game, same dashboard, same offline queue.
+
+---
+
+## 1. Google mode — one-time setup (get a `GOOGLE_CLIENT_ID`)
+
+The OAuth client id lives in a local **`config.js`** file (not committed to Git). Copy `config.example.js`
+to `config.js` and fill it in:
+
+```js
+window.BQ_CONFIG = { googleClientId: "YOUR_GOOGLE_CLIENT_ID.apps.googleusercontent.com" };
+```
+
+`config.js` is listed in `.gitignore`, so your real client id stays out of the repository; it does still
+ship when you drag the `budget-quest-app` folder to Netlify (or any static host). Each deployer uses their
+own client id. If `config.js` is missing the app falls back to the placeholder and Google mode stays
+disabled with a friendly message. There is **no client secret** anywhere — a browser app using Google
+Identity Services only needs the client id.
+
+1. Go to <https://console.cloud.google.com/> and create (or pick) a project, e.g. "Budget Quest".
+2. **APIs & Services → Library**: enable **Google Sheets API** and **Google Drive API**.
+3. **APIs & Services → OAuth consent screen**:
+   - User type: **External** (if it is only for you, leave the app in **Testing** and add your own Google
+     account under *Test users*; otherwise publish it).
+   - App name: Budget Quest, your e-mail, developer contact e-mail. No scopes need to be added here —
+     the only scope the app requests is `https://www.googleapis.com/auth/drive.file` (a non-sensitive scope).
+4. **APIs & Services → Credentials → Create credentials → OAuth client ID**:
+   - Application type: **Web application**.
+   - **Authorised JavaScript origins**: add every origin you will open the app from, e.g.
+     `https://YOUR-SITE.netlify.app` and `http://127.0.0.1:8080` if you test locally.
+     (Origin = scheme + host + port, no trailing slash and no path. `file://` is not supported.)
+   - Authorised redirect URIs: not needed.
+   - Create, then copy the **Client ID** (ends in `.apps.googleusercontent.com`).
+5. Copy `config.example.js` to `config.js` and paste the client id into `googleClientId` there. Bump
+   `APP_VERSION` in `app.js` and `VERSION` in `sw.js` if you changed anything else, and deploy the folder
+   to Netlify (drag the `budget-quest-app` folder onto Netlify, or connect the repo — for a Git-based deploy,
+   generate `config.js` in a build step or inject the id with a host setting, since it is gitignored).
+
+If you later host the app on another domain (or Netlify gives you a new subdomain), add that origin to the
+OAuth client's **Authorised JavaScript origins** too, otherwise Google refuses the sign-in popup with
+`origin_mismatch`.
+
+## 2. First run in Google mode
+
+1. Open the app. The setup screen has one big **"Sign in with Google (easiest)"** button; a small
+   *"I already use an Apps Script URL + key"* link underneath opens the Apps Script form if you need it.
+2. Tap **Sign in with Google**. Google asks you to pick an account and consent to
+   "See, edit, create and delete only the specific Google Drive files you use with this app" (`drive.file`).
+3. On the first run the app creates a spreadsheet named **Budget Quest** in your Drive, with:
+   - tab **Expense Log** — headers `Date`, `Category`, `Expense Item`, `Description`, `Payment Method`,
+     `Amount (RM)`, `Old Payee`, `Logged At`, `Entry ID`;
+   - tab **Settings** — income `0`, game start date = today, 16 generic starter items (rent, utilities, groceries…, all
+     budgets 0) and 6 generic payment methods. Edit them in **Bills & items**.
+   A one-line message confirms: *Created 'Budget Quest' in your Drive*, and the app opens on the Log tab.
+4. The spreadsheet id is saved in this browser (`localStorage` `bq.cfg`). On the next visit the app opens
+   that id. If the saved id is missing (new phone, cleared storage) or the file is gone, it looks the file up
+   in Drive by the name **Budget Quest** plus the app-created property `app=budget-quest` instead of creating
+   a second spreadsheet; it only creates a new one if nothing is found.
+
+### Settings page (⚙️ in the top bar)
+Settings is its own page, opened with the **⚙️** button in the top bar (the back arrow returns to where you
+were). It holds:
+- **Connected account / mode** (Google mode shows "Google Drive (signed in on this device)" — with only the
+  `drive.file` scope Google does not reveal your e-mail address to the app).
+- **Open the Sheet in Google** — opens the spreadsheet in a new tab.
+- **Test connection** — checks the token and the Sheet and explains problems in plain words
+  (not signed in / session expired, sheet deleted or inaccessible, Google refused access, quota reached,
+  offline, wrong URL/key in Apps Script mode).
+- **Sign out** (Google mode, tap twice) — forgets the connection on this device and revokes the token.
+  Entries still waiting to sync are kept on the device and flushed after signing in again.
+- **Switch mode** — choose the other backend without losing the current connection until the new one succeeds.
+- **Copy my Apps Script Sheet to Google Drive** (Apps Script mode only) — copies your Apps Script data into a
+  Google-mode spreadsheet in your Drive and switches the app over. See section 5.
+- **Disconnect** (Apps Script mode) — same idea for URL + key.
+- **Bills & items** — **Edit bills & items** opens the same editor that Progress uses (below).
+
+### Bills & items editor (Progress → Edit)
+The monthly bills checklist on the Progress tab is no longer set up by hand in the Sheet. Tap **Edit** on the
+*Bills cleared* card (or **+ Add your monthly bills** when the list is empty) to open the **Bills & items** page;
+**⚙️ → Edit bills & items** opens it from Settings too. The Log form, Dashboard and Progress all read from the
+same Settings data.
+
+- **Monthly bills** — items whose Type is **Fixed** or **Variable**. Tap one to edit its Type, Category, Expense
+  Item name, monthly Budget or Due Day; **+ Add bill** adds another (Type Fixed by default). **Remove from
+  checklist** (or picking Periodic / Everyday / Transfer) moves an item out of the checklist without deleting it.
+- **Other items** — Periodic / Everyday / Transfer items, the same way (add, edit, delete).
+- **Income, start date & payment methods** — edit monthly net income, the game start date, and add or remove
+  payment methods.
+- **Delete** asks for a second tap; changes stay on the device until you tap **Save changes**.
+- **Warnings for risky changes** — deleting or renaming an item that has logged entries, moving an item into or
+  out of the bills checklist, changing the Type of an item with entries, changing a Due Day, or changing the game
+  start date shows a short warning list; the button turns into **Save anyway** and a second tap saves. Past
+  entries are never rewritten — a rename or delete leaves old entries with the old name (so they stop matching
+  the item), and XP, badges, the bill checklist and the Dashboard are recalculated from the new Settings.
+- **Another device changed Settings first** — the save is refused with *"Settings were changed on another
+  device. Reload them and try again."*, a **Reload** button appears, and your edits are not written.
+- **Leaving with unsaved changes** — Back (or another tab) asks for a second tap to discard.
+- Works in both Google mode and Apps Script mode. In Apps Script mode it needs the updated
+  `budget-quest-app/Code.gs` (`getSettings` / `saveSettings` actions) pasted and deployed as a **New version**;
+  until then the editor shows instructions instead of failing.
+
+### How sign-in and tokens work
+- Google Identity Services token model (`google.accounts.oauth2.initTokenClient`), scope
+  `drive.file` only — **not** `spreadsheets` or `drive`.
+- Access tokens last about **1 hour**. The token lives **in memory only** (never in `localStorage`, never
+  logged). When it expires the app first tries a silent refresh (`prompt: ""`). If Google needs a real user
+  gesture (no refresh token exists in the token model) a banner appears — *Google sign-in expired* with a
+  **Sign in again** button, which opens the Google popup from a tap. A reload after the hour works the same way.
+- Entries saved while offline, or while the token is expired, stay in the offline queue (`bq.queue`) and are
+  flushed as soon as a valid token is available. They are only removed from the queue after the API confirms
+  them.
+- API errors are handled explicitly: **401** → clear token, silent refresh, retry once, else re-auth banner;
+  **403** → "Google refused access" or "quota limit was reached" depending on the reason; **404** → sheet
+  deleted/missing; **429** → retried with exponential backoff (400 ms, 800 ms); **5xx** → retried with backoff
+  for reads only (a write that failed with 5xx may already have been applied — it is left in the queue and the
+  duplicate check below settles it on the next sync); network errors keep the entry queued.
+
+## 3. Apps Script mode (unchanged)
+
+### Apps Script (once)
+1. Replace `Code.gs` with the new version — use **`budget-quest-app/Code.gs`** from this folder. It is the
+   original `Code.gs` plus the read-only `exportAll` action used by the *Copy my Apps Script Sheet to Google
+   Drive* button (section 5) and the `getSettings` / `saveSettings` actions used by the *Bills & items* editor
+   (section 2). **Delete `Index.html` and `Dashboard.html`** from the project. (The web app never
+   loads this file — it is only there so you can copy it into the Apps Script editor. It holds no secrets, so
+   hosting it with the site is harmless, but you can leave it out of the Netlify deploy if you prefer.)
+   After pasting, deploy a **New version** (step 3) — the editor and the copy button both need the deployed
+   code, not just the editor window.
+2. Select `setupApiKey` in the editor, click Run, then open the execution log and copy the key.
+3. Deploy > Manage deployments > edit (pencil) > **Execute as: Me**, **Who has access: Anyone**, Version: **New version** > Deploy.
+4. Copy the Web app URL (ends in `/exec`).
+
+Anyone can reach that URL, but every request needs the secret key, and there is no web page behind it.
+To change the key later, run `rotateApiKey` and enter the new key in the app.
+
+On your phone: open your site, tap the small **"I already use an Apps Script URL + key"** link under the
+Google button, paste the URL and key. To skip typing, open a pairing link once:
+
+    https://YOUR-SITE/#url=<API URL>&key=<KEY>
+
+## 4. Hosting and updating
+Netlify/Cloudflare Pages/GitHub Pages: drag the `budget-quest-app` folder in (or deploy the repo root of that
+folder). Any static host with HTTPS works.
+
+After you change any file, bump `APP_VERSION` in `app.js` and `VERSION` in `sw.js` (e.g. `bq-v1.9.1`) so
+phones pick up the new files. The service worker never caches or intercepts requests to `googleapis.com` or
+`accounts.google.com` (or anything else off-origin); those always go straight to the network.
+
+## 5. Sheet compatibility and "Copy my Apps Script Sheet to Google Drive"
+Google mode creates the **same Sheet layout, byte-compatible** with the one Apps Script mode uses: same tab
+names (`Expense Log`, `Settings`), same `LOG_HEADERS` in A1:I1, same Settings rows (B1 income, B2 game start
+date, A3 note, row 4 headers incl. G4 "Payment Methods", items in rows 5–26, methods in G5:G10), same
+column meanings, same data types (dates as dates, amounts as numbers, `Logged At` as a date-time stamped by
+the phone, `Entry ID` in column I). Opening an existing Apps Script spreadsheet in Google mode is also
+recognised: the one-time upgrade routines from `Code.gs` (`migrateDescription_`, `upgradeSettingsTransfer_`,
+`runUpgrades_`) are ported and run once, tracked in `localStorage` (`bq.gschema`) keyed by spreadsheet id.
+
+### Copying your existing Apps Script data into Google mode
+
+If you have been using Apps Script mode and want to move to Google mode, use the **"Copy my Apps Script Sheet
+to Google Drive"** button on the Settings page (⚙️ in the top bar) while you are in Apps Script mode. It replaces the manual
+copy that was out of scope before.
+
+**One-time prerequisite:** in the Apps Script editor, replace `Code.gs` with the updated copy shipped in
+this folder (`budget-quest-app/Code.gs` — the original file plus the read-only `exportAll` action and the
+`getSettings` / `saveSettings` actions for the Bills & items editor), then
+**Deploy → Manage deployments → Edit → Version: New version → Deploy**. If the deployment does not have the
+new action yet, the button stops and tells you to do this; nothing is changed. (The same deployment is what
+lets the Bills & items editor work in Apps Script mode.)
+
+What happens when you tap the button (one tap; the Google popup is the confirmation):
+
+1. Google sign-in opens for the `drive.file` scope (the same sign-in as Google mode); the token stays in
+   memory only. Anything still waiting in the offline queue is synced to the old Sheet first.
+2. The app reads the old Sheet through your Apps Script URL with the read-only `exportAll` action — it
+   never writes to the old Sheet.
+3. It finds the existing **Budget Quest** spreadsheet in your Drive (by its saved id or the
+   `app=budget-quest` Drive tag) or creates a new one, exactly as the first Google-mode sign-in does.
+4. Your **Settings** are written over the target's Settings tab: income, game start date, every item
+   (type, category, item, budget, due day) and the payment methods list. Any extra rows that were in the
+   target Settings tab are cleared.
+5. Every `Expense Log` row is appended with its original values, including **Entry ID**, **Logged At** and
+   **Old Payee** (descriptions that look like formulas such as `=SUM(A1)` are stored as plain text). Rows the
+   target already has (same Entry ID) are skipped, so you can run the copy again at any time and an
+   interrupted copy resumes where it stopped. Rows saved before Entry IDs existed get a stable `imp-…` id
+   derived from their row position and contents. Rows missing a valid date, category, item or amount are
+   skipped and counted in the summary.
+6. The app reloads its data from the new Sheet through Google mode, and only if that succeeds saves the
+   Google connection and switches this browser to Google mode. You stay in Apps Script mode if anything
+   fails.
+
+The old Sheet is **not deleted or modified** — it remains your backup. The two Sheets are not linked
+afterwards: new entries go only to the Google Drive Sheet. If you already have data in the Google-mode
+spreadsheet, the copy keeps those rows (it appends) and replaces its Settings with the old Sheet's values;
+rows that were already copied are not duplicated.
+
+## 6. Known limits
+- **Hourly re-auth.** The token model has no refresh token. The access token lasts about **1 hour**; after
+  that the app tries a silent refresh, and if Google requires interaction you have to tap *Sign in again*
+  (a user gesture is required for the popup). Saving entries never blocks on this: they go to the offline
+  queue and sync after you sign in again.
+- **No cross-device lock.** There is no server and no `LockService` in Google mode. Appends are atomic on
+  Google's side and duplicate-protected by `Entry ID`, so two devices adding entries at the same moment is
+  safe. Edits and deletes use a fresh read-before-write check (`rowMatches_`): if another device changed or
+  moved the row in between, the second device's edit/delete is **refused** with *"This entry changed or moved
+  in the Sheet. Refresh the page and try again."* and its optimistic change is rolled back. Two devices
+  writing the same row in the exact same instant can still race and the later write wins. The duplicate-id
+  check has the same tiny race window for the *same* entry id sent twice within milliseconds. The Bills &
+  items editor uses the same read-before-write check: if another device changed Settings since the editor was
+  opened, the save is refused with *"Settings were changed on another device. Reload them and try again."*
+  (one `values:batchUpdate` writes the whole Settings block; two devices saving in the exact same instant can
+  still race and the later write wins). In Apps Script mode the deployment's `LockService` lock serialises
+  Settings saves.
+- **Account e-mail is not shown.** With only `drive.file` Google does not tell the app which account is signed
+  in; Settings shows "Google Drive (signed in on this device)".
+- **Origin-bound client id.** The OAuth client id only works on the origins you registered (your Netlify URL).
+- **Drive lookup needs a permission grant.** After clearing site data, the app can only find an existing
+  spreadsheet again after you sign in and grant `drive.file` (Google's Drive list with `drive.file` only shows
+  files this app created/opened; the app tags its file `app=budget-quest` to find it).
+- **Schema-upgrade flag is per-browser.** `bq.gschema` (spreadsheet id → schema version) lives in
+  `localStorage`; the upgrade routines themselves are idempotent, so a new browser re-checking them is harmless.
+- **Sheet time zone** is detected from the browser when the Sheet is created and read back from the Sheet on
+  every connection; date strings are formatted in the Sheet's time zone.
+- Apps Script mode still works exactly as before; you can switch between modes at any time.
+
+## 7. Privacy
+Shown in the app on the setup screen and in Settings:
+
+> Your data stays in your own Google Drive. This app has no server and cannot see your data. It can only access the file it created.
+
+No server, no database, no analytics. No broader Google scopes. The service worker does not cache Google API
+or sign-in traffic.
+
+## 8. Tests
+The browser test suite lives in the sibling folder `../budget-quest-tests` (not deployed). It runs the real
+`budget-quest-app` files over `http://127.0.0.1` in Playwright Chromium with a fake Google backend
+(Sheets + Drive REST + OAuth token endpoint + GIS shim, including token expiry 401s and failed writes), a fake
+Apps Script endpoint, the untouched `../Code.gs` loaded in a Node `vm` as the parity reference, and the
+shipped `budget-quest-app/Code.gs` settings functions run in a Node `vm` against an in-memory Sheet.
+
+```
+cd ../budget-quest-tests
+npm install          # installs playwright (uses your installed Chrome/Edge, or run: npx playwright install chromium)
+npm test             # node run-tests.js
+```
+
+What it covers: first-run creation of the Sheet (exact tabs/headers/seed rows), reconnect without duplicates
+(saved id and Drive lookup), add/edit/delete, duplicate id not inserted twice after a lost append response,
+stale update/delete refused with `STALE_MSG` and rolled back, token expiry with offline queue flushing after
+re-auth, transparent silent refresh, search parity with `searchRows_` (month names, AND terms, 100 cap),
+game state parity with `computeGame_` on a fixed dataset, dashboard parity between Google mode and Apps Script
+mode, "Test connection" error messages + 429/5xx retry, mode switching, legacy-sheet upgrades, copying an
+Apps Script Sheet to Google Drive (Settings, rows, Entry IDs, Logged At, Old Payee, old Sheet untouched,
+rerun skips, missing `exportAll` explained), the Bills & items editor in both modes (edit, add, rename,
+two-tap delete, warning lists + Save anyway, Remove from checklist, income / start date / payment methods,
+Settings Sheet writes, game recalculation, Log draft kept with removed items/methods cleared, stale Settings +
+Reload, second-tap Back to discard, Apps Script old-deployment instructions, Progress empty state + Add your
+monthly bills), the real `getSettings` / `saveSettings` code from the shipped `Code.gs` (validation, usage
+counts, stale refusal without writing, B1/B2 and A5:G rewrite with removed rows cleared, Expense Log
+untouched), token-never-persisted/logged checks, 360 px layout overflow,
+and static checks (single client id, `drive.file` only, no client secret, service worker bypass, updated
+`budget-quest-app/Code.gs` ships the read-only `exportAll` action and the `getSettings` / `saveSettings`
+actions while the reference `../Code.gs` is untouched).
+
+Not verifiable without a real Google account: the real Google consent screen and popup, real GIS
+`requestAccessToken` / silent-refresh behaviour (including popup blockers and third-party storage rules),
+real Sheets/Drive CORS and quota responses, real Sheets date/time-zone parsing, real Netlify origin matching
+in the OAuth client, and real `drive.file` visibility rules in a user's Drive. The first run with real Google
+credentials should be done by you once after deploying.
+
+## Version notes
+### v1.9.2 – Public credit without email
+- Public author credit now shows **Abe Luther** only — the email address was removed from `README.md`,
+  `LICENSE`, `app.js`, `Code.gs`, the Settings page and version notes.
+
+### v1.9.1 – Client id kept out of Git
+- The Google OAuth client id now lives in a local, **gitignored `config.js`** (`window.BQ_CONFIG.googleClientId`),
+  loaded before `app.js`. Copy `config.example.js` to `config.js` to set it.
+- `config.js` still ships when the folder is dragged to Netlify; a missing `config.js` falls back to the
+  placeholder and Google mode stays disabled with the friendly message. No `SHELL` change in the service worker.
+
+### v1.9.0 – Shareable and safer Google mode
+- **Generic starter data.** New Google sheets (and `Code.gs` for new Apps Script setups) now start with generic
+  bills, 0 budgets, 0 income and generic payment methods. No personal data is bundled in the app.
+- **Logged At is written in the sheet's own time zone** (`yyyy-MM-dd HH:mm:ss`) and read back even if Sheets
+  keeps it as text, so the same-day XP bonus and *Same-Day Logger* badge survive a refresh and never shift day.
+- **Google script loads only when needed** (Google mode), not for Apps Script users.
+- **Quiet sign-in renewal** uses `prompt: "none"` with a 10 second limit, then shows the *Sign in again* banner
+  instead of hanging.
+- Author credit and MIT `LICENSE` added: Abe Luther.
+
+### v1.8.0 – Bills & items editor
+- New in-app **Bills & items** editor, opened from **Edit** on the Progress *Bills cleared* card (or
+  **+ Add your monthly bills** when there are no monthly bills yet) and from **⚙️ → Edit bills & items**.
+  Add, edit or delete bills and other items, move an item in/out of the monthly checklist (changing its Type),
+  and edit income, game start date and payment methods — no manual Sheet editing needed.
+- **Risky changes are explained before saving**: deleting/renaming an item with logged entries, joining or
+  leaving the checklist, Type or Due Day changes on used items, and start-date changes show a warning list; the
+  button becomes **Save anyway** and a second tap saves. Past entries are not rewritten; XP, badges, bills and
+  Dashboard are recalculated.
+- **Stale check** in both modes (read-before-write): if another device changed Settings first the save is
+  refused with a **Reload** button. Leaving with unsaved changes needs a second Back tap.
+- Progress shows an **empty-state card** with *Add your monthly bills* when no item is Fixed/Variable.
+- **New actions** `getSettings` / `saveSettings` in Google mode and in the shipped
+  `budget-quest-app/Code.gs`. Apps Script mode needs that `Code.gs` pasted and deployed as a **New version**
+  for the editor; an older deployment shows plain update instructions.
+
+### v1.7.4 – Small-screen and Settings polish
+- Narrow phones (≤ 400 px): slightly smaller top-bar icon buttons, tighter spacing and a smaller sync pill so
+  the title stays readable and the ⚙️ button never gets squeezed, even with a long "Offline · N waiting" pill.
+- The *Test connection* result and the *Copy my Apps Script Sheet* summary in Settings are no longer cleared
+  by a background refresh or the install prompt — only when the connection itself changes (sign out / switch mode).
+- Bigger tap area on the *"I already use an Apps Script URL + key"* link on the setup screen.
+- Dashboard → Custom: picking a From/To date while the previous range is still loading is no longer overwritten
+  by the late response.
+
+### v1.7.3 – Settings page and clearer tab name
+- Settings (connection details, Test connection, Switch mode, Copy my Apps Script Sheet to Google Drive,
+  Sign out / Disconnect) now lives on its own page opened with the **⚙️** button in the top bar, with a back
+  arrow like Search — it is no longer buried at the bottom of the Game tab. The migration success message
+  stays visible on that page after the copy finishes.
+- The **Game** tab is renamed **Progress** (🏆) — same content: level, XP, streak, bills cleared, monthly
+  plan and badges.
+
+### v1.7.2 – Simpler setup screen
+- The setup screen now leads with the single **"Sign in with Google (easiest)"** button. The Apps Script
+  URL + key option is a small underlined link underneath that expands the form when tapped (the pairing
+  link and reconnect-after-key-change behaviour are unchanged). Apps Script mode is still fully available.
+
+### v1.7.1 – Copy your Apps Script Sheet to Google Drive
+- New **"Copy my Apps Script Sheet to Google Drive"** button in Settings (Apps Script mode). It reads the old
+  Sheet through a new read-only `exportAll` Apps Script action, copies Settings + every entry (with Entry ID,
+  Logged At and Old Payee) into the Google-mode spreadsheet, checks the result and switches the app over.
+  The old Sheet is never changed, and running it again skips rows already copied.
+- **Requires the updated `budget-quest-app/Code.gs`** pasted into Apps Script and deployed as a **New
+  version** once. Without it the button shows instructions and changes nothing.
+- `budget-quest-app/Code.gs` is the original `Code.gs` plus the new `exportAll` action; nothing else changed.
+
+### v1.7.0 – Google mode
+- New optional **Google mode**: sign in with Google, the app creates/uses its own "Budget Quest" spreadsheet
+  in your Drive (`drive.file` scope only). `config.js` (from `config.example.js`) must be set first.
+- Both backends sit behind the same `api(action, args)` interface and return identical response shapes;
+  the Apps Script server logic was ported to the browser (`Code.gs` function names are noted in comments).
+- Setup screen with two choices, Settings with open-Sheet / Test connection / Sign out / Switch mode,
+  privacy statement, re-auth banner, service worker never caches Google requests.
+- Offline queue, optimistic edit/delete with rollback, dashboard cache and all dashboard/game features
+  are unchanged.
+
+### v1.6.0 – Dashboard redesign
+- Month / Week / Custom views with ‹ › navigation and a comparison against the previous period.
+- "Everyday spending" (default) vs "All spending". Needs the updated **Code.gs**: replace it in Apps Script, then Deploy → Manage deployments → Edit → **New version**. Without it the app still works and just shows all spending.
+- While a month/week is in progress it compares like for like (1–15 Dec vs 1–15 Nov); switch to "Full month" to compare whole periods.

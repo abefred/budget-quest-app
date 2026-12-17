@@ -1,0 +1,4116 @@
+"use strict";
+/*! Budget Quest · © 2026 Abe Luther · MIT License */
+(function () {
+  const APP_VERSION = "1.9.2";
+  // Public OAuth Client ID for Google mode (safe to ship in client-side code — there is NO client secret).
+  // Read from config.js (gitignored, see config.example.js) so the real client id is not in the repo;
+  // falls back to the placeholder, which keeps Google mode disabled with a friendly message.
+  // Steps are in README.md ("Google mode — Sign in with Google"). Authorise your Netlify URL as a
+  // JavaScript origin. Required APIs: Google Sheets API and Google Drive API.
+  const GOOGLE_CLIENT_ID = String((window.BQ_CONFIG && window.BQ_CONFIG.googleClientId) || "YOUR_GOOGLE_CLIENT_ID.apps.googleusercontent.com").trim();
+  const GOOGLE_SCOPE = "https://www.googleapis.com/auth/drive.file"; // only files this app created — never the broad drive/spreadsheets scopes
+  const K = { cfg: "bq.cfg", queue: "bq.queue", opts: "bq.opts", game: "bq.game", dash: "bq.dash", last: "bq.last", boot: "bq.boot", catCount: "bq.catCount", tab: "bq.tab", view: "bq.view", gschema: "bq.gschema" };
+  const FRESH_MS = 3 * 60 * 1000; // skip background refresh if data is newer than this
+  const TABS = ["log", "dashboard", "game", "search", "settings", "items"]; // "search"/"settings" are overlays from the top bar; "items" is the Bills & items editor
+
+  // ======================= helpers =======================
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const rm = n => "RM " + Number(n || 0).toLocaleString("en-MY", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+  function load(key, fallback) {
+    try { const v = localStorage.getItem(key); return v ? JSON.parse(v) : fallback; } catch (e) { return fallback; }
+  }
+  function save(key, val) {
+    try { localStorage.setItem(key, JSON.stringify(val)); } catch (e) { /* storage full or blocked */ }
+  }
+  function uuid() {
+    if (window.crypto && crypto.randomUUID) return crypto.randomUUID();
+    return "id-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 10);
+  }
+  function toISO(d) {
+    const z = d.getTimezoneOffset() * 60000;
+    return new Date(d - z).toISOString().slice(0, 10);
+  }
+  const todayISO = () => toISO(new Date());
+  const timeLabel = ts => new Date(ts).toLocaleString("en-MY", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
+
+  // ======================= state =======================
+  let cfg = load(K.cfg, null);
+  let opts = load(K.opts, null);
+  let game = load(K.game, null);
+  let queue = load(K.queue, []);
+  let lastUsed = load(K.last, {});
+  let catCount = load(K.catCount, {}); // logged entries per category, for the 3-tile grid
+  let pageIdx = 0;        // which entry card is showing in the Log pager
+  let sheetCard = null;   // the card that opened the "More" category sheet
+  let netFail = false;
+  let tab = "log";
+  let flushing = false;
+  let lastRefresh = Number(load(K.boot, 0)) || 0;
+  let installEvent = null;
+  let inflight = 0;      // API requests currently running (drives the Syncing pill + load bar)
+  let prevTab = "log";   // where the search back arrow returns to
+  let saveLock = false;  // brief lock after Save so a double tap can't save twice
+
+  const offline = () => !navigator.onLine || netFail;
+
+  // ======================= API =======================
+  class ApiError extends Error {
+    constructor(msg, code, status) { super(msg); this.code = code; this.status = status; }
+  }
+
+  // Two interchangeable backends behind one interface:
+  //   - Apps Script mode (cfg.mode is "apps" or missing, which covers existing saved configs)
+  //   - Google mode (cfg.mode === "google": OAuth token + Sheets/Drive REST from the browser)
+  // Both implement the same action names and return the same response shapes as Code.gs API_ACTIONS.
+  const currentMode = () => (cfg && cfg.mode === "google" ? "google" : "apps");
+
+  async function api(action, args, timeoutMs) {
+    if (!cfg) throw new ApiError("Not connected", "no_cfg");
+    inflight++;
+    renderPill();
+    try {
+      if (currentMode() === "google") return await googleBackend.call(action, args, timeoutMs);
+      return await appsScriptCall(action, args, timeoutMs);
+    } finally {
+      inflight--;
+      renderPill();
+    }
+  }
+
+  // The original Apps Script transport, moved behind the backend interface (unchanged behaviour).
+  async function appsScriptCall(action, args, timeoutMs) {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), timeoutMs || 25000);
+    let res;
+    try {
+      // text/plain keeps this a "simple" request, so the browser doesn't send a CORS preflight
+      // (Apps Script can't answer one).
+      res = await fetch(cfg.url, {
+        method: "POST",
+        headers: { "Content-Type": "text/plain;charset=utf-8" },
+        body: JSON.stringify({ key: cfg.key, action: action, args: args || {} }),
+        signal: ctrl.signal,
+        redirect: "follow"
+      });
+    } catch (e) {
+      netFail = true;
+      renderPill();
+      throw new ApiError(e.name === "AbortError" ? "Timed out" : "Network error", "network");
+    } finally {
+      clearTimeout(timer);
+    }
+    let json;
+    try { json = await res.json(); } catch (e) {
+      throw new ApiError("The server sent something unexpected. Is the URL the Web app URL ending in /exec?", "bad_response");
+    }
+    netFail = false;
+    renderPill();
+    if (!json.ok) throw new ApiError(json.error || "Request failed", json.code || "server");
+    return json.data;
+  }
+
+  function friendlyError(e) {
+    if (e.code === "unauthorized") return "That API key doesn't match. Copy it again from the Apps Script log (run setupApiKey).";
+    if (e.code === "network") return currentMode() === "google"
+      ? "Couldn't reach Google. Check you're online and try again."
+      : "Couldn't reach the API. Check the URL ends in /exec, the deployment access is set to Anyone, and you're online.";
+    if (e.code === "reauth") return "Your Google sign-in expired. Tap \"Sign in again\" to continue. Anything waiting to sync is kept.";
+    if (e.code === "permission") return "Google refused access. Check the Sheet still exists in your Drive and try signing in again.";
+    if (e.code === "quota") return "Google's quota limit was reached. Wait a minute and try again.";
+    if (e.code === "not_found") return "Your Budget Quest spreadsheet was deleted or can't be accessed. Sign out and sign in again to find or create it.";
+    return e.message || "Something went wrong.";
+  }
+
+  // Returns true if the error was an auth problem and the UI is now asking for a reconnect.
+  function handleAuth(e) {
+    if (e && e.code === "reauth") {
+      showReauth();
+      return true;
+    }
+    if (e && (e.code === "unauthorized" || e.code === "no_key")) {
+      showSetup("Your API key was rejected. Enter the current key to continue. Anything waiting to sync is kept.");
+      return true;
+    }
+    return false;
+  }
+
+  // Google mode banner: shown when the in-memory token expired and silent refresh failed.
+  // The popup is only opened from the "Sign in again" button (a real user gesture).
+  function showReauth() {
+    if (currentMode() !== "google") return;
+    const bar = $("reauthBar");
+    if (bar) bar.hidden = false;
+  }
+  function hideReauth() {
+    const bar = $("reauthBar");
+    if (bar) bar.hidden = true;
+  }
+  function clearDashCache() {
+    try { localStorage.removeItem(K.dash); } catch (e) {}
+    justSaved = [];
+    dash.rows = [];
+    dash.ts = 0;
+    dash.loaded = false;
+    dash.stale = false;
+  }
+
+  // ======================= Google mode: Code.gs logic ported to the browser =======================
+  // Google mode creates a spreadsheet in the user's own Drive and reads/writes it directly through
+  // the Google Sheets API (v4) and Drive API (v3). Everything in this section is a faithful
+  // JavaScript port of the Apps Script server in Code.gs: each function names the Code.gs function
+  // it comes from, and the response shapes are identical, so the UI cannot tell the backends apart.
+
+  // --- Layout + game constants (same values as Code.gs) ---
+  const SHEET_NAME = "Expense Log";
+  const SETTINGS_SHEET = "Settings";
+  const LOG_HEADERS = [
+    "Date", "Category", "Expense Item", "Description",
+    "Payment Method", "Amount (RM)", "Old Payee", "Logged At", "Entry ID"
+  ];
+  const SCHEMA_VERSION = "v2"; // Code.gs SCHEMA_VERSION
+
+  // Port of Code.gs XP rules
+  const XP = {
+    LOG: 5,            // every expense you log
+    SAME_DAY: 5,       // bonus when you log it on the day it happened
+    BILL_ON_TIME: 50,  // monthly bill logged on/before its due day
+    BILL_LATE: 25,     // monthly bill logged after its due day
+    PERIODIC: 40,      // periodic bill (tax, insurance, road tax...) logged
+    MONTH_CHEST: 200,  // every monthly bill logged in a month
+    STREAK_WEEK: 50    // each full 7 days of logging in a row
+  };
+
+  // Port of Code.gs LEVEL_TITLES
+  const LEVEL_TITLES = [
+    "Rookie Logger", "Penny Pincher", "Budget Apprentice", "Bill Slayer",
+    "Balanced Spender", "Cashflow Ninja", "Zen Master"
+  ];
+
+  // Port of Code.gs BADGES
+  const BADGES = [
+    { id: "first_log",   icon: "🌱", name: "First Log",         desc: "Log your first expense" },
+    { id: "streak7",     icon: "🔥", name: "7-Day Streak",      desc: "Log 7 days in a row" },
+    { id: "streak30",    icon: "🏆", name: "30-Day Streak",     desc: "Log 30 days in a row" },
+    { id: "same_day_10", icon: "⚡", name: "Same-Day Logger",   desc: "Log 10 expenses on the day they happen" },
+    { id: "responsible", icon: "🛡️", name: "Responsible Adult", desc: "Log every monthly bill in one month" }
+  ];
+
+  // Starter Settings for a NEW Google sheet. Generic on purpose: no personal data lives in this public file.
+  // [Type, Category, Expense Item, Budget (RM/month), Due Day]
+  const SEED_ITEMS = [
+    ["Fixed", "Housing", "Rent / Mortgage", 0, ""],
+    ["Fixed", "Loans", "Loan Repayment", 0, ""],
+    ["Fixed", "Utilities", "Internet", 0, ""],
+    ["Variable", "Utilities", "Electricity", 0, ""],
+    ["Variable", "Utilities", "Water", 0, ""],
+    ["Variable", "Credit Cards", "Credit Card", 0, ""],
+    ["Periodic", "Insurance", "Insurance", 0, ""],
+    ["Periodic", "Vehicle", "Road Tax & Servicing", 0, ""],
+    ["Everyday", "Food & Dining", "Groceries", 0, ""],
+    ["Everyday", "Food & Dining", "Dining Out", 0, ""],
+    ["Everyday", "Transport", "Fuel, Tolls & Parking", 0, ""],
+    ["Everyday", "Health & Fitness", "Health & Medical", 0, ""],
+    ["Everyday", "Lifestyle", "Subscriptions", 0, ""],
+    ["Everyday", "Lifestyle", "Shopping & Personal", 0, ""],
+    ["Everyday", "Misc", "Family & Misc", 0, ""],
+    ["Transfer", "Transfers", "Top-up / Move Money", 0, ""]
+  ];
+
+  // Default payment methods for a new Google sheet (generic).
+  const DEFAULT_METHODS = ["Cash", "Debit Card", "Credit Card", "Online Banking", "E-Wallet", "Other"];
+
+  // Port of Code.gs ITEM_TYPES
+  const ITEM_TYPES = ["Fixed", "Variable", "Periodic", "Everyday", "Transfer"];
+
+  // Port of Code.gs seedExtras_ help text (Settings!A3)
+  const SETTINGS_NOTE = "This tab drives the whole app: the form dropdowns, the dashboard and the game all read from it. " +
+    "Add a row to add an item (Category groups it in the form). Only entries on/after the start date earn XP. " +
+    "Types: Fixed + Variable = monthly bills (Bills Cleared), Periodic = paid now and then, Everyday = daily spending, Transfer = moving your own money (not counted as spending).";
+
+  // Port of Code.gs STALE_MSG
+  const STALE_MSG = "This entry changed or moved in the Sheet. Refresh the page and try again.";
+
+  // Port of Code.gs SETTINGS_STALE_MSG
+  const SETTINGS_STALE_MSG = "Settings were changed on another device. Reload them and try again.";
+
+  // --- Value helpers (Sheets API values <-> Apps Script getValues() values) ---
+
+  // Port of Code.gs fmt_ (yyyy-MM-dd in the spreadsheet's time zone; only that pattern is used).
+  function fmt_(d, f) {
+    const tz = sheetTz_();
+    try {
+      const parts = new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(d);
+      const o = {};
+      parts.forEach(p => { o[p.type] = p.value; });
+      return o.year + "-" + o.month + "-" + o.day;
+    } catch (e) { return toISO(d); }
+  }
+
+  // Sheets date cells come back as serial numbers (days since 1899-12-30, wall-clock in the sheet's
+  // time zone). Format the wall-clock date directly (as pseudo-UTC) so the day can never shift.
+  function serialToDateStr_(n) {
+    const d = new Date(Math.round((n - 25569) * 86400000));
+    const p2 = x => (x < 10 ? "0" : "") + x;
+    return d.getUTCFullYear() + "-" + p2(d.getUTCMonth() + 1) + "-" + p2(d.getUTCDate());
+  }
+
+  // Port of Code.gs cellDate_ (Date or text; Google mode also sees date cells as serial numbers).
+  function cellDate_(v) {
+    if (v instanceof Date) return fmt_(v, "yyyy-MM-dd");
+    if (typeof v === "number" && isFinite(v)) return serialToDateStr_(v);
+    return String(v || "").slice(0, 10);
+  }
+
+  // Port of Code.gs loggedDate value: Apps Script checks `r[7] instanceof Date`, which is only true
+  // for real date cells. In Google mode those are Date objects (in-memory writes) or serials (reads).
+  function loggedDateOf_(v) {
+    if (v instanceof Date) return isNaN(v.getTime()) ? "" : fmt_(v, "yyyy-MM-dd");
+    if (typeof v === "number" && isFinite(v)) return serialToDateStr_(v);
+    // Text fallback (Sheets may keep a Logged At value as text): "yyyy-MM-dd HH:mm:ss" is already
+    // sheet wall-clock time; an ISO string with a zone is converted to the sheet's time zone.
+    if (typeof v === "string") {
+      const t = v.trim();
+      if (/^\d{4}-\d{2}-\d{2}$/.test(t) || /^\d{4}-\d{2}-\d{2}[ ]\d{2}:\d{2}/.test(t)) return t.slice(0, 10);
+      if (/^\d{4}-\d{2}-\d{2}T.*(Z|[+-]\d{2}:?\d{2})$/.test(t)) {
+        const d = new Date(t);
+        if (!isNaN(d.getTime())) return fmt_(d, "yyyy-MM-dd");
+      }
+    }
+    return "";
+  }
+
+  // Sheet wall-clock "yyyy-MM-dd HH:mm:ss" in the spreadsheet's time zone. Sheets reliably parses
+  // this as a date-time (USER_ENTERED), and it stays correct even if it is kept as text.
+  function wallString_(d) {
+    const tz = sheetTz_();
+    try {
+      const parts = new Intl.DateTimeFormat("en-CA", { timeZone: tz, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" }).formatToParts(d);
+      const o = {};
+      parts.forEach(p => { o[p.type] = p.value; });
+      return o.year + "-" + o.month + "-" + o.day + " " + o.hour + ":" + o.minute + ":" + o.second;
+    } catch (e) { return d.toISOString().slice(0, 19).replace("T", " "); }
+  }
+
+  // Port of Code.gs round2_
+  function round2_(n) { return Math.round(n * 100) / 100; }
+
+  function padRow_(row, cols) {
+    const out = [];
+    for (let i = 0; i < cols; i++) out.push(row && row[i] != null ? row[i] : "");
+    return out;
+  }
+  function padGrid_(rows, cols) { return (rows || []).map(r => padRow_(r, cols)); }
+  function colLetter_(n) {
+    let s = "";
+    while (n > 0) { const m = (n - 1) % 26; s = String.fromCharCode(65 + m) + s; n = Math.floor((n - 1) / 26); }
+    return s;
+  }
+  // USER_ENTERED parses text that starts with = + - @ as a formula; a leading apostrophe forces
+  // plain text (the apostrophe itself is not stored), matching how Apps Script setValues writes strings.
+  function txt_(v) { return typeof v === "string" && v !== "" && /^[=+\-@]/.test(v) ? "'" + v : v; }
+  function toSheetRow_(row) {
+    return row.map(v => {
+      if (v instanceof Date) return wallString_(v); // sheet-time-zone wall string; Sheets parses it as a date-time
+      return txt_(v);
+    });
+  }
+
+  // --- Game engine (pure functions, ported from Code.gs) ---
+
+  // Port of Code.gs xpForLevel_
+  function xpForLevel_(n) {
+    return 100 * n * (n - 1); // XP needed to reach level n: L2=200, L3=600, L4=1200 ...
+  }
+
+  // Port of Code.gs levelFor_
+  function levelFor_(xp) {
+    let n = 1;
+    while (xp >= xpForLevel_(n + 1)) n++;
+    return n;
+  }
+
+  // Port of Code.gs dayNum_
+  function dayNum_(s) {
+    return Math.floor(Date.UTC(+s.slice(0, 4), +s.slice(5, 7) - 1, +s.slice(8, 10)) / 86400000);
+  }
+
+  // Port of Code.gs monthsBetween_
+  function monthsBetween_(startMonth, endMonth) {
+    const out = [];
+    let y = +startMonth.slice(0, 4), m = +startMonth.slice(5, 7);
+    const ey = +endMonth.slice(0, 4), em = +endMonth.slice(5, 7);
+    while (y < ey || (y === ey && m <= em)) {
+      out.push(y + "-" + (m < 10 ? "0" + m : m));
+      m++;
+      if (m > 12) { m = 1; y++; }
+    }
+    return out;
+  }
+
+  // Port of Code.gs streakInfo_
+  function streakInfo_(days, todayStr) {
+    const nums = days.map(dayNum_);
+    const today = dayNum_(todayStr);
+    let longest = 0, run = 0, prev = null, weeks = 0, current = 0;
+    for (let i = 0; i < nums.length; i++) {
+      if (prev !== null && nums[i] === prev + 1) {
+        run++;
+      } else {
+        weeks += Math.floor(run / 7);
+        run = 1;
+      }
+      prev = nums[i];
+      if (run > longest) longest = run;
+    }
+    weeks += Math.floor(run / 7);
+    if (nums.length && (prev === today || prev === today - 1)) current = run;
+    return { current: current, longest: longest, weekBonuses: weeks };
+  }
+
+  // Port of Code.gs computeGame_ (identical XP, bills, chest, badges and plan maths)
+  function computeGame_(allRows, st, todayStr) {
+    const itemMap = {};
+    st.items.forEach(i => { itemMap[i.item] = i; });
+    const isTransferRow = r => !!(itemMap[r.item] && itemMap[r.item].type === "Transfer");
+    // ignore future-dated entries, and transfers (moving your own money is not spending, no XP)
+    const rows = allRows.filter(r => r.date <= todayStr && !isTransferRow(r));
+    const bills = st.items.filter(i => i.type === "Fixed" || i.type === "Variable");
+
+    const startStr = st.startStr;
+    const eligible = rows.filter(r => r.date >= startStr);
+    const parts = { logging: 0, sameDay: 0, bills: 0, periodic: 0, chests: 0, streak: 0 };
+
+    // 1) logging + same-day bonus
+    let sameDayCount = 0;
+    eligible.forEach(r => {
+      parts.logging += XP.LOG;
+      if (r.loggedDate && r.loggedDate === r.date) {
+        parts.sameDay += XP.SAME_DAY;
+        sameDayCount++;
+      }
+    });
+
+    // 2) first entry per (month, item) earns bill XP
+    const seen = {};
+    eligible.slice().sort((a, b) => a.date.localeCompare(b.date)).forEach(r => {
+      const it = itemMap[r.item];
+      if (!it) return;
+      const key = r.date.slice(0, 7) + "|" + r.item;
+      if (seen[key]) return;
+      seen[key] = true;
+      if (it.type === "Periodic") {
+        parts.periodic += XP.PERIODIC;
+      } else if (it.type === "Fixed" || it.type === "Variable") {
+        const day = +r.date.slice(8, 10);
+        const onTime = !it.dueDay || day <= it.dueDay;
+        parts.bills += onTime ? XP.BILL_ON_TIME : XP.BILL_LATE;
+      }
+    });
+
+    // 3) month chest: every monthly bill has an entry in that month (months from game start onward)
+    const thisMonth = todayStr.slice(0, 7);
+    let chestMonths = 0;
+    if (bills.length > 0) {
+      monthsBetween_(startStr.slice(0, 7), thisMonth).forEach(month => {
+        const done = bills.every(b => rows.some(r => r.item === b.item && r.date.slice(0, 7) === month));
+        if (done) chestMonths++;
+      });
+    }
+    parts.chests = chestMonths * XP.MONTH_CHEST;
+
+    // 4) logging streak (by entry date)
+    const days = Array.from(new Set(eligible.map(r => r.date))).sort();
+    const sk = streakInfo_(days, todayStr);
+    parts.streak = sk.weekBonuses * XP.STREAK_WEEK;
+
+    const xp = parts.logging + parts.sameDay + parts.bills + parts.periodic + parts.chests + parts.streak;
+    const level = levelFor_(xp);
+    const curFloor = xpForLevel_(level);
+    const nextFloor = xpForLevel_(level + 1);
+
+    // This month's bill tracker (status view, ignores game start date)
+    const todayDay = +todayStr.slice(8, 10);
+    const billItems = bills.map(b => {
+      const hits = rows.filter(r => r.item === b.item && r.date.slice(0, 7) === thisMonth);
+      const paid = hits.reduce((s, r) => s + r.amount, 0);
+      const first = hits.length ? hits.map(h => h.date).sort()[0] : "";
+      let status = "pending";
+      if (hits.length) {
+        status = (!b.dueDay || +first.slice(8, 10) <= b.dueDay) ? "paid" : "late";
+      } else if (b.dueDay && todayDay > b.dueDay) {
+        status = "overdue";
+      } else if (b.dueDay && b.dueDay - todayDay <= 3) {
+        status = "due-soon";
+      }
+      return {
+        item: b.item, category: b.category, budget: b.budget, dueDay: b.dueDay,
+        paid: round2_(paid), date: first, status: status
+      };
+    });
+    const cleared = billItems.filter(i => i.status === "paid" || i.status === "late").length;
+    const chestEarnedThisMonth = bills.length > 0 && cleared === bills.length;
+
+    // Badges
+    const earnedIds = {
+      first_log: eligible.length >= 1,
+      streak7: sk.longest >= 7,
+      streak30: sk.longest >= 30,
+      same_day_10: sameDayCount >= 10,
+      responsible: chestMonths >= 1
+    };
+    const badges = BADGES.map(b => ({
+      id: b.id, icon: b.icon, name: b.name, desc: b.desc, earned: !!earnedIds[b.id]
+    }));
+
+    // Monthly plan summary from Settings
+    let plannedOutflow = 0, everydayBudget = 0;
+    st.items.forEach(i => {
+      if (i.type === "Transfer") return;
+      plannedOutflow += i.budget;
+      if (i.type === "Everyday") everydayBudget += i.budget;
+    });
+    const y = +todayStr.slice(0, 4), m = +todayStr.slice(5, 7);
+    const daysInMonth = new Date(Date.UTC(y, m, 0)).getUTCDate();
+
+    return {
+      xp: xp,
+      level: level,
+      title: LEVEL_TITLES[Math.min(level - 1, LEVEL_TITLES.length - 1)],
+      levelStartXp: curFloor,
+      nextLevelXp: nextFloor,
+      streak: { current: sk.current, longest: sk.longest },
+      breakdown: parts,
+      badges: badges,
+      bills: {
+        month: thisMonth,
+        cleared: cleared,
+        total: bills.length,
+        chestEarned: chestEarnedThisMonth,
+        chestXp: XP.MONTH_CHEST,
+        items: billItems
+      },
+      plan: {
+        income: st.income,
+        plannedOutflow: round2_(plannedOutflow),
+        plannedSurplus: round2_(st.income - plannedOutflow),
+        everydayBudget: round2_(everydayBudget),
+        everydayPerDay: round2_(everydayBudget / daysInMonth)
+      },
+      startStr: startStr
+    };
+  }
+
+  // --- Settings + log reads (async, ported from Code.gs) ---
+
+  // Port of Code.gs ensureSettings_ (and seedExtras_): creates the Settings tab with the seed rows.
+  async function ensureSettings_() {
+    const meta = await sheetMeta_();
+    if (meta.sheets[SETTINGS_SHEET]) return meta.sheets[SETTINGS_SHEET];
+    const res = await sheetsBatchUpdate_([{ addSheet: { properties: { title: SETTINGS_SHEET, gridProperties: { frozenRowCount: 4, columnCount: 7 } } } }]);
+    const p = res && res.replies && res.replies[0] && res.replies[0].addSheet && res.replies[0].addSheet.properties;
+    const info = { sheetId: p ? p.sheetId : 0, columnCount: 7 };
+    meta.sheets[SETTINGS_SHEET] = info;
+    await writeSettingsSeed_();
+    return info;
+  }
+
+  // Port of Code.gs seedExtras_: help note + Payment Methods list (formatting/validation is Sheets-only).
+  async function seedExtras_() {
+    await sheetUpdate_(`'${SETTINGS_SHEET}'!A3`, [[SETTINGS_NOTE]], "RAW");
+    await sheetUpdate_(`'${SETTINGS_SHEET}'!G4`, [["Payment Methods"]], "RAW");
+    await sheetUpdate_(`'${SETTINGS_SHEET}'!G5:G${4 + DEFAULT_METHODS.length}`, DEFAULT_METHODS.map(m => [m]), "RAW");
+  }
+
+  // Seed rows for a new Settings tab: byte-for-byte the same cells Code.gs ensureSettings_/seedExtras_ write.
+  async function writeSettingsSeed_() {
+    const grid = [];
+    grid.push(["Monthly Net Income (RM)", 0]);
+    grid.push(["Game Start Date", fmt_(new Date(), "yyyy-MM-dd")]);
+    grid.push([SETTINGS_NOTE]);
+    grid.push(["Type", "Category", "Expense Item", "Budget (RM / month)", "Due Day (1-31, blank = any day)", "", "Payment Methods"]);
+    SEED_ITEMS.forEach(r => grid.push(r.slice()));
+    DEFAULT_METHODS.forEach((m, i) => {
+      const ri = 4 + i;
+      while (grid.length <= ri) grid.push([]);
+      grid[ri] = padRow_(grid[ri], 7);
+      grid[ri][6] = m;
+    });
+    const n = Math.max(grid.length, 4 + DEFAULT_METHODS.length);
+    const values = [];
+    for (let i = 0; i < n; i++) values.push(padRow_(grid[i], 7));
+    await sheetUpdate_(`'${SETTINGS_SHEET}'!A1:G${n}`, values, "USER_ENTERED");
+  }
+
+  // Port of Code.gs readSettings_: one read of the Settings tab (income, start date, items, methods).
+  async function readSettings_() {
+    await ensureSettings_();
+    let vals = padGrid_(await readGrid_(SETTINGS_SHEET, 7), 7);
+    while (vals.length < 5) vals.push(padRow_([], 7));
+    if (!vals[3][6]) { // older Settings tab without the Payment Methods column: upgrade once
+      await seedExtras_();
+      vals = padGrid_(await readGrid_(SETTINGS_SHEET, 7), 7);
+      while (vals.length < 5) vals.push(padRow_([], 7));
+    }
+
+    const income = Number(vals[0][1]) || 0;
+    let startStr = cellDate_(vals[1][1]);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(startStr)) startStr = fmt_(new Date(), "yyyy-MM-dd");
+
+    const items = [];
+    const methods = [];
+    for (let i = 4; i < vals.length; i++) {
+      const r = vals[i];
+      if (r[2]) {
+        items.push({
+          type: String(r[0]).trim(),
+          category: String(r[1]).trim(),
+          item: String(r[2]).trim(),
+          budget: Number(r[3]) || 0,
+          dueDay: Number(r[4]) || 0
+        });
+      }
+      const m = String(r[6]).trim();
+      if (m) methods.push(m);
+    }
+    return { income, startStr, items, methods: methods.length ? methods : DEFAULT_METHODS.slice() };
+  }
+
+  // Port of Code.gs formOptionsFrom_ (including the item -> type map `types`)
+  function formOptionsFrom_(st) {
+    const order = [];
+    const byCat = {};
+    st.items.forEach(i => {
+      if (!i.category) return;
+      if (!byCat[i.category]) { byCat[i.category] = []; order.push(i.category); }
+      if (byCat[i.category].indexOf(i.item) === -1) byCat[i.category].push(i.item);
+    });
+    const types = {};
+    st.items.forEach(i => { if (i.item && i.type) types[i.item] = i.type; });
+    return {
+      categories: order.map(name => ({ name: name, items: byCat[name] })),
+      methods: st.methods,
+      transfers: st.items.filter(i => i.type === "Transfer").map(i => i.item),
+      types: types
+    };
+  }
+
+  // Port of Code.gs getFormOptions
+  async function getFormOptions_() {
+    return formOptionsFrom_(await readSettings_());
+  }
+
+  // --- Settings editor (port of Code.gs itemUsage_ / settingsKey_ / normalizeSettings_ /
+  //     getSettings_ / saveSettings_) ---
+
+  // Port of Code.gs itemUsage_: counts logged entries per Expense Item name.
+  function itemUsage_(rows) {
+    const usage = {};
+    rows.forEach(r => {
+      const name = String(r.item || "").trim();
+      if (name) usage[name] = (usage[name] || 0) + 1;
+    });
+    return usage;
+  }
+
+  // Port of Code.gs settingsKey_: canonical text for a Settings value (stale check).
+  function settingsKey_(st) {
+    st = st || {};
+    return JSON.stringify({
+      income: round2_(Number(st.income) || 0),
+      startStr: String(st.startStr || ""),
+      items: (st.items || []).map(i => [
+        String(i.type || "").trim(),
+        String(i.category || "").trim(),
+        String(i.item || "").trim(),
+        round2_(Number(i.budget) || 0),
+        Number(i.dueDay) || 0
+      ]),
+      methods: (st.methods || []).map(m => String(m || "").trim()).filter(Boolean)
+    });
+  }
+
+  // Port of Code.gs normalizeSettings_: validates and tidies the editor's working copy.
+  // Throws an Error with a user-facing message when something is wrong.
+  function normalizeSettings_(s) {
+    if (!s || typeof s !== "object") throw new Error("Settings are missing.");
+    const incomeRaw = s.income == null ? "" : String(s.income).trim();
+    if (incomeRaw === "") throw new Error("Monthly net income is required (enter 0 to skip it).");
+    const income = Number(incomeRaw);
+    if (!isFinite(income) || income < 0) throw new Error("Monthly net income must be 0 or more.");
+    const startStr = String(s.startStr || "").trim();
+    const sm = /^(\d{4})-(\d{2})-(\d{2})$/.exec(startStr);
+    const sd = sm ? new Date(Date.UTC(+sm[1], +sm[2] - 1, +sm[3])) : null;
+    const startOk = !!sd && sd.getUTCFullYear() === +sm[1] && sd.getUTCMonth() + 1 === +sm[2] && sd.getUTCDate() === +sm[3];
+    if (!startOk) throw new Error("Enter a valid game start date (YYYY-MM-DD).");
+    const rawItems = Array.isArray(s.items) ? s.items : [];
+    if (!rawItems.length) throw new Error("Add at least one item.");
+    if (rawItems.length > 500) throw new Error("Too many items (500 max).");
+    const items = [];
+    const seen = {};
+    rawItems.forEach((it, idx) => {
+      const n = idx + 1;
+      const type = String((it && it.type) || "").trim();
+      if (ITEM_TYPES.indexOf(type) === -1) throw new Error("Item " + n + ": pick a Type (" + ITEM_TYPES.join(", ") + ").");
+      const category = String((it && it.category) || "").trim();
+      if (!category) throw new Error("Item " + n + ": Category is required.");
+      const item = String((it && it.item) || "").trim();
+      if (!item) throw new Error("Item " + n + ": Expense Item name is required.");
+      const key = item.toLowerCase();
+      if (seen[key]) throw new Error('There are two items called "' + item + '". Item names must be unique.');
+      seen[key] = true;
+      const budget = it && it.budget !== "" && it.budget != null ? Number(it.budget) : 0;
+      if (!isFinite(budget) || budget < 0) throw new Error('"' + item + '": Budget must be 0 or more.');
+      const ddRaw = it && it.dueDay !== "" && it.dueDay != null ? it.dueDay : 0;
+      const dueDay = Number(ddRaw);
+      if (!isFinite(dueDay) || Math.floor(dueDay) !== dueDay || dueDay < 0 || dueDay > 31) {
+        throw new Error('"' + item + '": Due day must be a whole number from 1 to 31, or blank.');
+      }
+      items.push({ type: type, category: category, item: item, budget: round2_(budget), dueDay: dueDay });
+    });
+    const rawMethods = Array.isArray(s.methods) ? s.methods : [];
+    const methods = [];
+    const mseen = {};
+    rawMethods.forEach(m => {
+      const name = String(m == null ? "" : m).trim();
+      if (!name) return;
+      const mk = name.toLowerCase();
+      if (mseen[mk]) return; // duplicate names collapse to one
+      mseen[mk] = true;
+      methods.push(name);
+    });
+    if (!methods.length) throw new Error("Add at least one payment method.");
+    if (methods.length > 50) throw new Error("Too many payment methods (50 max).");
+    return { income: round2_(income), startStr: startStr, items: items, methods: methods };
+  }
+
+  // Port of Code.gs getSettings_.
+  async function getSettings_() {
+    const st = await readSettings_();
+    const rows = await readLog_();
+    return { settings: st, usage: itemUsage_(rows) };
+  }
+
+  // Port of Code.gs saveSettings_. Read-before-write: Settings are re-read and compared with what
+  // this device opened; if another device changed them first nothing is written (STALE_MSG).
+  // No server lock in Google mode, but all writes go in ONE values:batchUpdate request so the
+  // Sheet sees them together. Two devices saving in the exact same instant can still race (later wins).
+  async function saveSettings_(a) {
+    let next;
+    try {
+      next = normalizeSettings_(a && a.settings);
+    } catch (err) {
+      return { ok: false, message: err && err.message ? err.message : String(err) };
+    }
+    await ensureSettings_();
+    const cur = await readSettings_();
+    if (settingsKey_(cur) !== settingsKey_(a && a.expected)) {
+      return { ok: false, stale: true, message: SETTINGS_STALE_MSG };
+    }
+    // Rewrite the editable cells: B1 income, B2 start date and the item/payment block A5:G..
+    // Row 3 (help note) and row 4 (headers) stay. The block is written in full so old rows are cleared.
+    const oldGrid = padGrid_(await readGrid_(SETTINGS_SHEET, 7), 7);
+    const oldBlock = Math.max(oldGrid.length - 4, cur.items.length, cur.methods.length, 1);
+    const blockRows = Math.max(oldBlock, next.items.length, next.methods.length, 1);
+    const grid = [];
+    for (let i = 0; i < blockRows; i++) {
+      const it = next.items[i];
+      const m = next.methods[i];
+      grid.push([
+        it ? it.type : "",
+        it ? it.category : "",
+        it ? it.item : "",
+        it ? it.budget : "",
+        it && it.dueDay ? it.dueDay : "",
+        "",
+        m || ""
+      ]);
+    }
+    await valuesBatchUpdate_([
+      { range: `'${SETTINGS_SHEET}'!B1`, values: [[next.income]] },
+      { range: `'${SETTINGS_SHEET}'!B2`, values: [[next.startStr]] },
+      { range: `'${SETTINGS_SHEET}'!A5:G${4 + blockRows}`, values: grid.map(toSheetRow_) }
+    ], "USER_ENTERED");
+    const st = await readSettings_();
+    return {
+      ok: true,
+      settings: st,
+      options: formOptionsFrom_(st),
+      game: computeGame_(await readLog_(), st, fmt_(new Date(), "yyyy-MM-dd"))
+    };
+  }
+
+  // Port of Code.gs logRowsFrom_: raw sheet rows (A..H+) -> compact rows for the game engine.
+  function logRowsFrom_(data) {
+    const rows = [];
+    data.forEach(r => {
+      const date = cellDate_(r[0]);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return;
+      rows.push({
+        date: date,
+        item: String(r[2] || "").trim(),
+        amount: Number(r[5]) || 0,
+        loggedDate: loggedDateOf_(r[7])
+      });
+    });
+    return rows;
+  }
+
+  // Port of Code.gs readLog_
+  async function readLog_() {
+    const meta = await sheetMeta_();
+    const sh = meta.sheets[SHEET_NAME];
+    if (!sh) return [];
+    const cols = Math.min(8, sh.columnCount || 26);
+    const data = await readGrid_(SHEET_NAME, cols);
+    if (data.length < 2) return [];
+    return logRowsFrom_(data.slice(1));
+  }
+
+  // Port of Code.gs bootstrap_: one round trip on app start (form options + game state).
+  async function bootstrap_() {
+    const st = await readSettings_();
+    const rows = await readLog_();
+    return { options: formOptionsFrom_(st), game: computeGame_(rows, st, fmt_(new Date(), "yyyy-MM-dd")), serverTime: new Date().toISOString() };
+  }
+
+  // Port of Code.gs getGameState / buildState_
+  async function getGameState_() {
+    return computeGame_(await readLog_(), await readSettings_(), fmt_(new Date(), "yyyy-MM-dd"));
+  }
+
+  // --- Dashboard data (port of Code.gs getExpensesInRange) ---
+  async function getExpensesInRange_(startDateStr, endDateStr) {
+    const meta = await sheetMeta_();
+    if (!meta.sheets[SHEET_NAME]) return { ok: true, rows: [] };
+    const cols = Math.min(7, meta.sheets[SHEET_NAME].columnCount || 26);
+    const data = await readGrid_(SHEET_NAME, cols);
+    if (data.length < 2) return { ok: true, rows: [] };
+
+    const rows = [];
+    for (let i = 1; i < data.length; i++) {
+      const rawDate = data[i][0];
+      if (!rawDate) continue;
+      const dateStr = cellDate_(rawDate);
+      if (dateStr >= startDateStr && dateStr <= endDateStr) {
+        rows.push({
+          row: i + 1,
+          date: dateStr,
+          category: String(data[i][1] || "Uncategorized"),
+          expenseItem: String(data[i][2] || ""),
+          description: String(data[i][3] || ""),
+          method: String(data[i][4] || ""),
+          amount: Number(data[i][5]) || 0
+        });
+      }
+    }
+    return { ok: true, rows };
+  }
+
+  // --- Search (port of Code.gs searchRows_ / searchExpenses) ---
+  const MONTH_NAMES = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
+  const SEARCH_LIMIT = 100;
+
+  // Port of Code.gs searchRows_: every word must match somewhere in the row (AND); 100 result cap.
+  function searchRows_(rows, query) {
+    const q = String(query || "").trim().toLowerCase();
+    if (q.length < 2) return { ok: true, rows: [], total: 0, sum: 0, truncated: false, tooShort: true };
+
+    const terms = q.split(/\s+/);
+    const hits = rows.filter(r => {
+      const month = MONTH_NAMES[+r.date.slice(5, 7) - 1] || "";
+      const hay = [
+        r.date, month + " " + r.date.slice(0, 4), r.category, r.expenseItem,
+        r.description, r.method, r.amount.toFixed(2)
+      ].join(" | ").toLowerCase();
+      return terms.every(t => hay.indexOf(t) !== -1);
+    });
+
+    hits.sort((a, b) => b.date.localeCompare(a.date));
+    const sum = hits.reduce((s, r) => s + r.amount, 0);
+    return {
+      ok: true,
+      rows: hits.slice(0, SEARCH_LIMIT),
+      total: hits.length,
+      sum: round2_(sum),
+      truncated: hits.length > SEARCH_LIMIT
+    };
+  }
+
+  // Port of Code.gs searchExpenses
+  async function searchExpenses_(query) {
+    const meta = await sheetMeta_();
+    const sh = meta.sheets[SHEET_NAME];
+    if (!sh) return searchRows_([], query);
+    const cols = Math.min(7, sh.columnCount || 26);
+    const data = await readGrid_(SHEET_NAME, cols);
+    if (data.length < 2) return searchRows_([], query);
+    const rows = [];
+    for (let i = 1; i < data.length; i++) {
+      const r = data[i];
+      const date = cellDate_(r[0]);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) continue;
+      rows.push({
+        row: i + 1,
+        date: date,
+        category: String(r[1] || ""),
+        expenseItem: String(r[2] || ""),
+        description: String(r[3] || ""),
+        method: String(r[4] || ""),
+        amount: Number(r[5]) || 0
+      });
+    }
+    return searchRows_(rows, query);
+  }
+
+  // --- Saving (port of Code.gs rowMatches_ / validEntry_ / parseLoggedAt_ / appendExpensesImpl_) ---
+
+  // Port of Code.gs rowMatches_: confirms the sheet row is still the entry the page opened
+  // (rows shift if others are deleted).
+  function rowMatches_(cur, original) {
+    if (!cur || !original) return false;
+    return cellDate_(cur[0]) === String(original.date) &&
+      String(cur[2]).trim() === String(original.expenseItem).trim() &&
+      round2_(Number(cur[5]) || 0) === round2_(Number(original.amount) || 0);
+  }
+
+  // Port of Code.gs validEntry_
+  function validEntry_(r) {
+    return !!(r && /^\d{4}-\d{2}-\d{2}$/.test(String(r.date || "")) && String(r.category || "").trim() &&
+      String(r.expenseItem || "").trim() && parseFloat(r.amount) > 0);
+  }
+
+  // Port of Code.gs parseLoggedAt_: the phone stamps when Save was pressed; reject nonsense
+  // (in the future, or more than 45 days old).
+  function parseLoggedAt_(v, now) {
+    const d = v ? new Date(v) : null;
+    if (!d || isNaN(d.getTime())) return now;
+    if (d.getTime() > now.getTime() + 5 * 60 * 1000) return now;
+    if (d.getTime() < now.getTime() - 45 * 24 * 3600 * 1000) return now;
+    return d;
+  }
+
+  // Port of Code.gs appendExpensesImpl_.
+  //
+  // Concurrency without a server lock (Apps Script used LockService):
+  //  - Appends use the Sheets API "values.append", a single atomic request on Google's side, so two
+  //    devices saving at the same moment both get rows added after the end of the log; neither
+  //    overwrites the other.
+  //  - Duplicate protection reads column I first: a client entry id that is already present is
+  //    reported as accepted and nothing is written (retries after a lost response never duplicate).
+  //    Two devices sending the SAME id in the exact same few milliseconds could both pass that
+  //    check because there is no conditional write; the window is tiny and every later retry sees it.
+  //  - update/delete do a fresh read-before-write (rowMatches_): if another device changed or moved
+  //    the row first, the write is refused with STALE_MSG and the app rolls back the optimistic
+  //    change and shows that message.
+  async function appendExpensesImpl_(payload) {
+    let meta = await sheetMeta_();
+    let sh = meta.sheets[SHEET_NAME];
+    if (!sh) {
+      sh = await ensureLogSheet_();
+      meta = await sheetMeta_(true);
+    } else if ((sh.columnCount || 26) < 9) {
+      // Port of Code.gs "if (sheet.getMaxColumns() < 9) insertColumnsAfter"
+      const add = 9 - (sh.columnCount || 26);
+      await sheetsBatchUpdate_([{ appendDimension: { sheetId: sh.sheetId, dimension: "COLUMNS", length: add } }]);
+      sh.columnCount = 9;
+    }
+
+    const rows = payload && Array.isArray(payload.rows) ? payload.rows : [];
+    if (rows.length === 0) return { ok: false, message: "Nothing to save.", accepted: [], rejected: [], count: 0 };
+    if (rows.length > 200) return { ok: false, message: "Too many rows in one request.", accepted: [], rejected: [], count: 0 };
+
+    // ONE read of the whole log (A..I, header included). Used for duplicate checks AND game maths.
+    const all = await readGrid_(SHEET_NAME, 9);
+    const header = all.length ? all[0] : padRow_([], 9);
+    if (String(header[0]).trim() === "Date") {
+      if (!header[7]) await sheetUpdate_(`'${SHEET_NAME}'!H1`, [["Logged At"]], "RAW");
+      if (!header[8]) await sheetUpdate_(`'${SHEET_NAME}'!I1`, [["Entry ID"]], "RAW");
+    }
+    const existing = all.slice(1);
+    const known = {};
+    existing.forEach(r => { if (r[8]) known[String(r[8])] = true; });
+
+    const now = new Date();
+    const accepted = [];
+    const rejected = [];
+    const toWrite = [];
+
+    rows.forEach(r => {
+      const id = r && r.id ? String(r.id).slice(0, 64) : "";
+      if (id && known[id]) { accepted.push(id); return; } // a retry of something already saved
+      if (!validEntry_(r)) {
+        rejected.push({ id: id, reason: "Needs a date, category, item and an amount above 0." });
+        return;
+      }
+      if (id) { known[id] = true; accepted.push(id); }
+      const description = r.description != null ? r.description : (r.remark || r.payee || "");
+      toWrite.push([
+        r.date,
+        String(r.category).trim(),
+        String(r.expenseItem).trim(),
+        String(description).trim(),
+        String(r.method || "").trim(),
+        Number(parseFloat(r.amount).toFixed(2)),
+        "",
+        parseLoggedAt_(r.loggedAt, now),
+        id
+      ]);
+    });
+
+    if (toWrite.length === 0) {
+      return {
+        ok: rejected.length === 0,
+        message: rejected.length ? "No valid rows to save." : "Already saved.",
+        accepted: accepted, rejected: rejected, count: 0
+      };
+    }
+
+    // Write first so the save never depends on the game maths.
+    await sheetsAppend_(`'${SHEET_NAME}'!A1:I1`, toWrite.map(toSheetRow_));
+
+    const result = {
+      ok: rejected.length === 0,
+      count: toWrite.length,
+      accepted: accepted,
+      rejected: rejected,
+      message: `Saved ${toWrite.length} item(s) to "${SHEET_NAME}".`
+    };
+
+    // Game state before/after, computed in memory from data we already hold (no extra log reads;
+    // Settings once). Never let game logic fail a save.
+    try {
+      const st = await readSettings_();
+      const todayStr = fmt_(new Date(), "yyyy-MM-dd");
+      const before = computeGame_(logRowsFrom_(existing), st, todayStr);
+      const after = computeGame_(logRowsFrom_(existing.concat(toWrite)), st, todayStr);
+      const beforeEarned = {};
+      before.badges.forEach(b => { beforeEarned[b.id] = b.earned; });
+      result.game = {
+        xpGained: after.xp - before.xp,
+        xp: after.xp,
+        level: after.level,
+        title: after.title,
+        leveledUp: after.level > before.level,
+        streak: after.streak.current,
+        billsCleared: after.bills.cleared,
+        billsTotal: after.bills.total,
+        newBadges: after.badges.filter(b => b.earned && !beforeEarned[b.id])
+          .map(b => ({ icon: b.icon, name: b.name }))
+      };
+      result.state = after; // full game state, so the app doesn't need a second request
+    } catch (err) {}
+
+    return result;
+  }
+
+  // Reads one log row (columns A..F) fresh from the Sheet. Returns null if the row is empty/out of range.
+  async function readLogRow_(row) {
+    if (!row || row < 2) return null;
+    try {
+      const data = await readRange_(`'${SHEET_NAME}'!A${row}:F${row}`);
+      if (!data || !data.length) return null;
+      return padRow_(data[0], 6);
+    } catch (e) {
+      if (e && e.status === 400) return null; // row beyond the sheet's grid
+      throw e;
+    }
+  }
+
+  // Port of Code.gs updateExpense. Read-before-write: the current row is fetched fresh and compared
+  // with `original` (rowMatches_) before anything changes. If another device edited or deleted that
+  // row first, nothing is written and the same STALE_MSG is returned (the app rolls back the
+  // optimistic edit and shows that message). No server lock: two devices writing the same row in
+  // the same instant can still race and the later write wins.
+  async function updateExpense_(payload) {
+    const meta = await sheetMeta_();
+    if (!meta.sheets[SHEET_NAME]) return { ok: false, message: "Expense Log not found." };
+
+    const u = payload && payload.updated;
+    const amount = u ? parseFloat(u.amount) : NaN;
+    if (!u || !/^\d{4}-\d{2}-\d{2}$/.test(String(u.date || "")) || !u.category || !u.expenseItem || !(amount > 0)) {
+      return { ok: false, message: "Please fill in the date, category, item and a positive amount." };
+    }
+    const row = Number(payload.row);
+    const cur = await readLogRow_(row);
+    if (!rowMatches_(cur, payload.original)) return { ok: false, message: STALE_MSG };
+
+    // Columns A-F only; column G ("Old Payee") keeps any archived legacy payee untouched.
+    const vals = [[
+      u.date,
+      String(u.category).trim(),
+      String(u.expenseItem).trim(),
+      String(u.description != null ? u.description : (u.remark || "")).trim(),
+      String(u.method || "").trim(),
+      Number(amount.toFixed(2))
+    ]].map(toSheetRow_);
+    await sheetUpdate_(`'${SHEET_NAME}'!A${row}:F${row}`, vals, "USER_ENTERED");
+    return { ok: true, message: "Entry updated." };
+  }
+
+  // Port of Code.gs deleteExpense (same fresh read-before-write stale guard as updateExpense_).
+  async function deleteExpense_(payload) {
+    const meta = await sheetMeta_();
+    const sh = meta.sheets[SHEET_NAME];
+    if (!sh) return { ok: false, message: "Expense Log not found." };
+    const row = Number(payload && payload.row);
+    const cur = await readLogRow_(row);
+    if (!rowMatches_(cur, payload && payload.original)) return { ok: false, message: STALE_MSG };
+    await sheetsBatchUpdate_([{ deleteDimension: { range: { sheetId: sh.sheetId, dimension: "ROWS", startIndex: row - 1, endIndex: row } } }]);
+    return { ok: true, message: "Entry deleted." };
+  }
+
+  // --- One-time upgrades (port of Code.gs runUpgrades_, migrateDescription_, upgradeSettingsTransfer_) ---
+
+  // Port of Code.gs migrateDescription_: old layout (D = Payee / Merchant, G = Remark) -> new layout
+  // (D = Description, G = Old Payee). Idempotent: skips once D1 says "Description".
+  async function migrateDescription_() {
+    const meta = await sheetMeta_();
+    const sh = meta.sheets[SHEET_NAME];
+    if (!sh) return;
+    if ((sh.columnCount || 26) < 9) {
+      const add = 9 - (sh.columnCount || 26);
+      await sheetsBatchUpdate_([{ appendDimension: { sheetId: sh.sheetId, dimension: "COLUMNS", length: add } }]);
+      sh.columnCount = 9;
+    }
+    const all = await readGrid_(SHEET_NAME, 9);
+    if (!all.length) return;
+    if (String(all[0][3] || "").trim() === "Description") return;
+    if (all.length >= 2) {
+      const dVals = [], gVals = [];
+      for (let i = 1; i < all.length; i++) {
+        dVals.push([txt_(all[i][3] != null ? all[i][3] : "")]);
+        gVals.push([txt_(all[i][6] != null ? all[i][6] : "")]);
+      }
+      await sheetUpdate_(`'${SHEET_NAME}'!D2:D${all.length}`, gVals, "RAW"); // old Remark -> Description
+      await sheetUpdate_(`'${SHEET_NAME}'!G2:G${all.length}`, dVals, "RAW"); // old Payee  -> kept in G
+    }
+    await sheetUpdate_(`'${SHEET_NAME}'!D1`, [["Description"]], "RAW");
+    await sheetUpdate_(`'${SHEET_NAME}'!G1`, [["Old Payee"]], "RAW");
+  }
+
+  // Port of Code.gs upgradeSettingsTransfer_: adds a starter Transfer item if none exists.
+  async function upgradeSettingsTransfer_() {
+    await ensureSettings_();
+    const vals = padGrid_(await readGrid_(SETTINGS_SHEET, 3), 3);
+    while (vals.length < 5) vals.push(padRow_([], 3));
+    let lastItemRow = 4, hasTransfer = false;
+    for (let i = 4; i < vals.length; i++) {
+      const r = vals[i];
+      if (r[2]) lastItemRow = i + 1;
+      if (String(r[0]).trim() === "Transfer") hasTransfer = true;
+    }
+    if (!hasTransfer) {
+      await sheetUpdate_(`'${SETTINGS_SHEET}'!A${lastItemRow + 1}:E${lastItemRow + 1}`,
+        [["Transfer", "Transfers", "Top-up / Move Money", 0, ""]], "USER_ENTERED");
+    }
+  }
+
+  // Port of Code.gs runUpgrades_
+  async function runUpgrades_() {
+    await migrateDescription_();
+    await upgradeSettingsTransfer_();
+    const done = load(K.gschema, {});
+    const id = currentSheetId();
+    if (id) { done[id] = SCHEMA_VERSION; save(K.gschema, done); }
+  }
+
+  // Port of the schema check in Code.gs doPost. Code.gs kept the flag in Script Properties; here it
+  // is localStorage (per device), and every upgrade is idempotent so a cleared flag is harmless.
+  async function googleEnsureUpgrades_() {
+    const id = currentSheetId();
+    if (!id) return;
+    const done = load(K.gschema, {});
+    if (done[id] === SCHEMA_VERSION) return;
+    await runUpgrades_();
+  }
+
+  // ======================= Google mode: OAuth + REST transport =======================
+  // OAuth uses Google Identity Services with the token model and the drive.file scope ONLY
+  // (https://www.googleapis.com/auth/drive.file). That scope lets the app read and write only the
+  // spreadsheet this app created; it cannot see any other file in the user's Drive. The access
+  // token lives in memory ONLY (never localStorage, never logged). It expires after ~1 hour and
+  // the browser token model has no refresh token, so:
+  //   - while the token is valid, requests just use it
+  //   - when it expires (or after a reload), the app tries a silent refresh with prompt: "none"
+  //   - if that fails, API calls fail with code "reauth" and the UI shows a "Sign in again" button;
+  //     a tap (user gesture) opens the interactive popup. Offline-queue entries stay in bq.queue
+  //     and flush automatically after re-auth.
+  const gAuth = {
+    token: null,        // { accessToken, expiresAt } — in memory only
+    client: null,
+    pending: null,
+    resolvePending: null,
+    clear() { this.token = null; },
+    valid() { return !!(this.token && Date.now() < this.token.expiresAt - 30000); },
+    loadScript() {
+      if (document.getElementById("gisScript") || (window.google && window.google.accounts)) return;
+      const sc = document.createElement("script");
+      sc.id = "gisScript"; sc.src = "https://accounts.google.com/gsi/client"; sc.async = true; sc.defer = true;
+      document.head.appendChild(sc);
+    },
+    ensureClient() {
+      this.loadScript(); // loaded only when Google mode needs it, never for Apps Script users
+      return new Promise((resolve, reject) => {
+        const start = Date.now();
+        const check = () => {
+          const oauth2 = window.google && window.google.accounts && window.google.accounts.oauth2;
+          if (oauth2 && oauth2.initTokenClient) {
+            if (!this.client) {
+              this.client = oauth2.initTokenClient({
+                client_id: GOOGLE_CLIENT_ID,
+                scope: GOOGLE_SCOPE,
+                callback: resp => this._onResponse(resp),
+                error_callback: err => this._onResponse({ error: (err && (err.type || err.message)) || "auth_error" })
+              });
+            }
+            resolve(this.client);
+          } else if (Date.now() - start > 12000) {
+            reject(new ApiError("Google sign-in couldn't load. Check your connection and reload the page.", "network"));
+          } else {
+            setTimeout(check, 100);
+          }
+        };
+        check();
+      });
+    },
+    _onResponse(resp) {
+      const r = this.resolvePending;
+      this.resolvePending = null;
+      if (r) r(resp || { error: "auth_error" });
+    },
+    // prompt: "none" = silent (no UI, 10s timeout); "select_account" = interactive (call only from a click handler).
+    request(prompt) {
+      if (this.pending) return this.pending;
+      const p = (async () => {
+        const client = await this.ensureClient();
+        const resp = await new Promise(resolve => {
+          // A silent request that gets no answer must not hang the app: give up and show the banner.
+          const done = r => { clearTimeout(timer); resolve(r); };
+          const timer = setTimeout(() => { if (this.resolvePending === done) { this.resolvePending = null; resolve({ error: "timeout" }); } },
+            prompt === "none" ? 10000 : 180000);
+          this.resolvePending = done;
+          try { client.requestAccessToken({ prompt: prompt }); }
+          catch (e) { clearTimeout(timer); this.resolvePending = null; resolve({ error: "auth_error" }); }
+        });
+        if (resp && resp.access_token) {
+          const secs = Number(resp.expires_in) || 3600;
+          this.token = { accessToken: resp.access_token, expiresAt: Date.now() + secs * 1000 };
+          return this.token;
+        }
+        this.token = null;
+        const err = (resp && resp.error) || "auth_error";
+        throw new ApiError(prompt !== "none" ? "Google sign-in was cancelled or failed." : "Google sign-in needs a tap.", "reauth", err);
+      })();
+      this.pending = p;
+      const clear = () => { if (this.pending === p) this.pending = null; };
+      p.then(clear, clear);
+      return p;
+    },
+    // Returns a usable token, silently refreshing first. Throws code "reauth" if that fails.
+    async getToken() {
+      if (this.valid()) return this.token.accessToken;
+      const t = await this.request("none");
+      return t.accessToken;
+    },
+    // Interactive sign-in: only called from click handlers.
+    async signIn() {
+      this.token = null;
+      const t = await this.request("select_account");
+      return t.accessToken;
+    }
+  };
+
+  const SHEETS_API = "https://sheets.googleapis.com/v4";
+  const DRIVE_API = "https://www.googleapis.com/drive/v3";
+  let gTimeoutMs = 25000;
+  let gRetry5xx = true; // set per action in googleBackend.call: false for writes
+  const sleep_ = ms => new Promise(r => setTimeout(r, ms));
+
+  // Every Google REST call goes through here.
+  //  401       -> forget the token, silently refresh once and retry; still 401 -> "reauth"
+  //  403       -> "quota" (rate limit) or "permission"
+  //  404       -> "not_found" (sheet deleted / inaccessible)
+  //  429       -> always retried with exponential backoff (the request was rejected, not applied)
+  //  5xx       -> retried with backoff for reads only. A 5xx on a write (append/update/delete) is
+  //               ambiguous: Google may have applied it before the connection dropped, so the
+  //               request is NOT resent automatically. The entry stays in the offline queue (`bq.queue`)
+  //               until the API confirms it; the next flush re-reads the Sheet and the entry id check
+  //               in appendExpensesImpl_ / the row check in update/delete settle it safely.
+  //  network   -> "network" (offline queue keeps entries until the API confirms them)
+  async function googleRequest(url, options, o) {
+    o = o || {};
+    const maxRetries = o.retries == null ? 2 : o.retries;
+    const retry5xx = o.retry5xx == null ? gRetry5xx : o.retry5xx;
+    let authRetried = false, attempt = 0;
+    while (true) {
+      if (!navigator.onLine) throw new ApiError("You're offline.", "network");
+      const token = await gAuth.getToken();
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), o.timeoutMs || gTimeoutMs);
+      let res;
+      try {
+        const opts = Object.assign({}, options || {});
+        opts.headers = Object.assign(
+          { Authorization: "Bearer " + token },
+          opts.body ? { "Content-Type": "application/json" } : {},
+          (options && options.headers) || {}
+        );
+        opts.signal = ctrl.signal;
+        res = await fetch(url, opts);
+      } catch (e) {
+        clearTimeout(timer);
+        netFail = true;
+        renderPill();
+        throw new ApiError(e && e.name === "AbortError" ? "Timed out" : "Network error", "network");
+      }
+      clearTimeout(timer);
+      if (res.status === 401) {
+        gAuth.clear();
+        if (!authRetried) { authRetried = true; continue; }
+        throw new ApiError("Google sign-in expired.", "reauth", 401);
+      }
+      if ((res.status === 429 || (res.status >= 500 && retry5xx)) && attempt < maxRetries) {
+        attempt++;
+        await sleep_(400 * Math.pow(2, attempt - 1));
+        continue;
+      }
+      const text = await res.text().catch(() => "");
+      let body = null;
+      if (text) { try { body = JSON.parse(text); } catch (e) { body = null; } }
+      if (!res.ok) {
+        const err = (body && body.error) || {};
+        const msg = err.message || "";
+        const reason = (err.errors && err.errors[0] && err.errors[0].reason) || "";
+        if (res.status === 403) {
+          if (/rateLimitExceeded|userRateLimitExceeded|quotaExceeded|dailyLimitExceeded/i.test(reason) || /quota/i.test(msg)) {
+            throw new ApiError("Google's quota limit was reached.", "quota", 403);
+          }
+          throw new ApiError("Google refused access.", "permission", 403);
+        }
+        if (res.status === 404) throw new ApiError("Sheet not found.", "not_found", 404);
+        throw new ApiError(msg || ("Google API error (" + res.status + ")"), "server", res.status);
+      }
+      netFail = false;
+      renderPill();
+      return body;
+    }
+  }
+
+  // --- Sheets / Drive helpers ---
+  let metaCache = null;      // { id, tz, sheets: { title: { sheetId, columnCount } } }
+  let openingSheetId = "";   // spreadsheet id while connecting (before cfg is saved)
+  let pendingSheetTz = "";   // sheet time zone while connecting
+  const currentSheetId = () => openingSheetId || (cfg && cfg.mode === "google" ? cfg.spreadsheetId : "");
+  function sheetTz_() {
+    if (openingSheetId && pendingSheetTz) return pendingSheetTz; // connecting to a different sheet than cfg
+    if (cfg && cfg.mode === "google" && cfg.tz) return cfg.tz;
+    return pendingSheetTz || "Asia/Kuala_Lumpur";
+  }
+
+  async function sheetMeta_(fresh) {
+    const id = currentSheetId();
+    if (!id) throw new ApiError("Not connected to a Sheet.", "no_cfg");
+    if (!fresh && metaCache && metaCache.id === id) return metaCache;
+    let data;
+    try {
+      data = await googleRequest(`${SHEETS_API}/spreadsheets/${encodeURIComponent(id)}?fields=properties.timeZone,sheets.properties`);
+    } catch (e) {
+      if (e.code === "not_found") metaCache = null;
+      throw e;
+    }
+    const meta = { id: id, tz: (data && data.properties && data.properties.timeZone) || "Asia/Kuala_Lumpur", sheets: {} };
+    ((data && data.sheets) || []).forEach(s => {
+      const p = (s && s.properties) || {};
+      if (!p.title) return;
+      const gp = p.gridProperties || {};
+      meta.sheets[p.title] = { sheetId: p.sheetId, columnCount: gp.columnCount || 26, rowCount: gp.rowCount || 1000 };
+    });
+    metaCache = meta;
+    pendingSheetTz = meta.tz;
+    if (cfg && cfg.mode === "google" && cfg.spreadsheetId === id && cfg.tz !== meta.tz) { cfg.tz = meta.tz; save(K.cfg, cfg); }
+    return meta;
+  }
+
+  // All reads ask for UNFORMATTED_VALUE + SERIAL_NUMBER dates, the closest match to what Apps
+  // Script's getValues() returns (numbers for numbers, serial numbers for date cells).
+  async function readRange_(range) {
+    const id = currentSheetId();
+    const data = await googleRequest(`${SHEETS_API}/spreadsheets/${encodeURIComponent(id)}/values/${encodeURIComponent(range)}?valueRenderOption=UNFORMATTED_VALUE&dateTimeRenderOption=SERIAL_NUMBER`);
+    return (data && data.values) || [];
+  }
+
+  // Reads a tab from row 1, padded to `cols` columns (empty cells as ""), like getValues().
+  async function readGrid_(title, cols) {
+    const meta = await sheetMeta_();
+    const sh = meta.sheets[title];
+    if (!sh) return [];
+    const useCols = Math.min(cols, sh.columnCount || 26);
+    const data = await readRange_(`'${title}'!A1:${colLetter_(useCols)}`);
+    return padGrid_(data, cols);
+  }
+
+  async function sheetUpdate_(range, values, input) {
+    const id = currentSheetId();
+    return googleRequest(`${SHEETS_API}/spreadsheets/${encodeURIComponent(id)}/values/${encodeURIComponent(range)}?valueInputOption=${input || "USER_ENTERED"}`, {
+      method: "PUT", body: JSON.stringify({ values: values })
+    });
+  }
+
+  // Several ranges written in ONE Sheets API request (used by the Settings save).
+  async function valuesBatchUpdate_(data, input) {
+    const id = currentSheetId();
+    return googleRequest(`${SHEETS_API}/spreadsheets/${encodeURIComponent(id)}/values:batchUpdate`, {
+      method: "POST", body: JSON.stringify({ valueInputOption: input || "USER_ENTERED", data: data })
+    });
+  }
+
+  // Appends with USER_ENTERED (the same types Code.gs writes: ISO date strings the Sheet parses as
+  // dates, amounts as numbers, text as text) and INSERT_ROWS so the grid grows automatically.
+  async function sheetsAppend_(range, values) {
+    const id = currentSheetId();
+    return googleRequest(`${SHEETS_API}/spreadsheets/${encodeURIComponent(id)}/values/${encodeURIComponent(range)}:append?valueInputOption=USER_ENTERED&insertDataOption=INSERT_ROWS`, {
+      method: "POST", body: JSON.stringify({ values: values })
+    });
+  }
+
+  async function sheetsBatchUpdate_(requests) {
+    const id = currentSheetId();
+    return googleRequest(`${SHEETS_API}/spreadsheets/${encodeURIComponent(id)}:batchUpdate`, {
+      method: "POST", body: JSON.stringify({ requests: requests })
+    });
+  }
+
+  // Port of the lazy Expense Log creation inside Code.gs appendExpensesImpl_.
+  async function ensureLogSheet_() {
+    const meta = await sheetMeta_();
+    if (meta.sheets[SHEET_NAME]) return meta.sheets[SHEET_NAME];
+    const res = await sheetsBatchUpdate_([{ addSheet: { properties: { title: SHEET_NAME, gridProperties: { columnCount: 9 } } } }]);
+    const p = res && res.replies && res.replies[0] && res.replies[0].addSheet && res.replies[0].addSheet.properties;
+    const info = { sheetId: p ? p.sheetId : 0, columnCount: 9 };
+    meta.sheets[SHEET_NAME] = info;
+    await sheetUpdate_(`'${SHEET_NAME}'!A1:I1`, [LOG_HEADERS], "RAW");
+    return info;
+  }
+
+  // --- Connect: find the existing spreadsheet or create it ---
+  function detectTz_() {
+    try { return Intl.DateTimeFormat().resolvedOptions().timeZone || "Asia/Kuala_Lumpur"; } catch (e) { return "Asia/Kuala_Lumpur"; }
+  }
+
+  // Fallback lookup if the saved spreadsheet id is missing or no longer valid. With drive.file the
+  // Drive list only shows files this app created/opened, so name + app property identifies our sheet.
+  async function driveFindSheet_() {
+    const queries = [
+      "name = 'Budget Quest' and trashed = false and appProperties has { key='app' and value='budget-quest' }",
+      "name = 'Budget Quest' and trashed = false"
+    ];
+    for (let i = 0; i < queries.length; i++) {
+      try {
+        const res = await googleRequest(`${DRIVE_API}/files?q=${encodeURIComponent(queries[i])}&fields=files(id,name,appProperties)&pageSize=10&spaces=drive`);
+        const f = ((res && res.files) || []).find(x => x.name === "Budget Quest");
+        if (f) return f.id;
+      } catch (e) {
+        if (e.code === "permission") continue;
+        throw e;
+      }
+    }
+    return "";
+  }
+
+  // Creates the spreadsheet with the exact layout Code.gs produces: the two tabs, LOG_HEADERS in
+  // Expense Log, and the seed Settings rows.
+  async function createSpreadsheet_() {
+    const tz = detectTz_();
+    pendingSheetTz = tz;
+    const body = {
+      properties: { title: "Budget Quest", timeZone: tz },
+      sheets: [
+        { properties: { title: SHEET_NAME, gridProperties: { columnCount: 9 } } },
+        { properties: { title: SETTINGS_SHEET, gridProperties: { frozenRowCount: 4, columnCount: 7 } } }
+      ]
+    };
+    const res = await googleRequest(`${SHEETS_API}/spreadsheets`, { method: "POST", body: JSON.stringify(body) });
+    const id = res.spreadsheetId;
+    openingSheetId = id;
+    metaCache = null;
+    pendingSheetTz = (res.properties && res.properties.timeZone) || tz;
+    await sheetUpdate_(`'${SHEET_NAME}'!A1:I1`, [LOG_HEADERS], "RAW");
+    await writeSettingsSeed_();
+    // Tag the file so a later sign-in can find it even if this browser's storage is cleared.
+    try {
+      await googleRequest(`${DRIVE_API}/files/${encodeURIComponent(id)}?fields=id,appProperties`, {
+        method: "PATCH", body: JSON.stringify({ appProperties: { app: "budget-quest" } })
+      });
+    } catch (e) { /* saved id still works; the Drive name query is a fallback */ }
+    return await sheetMeta_(true);
+  }
+
+  const googleBackend = {
+    // Find by saved id -> Drive query -> create. Never creates a second sheet when one exists.
+    async openOrCreate_() {
+      let id = cfg && cfg.mode === "google" && cfg.spreadsheetId ? cfg.spreadsheetId : "";
+      let meta = null;
+      const gone = e => e.code === "not_found" || e.code === "permission"; // deleted, or belongs to another account
+      if (id) {
+        openingSheetId = id;
+        try { meta = await sheetMeta_(true); }
+        catch (e) {
+          openingSheetId = "";
+          if (!gone(e)) throw e;
+        }
+      }
+      if (!meta) {
+        id = await driveFindSheet_();
+        if (id) {
+          openingSheetId = id;
+          try { meta = await sheetMeta_(true); }
+          catch (e) {
+            openingSheetId = "";
+            if (!gone(e)) throw e;
+          }
+        }
+      }
+      let created = false;
+      if (!meta) {
+        meta = await createSpreadsheet_();
+        id = meta.id;
+        created = true;
+      }
+      const tz = meta.tz;
+      openingSheetId = "";
+      pendingSheetTz = tz;
+      return { spreadsheetId: id, created: created, tz: tz };
+    },
+
+    // Same action names and response shapes as Code.gs API_ACTIONS.
+    async call(action, args, timeoutMs) {
+      const a = args || {};
+      gTimeoutMs = timeoutMs || 25000;
+      gRetry5xx = !(action === "appendExpenses" || action === "updateExpense" || action === "deleteExpense" || action === "saveSettings");
+      await googleEnsureUpgrades_();
+      switch (action) {
+        case "ping": await sheetMeta_(true); return { pong: true, time: new Date().toISOString() };
+        case "bootstrap": return bootstrap_();
+        case "getFormOptions": return getFormOptions_();
+        case "getGameState": return getGameState_();
+        case "getExpensesInRange": return getExpensesInRange_(a.start, a.end);
+        case "searchExpenses": return searchExpenses_(a.query);
+        case "appendExpenses": return appendExpensesImpl_(a);
+        case "updateExpense": return updateExpense_(a);
+        case "deleteExpense": return deleteExpense_(a);
+        case "getSettings": return getSettings_();
+        case "saveSettings": return saveSettings_(a);
+        default: throw new ApiError("Unknown action", "bad_action");
+      }
+    }
+  };
+
+  // ======================= toast / status =======================
+  let toastTimer = null;
+  function toast(html, o) {
+    o = o || {};
+    const t = $("toast");
+    t.innerHTML = html;
+    t.className = "toast show" + (o.big ? " big" : "");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => t.classList.remove("show"), o.ms || 4500);
+  }
+
+  function showReward(g) {
+    if (!g) return;
+    const lines = [];
+    lines.push(g.xpGained > 0 ? `<div class="t-xp">+${g.xpGained} XP</div>` : `<div class="t-line">✅ Saved</div>`);
+    if (g.leveledUp) lines.push(`<div class="t-line">🎉 LEVEL UP! Lv ${g.level} · ${esc(g.title)}</div>`);
+    (g.newBadges || []).forEach(b => lines.push(`<div class="t-line">${esc(b.icon)} Badge unlocked: ${esc(b.name)}</div>`));
+    lines.push(`<div class="t-sub">🔥 ${g.streak}-day streak · Bills ${g.billsCleared}/${g.billsTotal} · ${g.xp} XP total</div>`);
+    toast(lines.join(""), { big: !!(g.leveledUp || (g.newBadges || []).length), ms: 6000 });
+    if (navigator.vibrate) navigator.vibrate(g.leveledUp ? [40, 60, 40, 60, 120] : 25);
+  }
+
+  function logMsg(text, kind) {
+    const el = $("logStatus");
+    el.hidden = !text;
+    el.textContent = text || "";
+    el.className = "msg " + (kind || "");
+  }
+
+  // ======================= status pill =======================
+  function renderPill() {
+    const pill = $("syncPill");
+    if (!pill) return;
+    const bar = $("loadBar");
+    if (bar) bar.hidden = inflight <= 0 || !navigator.onLine;
+    const n = queue.filter(q => !q.error).length;
+    const bad = queue.filter(q => q.error).length;
+    let text, cls = "pill";
+    const offText = () => { text = "📴 Offline" + (n ? " · " + n + " waiting" : ""); cls += " warn"; };
+    if (!navigator.onLine) offText();
+    else if (flushing || inflight > 0) { text = "⏳ Syncing…"; }
+    else if (netFail) offText();
+    else if (n) { text = "⏳ " + n + " waiting"; cls += " warn"; }
+    else if (bad) { text = "⚠️ " + bad + " need attention"; cls += " bad"; }
+    else { text = "✓ Synced"; cls += " ok"; }
+    pill.textContent = text;
+    pill.className = cls;
+  }
+
+  // ======================= setup / connect =======================
+  function showSetup(message, canGoBack) {
+    itemsEd = null; // leaving the app closes the Bills & items editor
+    $("app").hidden = true;
+    $("setup").hidden = false;
+    const appsCfg = cfg && cfg.mode !== "google" ? cfg : null;
+    $("setupUrl").value = appsCfg ? appsCfg.url : ($("setupUrl").value || "");
+    $("setupKey").value = "";
+    $("appsForm").hidden = !(appsCfg && !canGoBack);
+    $("appsAlt").hidden = !$("appsForm").hidden;
+    $("setupBackBtn").hidden = !canGoBack;
+    $("googleSignInBtn").disabled = false;
+    $("googleSignInBtn").textContent = "Sign in with Google (easiest)";
+    const m = $("setupMsg");
+    m.hidden = !message;
+    m.className = "msg" + (canGoBack ? "" : " err");
+    m.textContent = message || "";
+  }
+
+  // Apps Script mode: unchanged flow, now saved with mode: "apps".
+  async function connect() {
+    const url = $("setupUrl").value.trim();
+    const key = $("setupKey").value.trim();
+    const msg = $("setupMsg");
+    const say = t => { msg.hidden = !t; msg.className = "msg err"; msg.textContent = t || ""; };
+    if (!/^https?:\/\//i.test(url)) { say("The API URL should start with https:// and end with /exec"); return; }
+    if (!key) { say("Paste your API key."); return; }
+
+    const btn = $("setupBtn");
+    btn.disabled = true;
+    btn.textContent = "Connecting…";
+    say("");
+    const prev = cfg;
+    const prevMode = prev && prev.mode;
+    cfg = { mode: "apps", url: url, key: key };
+    try {
+      const data = await api("bootstrap", {}, 40000);
+      if (prevMode === "google") clearDashCache();
+      save(K.cfg, cfg);
+      applyBootstrap(data);
+      hideReauth();
+      startApp();
+    } catch (e) {
+      cfg = prev;
+      say(friendlyError(e));
+    } finally {
+      btn.disabled = false;
+      btn.textContent = "Connect";
+    }
+  }
+
+  // Google mode: one tap. Opens the existing "Budget Quest" spreadsheet in the user's Drive
+  // (by saved id, then Drive lookup) or creates it, then bootstraps and goes straight to Log.
+  async function connectGoogle() {
+    const btn = $("googleSignInBtn");
+    if (btn.disabled) return;
+    const msg = $("setupMsg");
+    const say = t => { msg.hidden = !t; msg.className = "msg err"; msg.textContent = t || ""; };
+    if (!GOOGLE_CLIENT_ID || /YOUR_GOOGLE_CLIENT_ID/.test(GOOGLE_CLIENT_ID)) {
+      say("Google mode isn't configured yet: add your OAuth Client ID to GOOGLE_CLIENT_ID in app.js (see README).");
+      return;
+    }
+    btn.disabled = true;
+    btn.textContent = "Signing in…";
+    say("");
+    const prev = cfg, prevMode = prev && prev.mode;
+    try {
+      await gAuth.signIn();
+      const info = await googleBackend.openOrCreate_();
+      cfg = { mode: "google", spreadsheetId: info.spreadsheetId, tz: info.tz, createdAt: Date.now() };
+      if (prevMode !== "google") clearDashCache();
+      save(K.cfg, cfg);
+      const data = await api("bootstrap", {}, 40000);
+      applyBootstrap(data);
+      hideReauth();
+      startApp();
+      toast(info.created ? "✅ Created 'Budget Quest' in your Drive" : "✅ Connected to 'Budget Quest' in your Drive", { ms: 5000 });
+    } catch (e) {
+      cfg = prev;
+      say(friendlyError(e));
+    } finally {
+      btn.disabled = false;
+      btn.textContent = "Sign in with Google (easiest)";
+    }
+  }
+
+  // "Sign in again" button: user gesture -> interactive token popup -> flush the offline queue.
+  async function reauthGoogle() {
+    const b = $("reauthBtn");
+    if (b.disabled) return;
+    b.disabled = true;
+    b.textContent = "Signing in…";
+    try {
+      await gAuth.signIn();
+      hideReauth();
+      await flushQueue(false);
+      await refreshAll(true);
+      toast("✅ Signed in again", { ms: 2000 });
+    } catch (e) {
+      toast("⚠️ " + esc(friendlyError(e)), { ms: 6000 });
+    } finally {
+      b.disabled = false;
+      b.textContent = "Sign in again";
+    }
+  }
+
+  // ======================= Copy Apps Script Sheet -> Google Drive =======================
+  // Settings button, Apps Script mode only. Reads the old Sheet through the read-only `exportAll`
+  // action (added to Code.gs in v1.7.1), signs in with Google, finds or creates the Google-mode
+  // spreadsheet, writes the same Settings values and appends the entries (original Entry IDs,
+  // Logged At and Old Payee kept), checks the copy through the new backend, and only then switches
+  // this browser to Google mode. The old Sheet is never written to. Running it again is safe:
+  // entries whose Entry ID is already in the target are skipped, so an interrupted copy resumes.
+
+  function migrateMsgSet(text, kind) {
+    const box = $("migrateMsg");
+    if (!box) return;
+    box.hidden = !text;
+    box.className = "msg " + (kind || "");
+    box.textContent = text || "";
+  }
+
+  // Same Settings sheet layout Code.gs readSettings_ reads: B1 income, B2 start date, A3 note,
+  // row 4 headers incl. G4 "Payment Methods", items in rows 5.., methods in G5..
+  function settingsGridFrom_(st) {
+    const grid = [];
+    grid.push(["Monthly Net Income (RM)", Number(st.income) || 0]);
+    grid.push(["Game Start Date", String(st.startStr || "")]);
+    grid.push([SETTINGS_NOTE]);
+    grid.push(["Type", "Category", "Expense Item", "Budget (RM / month)", "Due Day (1-31, blank = any day)", "", "Payment Methods"]);
+    (st.items || []).forEach(i => grid.push([
+      String(i.type || "").trim(),
+      String(i.category || "").trim(),
+      String(i.item || "").trim(),
+      Number(i.budget) || 0,
+      Number(i.dueDay) ? Number(i.dueDay) : ""
+    ]));
+    (st.methods || []).forEach((m, i) => {
+      const ri = 4 + i;
+      while (grid.length <= ri) grid.push([]);
+      grid[ri] = padRow_(grid[ri], 7);
+      grid[ri][6] = String(m);
+    });
+    return grid.map(r => padRow_(r, 7));
+  }
+
+  // Entry ID for a copied row: the original one when the old Sheet has it; otherwise a stable id
+  // derived from its row position and contents, so a second run skips it instead of duplicating.
+  function migrateIdFor_(r, idx) {
+    const id = r && r.id != null ? String(r.id).trim().slice(0, 64) : "";
+    if (id) return id;
+    const date = String(r && r.date || "").slice(0, 10).replace(/-/g, "");
+    const cents = Math.round((Number(r && r.amount) || 0) * 100);
+    return "imp-" + (Number(r && r.row) || idx + 2) + "-" + date + "-" + cents;
+  }
+
+  function migrateSig_(date, category, item, description, method, amount) {
+    return [date, String(category || "").trim(), String(item || "").trim(), String(description || "").trim(),
+      String(method || "").trim(), round2_(Number(amount) || 0)].join("|");
+  }
+
+  let migrating = false;
+
+  async function migrateFromApps() {
+    const btn = $("migrateBtn");
+    if (migrating || !btn) return;
+    const prev = cfg;
+    if (!prev || prev.mode === "google") return;
+    if (!GOOGLE_CLIENT_ID || /YOUR_GOOGLE_CLIENT_ID/.test(GOOGLE_CLIENT_ID)) {
+      migrateMsgSet("Google mode isn't configured yet: add your OAuth Client ID to GOOGLE_CLIENT_ID in app.js (see README).", "err");
+      return;
+    }
+    if (!navigator.onLine) {
+      migrateMsgSet("📴 You're offline. Connect to the internet and try again.", "err");
+      return;
+    }
+    migrating = true;
+    btn.disabled = true;
+    const label = btn.textContent;
+    btn.textContent = "Copying…";
+    let signedIn = false;
+    try {
+      // 1) Sign in to Google first, while the tap still counts as a user gesture for the popup.
+      migrateMsgSet("Signing in to Google…", "");
+      await gAuth.signIn();
+      signedIn = true;
+
+      // 2) Push anything still queued on this device to the old Sheet, then read the old Sheet.
+      await flushQueue(false);
+      migrateMsgSet("Reading your Apps Script Sheet…", "");
+      let exp;
+      try {
+        exp = await api("exportAll", {}, 60000);
+      } catch (e) {
+        if (e && e.code === "bad_action") {
+          throw new ApiError("Your Apps Script deployment doesn't have the exportAll action yet. In Apps Script, replace Code.gs with the updated copy (budget-quest-app/Code.gs) and deploy a New version, then try again. Nothing was changed.", "old_code");
+        }
+        throw e;
+      }
+      if (!exp || typeof exp !== "object" || !exp.settings) {
+        throw new ApiError("Your Apps Script deployment sent an unexpected reply. Make sure it runs the updated Code.gs (budget-quest-app/Code.gs) and try again. Nothing was changed.", "old_code");
+      }
+
+      // 3) Find or create the Google-mode spreadsheet. cfg points at Google in memory only; the
+      //    saved Apps Script connection is restored untouched if anything fails below.
+      migrateMsgSet("Opening 'Budget Quest' in your Google Drive…", "");
+      cfg = { mode: "google", spreadsheetId: "", tz: "" };
+      const info = await googleBackend.openOrCreate_();
+      cfg.spreadsheetId = info.spreadsheetId;
+      cfg.tz = info.tz;
+      cfg.createdAt = Date.now();
+      await googleEnsureUpgrades_();
+
+      // 4) Settings: write the old Sheet's exact values over the target Settings grid (clearing any
+      //    rows below them, e.g. the seed items of a freshly created Sheet).
+      migrateMsgSet("Copying Settings…", "");
+      const grid = settingsGridFrom_(exp.settings);
+      const settingsNow = await readGrid_(SETTINGS_SHEET, 7);
+      const n = Math.max(grid.length, settingsNow.length, 5);
+      const vals = [];
+      for (let i = 0; i < n; i++) vals.push(toSheetRow_(padRow_(grid[i] || [], 7)));
+      await sheetUpdate_(`'${SETTINGS_SHEET}'!A1:G${n}`, vals, "USER_ENTERED");
+
+      // 5) Entries: append rows with their original Entry ID / Logged At / Old Payee. Rows whose
+      //    Entry ID is already in the target are skipped (safe to run again or resume).
+      migrateMsgSet("Copying entries…", "");
+      const meta = await sheetMeta_();
+      let sh = meta.sheets[SHEET_NAME];
+      if (!sh) sh = await ensureLogSheet_();
+      if ((sh.columnCount || 26) < 9) {
+        const add = 9 - (sh.columnCount || 26);
+        await sheetsBatchUpdate_([{ appendDimension: { sheetId: sh.sheetId, dimension: "COLUMNS", length: add } }]);
+        sh.columnCount = 9;
+      }
+      const allRows = await readGrid_(SHEET_NAME, 9);
+      const known = {};
+      const sigs = {}; // earlier copied rows that had no Entry ID of their own
+      if (!allRows.length || !String(allRows[0][0] || "").trim()) {
+        await sheetUpdate_(`'${SHEET_NAME}'!A1:I1`, [LOG_HEADERS], "RAW");
+      } else {
+        for (let i = 1; i < allRows.length; i++) {
+          const r = allRows[i];
+          if (!r || (!r[0] && !r[2] && !r[8])) continue;
+          const id = String(r[8] != null ? r[8] : "").trim();
+          if (id) known[id] = true;
+          if (id.indexOf("imp-") === 0) sigs[migrateSig_(cellDate_(r[0]), r[1], r[2], r[3], r[4], r[5])] = true;
+        }
+      }
+
+      const rows = Array.isArray(exp.rows) ? exp.rows : [];
+      const toWrite = [];
+      let already = 0, invalid = 0;
+      rows.forEach((r, idx) => {
+        if (!r) { invalid++; return; }
+        const date = String(r.date || "").slice(0, 10);
+        const category = String(r.category || "").trim();
+        const item = String(r.expenseItem || "").trim();
+        const amount = round2_(Number(r.amount) || 0);
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !category || !item || !(amount > 0)) { invalid++; return; }
+        const description = String(r.description != null ? r.description : "").trim();
+        const method = String(r.method || "").trim();
+        const id = migrateIdFor_(r, idx);
+        const sig = migrateSig_(date, category, item, description, method, amount);
+        if (known[id] || (id.indexOf("imp-") === 0 && sigs[sig])) { already++; return; }
+        known[id] = true;
+        const logged = String(r.loggedAt || "").trim();
+        toWrite.push([
+          date, category, item, description, method, amount,
+          String(r.oldPayee || "").trim(),
+          /^\d{4}-\d{2}-\d{2}( \d{2}:\d{2}(:\d{2})?)?$/.test(logged) ? logged : "",
+          id
+        ]);
+      });
+
+      const BATCH = 100;
+      for (let i = 0; i < toWrite.length; i += BATCH) {
+        const chunk = toWrite.slice(i, i + BATCH);
+        await sheetsAppend_(`'${SHEET_NAME}'!A1:I1`, chunk.map(toSheetRow_));
+        migrateMsgSet("Copying entries… " + Math.min(i + BATCH, toWrite.length) + " / " + toWrite.length, "");
+      }
+
+      // 6) Check the copy through the new backend, then save the Google connection and switch.
+      migrateMsgSet("Checking the copied Sheet…", "");
+      const data = await api("bootstrap", {}, 40000);
+      clearDashCache();
+      save(K.cfg, cfg);
+      applyBootstrap(data);
+      hideReauth();
+      startApp();
+      showTab("settings"); // stay on Settings so the copy summary is visible
+      const wrote = toWrite.length;
+      const entryWord = wrote === 1 ? "entry" : "entries";
+      const msg = (wrote
+        ? "Copied " + wrote + " " + entryWord + " and your Settings to Google Drive"
+        : "Everything from your Apps Script Sheet was already in Google Drive") +
+        (already ? " · " + already + " already there" : "") +
+        (invalid ? " · " + invalid + " skipped" : "") +
+        ". Your old Sheet was not changed.";
+      migrateMsgSet(msg, "ok");
+      toast("✅ " + (wrote
+        ? "Copied " + wrote + " " + entryWord + " to Google Drive"
+        : "Your Sheet was already copied to Google Drive") +
+        (already ? " · " + already + " already there" : ""), { ms: 8000 });
+    } catch (e) {
+      cfg = prev;
+      openingSheetId = "";
+      pendingSheetTz = "";
+      metaCache = null;
+      if (signedIn && !(prev && prev.mode === "google")) gAuth.clear();
+      let text = friendlyError(e);
+      if (e && e.code === "reauth" && /cancelled/i.test(e.message || "")) text = e.message;
+      migrateMsgSet("⚠️ " + text, "err");
+    } finally {
+      migrating = false;
+      btn.disabled = false;
+      btn.textContent = label;
+    }
+  }
+
+  function applyBootstrap(data) {
+    opts = data.options;
+    game = data.game;
+    save(K.opts, opts);
+    save(K.game, game);
+    renderGame();
+  }
+
+  function startApp() {
+    $("setup").hidden = true;
+    $("app").hidden = false;
+    if (!$("rowsContainer").children.length) resetForm();
+    renderPill();
+    renderPending();
+    renderGame();
+    view.anchor = todayISO(); // open on the current month/week
+    const want = new URLSearchParams(location.search).get("tab");
+    const saved = tabMemory.get() || "log";
+    const initial = TABS.indexOf(want) >= 0 ? want : (TABS.indexOf(saved) >= 0 ? saved : "log");
+    showTab(initial);
+    refreshAll(false); // uses the cached form/game instantly; refreshes only if older than a few minutes
+    if (tab !== "dashboard") loadDashboard(); // prefetch, so the Dashboard tab is ready when you tap it
+  }
+
+  // ======================= tabs =======================
+  // sessionStorage survives a refresh/reload but not closing the app, so launching from the icon
+  // always lands on Log (the quick-logging screen).
+  const tabMemory = {
+    get() { try { return sessionStorage.getItem(K.tab); } catch (e) { return null; } },
+    set(v) { try { sessionStorage.setItem(K.tab, v); } catch (e) { /* ignore */ } }
+  };
+  function showTab(name) {
+    if (name === "items" && !itemsEd) name = "game"; // the editor only opens through openItemsEditor()
+    // Leaving Bills & items with unsaved changes takes a second tap (discard).
+    if (tab === "items" && name !== "items" && itemsEd && itemsDirty() && !itemsEd.leaving) {
+      if (!itemsEd.discardArmed) {
+        itemsEd.discardArmed = true;
+        itemsEd.msg = "You have unsaved changes. Tap again to discard them, or go back and Save first.";
+        itemsEd.msgKind = "warn";
+        renderItemsDock();
+        return;
+      }
+      itemsEd.leaving = true;
+    }
+    // Search, Settings and Bills & items are overlays on top of a main tab; remember where the back arrow goes.
+    const overlay = name === "search" || name === "settings" || name === "items";
+    const wasOverlay = tab === "search" || tab === "settings" || tab === "items";
+    if (overlay && tab !== name && !wasOverlay) prevTab = tab;
+    if (tab === "items" && name !== "items") itemsEd = null;
+    tab = name;
+    if (name !== "search" && name !== "items") tabMemory.set(name); // a page refresh reopens on the same tab; a fresh launch starts on Log
+    document.body.dataset.tab = name;
+    document.querySelectorAll(".view").forEach(v => { v.hidden = v.id !== "view-" + name; });
+    document.querySelectorAll(".tabbar button").forEach(b => b.classList.toggle("active", b.dataset.tab === name));
+    $("searchBtn").classList.toggle("active", name === "search");
+    $("settingsBtn").classList.toggle("active", name === "settings");
+    window.scrollTo(0, 0);
+    if (name === "search") setTimeout(() => $("searchInput").focus(), 50);
+    if (name === "dashboard") loadDashboard();
+    if (name === "game") renderGame();
+    if (name === "settings") renderConnection();
+    if (name === "items") renderItemsEditor();
+  }
+
+  // ======================= Bills & items editor =======================
+  // Opened from Progress ("Edit" on Bills cleared / "Add your monthly bills") and from Settings.
+  // Edits happen on a working copy; nothing reaches the Sheet until Save changes. Saving sends the
+  // working copy plus the settings the editor was opened with, so the backend can refuse with
+  // SETTINGS_STALE_MSG when another device changed them first.
+  const TYPE_OPTIONS = [
+    { value: "Fixed", label: "Fixed — monthly bill (in checklist)", hint: "Monthly bill that is usually the same amount. Appears in Progress → Bills cleared." },
+    { value: "Variable", label: "Variable — monthly bill (in checklist)", hint: "Monthly bill whose amount changes (utilities, credit card). Appears in Progress → Bills cleared." },
+    { value: "Periodic", label: "Periodic — occasional (not in checklist)", hint: "Paid only now and then (insurance, road tax). Not part of the monthly checklist." },
+    { value: "Everyday", label: "Everyday — daily spending (not in checklist)", hint: "Daily spending. Counted as Everyday spending on the Dashboard." },
+    { value: "Transfer", label: "Transfer — moving your own money (not spending)", hint: "Moving your own money (e.g. topping up an e-wallet). Not counted as spending and earns no XP." }
+  ];
+  const isBillType = t => t === "Fixed" || t === "Variable";
+  let itemsEd = null; // { back, orig, usage, cur, loading, error, msg, msgKind, saving, stale, warnKey, discardArmed, leaving, openOther, openMore, addAfterLoad }
+  let itemDraftId = null; // _id of the item open in the modal (null while adding)
+  let itemDelArmed = false;
+  let itemIdSeed = 0;
+
+  function itemsCopy_(st) {
+    return {
+      income: Number(st.income) || 0,
+      startStr: String(st.startStr || ""),
+      items: (st.items || []).map(i => ({
+        type: String(i.type || ""), category: String(i.category || ""), item: String(i.item || ""),
+        budget: Number(i.budget) || 0, dueDay: Number(i.dueDay) || 0
+      })),
+      methods: (st.methods || []).slice()
+    };
+  }
+  // Server settings -> working copy whose items carry a private _id, so warnings can tell an edit
+  // apart from a delete + add and so a row is edited in place.
+  function stampSettings_(st) {
+    const c = itemsCopy_(st);
+    c.items.forEach(i => { i._id = "i" + (++itemIdSeed); });
+    return c;
+  }
+  function cloneWorking_(s) {
+    return {
+      income: s.income, startStr: s.startStr,
+      items: s.items.map(i => Object.assign({}, i)),
+      methods: s.methods.slice()
+    };
+  }
+  const _sigNum = x => {
+    const s = String(x == null ? "" : x).trim();
+    const n = Number(s);
+    return s !== "" && isFinite(n) ? String(round2_(n)) : s;
+  };
+  const _sigDay = x => {
+    const n = Number(x);
+    return isFinite(n) && n ? String(n) : "";
+  };
+  function itemsSig_(s) {
+    return JSON.stringify({
+      income: _sigNum(s.income),
+      startStr: String(s.startStr || ""),
+      items: (s.items || []).map(i => [
+        String(i.type || ""), String(i.category || "").trim(), String(i.item || "").trim(),
+        _sigNum(i.budget), _sigDay(i.dueDay)
+      ]),
+      methods: (s.methods || []).map(m => String(m || "").trim())
+    });
+  }
+  const itemsDirty = () => !!(itemsEd && itemsEd.orig && itemsEd.cur && itemsSig_(itemsEd.orig) !== itemsSig_(itemsEd.cur));
+
+  // Working copy / original -> plain settings objects for the API (no _id).
+  function itemsPlain_(s) {
+    return {
+      income: s.income, startStr: s.startStr,
+      items: (s.items || []).map(i => ({ type: i.type, category: i.category, item: i.item, budget: i.budget, dueDay: i.dueDay })),
+      methods: (s.methods || []).slice()
+    };
+  }
+
+  // Human-readable warnings for changes that affect past entries, XP, badges or the Dashboard.
+  function settingsWarnings(orig, cur, usage) {
+    const out = [];
+    const byId = {};
+    cur.items.forEach(i => { byId[i._id] = i; });
+    orig.items.forEach(o => {
+      const n = byId[o._id];
+      const used = usage[o.item] || usage[String(o.item || "").trim()] || 0;
+      const nUsed = n ? (usage[n.item] || 0) : 0;
+      if (!n) {
+        out.push(`"${o.item}" was deleted.` + (used
+          ? ` ${used} logged ${used === 1 ? "entry still uses" : "entries still use"} that name, so ${used === 1 ? "it" : "they"} will no longer match any item (bill checklist, XP and badges are recalculated).`
+          : ""));
+        return;
+      }
+      const oldBill = isBillType(o.type), newBill = isBillType(n.type);
+      if (n.item !== o.item) {
+        out.push(`"${o.item}" was renamed to "${n.item}".` + (used
+          ? ` ${used} past ${used === 1 ? "entry keeps" : "entries keep"} the old name, so ${used === 1 ? "it" : "they"} won't match the new name.`
+          : ""));
+      }
+      if (oldBill !== newBill) {
+        out.push(`"${n.item || o.item}" ${newBill ? "joins" : "leaves"} the monthly bills checklist (Progress → Bills cleared) and ${newBill ? "will now earn bill XP and count towards the monthly chest" : "will no longer earn bill XP or count towards the monthly chest"}. Past XP and badges are recalculated.`);
+      } else if (o.type !== n.type) {
+        out.push(`"${n.item || o.item}" changed Type from ${o.type} to ${n.type}. Past XP, badges and the Dashboard's Everyday spending filter use the new Type.`);
+      }
+      if (o.dueDay !== n.dueDay && (used || nUsed)) {
+        const d = x => (x ? "day " + x : "any day");
+        out.push(`"${n.item || o.item}" due day changed from ${d(o.dueDay)} to ${d(n.dueDay)}; on-time / late status for past payments may change.`);
+      }
+    });
+    if (String(orig.startStr) !== String(cur.startStr)) {
+      out.push(`The game start date changed from ${orig.startStr} to ${cur.startStr}. Entries before the new date no longer earn XP; level, streak and badges are recalculated.`);
+    }
+    return out;
+  }
+
+  function itemsChanged(redraw) {
+    if (!itemsEd) return;
+    itemsEd.warnKey = "";
+    itemsEd.discardArmed = false;
+    itemsEd.msg = "";
+    itemsEd.msgKind = "";
+    if (redraw) renderItemsEditor(); else renderItemsDock();
+  }
+
+  function openItemsEditor(from, addBill) {
+    if (!cfg) return;
+    itemsEd = {
+      back: from || "game", orig: null, usage: {}, cur: null, loading: true, error: "",
+      msg: "", msgKind: "", saving: false, stale: false, warnKey: "", discardArmed: false,
+      leaving: false, openOther: false, openMore: false, addAfterLoad: !!addBill
+    };
+    showTab("items");
+    loadItemsEditor();
+  }
+
+  async function loadItemsEditor() {
+    if (!itemsEd) return;
+    itemsEd.loading = true;
+    itemsEd.error = "";
+    renderItemsEditor();
+    let data;
+    try {
+      data = await api("getSettings");
+    } catch (e) {
+      if (!itemsEd) return;
+      itemsEd.loading = false;
+      if (e && e.code === "bad_action") {
+        itemsEd.error = "Your Apps Script deployment doesn't have the settings editor yet. In Apps Script, replace Code.gs with the updated copy (budget-quest-app/Code.gs) and deploy a New version, then try again.";
+      } else if (handleAuth(e) && !itemsEd) {
+        return; // the setup screen took over
+      } else {
+        itemsEd.error = friendlyError(e);
+      }
+      if (!itemsEd) return;
+      if (tab === "items") renderItemsEditor();
+      return;
+    }
+    if (!itemsEd) return;
+    itemsEd.loading = false;
+    if (!data || !data.settings) {
+      itemsEd.error = "The server sent an unexpected reply. Try again.";
+      if (tab === "items") renderItemsEditor();
+      return;
+    }
+    itemsEd.orig = stampSettings_(data.settings);
+    itemsEd.cur = cloneWorking_(itemsEd.orig);
+    itemsEd.usage = data.usage || {};
+    itemsEd.stale = false;
+    itemsEd.msg = "";
+    itemsEd.msgKind = "";
+    itemsEd.warnKey = "";
+    itemsEd.discardArmed = false;
+    itemsEd.leaving = false;
+    if (tab === "items") renderItemsEditor();
+    if (itemsEd.addAfterLoad) {
+      itemsEd.addAfterLoad = false;
+      openItemModal(null, "Fixed");
+    }
+  }
+
+  function itemsRowHtml(it) {
+    const meta = [];
+    meta.push(it.type);
+    if (it.category) meta.push(it.category);
+    meta.push(rm(it.budget) + " / month");
+    if (it.dueDay) {
+      const s = it.dueDay % 100;
+      const suf = s >= 11 && s <= 13 ? "th" : (it.dueDay % 10 === 1 ? "st" : it.dueDay % 10 === 2 ? "nd" : it.dueDay % 10 === 3 ? "rd" : "th");
+      meta.push("due " + it.dueDay + suf);
+    }
+    return `<button type="button" class="item-row" data-edititem="${esc(it._id)}">
+      <span class="item-main"><span class="item-name">${esc(it.item || "(no name)")}</span><span class="item-meta">${esc(meta.join(" · "))}</span></span>
+      <span class="chev" aria-hidden="true">›</span>
+    </button>`;
+  }
+
+  function renderItemsEditor() {
+    const box = $("itemsEditor");
+    const dock = $("itemsDock");
+    if (!box || !dock) return;
+    if (!itemsEd) { dock.hidden = true; box.innerHTML = ""; return; }
+    if (itemsEd.loading) {
+      box.innerHTML = `<div class="card">${SKELETON}</div>`;
+      dock.hidden = true;
+      return;
+    }
+    if (itemsEd.error) {
+      box.innerHTML = `<div class="card"><div class="err-block">
+        <div class="err-title">Couldn't load your settings</div>
+        <div class="err-sub">${esc(itemsEd.error)}</div>
+        <button type="button" class="btn primary" id="itemsRetryBtn">Retry</button>
+      </div></div>`;
+      dock.hidden = true;
+      return;
+    }
+    dock.hidden = false;
+    const c = itemsEd.cur;
+    const bills = c.items.filter(i => isBillType(i.type));
+    const others = c.items.filter(i => !isBillType(i.type));
+    const cats = [];
+    c.items.forEach(i => { if (i.category && cats.indexOf(i.category) === -1) cats.push(i.category); });
+    cats.sort((a, b) => a.localeCompare(b));
+    box.innerHTML = `
+      <div class="card">
+        <div class="card-title">Monthly bills <span class="hint">Progress checklist</span></div>
+        <div class="muted small items-note">Fixed and Variable items appear in Progress → Bills cleared and count towards the monthly chest.</div>
+        <div class="items-editor-list" id="billList">${bills.length ? bills.map(itemsRowHtml).join("") : '<div class="empty">No monthly bills yet.</div>'}</div>
+        <button type="button" class="btn outline block" id="addBillBtn">+ Add bill</button>
+      </div>
+      <div class="card">
+        <details class="items-details" id="otherDetails"${itemsEd.openOther ? " open" : ""}>
+          <summary>Other items <span class="hint">Periodic · Everyday · Transfer</span></summary>
+          <div class="items-editor-list" id="otherList">${others.length ? others.map(itemsRowHtml).join("") : '<div class="empty">No other items yet.</div>'}</div>
+          <button type="button" class="btn outline block" id="addOtherBtn">+ Add item</button>
+        </details>
+      </div>
+      <div class="card">
+        <details class="items-details" id="moreDetails"${itemsEd.openMore ? " open" : ""}>
+          <summary>Income, start date &amp; payment methods</summary>
+          <div class="ed-field"><label for="ed-income">Monthly net income (RM)</label><input type="number" step="0.01" min="0" inputmode="decimal" id="ed-income" value="${esc(c.income)}"></div>
+          <div class="ed-field"><label for="ed-start">Game start date</label><input type="date" id="ed-start" value="${esc(c.startStr)}"></div>
+          <label>Payment methods</label>
+          <div class="method-list">${c.methods.map((m, i) => `<div class="method-row"><span>${esc(m)}</span><button type="button" class="method-rm" data-rmmethod="${i}" aria-label="Remove ${esc(m)}">✕</button></div>`).join("")}</div>
+          <div class="method-add">
+            <input type="text" id="methodNew" placeholder="Add a method…" autocomplete="off" autocapitalize="words" aria-label="New payment method">
+            <button type="button" class="btn soft" id="methodAddBtn">Add</button>
+          </div>
+        </details>
+      </div>`;
+    const dl = $("i-catList");
+    if (dl) dl.innerHTML = cats.map(x => `<option value="${esc(x)}"></option>`).join("");
+    renderItemsDock();
+  }
+
+  function renderItemsDock() {
+    const dock = $("itemsDock");
+    if (!dock || !itemsEd) return;
+    const box = $("itemsMsg");
+    const dirty = itemsDirty();
+    const warnings = dirty && !itemsEd.error && !itemsEd.loading && itemsEd.orig
+      ? settingsWarnings(itemsEd.orig, itemsEd.cur, itemsEd.usage) : [];
+    const key = warnings.join("|");
+    const armed = warnings.length > 0 && itemsEd.warnKey === key && !itemsEd.stale;
+    let html = "", kind = "";
+    if (itemsEd.stale) {
+      html = esc(SETTINGS_STALE_MSG);
+      kind = "err";
+    } else if (itemsEd.msg) {
+      html = esc(itemsEd.msg);
+      kind = itemsEd.msgKind || "";
+    } else if (armed) {
+      html = "<b>Check these changes before saving</b><ul>" + warnings.map(w => "<li>" + esc(w) + "</li>").join("") + "</ul>";
+      kind = "warn";
+    }
+    box.hidden = !html;
+    box.className = "msg " + kind;
+    box.innerHTML = html;
+    const save = $("itemsSaveBtn");
+    const reload = $("itemsReloadBtn");
+    save.disabled = !dirty || itemsEd.saving || itemsEd.stale;
+    save.textContent = itemsEd.saving ? "Saving…" : (armed ? "Save anyway" : "Save changes");
+    reload.hidden = !itemsEd.stale;
+    reload.disabled = itemsEd.saving;
+  }
+
+  async function itemsSave() {
+    if (!itemsEd || !itemsEd.orig || itemsEd.loading || itemsEd.error || itemsEd.saving || itemsEd.stale) return;
+    if (!itemsDirty()) return;
+    itemsEd.discardArmed = false; // a Save tap resets any half-armed "Back to discard"
+    const rawIncome = String(itemsEd.cur.income == null ? "" : itemsEd.cur.income).trim();
+    if (rawIncome === "") {
+      itemsEd.msg = "Monthly net income is required (enter 0 if you'd rather not track it).";
+      itemsEd.msgKind = "err";
+      itemsEd.warnKey = "";
+      renderItemsDock();
+      return;
+    }
+    let payload;
+    try {
+      payload = normalizeSettings_(itemsPlain_(itemsEd.cur));
+    } catch (e) {
+      itemsEd.msg = e && e.message ? e.message : String(e);
+      itemsEd.msgKind = "err";
+      itemsEd.warnKey = "";
+      renderItemsDock();
+      return;
+    }
+    const warnings = settingsWarnings(itemsEd.orig, itemsEd.cur, itemsEd.usage);
+    const key = warnings.join("|");
+    if (warnings.length && itemsEd.warnKey !== key) {
+      itemsEd.warnKey = key; // first tap: show the warnings, button becomes "Save anyway"
+      itemsEd.msg = "";
+      itemsEd.msgKind = "";
+      renderItemsDock();
+      return;
+    }
+    itemsEd.saving = true;
+    itemsEd.msg = "";
+    itemsEd.msgKind = "";
+    renderItemsDock();
+    let data;
+    try {
+      data = await api("saveSettings", { settings: payload, expected: itemsPlain_(itemsEd.orig) });
+    } catch (e) {
+      if (!itemsEd) return;
+      itemsEd.saving = false;
+      if (e && e.code === "bad_action") {
+        itemsEd.msg = "Your Apps Script deployment doesn't have saveSettings yet. In Apps Script, replace Code.gs with the updated copy (budget-quest-app/Code.gs) and deploy a New version, then try again. Nothing was changed.";
+        itemsEd.msgKind = "err";
+        itemsEd.warnKey = "";
+      } else {
+        handleAuth(e);
+        if (!itemsEd) return;
+        itemsEd.msg = friendlyError(e);
+        itemsEd.msgKind = "err";
+      }
+      if (!itemsEd) return;
+      if (tab === "items") renderItemsDock();
+      return;
+    }
+    if (!itemsEd) return;
+    itemsEd.saving = false;
+    if (!data || data.ok === false || !data.settings) {
+      if (data && data.stale) {
+        itemsEd.stale = true;
+        itemsEd.msg = "";
+        itemsEd.msgKind = "";
+      } else {
+        itemsEd.msg = (data && data.message) || "Couldn't save your settings. Try again.";
+        itemsEd.msgKind = "err";
+        itemsEd.warnKey = "";
+      }
+      if (tab === "items") renderItemsDock();
+      return;
+    }
+    // Saved: the server sends back the tidied settings, form options and recalculated game state.
+    itemsEd.orig = stampSettings_(data.settings);
+    itemsEd.cur = cloneWorking_(itemsEd.orig);
+    itemsEd.stale = false;
+    itemsEd.warnKey = "";
+    itemsEd.discardArmed = false;
+    itemsEd.msg = "Settings saved.";
+    itemsEd.msgKind = "ok";
+    if (data.options) { opts = data.options; save(K.opts, opts); }
+    if (data.game) { game = data.game; save(K.game, game); renderGame(); }
+    refreshLogForm();
+    if (dash.loaded) renderDashboard();
+    if (tab === "items") renderItemsEditor(); else renderItemsDock();
+    toast("✅ Settings saved");
+  }
+
+  function itemsReload() {
+    if (!itemsEd || itemsEd.saving) return;
+    itemsEd.stale = false;
+    itemsEd.msg = "";
+    itemsEd.msgKind = "";
+    itemsEd.warnKey = "";
+    itemsEd.discardArmed = false;
+    loadItemsEditor();
+  }
+
+  // --- item modal ---
+  function itemTypeHint() {
+    const t = $("i-type").value;
+    const def = TYPE_OPTIONS.find(x => x.value === t);
+    $("i-typeHint").textContent = def ? def.hint : "";
+    $("i-removeBill").hidden = !isBillType(t);
+  }
+
+  function openItemModal(id, presetType) {
+    if (!itemsEd || !itemsEd.cur || itemsEd.loading || itemsEd.error) return;
+    itemDraftId = id || null;
+    itemDelArmed = false;
+    const existing = id ? itemsEd.cur.items.find(i => i._id === id) : null;
+    if (id && !existing) return;
+    const it = existing ? Object.assign({}, existing) : {
+      type: presetType || "Fixed", category: "", item: "", budget: 0, dueDay: 0
+    };
+    $("itemModalTitle").textContent = existing ? "Edit item" : (isBillType(it.type) ? "Add bill" : "Add item");
+    $("i-type").innerHTML = TYPE_OPTIONS.map(t => `<option value="${esc(t.value)}">${esc(t.label)}</option>`).join("");
+    $("i-type").value = ITEM_TYPES.indexOf(it.type) !== -1 ? it.type : "Fixed";
+    $("i-cat").value = it.category || "";
+    $("i-item").value = it.item || "";
+    $("i-budget").value = it.budget ? String(it.budget) : "";
+    $("i-due").value = it.dueDay ? String(it.dueDay) : "";
+    const msg = $("itemMsg");
+    msg.hidden = true; msg.className = "msg err"; msg.textContent = "";
+    const del = $("itemDelBtn");
+    del.hidden = !existing;
+    del.textContent = "Delete";
+    del.classList.remove("armed");
+    $("itemOkBtn").textContent = existing ? "Save item" : "Add item";
+    itemTypeHint();
+    $("itemModal").hidden = false;
+    setTimeout(() => { try { $("i-cat").focus(); } catch (e) {} }, 50);
+  }
+
+  function closeItemModal() {
+    $("itemModal").hidden = true;
+    itemDraftId = null;
+    itemDelArmed = false;
+  }
+
+  function itemModalOk() {
+    if (!itemsEd || !itemsEd.cur) return;
+    const fail = t => { const m = $("itemMsg"); m.hidden = false; m.className = "msg err"; m.textContent = t; };
+    const type = $("i-type").value;
+    const category = $("i-cat").value.trim();
+    const name = $("i-item").value.trim();
+    const bRaw = $("i-budget").value.trim();
+    const dRaw = $("i-due").value.trim();
+    if (ITEM_TYPES.indexOf(type) === -1) return fail("Pick a Type.");
+    if (!category) return fail("Category is required.");
+    if (!name) return fail("Expense Item name is required.");
+    if (itemsEd.cur.items.some(x => x._id !== itemDraftId && x.item.trim().toLowerCase() === name.toLowerCase())) {
+      return fail('Another item is already called "' + name + '". Item names must be unique.');
+    }
+    const budget = bRaw === "" ? 0 : Number(bRaw);
+    if (!isFinite(budget) || budget < 0) return fail("Budget must be 0 or more.");
+    let dueDay = 0;
+    if (dRaw !== "") {
+      dueDay = Number(dRaw);
+      if (!isFinite(dueDay) || Math.floor(dueDay) !== dueDay || dueDay < 1 || dueDay > 31) {
+        return fail("Due Day must be a whole number from 1 to 31, or blank for any day.");
+      }
+    }
+    const rec = { type: type, category: category, item: name, budget: round2_(budget), dueDay: dueDay };
+    if (itemDraftId) {
+      const idx = itemsEd.cur.items.findIndex(x => x._id === itemDraftId);
+      if (idx === -1) { closeItemModal(); return; }
+      rec._id = itemDraftId;
+      itemsEd.cur.items[idx] = rec;
+    } else {
+      rec._id = "i" + (++itemIdSeed);
+      itemsEd.cur.items.push(rec);
+    }
+    closeItemModal();
+    itemsChanged(true);
+  }
+
+  function itemModalDelete() {
+    if (!itemsEd || !itemsEd.cur || !itemDraftId) return;
+    const del = $("itemDelBtn");
+    if (!itemDelArmed) {
+      itemDelArmed = true;
+      del.classList.add("armed");
+      del.textContent = "Tap again to delete";
+      return;
+    }
+    itemsEd.cur.items = itemsEd.cur.items.filter(x => x._id !== itemDraftId);
+    closeItemModal();
+    itemsChanged(true);
+  }
+
+  function itemsAddMethod() {
+    if (!itemsEd || !itemsEd.cur) return;
+    const inp = $("methodNew");
+    const name = inp.value.trim();
+    if (!name) return;
+    if (itemsEd.cur.methods.some(m => m.toLowerCase() === name.toLowerCase())) {
+      itemsEd.msg = '"' + name + '" is already a payment method.';
+      itemsEd.msgKind = "err";
+      renderItemsDock();
+      return;
+    }
+    if (itemsEd.cur.methods.length >= 50) {
+      itemsEd.msg = "Too many payment methods (50 max).";
+      itemsEd.msgKind = "err";
+      renderItemsDock();
+      return;
+    }
+    itemsEd.cur.methods.push(name);
+    itemsEd.openMore = true;
+    itemsChanged(true);
+    const again = $("methodNew");
+    if (again) again.focus();
+  }
+
+  function itemsRemoveMethod(i) {
+    if (!itemsEd || !itemsEd.cur) return;
+    if (itemsEd.cur.methods.length <= 1) {
+      itemsEd.msg = "Keep at least one payment method.";
+      itemsEd.msgKind = "err";
+      renderItemsDock();
+      return;
+    }
+    itemsEd.cur.methods.splice(i, 1);
+    itemsEd.openMore = true;
+    itemsChanged(true);
+  }
+
+  // ======================= log form =======================
+  // Emoji shown on the category tiles. Add new category names here; unknown ones get 🏷️.
+  const CAT_ICONS = {
+    "Food & Dining": "🍜",
+    "Transport": "🚗",
+    "Health & Fitness": "💪",
+    "Loans": "🏦",
+    "Housing": "🏠",
+    "Utilities": "💡",
+    "Credit Cards": "💳",
+    "Property Tax": "🧾",
+    "Vehicle": "🔧",
+    "Lifestyle": "🛍️",
+    "Bills & Utilities": "🧾",
+    "Groceries": "🛒",
+    "Shopping": "🛍️",
+    "Entertainment": "🎬",
+    "Travel": "✈️",
+    "Education": "🎓",
+    "Insurance": "🛡️",
+    "Subscriptions": "📱",
+    "Personal Care": "💇",
+    "Gifts & Donations": "🎁",
+    "Savings & Investments": "💰",
+    "Misc": "📦",
+    "Miscellaneous": "📦",
+    "Transfers": "🔁"
+  };
+
+  function catIcon(name) {
+    const n = String(name || "").trim();
+    if (CAT_ICONS[n]) return CAT_ICONS[n];
+    const hit = Object.keys(CAT_ICONS).find(k => k.toLowerCase() === n.toLowerCase());
+    return hit ? CAT_ICONS[hit] : "🏷️";
+  }
+
+  function catShort(name) {
+    const s = String(name || "").split("&")[0].trim();
+    return s || String(name || "");
+  }
+
+  function isTransferCat(name) { return /^transfers?$/i.test(String(name || "").trim()); }
+
+  // The three tiles: the two most-logged categories, plus either the last pick from "More"
+  // or the third most-logged. Fresh installs fall back to Settings order.
+  function gridCats() {
+    if (!opts || !opts.categories) return [];
+    const prime = opts.categories.map(c => c.name).filter(n => !isTransferCat(n));
+    const order = {};
+    prime.forEach((n, i) => { order[n] = i; });
+    const sorted = prime.slice().sort((a, b) => (catCount[b] || 0) - (catCount[a] || 0) || order[a] - order[b]);
+    const top2 = sorted.slice(0, 2);
+    let pick = lastUsed.__pick;
+    if (!pick || prime.indexOf(pick) === -1) {
+      // keep the remembered default category visible even on old data
+      pick = lastUsed.__cat && prime.indexOf(lastUsed.__cat) !== -1 ? lastUsed.__cat : "";
+    }
+    let third = sorted.slice(2).find(n => top2.indexOf(n) === -1) || "";
+    if (pick && top2.indexOf(pick) === -1) third = pick;
+    return top2.concat(third ? [third] : []).slice(0, 3);
+  }
+
+  function pageCards() { return Array.from(document.querySelectorAll("#rowsContainer .row-card")); }
+
+  function renderTiles(card) {
+    const grid = card.querySelector(".cat-grid");
+    const cur = card.querySelector(".f-cat").value;
+    const cats = gridCats();
+    const moreOn = !!cur && cats.indexOf(cur) === -1;
+    const shorts = cats.map(catShort);
+    const label = (n, i) => (shorts.indexOf(shorts[i]) === shorts.lastIndexOf(shorts[i]) ? shorts[i] : n); // "Food & Dining" vs "Food & Groceries" must not both read "Food"
+    grid.innerHTML = cats.map((n, i) =>
+      `<button type="button" class="cat-tile${n === cur ? " on" : ""}" data-cat="${esc(n)}" aria-pressed="${n === cur}">` +
+      `<span class="ci">${catIcon(n)}</span><span class="cl">${esc(label(n, i))}</span></button>`
+    ).join("") +
+      `<button type="button" class="cat-tile more${moreOn ? " on" : ""}" data-more="1" aria-label="More categories">` +
+      `<span class="ci">⋯</span><span class="cl">More</span></button>`;
+  }
+
+  function prefillFromLast(card) {
+    const item = card.querySelector(".f-item").value;
+    const last = lastUsed[item];
+    if (last && last.method && opts.methods.indexOf(last.method) !== -1) setMethod(card, last.method);
+  }
+
+  function setMethod(card, method) {
+    card.querySelector(".f-method").value = method;
+    card.querySelector(".f-chips").innerHTML = opts.methods.map(m =>
+      `<button type="button" class="chip${m === method ? " on" : ""}" data-m="${esc(m)}" aria-pressed="${m === method}">${esc(m)}</button>`
+    ).join("");
+  }
+
+  function renderItems(card) {
+    const field = card.querySelector(".items-field");
+    const chips = card.querySelector(".items-chips");
+    const itemInp = card.querySelector(".f-item");
+    const catName = card.querySelector(".f-cat").value;
+    const cat = catName && opts ? opts.categories.find(c => c.name === catName) : null;
+    const items = cat && cat.items ? cat.items : [];
+    if (!items.length) {
+      field.hidden = true;
+      chips.innerHTML = "";
+      itemInp.value = "";
+      return;
+    }
+    field.hidden = false;
+    let auto = false;
+    if (items.length === 1) {
+      auto = itemInp.value !== items[0];
+      itemInp.value = items[0];
+    } else if (items.indexOf(itemInp.value) === -1) {
+      itemInp.value = "";
+    }
+    chips.innerHTML = items.map(i =>
+      `<button type="button" class="chip${itemInp.value === i ? " on" : ""}" data-item="${esc(i)}" aria-pressed="${itemInp.value === i}">${esc(i)}</button>`
+    ).join("");
+    if (auto) prefillFromLast(card);
+  }
+
+  function chooseCategory(card, name, fromMore) {
+    const prev = card.querySelector(".f-cat").value;
+    card.querySelector(".f-cat").value = name;
+    card.dataset.picked = "1";
+    if (prev !== name) card.querySelector(".f-item").value = "";
+    if (fromMore) { lastUsed.__pick = name; save(K.last, lastUsed); }
+    pageCards().forEach(renderTiles); // the tiles are shared by every page
+    renderItems(card);
+    card.classList.remove("invalid");
+    card.querySelector(".cat-grid").classList.remove("field-missing");
+    card.querySelector(".items-chips").classList.remove("field-missing");
+    updateSaveLabel();
+  }
+
+  function openMoreSheet(card) {
+    sheetCard = card;
+    const cur = card.querySelector(".f-cat").value;
+    $("catSheetList").innerHTML = (opts.categories || []).map(c =>
+      `<button type="button" class="sheet-cat${c.name === cur ? " on" : ""}" data-cat="${esc(c.name)}">` +
+      `<span class="ci">${catIcon(c.name)}</span><span>${esc(c.name)}</span></button>`
+    ).join("");
+    $("catSheet").hidden = false;
+  }
+
+  function closeCatSheet() {
+    $("catSheet").hidden = true;
+    sheetCard = null;
+  }
+
+  function dateLabel(iso) {
+    if (!iso) return "Pick date ▾";
+    if (iso === todayISO()) return "Today ▾";
+    const y = new Date(); y.setDate(y.getDate() - 1);
+    if (iso === toISO(y)) return "Yesterday ▾";
+    const d = new Date(iso + "T00:00:00");
+    return (isNaN(d.getTime()) ? iso : d.toLocaleDateString("en-MY", { day: "numeric", month: "short" })) + " ▾";
+  }
+
+  function addRow(defaultDate) {
+    if (!opts) return null;
+    const card = document.createElement("div");
+    card.className = "row-card";
+    card.innerHTML = `
+      <div class="row-head">
+        <div class="pager">
+          <button type="button" class="pg-btn pg-prev" aria-label="Previous entry">‹</button>
+          <span class="pg-count">1 / 1</span>
+          <button type="button" class="pg-btn pg-next" aria-label="Next entry">›</button>
+        </div>
+        <div class="row-tools">
+          <label class="date-chip"><span class="dc-text"></span><input type="date" class="f-date" aria-label="Date"></label>
+          <button type="button" class="del-btn" aria-label="Remove this entry" title="Remove this entry">🗑</button>
+        </div>
+      </div>
+      <div class="amt-box"><span class="amt-rm">RM</span><input type="number" step="0.01" min="0" inputmode="decimal" placeholder="0.00" class="f-amt" aria-label="Amount (RM)"></div>
+      <label>Category</label>
+      <div class="cat-grid"></div>
+      <input type="hidden" class="f-cat" value="">
+      <div class="items-field" hidden>
+        <label>Item</label>
+        <div class="chips items-chips"></div>
+        <input type="hidden" class="f-item" value="">
+      </div>
+      <div class="pay-field">
+        <label>Paid with <span class="hint">(remembers last used)</span></label>
+        <div class="chips f-chips"></div>
+        <input type="hidden" class="f-method" value="">
+      </div>
+      <button type="button" class="note-toggle">＋ Add note (optional)</button>
+      <input type="text" placeholder="e.g. Nasi lemak &amp; kopi, DC fast charge" class="f-desc" hidden>`;
+
+    const dateInp = card.querySelector(".f-date");
+    const dateTxt = card.querySelector(".dc-text");
+    dateInp.value = defaultDate || todayISO();
+    dateTxt.textContent = dateLabel(dateInp.value);
+    const onDate = () => { dateTxt.textContent = dateLabel(dateInp.value); };
+    dateInp.addEventListener("input", onDate);
+    dateInp.addEventListener("change", onDate);
+
+    const desc = card.querySelector(".f-desc");
+    const noteBtn = card.querySelector(".note-toggle");
+    desc.addEventListener("blur", () => {
+      if (!desc.value.trim()) { desc.hidden = true; noteBtn.hidden = false; }
+    });
+
+    // Start blank except for the remembered defaults (category, payment method, today's date).
+    if (lastUsed.__cat && opts.categories.some(c => c.name === lastUsed.__cat)) {
+      card.querySelector(".f-cat").value = lastUsed.__cat;
+    }
+    setMethod(card, lastUsed.__method && opts.methods.indexOf(lastUsed.__method) !== -1 ? lastUsed.__method : (opts.methods[0] || ""));
+    renderTiles(card);
+    renderItems(card);
+
+    $("rowsContainer").appendChild(card);
+    return card;
+  }
+
+  function showPage(i) {
+    const ps = pageCards();
+    if (!ps.length) return;
+    pageIdx = Math.max(0, Math.min(ps.length - 1, i));
+    ps.forEach((c, n) => { c.hidden = n !== pageIdx; });
+    if (!$("logStatus").hidden) logMsg(""); // the banner was about another entry
+    refreshPager();
+    updateSaveLabel();
+    window.scrollTo(0, 0);
+  }
+
+  function refreshPager() {
+    const ps = pageCards();
+    ps.forEach((c, i) => {
+      c.querySelector(".pg-count").textContent = (i + 1) + " / " + ps.length;
+      c.querySelector(".pg-prev").disabled = i === 0;
+      c.querySelector(".pg-next").disabled = i === ps.length - 1;
+      c.querySelector(".del-btn").hidden = ps.length <= 1;
+    });
+  }
+
+  function addPage() {
+    // Never stack empty pages: if one is still untouched, go to it instead of adding another.
+    const ps = pageCards();
+    const blank = ps.findIndex(c => readCard(c).blank);
+    if (blank !== -1) {
+      if (blank === pageIdx) toast("This entry is still empty", { ms: 1500 });
+      showPage(blank);
+      return;
+    }
+    addRow(todayISO());
+    showPage(pageCards().length - 1);
+  }
+
+  function resetForm() {
+    $("rowsContainer").innerHTML = "";
+    pageIdx = 0;
+    addRow(todayISO());
+    showPage(0);
+    logMsg("");
+  }
+
+  function readCard(card) {
+    const amtRaw = card.querySelector(".f-amt").value.trim();
+    const amt = parseFloat(amtRaw);
+    const description = card.querySelector(".f-desc").value.trim();
+    // A page counts as blank only when the user hasn't touched anything (remembered
+    // defaults and auto-picked single items don't make it non-blank).
+    const blank = !amtRaw && !card.dataset.picked && !description;
+    return {
+      date: card.querySelector(".f-date").value,
+      category: card.querySelector(".f-cat").value,
+      expenseItem: card.querySelector(".f-item").value,
+      description: description,
+      method: card.querySelector(".f-method").value,
+      amt: amt > 0 ? amt : 0,
+      amount: amt > 0 ? amt.toFixed(2) : "",
+      blank: blank
+    };
+  }
+
+  function renderBatchBar() {
+    const bar = $("batchBar"), ps = pageCards();
+    if (ps.length < 2) { bar.hidden = true; bar.innerHTML = ""; return; }
+    let n = 0, sum = 0;
+    const pills = ps.map((c, i) => {
+      const d = readCard(c);
+      if (!d.blank) { n++; sum += d.amt; }
+      const cls = "bb-pill" + (i === pageIdx ? " on" : "") + (d.blank ? " empty" : "") + (c.classList.contains("invalid") ? " bad" : "");
+      return `<button type="button" class="${cls}" data-bb="${i}" aria-label="Entry ${i + 1}">` +
+        `<span class="bb-i">${i + 1} · ${d.blank ? "Empty" : esc(d.expenseItem || "No item yet")}</span>` +
+        `<span class="bb-a">${d.blank ? "—" : (d.amt > 0 ? rm(d.amt) : "RM —")}</span></button>`;
+    });
+    bar.hidden = false;
+    bar.innerHTML = pills.join("") + `<span class="bb-total">${n} ${n === 1 ? "entry" : "entries"} · ${rm(sum)}</span>`;
+  }
+
+  function updateSaveLabel() {
+    renderBatchBar();
+    if (saveLock) return;
+    const b = $("saveBtn");
+    if (!b) return;
+    const rows = pageCards().map(readCard).filter(d => !d.blank);
+    if (!rows.length) { b.textContent = "Save"; return; }
+    const sum = rows.reduce((s, d) => s + d.amt, 0);
+    b.textContent = (rows.length === 1 ? "Save · " : "Save " + rows.length + " · ") + rm(sum);
+  }
+
+  // After the Bills & items editor saves: bring the Log form in line with the new options without
+  // clearing drafts (every page keeps what was typed) so removed items/methods don't stay selected.
+  function refreshLogForm() {
+    if (!opts) return;
+    const cats = opts.categories || [];
+    const catNames = cats.map(c => c.name);
+    const methods = opts.methods || [];
+    let lastChanged = false;
+    if (lastUsed.__cat && catNames.indexOf(lastUsed.__cat) === -1) { delete lastUsed.__cat; lastChanged = true; }
+    if (lastUsed.__pick && catNames.indexOf(lastUsed.__pick) === -1) { delete lastUsed.__pick; lastChanged = true; }
+    if (lastUsed.__method && methods.indexOf(lastUsed.__method) === -1) { delete lastUsed.__method; lastChanged = true; }
+    if (lastChanged) save(K.last, lastUsed);
+    pageCards().forEach(card => {
+      const catInp = card.querySelector(".f-cat");
+      const itemInp = card.querySelector(".f-item");
+      if (catInp.value && catNames.indexOf(catInp.value) === -1) {
+        catInp.value = "";
+        itemInp.value = "";
+      }
+      const cat = catInp.value ? cats.find(c => c.name === catInp.value) : null;
+      if (!cat) itemInp.value = "";
+      const m = card.querySelector(".f-method").value;
+      setMethod(card, methods.indexOf(m) !== -1 ? m : (methods[0] || ""));
+      renderTiles(card);
+      renderItems(card);
+    });
+    updateSaveLabel();
+  }
+
+  function missingPhrase(miss) {
+    const parts = [];
+    if (miss.date) parts.push("a date");
+    if (miss.category) parts.push("a category");
+    if (miss.item) parts.push("an item");
+    if (miss.amount) parts.push("an amount");
+    if (miss.method) parts.push("a payment method");
+    return parts.join(", ").replace(/, ([^,]*)$/, " and $1");
+  }
+
+  function missOf(d) {
+    const miss = {};
+    if (!d.date) miss.date = true;
+    if (!d.category) miss.category = true;
+    if (!d.expenseItem) miss.item = true;
+    if (!(d.amt > 0)) miss.amount = true;
+    if (!d.method) miss.method = true;
+    return miss;
+  }
+
+  // After a failed Save, keep the red markers honest while the user fixes things: they clear as each
+  // field is filled, and the banner shrinks and disappears on its own. Nothing is validated before Save.
+  function syncValidation() {
+    const flagged = pageCards().filter(c => c.dataset.flagged); // set by a failed Save (the chip handlers clear "invalid" themselves)
+    if (!flagged.length) return;
+    flagged.forEach(c => {
+      c.querySelectorAll(".field-missing").forEach(el => el.classList.remove("field-missing"));
+      const miss = missOf(readCard(c));
+      if (Object.keys(miss).length) markMissing(c, miss); else { c.classList.remove("invalid"); delete c.dataset.flagged; }
+    });
+    const still = pageCards().filter(c => c.dataset.flagged);
+    if (!still.length) { logMsg(""); return; }
+    if (!$("logStatus").hidden) {
+      const c = still[0];
+      logMsg(`Entry ${pageCards().indexOf(c) + 1} needs ${missingPhrase(missOf(readCard(c)))}.`, "err");
+    }
+  }
+
+  function markMissing(card, miss) {
+    card.classList.add("invalid");
+    card.dataset.flagged = "1";
+    if (miss.date) card.querySelector(".date-chip").classList.add("field-missing");
+    if (miss.category) card.querySelector(".cat-grid").classList.add("field-missing");
+    if (miss.item && !card.querySelector(".items-field").hidden) card.querySelector(".items-chips").classList.add("field-missing");
+    if (miss.amount) card.querySelector(".amt-box").classList.add("field-missing");
+    if (miss.method) card.querySelector(".f-chips").classList.add("field-missing");
+  }
+
+  function clearInvalid() {
+    pageCards().forEach(c => {
+      c.classList.remove("invalid");
+      delete c.dataset.flagged;
+      c.querySelectorAll(".field-missing").forEach(el => el.classList.remove("field-missing"));
+    });
+  }
+
+  function persistQueue() {
+    save(K.queue, queue);
+    renderPending();
+    renderPill();
+  }
+
+  async function submitRows() {
+    if (saveLock) return;
+    clearInvalid();
+    const rows = pageCards().map(card => ({ card: card, d: readCard(card) }));
+    // Blank extra pages are skipped; if every page is blank, point at the current one.
+    let targets = rows.filter(x => !x.d.blank);
+    if (!targets.length) {
+      const cur = rows[Math.min(pageIdx, rows.length - 1)];
+      targets = cur ? [cur] : [];
+    }
+    let firstBad = null;
+    targets.forEach(x => {
+      const miss = missOf(x.d);
+      if (Object.keys(miss).length) {
+        x.miss = miss;
+        markMissing(x.card, miss);
+        if (!firstBad) firstBad = x;
+      }
+    });
+    if (firstBad) {
+      const idx = rows.indexOf(firstBad);
+      showPage(idx);
+      window.scrollTo(0, 0);
+      logMsg(`Entry ${idx + 1} needs ${missingPhrase(firstBad.miss)}.`, "err");
+      return;
+    }
+    logMsg("");
+
+    const entries = targets.map(x => ({
+      id: uuid(),
+      loggedAt: new Date().toISOString(),
+      date: x.d.date,
+      category: x.d.category,
+      expenseItem: x.d.expenseItem,
+      description: x.d.description,
+      method: x.d.method,
+      amount: x.d.amount
+    }));
+
+    lockSave();
+    entries.forEach(e => {
+      lastUsed[e.expenseItem] = { method: e.method };
+      catCount[e.category] = (catCount[e.category] || 0) + 1;
+    });
+    const lastEntry = entries[entries.length - 1];
+    lastUsed.__cat = lastEntry.category;
+    lastUsed.__method = lastEntry.method;
+    save(K.last, lastUsed);
+    save(K.catCount, catCount);
+
+    // Everything goes through the queue: saved on the phone first, then synced.
+    queue = queue.concat(entries);
+    persistQueue();
+    resetForm();
+    if (tab === "dashboard") renderDashboard();
+
+    if (offline()) {
+      toast(`📴 Saved on your phone · ${queue.filter(q => !q.error).length} waiting to sync`, { ms: 4000 });
+    } else {
+      toast(`<div class="t-line">✅ Saved</div><div class="t-sub">Syncing to your Sheet…</div>`, { ms: 3000 }); // instant; XP replaces it when the server answers
+      if (navigator.vibrate) navigator.vibrate(15);
+    }
+    await flushQueue(false);
+  }
+
+  // Entries are already safe in the local queue once Save is pressed, so the lock only has to
+  // outlast a double tap; the sync pill shows the server round trip.
+  function lockSave() {
+    const b = $("saveBtn");
+    saveLock = true;
+    b.disabled = true;
+    b.textContent = "Saving…";
+    setTimeout(() => { saveLock = false; b.disabled = false; updateSaveLabel(); }, 900);
+  }
+
+  // ======================= pending queue =======================
+  function renderPending() {
+    const card = $("pendingCard");
+    card.hidden = queue.length === 0;
+    $("pendingCount").textContent = queue.length ? "(" + queue.length + ")" : "";
+    $("pendingList").innerHTML = queue.map(q => `
+      <div class="pending-item ${q.error ? "has-error" : ""}">
+        <div>
+          <div class="p-title">${esc(q.expenseItem)} · ${rm(q.amount)}</div>
+          <div class="p-meta">${esc(q.date)} · ${esc(q.category)}${q.error ? " · ⚠️ " + esc(q.error) : ""}</div>
+        </div>
+        <button type="button" class="link-btn danger" data-del="${esc(q.id)}" aria-label="Remove">✕</button>
+      </div>`).join("");
+  }
+
+  async function flushQueue(manual) {
+    if (flushing) return;
+    if (!queue.some(q => !q.error)) {
+      if (manual) toast("✅ Nothing waiting");
+      return;
+    }
+    flushing = true;
+    renderPill();
+    let totalXp = 0, savedAny = false, lastGame = null, leveled = false, badges = [], lastState = null;
+    try {
+      while (true) {
+        const batch = queue.filter(q => !q.error).slice(0, 50);
+        if (!batch.length) break;
+        const res = await api("appendExpenses", {
+          rows: batch.map(q => ({
+            id: q.id, loggedAt: q.loggedAt, date: q.date, category: q.category, expenseItem: q.expenseItem,
+            description: descOf(q), method: q.method, amount: q.amount
+          }))
+        });
+        const accepted = new Set(res.accepted || []);
+        batch.filter(q => accepted.has(q.id)).forEach(q => justSaved.push({ t: Date.now(), r: {
+          row: null, pending: false, id: q.id, date: q.date, category: q.category, expenseItem: q.expenseItem,
+          description: descOf(q), method: q.method, amount: Number(q.amount) } }));
+        queue = queue.filter(q => !accepted.has(q.id));
+        (res.rejected || []).forEach(rj => {
+          const q = queue.find(x => x.id === rj.id);
+          if (q) q.error = rj.reason || "Rejected";
+        });
+        save(K.queue, queue);
+        renderPending();
+        if (res.count > 0) savedAny = true;
+        if (res.game) {
+          totalXp += res.game.xpGained;
+          lastGame = res.game;
+          if (res.state) lastState = res.state;
+          leveled = leveled || res.game.leveledUp;
+          badges = badges.concat(res.game.newBadges || []);
+        }
+        if (!(res.accepted || []).length && !(res.rejected || []).length) break;
+      }
+      if (savedAny && lastGame) {
+        showReward(Object.assign({}, lastGame, { xpGained: totalXp, leveledUp: leveled, newBadges: badges }));
+      } else if (manual) {
+        toast("✅ All synced");
+      }
+      if (savedAny) {
+        invalidateDashboard();
+        if (lastState) { // the server already sent the fresh game state: no second request
+          game = lastState;
+          save(K.game, game);
+          renderGame();
+          markFresh();
+        } else {
+          refreshGame(); // older server without `state`
+        }
+        loadDashboard(); // also when you're on another tab, so the Dashboard is already current when you open it
+      }
+    } catch (e) {
+      if (handleAuth(e)) { /* setup screen is showing */ }
+      else if (e.code === "network") { if (manual) toast("📴 Still offline. Your entries are safe and will sync later.", { ms: 5000 }); }
+      else toast("⚠️ Sync failed: " + esc(friendlyError(e)), { ms: 7000 });
+    } finally {
+      flushing = false;
+      renderPill();
+      renderPending();
+    }
+  }
+
+  // ======================= refresh =======================
+  async function refreshGame() {
+    try {
+      game = await api("getGameState");
+      save(K.game, game);
+      renderGame();
+    } catch (e) { handleAuth(e); }
+  }
+
+  function markFresh() {
+    lastRefresh = Date.now();
+    save(K.boot, lastRefresh);
+  }
+
+  async function refreshAll(force) {
+    if (!cfg) return;
+    if (!force && opts && game && Date.now() - lastRefresh < FRESH_MS) {
+      await flushQueue(false); // data is fresh, but anything waiting on the phone should still go out
+      return;
+    }
+    markFresh();
+    await flushQueue(false);
+    try {
+      applyBootstrap(await api("bootstrap"));
+    } catch (e) {
+      if (!handleAuth(e) && e.code !== "network") toast("⚠️ " + esc(friendlyError(e)), { ms: 6000 });
+    }
+    loadDashboard();
+    if (tab === "search" && $("searchInput").value.trim().length >= 2) runSearch();
+  }
+
+  // ======================= dashboard =======================
+  const dash = { start: "", end: "", rows: [], ts: 0, stale: false, loaded: false, error: "", errorDetail: "" };
+  let currentRows = [];
+  let activeCat = "";
+  let customInputsFor = ""; // "cs|ce" currently written into the From/To inputs, so a late re-render can't overwrite a date being typed
+  let dashSeq = 0;
+  const rowIndex = {};
+
+  // ---------- period maths: plain YYYY-MM-DD strings, so a time zone can never shift a day ----------
+  const D = {
+    parse: x => new Date(Date.UTC(+x.slice(0, 4), +x.slice(5, 7) - 1, +x.slice(8, 10))),
+    iso: d => d.toISOString().slice(0, 10),
+    add(x, n) { const d = D.parse(x); d.setUTCDate(d.getUTCDate() + n); return D.iso(d); },
+    diff: (x, y) => Math.round((D.parse(y) - D.parse(x)) / 86400000),
+    monthStart: x => x.slice(0, 8) + "01",
+    monthEnd(x) { const d = D.parse(x); return D.iso(new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0))); },
+    addMonths(x, n) { const d = D.parse(x.slice(0, 8) + "01"); d.setUTCMonth(d.getUTCMonth() + n); return D.iso(d); },
+    weekStart(x) { return D.add(x, -((D.parse(x).getUTCDay() + 6) % 7)); }, // weeks run Monday to Sunday
+    min: (x, y) => (x < y ? x : y)
+  };
+  const fmtD = (x, o) => D.parse(x).toLocaleDateString("en-MY", Object.assign({ timeZone: "UTC" }, o));
+  const monthName = x => fmtD(x, { month: "long", year: "numeric" });
+  const monthShort = x => fmtD(x, { month: "short" });
+  function rangeText(x, y) {
+    const dm = z => fmtD(z, { day: "numeric", month: "short" });
+    if (x === y) return dm(x);
+    return x.slice(0, 7) === y.slice(0, 7) ? (+x.slice(8, 10)) + "–" + dm(y) : dm(x) + " – " + dm(y);
+  }
+  const fmtDelta = n => (n < 0 ? "−" : "+") + rm(Math.abs(n));
+  const fmtPct = p => (p < 0 ? "−" : "+") + Math.abs(p).toFixed(1) + "%";
+
+  // ---------- what the Dashboard is showing ----------
+  let view = Object.assign({ mode: "month", scope: "everyday", basis: "todate", cs: "", ce: "" }, load(K.view, {}));
+  view.anchor = todayISO();
+  const saveView = () => save(K.view, { mode: view.mode, scope: view.scope, basis: view.basis, cs: view.cs, ce: view.ce });
+  const hasTypes = () => !!(opts && opts.types && Object.keys(opts.types).length);
+  const effScope = () => (hasTypes() ? view.scope : "all");
+  // Everyday spending = items whose Settings Type is Everyday (or that Settings doesn't know about).
+  const inScope = r => effScope() === "all" || [undefined, "Everyday"].indexOf((opts.types || {})[r.expenseItem]) !== -1;
+
+  // The period being shown, the one before it, and the single date window we fetch to cover both.
+  function computePeriods() {
+    const today = todayISO();
+    const customOk = view.mode === "custom" && view.cs && view.ce && view.cs <= view.ce;
+    const mode = view.mode === "custom" && !customOk ? "month" : view.mode;
+    let cur, prev;
+    if (mode === "week") {
+      const ws = D.weekStart(view.anchor);
+      cur = { start: ws, end: D.add(ws, 6) };
+      prev = { start: D.add(ws, -7), end: D.add(ws, -1) };
+    } else if (mode === "custom") {
+      const len = D.diff(view.cs, view.ce) + 1;
+      cur = { start: view.cs, end: view.ce };
+      prev = { start: D.add(view.cs, -len), end: D.add(view.cs, -1) };
+    } else {
+      const ms = D.monthStart(view.anchor), pms = D.addMonths(ms, -1);
+      cur = { start: ms, end: D.monthEnd(ms) };
+      prev = { start: pms, end: D.monthEnd(pms) };
+    }
+    const inProgress = mode !== "custom" && today >= cur.start && today <= cur.end;
+    const toDate = inProgress && view.basis === "todate";
+    let curEff = cur, prevEff = prev;
+    if (toDate) { // like for like: 1–15 Dec against 1–15 Nov, not against all of November
+      const n = D.diff(cur.start, today);
+      curEff = { start: cur.start, end: today };
+      prevEff = { start: prev.start, end: D.min(prev.end, D.add(prev.start, n)) };
+    }
+    const P = { mode: mode, cur: cur, prev: prev, curEff: curEff, prevEff: prevEff, inProgress: inProgress, toDate: toDate,
+      fetch: { start: prev.start, end: cur.end } };
+    if (mode === "month") {
+      P.title = monthName(cur.start);
+      P.vsShort = monthShort(prev.start);
+      P.prevName = monthName(prev.start);
+      P.fullLabel = "Full month";
+      P.curLegend = toDate ? rangeText(curEff.start, curEff.end) : fmtD(cur.start, { month: "short", year: "numeric" });
+      P.prevLegend = toDate ? rangeText(prevEff.start, prevEff.end) : fmtD(prev.start, { month: "short", year: "numeric" });
+      P.sub = toDate ? P.curLegend + " vs " + P.prevLegend : "vs " + P.prevName;
+    } else {
+      const yr = fmtD(cur.end, { year: "numeric" });
+      P.title = rangeText(cur.start, cur.end) + ", " + yr;
+      P.vsShort = mode === "week" ? "last week" : "prev. period";
+      P.prevName = mode === "week" ? "the previous week" : "the previous period";
+      P.fullLabel = "Full week";
+      P.curLegend = rangeText(curEff.start, curEff.end);
+      P.prevLegend = rangeText(prevEff.start, prevEff.end);
+      P.sub = "vs " + P.prevLegend;
+    }
+    return P;
+  }
+
+  function canGoNext(P) {
+    const next = P.mode === "month" ? D.addMonths(P.cur.start, 1) : P.mode === "week" ? D.add(P.cur.start, 7) : D.add(P.cur.end, 1);
+    return next <= todayISO();
+  }
+
+  function shiftPeriod(dir) {
+    const P = computePeriods();
+    if (dir > 0 && !canGoNext(P)) return;
+    if (P.mode === "month") view.anchor = D.addMonths(P.cur.start, dir);
+    else if (P.mode === "week") view.anchor = D.add(P.cur.start, 7 * dir);
+    else { const n = (D.diff(P.cur.start, P.cur.end) + 1) * dir; view.cs = D.add(view.cs, n); view.ce = D.add(view.ce, n); saveView(); }
+    snapToToday();
+    loadDashboard();
+  }
+
+  // If the period we landed on contains today, anchor on today (so switching Month/Week lands on this week, not the 1st).
+  function snapToToday() {
+    if (view.mode === "custom") return;
+    const P2 = computePeriods(), t = todayISO();
+    if (t >= P2.cur.start && t <= P2.cur.end) view.anchor = t;
+  }
+
+  function setMode(mode) {
+    const P = computePeriods();
+    if (mode === "custom" && !(view.cs && view.ce && view.cs <= view.ce)) { view.cs = P.cur.start; view.ce = P.cur.end; }
+    if (mode !== "custom" && view.mode === "custom") view.anchor = view.cs || todayISO();
+    view.mode = mode;
+    snapToToday();
+    saveView();
+    loadDashboard();
+  }
+
+  function applyCustom() {
+    const x = $("startDate").value, y = $("endDate").value;
+    if (!x || !y || x > y) { toast("Pick a start date on or before the end date", { ms: 2500 }); return; }
+    view.cs = x; view.ce = y;
+    saveView();
+    loadDashboard();
+  }
+
+  // Mark cached ranges as out of date but keep showing them: no empty flash while the fresh copy loads.
+  function invalidateDashboard() {
+    const c = load(K.dash, {});
+    Object.keys(c).forEach(k => { c[k].dirty = true; });
+    save(K.dash, c);
+  }
+  // Entries the Sheet has accepted but the dashboard hasn't re-read yet, so they never blink out of the list.
+  let justSaved = [];
+
+  async function loadDashboard() {
+    const win = computePeriods().fetch, start = win.start, end = win.end;
+    if (!start || !end || start > end) return;
+    dash.start = start;
+    dash.end = end;
+    const cache = load(K.dash, {});
+    const key = start + "|" + end;
+    dash.error = "";
+    dash.errorDetail = "";
+    if (cache[key]) {
+      dash.rows = cache[key].rows;
+      dash.ts = cache[key].ts;
+      dash.stale = true;
+      dash.loaded = true;
+    } else {
+      dash.rows = [];
+      dash.ts = 0;
+      dash.stale = false;
+      dash.loaded = false;
+    }
+    renderDashboard();
+    const seq = ++dashSeq;
+    const startedAt = Date.now();
+    try {
+      const res = await api("getExpensesInRange", { start: start, end: end });
+      if (seq !== dashSeq) return;
+      justSaved = justSaved.filter(j => j.t >= startedAt); // the fresh read already includes anything saved earlier
+      dash.rows = res.rows || [];
+      dash.ts = Date.now();
+      dash.stale = false;
+      dash.loaded = true;
+      cache[key] = { rows: dash.rows, ts: dash.ts };
+      const keep = Object.keys(cache).sort((a, b) => cache[b].ts - cache[a].ts).slice(0, 8);
+      const pruned = {};
+      keep.forEach(k => { pruned[k] = cache[k]; });
+      save(K.dash, pruned);
+      renderDashboard();
+    } catch (e) {
+      if (seq !== dashSeq || handleAuth(e)) return;
+      dash.error = e.code === "network" && !navigator.onLine ? "You're offline." : "Couldn't reach your Sheet.";
+      dash.errorDetail = e.code === "network" ? "" : friendlyError(e);
+      renderDashboard();
+    }
+  }
+
+  let P = null; // the periods currently on screen (set by rebuildRows)
+  let prevRows = [];
+  function rebuildRows() {
+    P = computePeriods();
+    const lo = dash.start || P.fetch.start, hi = dash.end || P.fetch.end;
+    const inWin = d => d >= lo && d <= hi;
+    const pending = queue
+      .filter(q => !q.error && inWin(q.date))
+      .map(q => ({
+        row: null, pending: true, id: q.id, date: q.date, category: q.category, expenseItem: q.expenseItem,
+        description: descOf(q), method: q.method, amount: Number(q.amount)
+      }));
+    const saved = justSaved.filter(j => inWin(j.r.date)).map(j => j.r);
+    const all = dash.rows.concat(saved, pending);
+    currentRows = all.filter(r => r.date >= P.curEff.start && r.date <= P.curEff.end);
+    prevRows = all.filter(r => r.date >= P.prevEff.start && r.date <= P.prevEff.end);
+    dash.rows.forEach(r => { rowIndex[r.row] = r; });
+  }
+
+  // Description for new rows; falls back to legacy queue/cache fields (remark, then payee).
+  function descOf(r) {
+    if (!r) return "";
+    if (r.description != null) return r.description;
+    return r.remark || r.payee || "";
+  }
+
+  function txRowHtml(r) {
+    const desc = descOf(r);
+    const editable = !r.pending && r.row != null;
+    return `
+      <div class="tx-item ${r.pending ? "is-pending" : ""} ${isTransfer(r) ? "is-transfer" : ""}"${editable ? ` data-edit="${Number(r.row)}" role="button" tabindex="0"` : ""}>
+        <div class="tx-main">
+          <div class="tx-title">${esc(r.expenseItem)}</div>
+          <div class="tx-meta">${esc(r.date)} • ${isTransfer(r) ? "↔ Transfer (not counted)" : esc(r.category)}${r.method ? " (" + esc(r.method) + ")" : ""}</div>
+          ${desc ? `<div class="tx-remark">"${esc(desc)}"</div>` : ""}
+        </div>
+        <div class="tx-right">
+          <div class="tx-amt">${rm(r.amount)}</div>
+          ${r.pending ? '<span class="tag-pending">⏳ waiting to sync</span>'
+            : (editable ? '<span class="edit-btn">Edit</span>' : '<span class="tag-saved">✓ saved</span>')}
+        </div>
+        ${editable ? '<div class="chev" aria-hidden="true">›</div>' : ""}
+      </div>`;
+  }
+
+  // Transfers (moving your own money, e.g. a TnG top-up) are listed but never counted as spending.
+  const isTransfer = r => ((opts && opts.transfers) || []).indexOf(r.expenseItem) !== -1;
+  // Spending that counts: not a transfer, and inside the chosen scope.
+  const counts = r => !isTransfer(r) && inScope(r);
+  const sumOf = rows => rows.reduce((t, r) => t + r.amount, 0);
+
+  const SKELETON = '<div class="skel"><div class="sk sk-line w80"></div><div class="sk sk-line w55"></div>' +
+    '<div class="sk sk-block"></div><div class="sk sk-block"></div><div class="sk sk-block"></div></div>';
+
+  function renderChrome() {
+    document.querySelectorAll("#periodSeg button").forEach(b => b.classList.toggle("on", b.dataset.mode === P.mode));
+    $("periodTitle").textContent = P.title;
+    $("periodSub").textContent = P.sub;
+    $("customRange").hidden = P.mode !== "custom";
+    if (P.mode === "custom") {
+      const k = view.cs + "|" + view.ce;
+      if (k !== customInputsFor) { // only when the applied range changes; never mid-edit
+        customInputsFor = k;
+        $("startDate").value = view.cs;
+        $("endDate").value = view.ce;
+      }
+    } else {
+      customInputsFor = ""; // re-entering Custom refills the inputs from the applied range
+    }
+    $("scopeRow").hidden = !hasTypes();
+    document.querySelectorAll("#scopeRow .chip").forEach(c => c.classList.toggle("on", c.dataset.scope === view.scope));
+    $("basisRow").hidden = !P.inProgress;
+    $("basisFull").textContent = P.fullLabel;
+    document.querySelectorAll("#basisRow .chip").forEach(c => c.classList.toggle("on", c.dataset.basis === view.basis));
+    $("dashNext").disabled = !canGoNext(P);
+  }
+
+  function renderDashboard() {
+    rebuildRows();
+    renderChrome();
+    const stale = $("staleNote"), pill = $("deltaPill"), excl = $("exclNote");
+
+    if (!dash.loaded) { // nothing real to show yet: dashes and one skeleton, never a fake RM 0.00
+      $("totalAmount").textContent = "---";
+      $("txCount").textContent = " ";
+      pill.hidden = true;
+      excl.hidden = true;
+      stale.hidden = true;
+      $("catCard").hidden = true;
+      $("entryInfo").textContent = "";
+      $("txList").innerHTML = dash.error
+        ? `<div class="err-block"><div class="err-title">${esc(dash.error)}</div>` +
+          `${dash.errorDetail ? `<div class="err-sub">${esc(dash.errorDetail)}</div>` : '<div class="err-sub"></div>'}` +
+          '<button type="button" class="btn primary" data-retry="1">Retry</button></div>'
+        : SKELETON;
+      return;
+    }
+
+    $("catCard").hidden = false;
+    const cur = currentRows.filter(counts), prv = prevRows.filter(counts);
+    const curTotal = sumOf(cur), prevTotal = sumOf(prv);
+    const nTransfer = currentRows.filter(isTransfer).length;
+    $("totalAmount").textContent = rm(curTotal);
+    $("txCount").textContent = cur.length + " transaction(s)" + (nTransfer ? " · " + nTransfer + " transfer(s) not counted" : "");
+
+    if (prevTotal > 0) {
+      const d = curTotal - prevTotal;
+      pill.hidden = false;
+      pill.className = "delta-pill" + (d < -0.005 ? " down" : d > 0.005 ? " up" : "");
+      pill.textContent = (d < -0.005 ? "↓ " : d > 0.005 ? "↑ " : "= ") + fmtDelta(d) + " (" + fmtPct(d / prevTotal * 100) + ") vs " + P.vsShort;
+    } else {
+      pill.hidden = true;
+    }
+
+    const skipped = currentRows.filter(r => !isTransfer(r) && !inScope(r));
+    if (skipped.length) {
+      excl.hidden = false;
+      excl.innerHTML = "Excluded: bills &amp; periodic payments · " + esc(rm(sumOf(skipped))) + " (" + skipped.length + ")" +
+        ' <button type="button" class="link-btn" data-showall="1">Show all</button>';
+    } else if (!hasTypes() && opts) {
+      excl.hidden = false;
+      excl.textContent = "Tip: re-deploy the updated Code.gs to separate everyday spending from bills.";
+    } else {
+      excl.hidden = true;
+      excl.textContent = "";
+    }
+
+    if (dash.stale && dash.ts && (dash.error || offline() || Date.now() - dash.ts > 10 * 60 * 1000)) {
+      stale.hidden = false;
+      const lead = dash.error ? dash.error + " " : (offline() ? "📴 Offline · " : "Refreshing · ");
+      stale.innerHTML = esc(lead) + "Showing data saved " + esc(timeLabel(dash.ts)) +
+        (dash.error ? ' <button type="button" class="link-btn" data-retry="1">Retry</button>' : "");
+    } else {
+      stale.hidden = true;
+    }
+    renderCategories();
+    renderEntries();
+  }
+
+  // Current vs previous period, per category. Top 5 + an "Other" row so the rows always add up to the total.
+  function renderCategories() {
+    const box = $("categoryBreakdown"), legend = $("cmpLegend"), insight = $("insight");
+    const cur = currentRows.filter(counts), prv = prevRows.filter(counts);
+    if (!cur.length && !prv.length) {
+      box.innerHTML = '<div class="empty">No spending logged in this period.</div>';
+      legend.innerHTML = "";
+      insight.hidden = true;
+      return;
+    }
+    const by = rows => rows.reduce((m, r) => { m[r.category] = (m[r.category] || 0) + r.amount; return m; }, {});
+    const cm = by(cur), pm = by(prv), hasPrev = prv.length > 0;
+    const items = Object.keys(Object.assign({}, cm, pm)).map(c => ({ c: c, cur: cm[c] || 0, prev: pm[c] || 0 }))
+      .sort((a, b) => b.cur - a.cur || b.prev - a.prev);
+    if (activeCat && !items.some(i => i.c === activeCat)) activeCat = "";
+    let rows = items.slice(0, 5), rest = items.slice(5);
+    if (activeCat && !rows.some(i => i.c === activeCat)) { // keep a filtered category visible
+      const x = rest.find(i => i.c === activeCat);
+      rows.push(x);
+      rest = rest.filter(i => i !== x);
+    }
+    if (rest.length) rows.push({ c: "Other", other: true, n: rest.length, cur: sumOf(rest.map(i => ({ amount: i.cur }))), prev: sumOf(rest.map(i => ({ amount: i.prev }))) });
+    const max = Math.max(1, ...rows.map(i => Math.max(i.cur, hasPrev ? i.prev : 0)));
+
+    legend.innerHTML = `<span><i class="l-cur"></i>${esc(P.curLegend)}</span>` + (hasPrev ? `<span><i class="l-prev"></i>${esc(P.prevLegend)}</span>` : "");
+    box.innerHTML = rows.map(i => {
+      const d = i.cur - i.prev;
+      let delta = "";
+      if (hasPrev) {
+        if (!i.prev && i.cur) delta = '<span class="cat-delta new">new</span>';
+        else if (Math.abs(d) < 0.005) delta = '<span class="cat-delta flat">no change</span>';
+        else delta = `<span class="cat-delta ${d < 0 ? "down" : "up"}">${fmtDelta(d)} (${fmtPct(d / i.prev * 100)})</span>`;
+      }
+      return `
+        <div class="cat-row${i.other ? " static" : ""}${i.c === activeCat ? " active" : ""}"${i.other ? "" : ` data-cat="${esc(i.c)}"`}>
+          <div class="cat-top"><span class="cat-name">${esc(i.other ? "Other (" + i.n + ")" : i.c)}</span>${delta}</div>
+          <div class="cmp-line cur"><div class="bar-bg cmp-track"><div class="cmp-bar cur" style="width:${(i.cur / max) * 100}%"></div></div><span class="cmp-amt">${rm(i.cur)}</span></div>
+          ${hasPrev ? `<div class="cmp-line prev"><div class="bar-bg cmp-track"><div class="cmp-bar prev" style="width:${(i.prev / max) * 100}%"></div></div><span class="cmp-amt">${rm(i.prev)}</span></div>` : ""}
+        </div>`;
+    }).join("");
+
+    // one-line takeaway
+    const curTotal = sumOf(cur), prevTotal = sumOf(prv), d = curTotal - prevTotal;
+    let text;
+    if (!hasPrev) text = "Nothing logged in " + P.prevName + " to compare with yet.";
+    else if (Math.abs(d) / prevTotal < 0.005) text = "Spending is about the same as " + P.prevName + ".";
+    else {
+      const driver = items.filter(i => (d < 0 ? i.cur - i.prev < 0 : i.cur - i.prev > 0))
+        .sort((a, b) => Math.abs(b.cur - b.prev) - Math.abs(a.cur - a.prev))[0];
+      text = "Spend is " + (d < 0 ? "down " : "up ") + rm(Math.abs(d)) + (P.toDate ? " so far" : "") +
+        (driver ? ", driven by " + (d < 0 ? "lower " : "higher ") + driver.c + " (" + fmtDelta(driver.cur - driver.prev) + ")." : ".");
+    }
+    insight.hidden = false;
+    insight.textContent = "💡 " + text;
+  }
+
+  function renderEntries() {
+    const listBox = $("txList"), info = $("entryInfo");
+    const base = currentRows.filter(r => isTransfer(r) || inScope(r)); // the list follows the chosen scope, like the total
+    if (!base.length) {
+      listBox.innerHTML = '<div class="empty">No entries found in this period.</div>';
+      info.textContent = "";
+      return;
+    }
+    const terms = $("entryFilter").value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    const list = base
+      .filter(r => !activeCat || r.category === activeCat)
+      .filter(r => {
+        const hay = [r.date, r.category, r.expenseItem, descOf(r), r.method, r.amount.toFixed(2)].join(" | ").toLowerCase();
+        return terms.every(t => hay.indexOf(t) !== -1);
+      })
+      .sort((a, b) => b.date.localeCompare(a.date));
+    if (activeCat || terms.length) {
+      const sum = list.filter(r => !isTransfer(r)).reduce((s, r) => s + r.amount, 0);
+      info.innerHTML = `Showing ${list.length} of ${base.length} · ${rm(sum)}<a href="#" data-clear="1">Clear</a>`;
+    } else {
+      info.textContent = "";
+    }
+    listBox.innerHTML = list.length ? list.map(txRowHtml).join("") : '<div class="empty">No entries match this filter.</div>';
+  }
+
+  function clearEntryFilters() {
+    activeCat = "";
+    $("entryFilter").value = "";
+    renderCategories();
+    renderEntries();
+  }
+
+  // ======================= game =======================
+  function renderGame() {
+    renderConnection();
+    const g = game;
+    if (!g) return;
+    $("lvlTitle").textContent = `Lv ${g.level} · ${g.title}`;
+    $("lvlSub").textContent = `${g.xp} XP total · counting from ${g.startStr}`;
+    $("streakBox").textContent = `🔥 ${g.streak.current} day${g.streak.current === 1 ? "" : "s"}`;
+    const span = Math.max(1, g.nextLevelXp - g.levelStartXp);
+    $("xpFill").style.width = Math.min(100, Math.max(0, ((g.xp - g.levelStartXp) / span) * 100)) + "%";
+    $("xpToNext").textContent = `${g.nextLevelXp - g.xp} XP to Level ${g.level + 1} · best streak ${g.streak.longest} day(s)`;
+
+    const b = g.bills;
+    $("billsMonth").textContent = b.month;
+    const billsBar = $("billsBar"), billsEmpty = $("billsEmpty"), chest = $("chestNote");
+    if (!b.total) {
+      $("billsCount").textContent = "No monthly bills yet.";
+      billsBar.hidden = true;
+      billsEmpty.hidden = false;
+      $("billsList").innerHTML = "";
+      $("billsFill").style.width = "0%";
+      chest.hidden = true;
+    } else {
+      billsBar.hidden = false;
+      billsEmpty.hidden = true;
+      $("billsCount").textContent = `${b.cleared} of ${b.total} monthly bills logged`;
+      const fill = $("billsFill");
+      fill.style.width = (b.cleared / b.total) * 100 + "%";
+      fill.className = "bar-fill bill-fill" + (b.cleared === b.total ? " done" : "");
+
+      const icon = { paid: "✅", late: "🕒", overdue: "🔴", "due-soon": "🟡", pending: "⬜" };
+      $("billsList").innerHTML = b.items.map(i => {
+        let meta = i.category + (i.dueDay ? " · due " + i.dueDay + "th" : "");
+        if (i.status === "late") meta += " · logged late";
+        if (i.status === "overdue") meta += " · overdue";
+        if (i.status === "due-soon") meta += " · due soon";
+        return `
+          <div class="bill-row ${i.status === "overdue" ? "bill-overdue" : ""}">
+            <div><div class="bill-name">${icon[i.status]} ${esc(i.item)}</div><div class="bill-meta">${esc(meta)}</div></div>
+            <div class="bill-amt">${i.paid > 0 ? rm(i.paid) : "~" + rm(i.budget)}</div>
+          </div>`;
+      }).join("");
+
+      chest.hidden = false;
+      chest.className = "chest" + (b.chestEarned ? " got" : "");
+      chest.textContent = b.chestEarned
+        ? `🎁 All bills logged this month. +${b.chestXp} XP chest earned!`
+        : `🎁 Log all ${b.total} monthly bills to open the +${b.chestXp} XP chest.`;
+    }
+
+    if (g.plan && g.plan.income > 0) {
+      $("planCard").hidden = false;
+      $("planGrid").innerHTML = `
+        <div><div class="p-val">${rm(g.plan.income)}</div><div class="p-lab">Net income</div></div>
+        <div><div class="p-val">${rm(g.plan.plannedOutflow)}</div><div class="p-lab">Planned outflow</div></div>
+        <div><div class="p-val">${rm(g.plan.plannedSurplus)}</div><div class="p-lab">Planned surplus</div></div>`;
+    } else {
+      $("planCard").hidden = true;
+    }
+
+    $("badges").innerHTML = g.badges.map(x => `
+      <div class="badge ${x.earned ? "" : "locked"}">
+        <div class="b-icon">${esc(x.icon)}</div><div class="b-name">${esc(x.name)}</div><div class="b-desc">${esc(x.desc)}</div>
+      </div>`).join("");
+  }
+
+  let connKey = null; // mode|target last drawn, so a plain re-render doesn't wipe Test/Sign-in results
+
+  function renderConnection() {
+    const g = !!(cfg && cfg.mode === "google");
+    let host = "";
+    try { host = cfg && cfg.url ? new URL(cfg.url).host : ""; } catch (e) { host = ""; }
+    $("connInfo").textContent = (g ? "Connected to Google Drive · " : (cfg && host ? "Connected to " + host + " · " : "")) + "app v" + APP_VERSION;
+
+    // Settings rows: connected account / open the Sheet in Google / sign out / switch mode / disconnect.
+    // (The drive.file scope doesn't reveal the user's email address, so the account row names the
+    // storage rather than an email — asking for the email would need a broader sign-in scope.)
+    $("connAccount").textContent = g ? "Google Drive (signed in on this device)" : (host || "Apps Script web app");
+    $("connMode").textContent = g ? "Google mode — no server, data in your Drive" : "Apps Script mode — URL + key";
+    $("openSheetRow").hidden = !g;
+    if (g) $("openSheetBtn").href = "https://docs.google.com/spreadsheets/d/" + encodeURIComponent(cfg.spreadsheetId) + "/edit";
+    $("signOutBtn").hidden = !g;
+    $("disconnectBtn").hidden = g;
+    $("migrateBtn").hidden = g;
+    $("installBtn").hidden = !installEvent;
+    // Only clear the result messages when the connection itself changes (sign out / switch mode),
+    // not when this runs again for a background refresh or the install prompt on the same Settings page.
+    const key = (g ? "google|" + cfg.spreadsheetId : "apps|" + (cfg && cfg.url || "")) + "|" + !!cfg;
+    if (key !== connKey) {
+      connKey = key;
+      const box = $("testConnMsg");
+      if (box) box.hidden = true;
+      const mbox = $("migrateMsg");
+      if (mbox) mbox.hidden = true;
+    }
+  }
+
+  // Plain-language connection check (offline / not signed in / token expired / sheet missing / quota).
+  async function testConnection() {
+    const box = $("testConnMsg");
+    const btn = $("testConnBtn");
+    if (btn.disabled) return;
+    const say = (text, kind) => {
+      box.hidden = !text;
+      box.className = "msg " + (kind || "");
+      box.textContent = text || "";
+    };
+    btn.disabled = true;
+    say("Checking…", "");
+    try {
+      if (!navigator.onLine) throw new ApiError("You're offline.", "network");
+      if (!cfg) throw new ApiError("Not connected.", "no_cfg");
+      if (cfg.mode === "google" && !gAuth.valid()) {
+        try { await gAuth.getToken(); }
+        catch (e) {
+          showReauth();
+          say("You're not signed in to Google, or your session expired. Tap \"Sign in again\" above and try again.", "err");
+          return;
+        }
+      }
+      await api("ping");
+      say(cfg.mode === "google"
+        ? "✅ Connected to Google Drive. Your Budget Quest spreadsheet is reachable."
+        : "✅ Connected. The Apps Script web app answered.", "ok");
+    } catch (e) {
+      if (e.code === "reauth") {
+        showReauth();
+        say("Your Google sign-in expired. Tap \"Sign in again\" above and try again.", "err");
+      } else if (e.code === "not_found") {
+        say("Your Budget Quest spreadsheet was deleted or can't be accessed. Sign out and sign in again to find or recreate it.", "err");
+      } else if (e.code === "permission") {
+        say("Google refused access. Check the spreadsheet still exists in your Drive, then sign out and sign in again.", "err");
+      } else if (e.code === "quota") {
+        say("Google's quota limit was reached. Wait a minute and try again.", "err");
+      } else if (e.code === "network") {
+        say(cfg && cfg.mode === "google"
+          ? "Couldn't reach Google. Check you're online and try again."
+          : "Couldn't reach the API. Check you're online, the URL ends in /exec, and deployment access is set to Anyone.", "err");
+      } else {
+        say("⚠️ " + friendlyError(e), "err");
+      }
+    } finally {
+      btn.disabled = false;
+    }
+  }
+
+  function switchMode() {
+    showSetup("Choose how to store your expenses. Your current connection stays saved until a new one succeeds.", true);
+  }
+
+  // Sign out of Google mode: forgets the in-memory token and the saved connection (keys stay in
+  // the Sheet, and queued entries stay on this device). Next sign-in finds the same spreadsheet.
+  function signOutGoogle() {
+    const b = $("signOutBtn");
+    if (!b.dataset.armed) {
+      b.dataset.armed = "1";
+      b.classList.add("armed");
+      b.textContent = "Tap again to sign out";
+      setTimeout(() => { delete b.dataset.armed; b.classList.remove("armed"); b.textContent = "Sign out"; }, 4000);
+      return;
+    }
+    const token = gAuth.token && gAuth.token.accessToken;
+    gAuth.clear();
+    try { // best effort: revoke the token so the next sign-in shows the account chooser
+      const oauth2 = window.google && window.google.accounts && window.google.accounts.oauth2;
+      if (oauth2 && oauth2.revoke && token) oauth2.revoke(token, () => {});
+    } catch (e) {}
+    cfg = null; opts = null; game = null; metaCache = null;
+    [K.cfg, K.opts, K.game].forEach(k => { try { localStorage.removeItem(k); } catch (e) {} });
+    clearDashCache();
+    delete b.dataset.armed;
+    b.classList.remove("armed");
+    b.textContent = "Sign out";
+    hideReauth();
+    $("rowsContainer").innerHTML = "";
+    showSetup(queue.length ? "Signed out. Entries still waiting to sync are kept on this device and will sync when you sign in again." : "");
+  }
+
+  // ======================= search =======================
+  let searchSeq = 0, searchTimer = null;
+
+  async function runSearch() {
+    clearTimeout(searchTimer);
+    const q = $("searchInput").value.trim();
+    const box = $("searchResults");
+    if (q.length < 2) { box.innerHTML = ""; return; }
+    if (offline()) { box.innerHTML = '<div class="empty">📴 Search needs a connection.</div>'; return; }
+    const seq = ++searchSeq;
+    if (!box.querySelector(".tx-item")) box.innerHTML = '<div class="empty">Searching...</div>'; // keep old results visible on a re-run
+    try {
+      const res = await api("searchExpenses", { query: q });
+      if (seq !== searchSeq) return;
+      renderSearch(res, q);
+    } catch (e) {
+      if (seq !== searchSeq || handleAuth(e)) return;
+      box.innerHTML = `<div class="empty">${esc(friendlyError(e))}</div>`;
+    }
+  }
+
+  function renderSearch(res, q) {
+    const box = $("searchResults");
+    if (!res.rows.length) {
+      box.innerHTML = `<div class="empty">No entries match "${esc(q)}".</div>
+        <div class="search-hint">Tip: search by description, item, category, amount or month (e.g. "dec 2026").</div>`;
+      return;
+    }
+    res.rows.forEach(r => { rowIndex[r.row] = r; });
+    const more = res.truncated ? ` · showing the latest ${res.rows.length}` : "";
+    box.innerHTML = `<div class="search-sum">${res.total} match${res.total === 1 ? "" : "es"} · ${rm(res.sum)}${more}</div>` +
+      res.rows.map(txRowHtml).join("");
+  }
+
+  // ======================= edit / delete =======================
+  let editing = null, delArmed = false;
+
+  function fillSelect(sel, values, current, allowBlank) {
+    const list = values.slice();
+    if (current && list.indexOf(current) === -1) list.push(current); // keep legacy values editable
+    if (allowBlank && !current) list.unshift("");
+    sel.innerHTML = list.map(v => `<option value="${esc(v)}">${v === "" ? "(none)" : esc(v)}</option>`).join("");
+    sel.value = current || (list.length ? list[0] : "");
+  }
+
+  function fillItems(cat, current) {
+    const c = opts.categories.find(x => x.name === cat);
+    fillSelect($("e-item"), c ? c.items : [], current);
+  }
+
+  function editMsg(text) {
+    const el = $("editMsg");
+    el.hidden = !text;
+    el.textContent = text || "";
+  }
+
+  function editBusy(busy) {
+    $("saveEditBtn").disabled = busy;
+    $("delBtn").disabled = busy;
+  }
+
+  function resetDelete() {
+    delArmed = false;
+    const b = $("delBtn");
+    b.textContent = "Delete";
+    b.classList.remove("armed");
+  }
+
+  function openEdit(row) {
+    const r = rowIndex[row];
+    if (!r || !opts) return;
+    if (offline()) { toast("📴 Editing needs a connection", { ms: 3000 }); return; }
+    editing = r;
+    $("e-date").value = r.date;
+    $("e-amt").value = Number(r.amount).toFixed(2);
+    $("e-desc").value = descOf(r);
+    fillSelect($("e-cat"), opts.categories.map(c => c.name), r.category);
+    fillItems(r.category, r.expenseItem);
+    fillSelect($("e-method"), opts.methods, r.method, true);
+    editMsg("");
+    resetDelete();
+    editBusy(false);
+    $("editModal").hidden = false;
+  }
+
+  function closeEdit() {
+    editing = null;
+    resetDelete();
+    $("editModal").hidden = true;
+  }
+
+  function afterEdit() {
+    invalidateDashboard();
+    loadDashboard();
+    refreshGame();
+    if ($("searchInput").value.trim().length >= 2) runSearch();
+  }
+
+  const originalOf = r => ({ date: r.date, expenseItem: r.expenseItem, amount: r.amount });
+
+  // ----- optimistic edit/delete: the list updates at once, the Sheet catches up in the background,
+  // and the change is rolled back with a message if the Sheet says no. -----
+  const inRange = (date, key) => { const p = key.split("|"); return date >= p[0] && date <= p[1]; };
+
+  function snapshotDash() { return { rows: dash.rows.slice(), cache: load(K.dash, {}) }; }
+  function restoreDash(s) { dash.rows = s.rows; save(K.dash, s.cache); renderDashboard(); }
+
+  function patchRowsLocal(row, fn) { // fn(rowObj) -> new rowObj | null (remove); later rows shift up when one is removed
+    const apply = rows => {
+      const out = [];
+      rows.forEach(r => {
+        if (r.row === row) { const n = fn(r); if (n) out.push(n); }
+        else out.push(!fn.removes || r.row < row ? r : Object.assign({}, r, { row: r.row - 1 }));
+      });
+      return out;
+    };
+    dash.rows = apply(dash.rows);
+    const cache = load(K.dash, {});
+    Object.keys(cache).forEach(k => { cache[k].rows = apply(cache[k].rows); });
+    save(K.dash, cache);
+  }
+
+  function failEdit(snap, what, e) {
+    restoreDash(snap);
+    if (!handleAuth(e)) toast("⚠️ Couldn't " + what + ": " + esc(e.code === "network" ? "no connection. Nothing was changed." : (e.message || friendlyError(e))), { ms: 7000 });
+  }
+
+  async function saveEdit() {
+    if (!editing) return;
+    const updated = {
+      date: $("e-date").value, category: $("e-cat").value, expenseItem: $("e-item").value,
+      amount: $("e-amt").value, description: $("e-desc").value, method: $("e-method").value
+    };
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(updated.date) || !updated.category || !updated.expenseItem || !(parseFloat(updated.amount) > 0)) {
+      editMsg("Please fill in the date, category, item and a positive amount.");
+      return;
+    }
+    const target = editing, snap = snapshotDash();
+    closeEdit();
+    patchRowsLocal(target.row, r => {
+      const n = Object.assign({}, r, { date: updated.date, category: updated.category, expenseItem: updated.expenseItem,
+        description: updated.description.trim(), method: updated.method, amount: Number(parseFloat(updated.amount).toFixed(2)) });
+      return inRange(n.date, dash.start + "|" + dash.end) ? n : null; // moved out of this range
+    });
+    renderDashboard();
+    toast("✅ Updated", { ms: 1800 });
+    try {
+      const res = await api("updateExpense", { row: target.row, original: originalOf(target), updated: updated });
+      if (!res.ok) throw new ApiError(res.message || "Update refused", "server");
+      afterEdit();
+    } catch (e) { failEdit(snap, "save that change", e); }
+  }
+
+  async function deleteEntry() {
+    if (!editing) return;
+    const b = $("delBtn");
+    if (!delArmed) {
+      delArmed = true;
+      b.textContent = "Tap again to delete";
+      b.classList.add("armed");
+      return;
+    }
+    const target = editing, snap = snapshotDash();
+    closeEdit();
+    const removeFn = () => null; removeFn.removes = true;
+    patchRowsLocal(target.row, removeFn);
+    document.querySelectorAll('#searchResults [data-edit="' + Number(target.row) + '"]').forEach(el => el.remove());
+    renderDashboard();
+    toast("🗑 Deleted", { ms: 1800 });
+    try {
+      const res = await api("deleteExpense", { row: target.row, original: originalOf(target) });
+      if (!res.ok) throw new ApiError(res.message || "Delete refused", "server");
+      afterEdit();
+    } catch (e) { failEdit(snap, "delete that entry", e); if ($("searchInput").value.trim().length >= 2) runSearch(); }
+  }
+
+  // ======================= wiring =======================
+  function disconnect() {
+    const b = $("disconnectBtn");
+    if (!b.dataset.armed) {
+      b.dataset.armed = "1";
+      b.classList.add("armed");
+      b.textContent = "Tap again to disconnect";
+      setTimeout(() => { delete b.dataset.armed; b.classList.remove("armed"); b.textContent = "Disconnect"; }, 4000);
+      return;
+    }
+    cfg = null; opts = null; game = null; metaCache = null;
+    [K.cfg, K.opts, K.game].forEach(k => { try { localStorage.removeItem(k); } catch (e) {} });
+    clearDashCache();
+    hideReauth();
+    delete b.dataset.armed;
+    b.classList.remove("armed");
+    b.textContent = "Disconnect";
+    $("setupUrl").value = "";
+    $("rowsContainer").innerHTML = "";
+    showSetup(queue.length ? "Disconnected. Entries still waiting to sync are kept and will sync when you reconnect." : "");
+  }
+
+  function wire() {
+    $("setupBtn").addEventListener("click", connect);
+    $("setupKey").addEventListener("keydown", e => { if (e.key === "Enter") connect(); });
+    $("googleSignInBtn").addEventListener("click", connectGoogle);
+    $("appsChoiceBtn").addEventListener("click", () => {
+      $("appsForm").hidden = false;
+      $("appsAlt").hidden = true;
+      $("setupUrl").focus();
+    });
+    $("setupBackBtn").addEventListener("click", () => {
+      if (!cfg) { showSetup(""); return; }
+      startApp();
+    });
+    $("reauthBtn").addEventListener("click", reauthGoogle);
+    $("testConnBtn").addEventListener("click", testConnection);
+    $("signOutBtn").addEventListener("click", signOutGoogle);
+    $("switchModeBtn").addEventListener("click", switchMode);
+    $("migrateBtn").addEventListener("click", migrateFromApps);
+
+    document.querySelectorAll(".tabbar button").forEach(b => b.addEventListener("click", () => {
+      const name = b.dataset.tab;
+      // Tapping the Log tab while already on Log adds a new (blank) page.
+      if (name === "log" && tab === "log" && !$("app").hidden) { addPage(); return; }
+      showTab(name);
+    }));
+    $("searchBtn").addEventListener("click", () => showTab(tab === "search" ? (prevTab || "log") : "search"));
+    $("searchBackBtn").addEventListener("click", () => showTab(prevTab || "log"));
+    $("settingsBtn").addEventListener("click", () => showTab(tab === "settings" ? (prevTab || "log") : "settings"));
+    $("settingsBackBtn").addEventListener("click", () => showTab(prevTab || "log"));
+    $("refreshBtn").addEventListener("click", () => { toast("Refreshing…", { ms: 1200 }); refreshAll(true); });
+    $("toast").addEventListener("click", () => $("toast").classList.remove("show"));
+
+    $("addRowBtn").addEventListener("click", addPage);
+    $("saveBtn").addEventListener("click", submitRows);
+
+    $("batchBar").addEventListener("click", e => {
+      const b = e.target.closest("[data-bb]");
+      if (b) showPage(Number(b.dataset.bb));
+    });
+    // keep red markers/banner in step with edits (setTimeout: let the click/input handlers finish first)
+    $("rowsContainer").addEventListener("click", () => setTimeout(syncValidation, 0));
+    $("rowsContainer").addEventListener("input", () => setTimeout(syncValidation, 0));
+    // money input: at most 2 decimals while typing, tidy "12.5" -> "12.50" when you leave the field
+    $("rowsContainer").addEventListener("input", e => {
+      if (!e.target.classList.contains("f-amt")) return;
+      const m = e.target.value.match(/^(\d*)\.(\d{3,})$/);
+      if (m) e.target.value = m[1] + "." + m[2].slice(0, 2);
+    });
+    $("rowsContainer").addEventListener("focusout", e => {
+      if (!e.target.classList.contains("f-amt")) return;
+      const v = parseFloat(e.target.value);
+      if (v > 0) e.target.value = v.toFixed(2);
+      updateSaveLabel();
+    });
+    $("rowsContainer").addEventListener("input", e => {
+      const card = e.target.closest(".row-card");
+      if (card) {
+        if (e.target.classList.contains("f-amt")) card.querySelector(".amt-box").classList.remove("field-missing");
+        if (e.target.classList.contains("f-date")) card.querySelector(".date-chip").classList.remove("field-missing");
+        if (e.target.classList.contains("f-desc")) card.classList.remove("invalid");
+      }
+      updateSaveLabel();
+    });
+
+    $("rowsContainer").addEventListener("click", e => {
+      const card = e.target.closest(".row-card");
+      if (!card) return;
+
+      const tile = e.target.closest(".cat-tile");
+      if (tile) {
+        if (tile.dataset.more) openMoreSheet(card);
+        else if (tile.dataset.cat) chooseCategory(card, tile.dataset.cat, false);
+        return;
+      }
+
+      const ichip = e.target.closest(".chip[data-item]");
+      if (ichip) {
+        card.dataset.picked = "1";
+        card.querySelector(".f-item").value = ichip.dataset.item;
+        card.querySelectorAll(".items-chips .chip").forEach(x => {
+          const on = x === ichip;
+          x.classList.toggle("on", on);
+          x.setAttribute("aria-pressed", on);
+        });
+        card.querySelector(".items-chips").classList.remove("field-missing");
+        card.classList.remove("invalid");
+        prefillFromLast(card);
+        updateSaveLabel();
+        return;
+      }
+
+      const mchip = e.target.closest(".chip[data-m]");
+      if (mchip) {
+        setMethod(card, mchip.dataset.m);
+        card.querySelector(".f-chips").classList.remove("field-missing");
+        card.classList.remove("invalid");
+        return;
+      }
+
+      if (e.target.closest(".note-toggle")) {
+        card.querySelector(".note-toggle").hidden = true;
+        const d = card.querySelector(".f-desc");
+        d.hidden = false;
+        d.focus();
+        return;
+      }
+
+      if (e.target.closest(".pg-prev")) { showPage(pageIdx - 1); return; }
+      if (e.target.closest(".pg-next")) { showPage(pageIdx + 1); return; }
+
+      if (e.target.closest(".del-btn")) {
+        const ps = pageCards();
+        if (ps.length <= 1) return;
+        const idx = ps.indexOf(card);
+        card.remove();
+        showPage(Math.min(idx, pageCards().length - 1));
+        return;
+      }
+    });
+
+    $("catSheetClose").addEventListener("click", closeCatSheet);
+    $("catSheet").addEventListener("click", e => { if (e.target.id === "catSheet") closeCatSheet(); });
+    $("catSheetList").addEventListener("click", e => {
+      const b = e.target.closest(".sheet-cat");
+      if (!b || !sheetCard) return;
+      const card = sheetCard;
+      closeCatSheet();
+      chooseCategory(card, b.dataset.cat, true);
+    });
+
+    $("pendingList").addEventListener("click", e => {
+      const id = e.target.dataset && e.target.dataset.del;
+      if (!id) return;
+      queue = queue.filter(q => q.id !== id);
+      persistQueue();
+      if (tab === "dashboard") renderDashboard();
+    });
+    $("syncBtn").addEventListener("click", () => flushQueue(true));
+
+    $("periodSeg").addEventListener("click", e => { const b = e.target.closest("[data-mode]"); if (b) setMode(b.dataset.mode); });
+    $("dashPrev").addEventListener("click", () => shiftPeriod(-1));
+    $("dashNext").addEventListener("click", () => shiftPeriod(1));
+    $("applyBtn").addEventListener("click", applyCustom);
+    $("scopeRow").addEventListener("click", e => { const b = e.target.closest("[data-scope]"); if (b) { view.scope = b.dataset.scope; saveView(); renderDashboard(); } });
+    $("basisRow").addEventListener("click", e => { const b = e.target.closest("[data-basis]"); if (b) { view.basis = b.dataset.basis; saveView(); renderDashboard(); } });
+    $("exclNote").addEventListener("click", e => { if (e.target.closest("[data-showall]")) { view.scope = "all"; saveView(); renderDashboard(); } });
+    $("categoryBreakdown").addEventListener("click", e => {
+      const row = e.target.closest(".cat-row");
+      if (!row) return;
+      activeCat = activeCat === row.dataset.cat ? "" : row.dataset.cat;
+      renderCategories();
+      renderEntries();
+    });
+    $("entryFilter").addEventListener("input", renderEntries);
+    $("entryInfo").addEventListener("click", e => {
+      if (e.target.dataset && e.target.dataset.clear) { e.preventDefault(); clearEntryFilters(); }
+    });
+
+    const openFromList = e => {
+      const b = e.target.closest("[data-edit]");
+      if (b) openEdit(Number(b.dataset.edit));
+    };
+    $("txList").addEventListener("click", openFromList);
+    $("searchResults").addEventListener("click", openFromList);
+    const openOnKey = e => { if (e.key === "Enter" || e.key === " ") { const b = e.target.closest("[data-edit]"); if (b) { e.preventDefault(); openEdit(Number(b.dataset.edit)); } } };
+    $("txList").addEventListener("keydown", openOnKey);
+    $("searchResults").addEventListener("keydown", openOnKey);
+    $("view-dashboard").addEventListener("click", e => { if (e.target.closest("[data-retry]")) loadDashboard(); });
+
+    $("searchGoBtn").addEventListener("click", runSearch);
+    $("searchInput").addEventListener("input", () => { clearTimeout(searchTimer); searchTimer = setTimeout(runSearch, 400); });
+    $("searchInput").addEventListener("keydown", e => { if (e.key === "Enter") runSearch(); });
+
+    $("e-cat").addEventListener("change", e => fillItems(e.target.value, ""));
+    $("saveEditBtn").addEventListener("click", saveEdit);
+    $("delBtn").addEventListener("click", deleteEntry);
+    $("cancelEditBtn").addEventListener("click", closeEdit);
+    $("editModal").addEventListener("click", e => { if (e.target.id === "editModal") closeEdit(); });
+
+    // Bills & items editor (opened from Progress and from Settings)
+    $("editBillsBtn").addEventListener("click", () => openItemsEditor("game", false));
+    $("addBillsBtn").addEventListener("click", () => openItemsEditor("game", true));
+    $("settingsItemsBtn").addEventListener("click", () => openItemsEditor("settings", false));
+    $("itemsBackBtn").addEventListener("click", () => { if (itemsEd) showTab(itemsEd.back || "game"); else showTab("game"); });
+    $("itemsSaveBtn").addEventListener("click", itemsSave);
+    $("itemsReloadBtn").addEventListener("click", itemsReload);
+    $("itemsEditor").addEventListener("click", e => {
+      if (!itemsEd) return;
+      if (e.target.closest("#itemsRetryBtn")) { loadItemsEditor(); return; }
+      const row = e.target.closest("[data-edititem]");
+      if (row) { openItemModal(row.dataset.edititem, ""); return; }
+      if (e.target.closest("#addBillBtn")) { openItemModal(null, "Fixed"); return; }
+      if (e.target.closest("#addOtherBtn")) { openItemModal(null, "Periodic"); return; }
+      const rm = e.target.closest("[data-rmmethod]");
+      if (rm) { itemsRemoveMethod(Number(rm.dataset.rmmethod)); return; }
+      if (e.target.closest("#methodAddBtn")) { itemsAddMethod(); return; }
+    });
+    $("itemsEditor").addEventListener("input", e => {
+      if (!itemsEd || !itemsEd.cur) return;
+      if (e.target.id === "ed-income") { itemsEd.cur.income = e.target.value; itemsChanged(false); }
+      else if (e.target.id === "ed-start") { itemsEd.cur.startStr = e.target.value; itemsChanged(false); }
+    });
+    $("itemsEditor").addEventListener("keydown", e => {
+      if (e.target.id === "methodNew" && e.key === "Enter") { e.preventDefault(); itemsAddMethod(); }
+    });
+    $("itemsEditor").addEventListener("toggle", e => {
+      if (!itemsEd) return;
+      if (e.target.id === "otherDetails") itemsEd.openOther = e.target.open;
+      if (e.target.id === "moreDetails") itemsEd.openMore = e.target.open;
+    }, true);
+
+    $("i-type").addEventListener("change", itemTypeHint);
+    $("i-removeBill").addEventListener("click", () => {
+      $("i-type").value = "Periodic";
+      itemTypeHint();
+      $("i-typeHint").textContent = "Moved to Periodic — it will no longer appear in the Progress checklist. You can still change it above.";
+    });
+    $("itemOkBtn").addEventListener("click", itemModalOk);
+    $("itemCancelBtn").addEventListener("click", closeItemModal);
+    $("itemDelBtn").addEventListener("click", itemModalDelete);
+    $("itemModal").addEventListener("click", e => { if (e.target.id === "itemModal") closeItemModal(); });
+    $("itemModal").addEventListener("keydown", e => { if (e.key === "Escape") closeItemModal(); });
+    $("itemModal").addEventListener("input", () => {
+      if (itemDelArmed) {
+        itemDelArmed = false;
+        const d = $("itemDelBtn");
+        d.classList.remove("armed");
+        d.textContent = "Delete";
+      }
+    });
+
+    $("disconnectBtn").addEventListener("click", disconnect);
+    $("installBtn").addEventListener("click", async () => {
+      if (!installEvent) return;
+      installEvent.prompt();
+      try { await installEvent.userChoice; } catch (e) {}
+      installEvent = null;
+      renderConnection();
+    });
+    $("updateBtn").addEventListener("click", async () => {
+      if (!("serviceWorker" in navigator)) { toast("Updates are automatic in this browser."); return; }
+      try {
+        const reg = await navigator.serviceWorker.getRegistration();
+        if (reg) await reg.update();
+        toast("✅ You're on the latest version (v" + APP_VERSION + ")", { ms: 3000 });
+      } catch (e) { toast("Couldn't check for updates right now."); }
+    });
+
+    window.addEventListener("online", () => { netFail = false; renderPill(); refreshAll(true); });
+    window.addEventListener("offline", () => { renderPill(); });
+    document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") refreshAll(false); });
+    window.addEventListener("beforeinstallprompt", e => { e.preventDefault(); installEvent = e; renderConnection(); });
+    window.addEventListener("appinstalled", () => { installEvent = null; renderConnection(); });
+  }
+
+  // ======================= service worker =======================
+  function registerSW() {
+    if (!("serviceWorker" in navigator)) return;
+    const hadController = !!navigator.serviceWorker.controller;
+    let reloaded = false;
+    navigator.serviceWorker.addEventListener("controllerchange", () => {
+      if (!hadController || reloaded) return; // first install: nothing to reload
+      reloaded = true;
+      location.reload();
+    });
+    navigator.serviceWorker.register("sw.js").catch(() => {});
+  }
+
+  // ======================= boot =======================
+  // A pairing link like  https://your-site/#url=<API URL>&key=<KEY>  pre-fills the setup screen.
+  // The part after # never goes to the web host, and it's removed from the address bar right away.
+  function readPairingLink() {
+    const h = new URLSearchParams(location.hash.replace(/^#/, ""));
+    const url = h.get("url"), key = h.get("key");
+    if (url || key) history.replaceState(null, "", location.pathname + location.search);
+    return { url: url, key: key };
+  }
+
+  function boot() {
+    wire();
+    registerSW();
+    const pair = readPairingLink();
+    if (cfg && opts && !pair.key) {
+      startApp();
+    } else {
+      showSetup("");
+      if (pair.url || pair.key) {
+        $("appsForm").hidden = false;
+        $("appsAlt").hidden = true;
+        if (pair.url) $("setupUrl").value = pair.url;
+        if (pair.key) $("setupKey").value = pair.key;
+      }
+    }
+  }
+
+  boot();
+})();

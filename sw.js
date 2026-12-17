@@ -1,0 +1,66 @@
+// Budget Quest service worker: opens instantly and works offline.
+// Bump VERSION whenever you change any file in SHELL so phones pick up the update.
+const VERSION = "bq-v1.9.2";
+const SHELL = [
+  "./",
+  "index.html",
+  "style.css",
+  "app.js",
+  "manifest.webmanifest",
+  "icons/icon-192.png",
+  "icons/icon-512.png",
+  "icons/icon-maskable-512.png",
+  "icons/apple-touch-icon.png"
+];
+
+self.addEventListener("install", event => {
+  event.waitUntil(
+    caches.open(VERSION)
+      .then(cache => Promise.all(SHELL.map(u => cache.add(new Request(u, { cache: "reload" })))))
+      .then(() => self.skipWaiting())
+  );
+});
+
+self.addEventListener("activate", event => {
+  event.waitUntil(
+    caches.keys()
+      .then(keys => Promise.all(keys.filter(k => k !== VERSION).map(k => caches.delete(k))))
+      .then(() => self.clients.claim())
+  );
+});
+
+self.addEventListener("fetch", event => {
+  const req = event.request;
+  if (req.method !== "GET") return;
+
+  const url = new URL(req.url);
+  // Never cache or intercept anything off-origin: the Apps Script API, Google sign-in
+  // (accounts.google.com) and the Sheets/Drive APIs (googleapis.com) always go straight to the network.
+  if (url.origin !== self.location.origin) return;
+  if (/(^|\.)googleapis\.com$/.test(url.hostname) || url.hostname === "accounts.google.com") return;
+
+  // Opening the app: serve the cached shell instantly, refresh it in the background.
+  if (req.mode === "navigate") {
+    event.respondWith((async () => {
+      const cache = await caches.open(VERSION);
+      const cached = await cache.match("index.html");
+      const update = fetch(req)
+        .then(res => { if (res.ok) cache.put("index.html", res.clone()); return res; })
+        .catch(() => null);
+      event.waitUntil(update);
+      return cached || (await update) || new Response("Offline", { status: 503 });
+    })());
+    return;
+  }
+
+  // Everything else: cached copy first, refresh in the background.
+  event.respondWith((async () => {
+    const cache = await caches.open(VERSION);
+    const hit = await cache.match(req);
+    const update = fetch(req)
+      .then(res => { if (res.ok) cache.put(req, res.clone()); return res; })
+      .catch(() => null);
+    event.waitUntil(update);
+    return hit || (await update) || new Response("", { status: 504 });
+  })());
+});

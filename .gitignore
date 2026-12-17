@@ -1,0 +1,2 @@
+# Local deploy config: holds your real Google OAuth Client ID (see config.example.js)
+config.js
