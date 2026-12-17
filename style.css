@@ -391,9 +391,13 @@ body[data-tab="log"] .toast { bottom: calc(var(--tabh) + 120px + env(safe-area-i
 #itemsDock .toolbar .btn { padding: 12px 10px; }
 
 /* ---------- setup ---------- */
-.setup { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 20px; }
-.setup-card { background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 22px; width: 100%; max-width: 420px; }
-.setup-card h1 { margin: 4px 0; color: var(--head); }
+.setup { min-height: 100vh; background: var(--bg); }
+.setup-body { display: flex; flex-direction: column; align-items: center; padding: 16px 12px calc(28px + env(safe-area-inset-bottom)); }
+.powered { text-align: center; font-size: 12px; margin: 14px 0 0; color: var(--muted); }
+.powered a { color: var(--muted); text-decoration: underline; text-underline-offset: 2px; }
+.powered a:hover, .powered a:focus-visible { color: var(--head); }
+.setup-card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 18px 16px; width: 100%; max-width: 420px; }
+.setup-card h1 { margin: 4px 0; font-size: 22px; color: var(--head); }
 .setup-card label { margin-top: 14px; }
 .setup-card .btn { margin-top: 16px; }
 .setup-note { margin: 8px 2px 0; }
@@ -401,7 +405,7 @@ body[data-tab="log"] .toast { bottom: calc(var(--tabh) + 120px + env(safe-area-i
 .setup-alt-link { display: inline-block; background: none; border: 0; padding: 12px 8px; color: var(--muted); font: inherit; font-size: 12.5px; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
 .setup-alt-link:hover, .setup-alt-link:focus-visible { color: var(--head); }
 .setup-card #appsForm { margin-top: 16px; }
-.logo { font-size: 44px; }
+.logo { font-size: 40px; }
 details { margin-top: 16px; font-size: 14px; color: var(--muted); }
 details ol { padding-left: 20px; }
 code { background: var(--soft); padding: 1px 5px; border-radius: 4px; font-size: 13px; }

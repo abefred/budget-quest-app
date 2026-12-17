@@ -1,6 +1,7 @@
 # Budget Quest (installable app)
 
-By **Abe Luther** · MIT License (see `LICENSE`).
+By **Abe Luther** · MIT License (see `LICENSE`). Contributions are welcome under the
+[Code of Conduct](CODE_OF_CONDUCT.md).
 
 A static app. Host these files anywhere with HTTPS; the data stays in your own Google Drive.
 
@@ -12,7 +13,7 @@ There are two storage modes behind the same screens:
 | Server | None. The browser talks straight to Google Sheets/Drive with your own sign-in | Your Apps Script deployment (runs as you) |
 | Data | A spreadsheet called **Budget Quest** that the app creates in your Drive | Your existing spreadsheet |
 | Scope | `drive.file` only — the app can only see the one file it created/opened | N/A |
-| Token | 1-hour access token, kept in memory only, never stored or logged | Secret key stored in `localStorage` |
+| Token | 1-hour access token, kept in memory + `sessionStorage` (per tab, cleared on close/sign-out), never logged | Secret key stored in `localStorage` |
 
 Nothing else changes: same Sheet layout, same game, same dashboard, same offline queue.
 
@@ -118,14 +119,15 @@ same Settings data.
 ### How sign-in and tokens work
 - Google Identity Services token model (`google.accounts.oauth2.initTokenClient`), scope
   `drive.file` only — **not** `spreadsheets` or `drive`.
-- Access tokens last about **1 hour**. The token lives **in memory only** (never in `localStorage`, never
-  logged). When it expires the app first tries a silent refresh (`prompt: ""`). If Google needs a real user
-  gesture (no refresh token exists in the token model) a banner appears — *Google sign-in expired* with a
-  **Sign in again** button, which opens the Google popup from a tap. A reload after the hour works the same way.
+- Access tokens last about **1 hour**. The token lives in memory and in `sessionStorage` for the current
+  tab only (never in `localStorage`, never logged), so a reload or pull-to-refresh keeps you signed in and
+  the tab closing or signing out clears it. When it expires a banner appears — *Google sign-in expired* with
+  a **Sign in again** button, which opens the Google popup from a tap. The app never opens the sign-in popup
+  automatically (browsers block popups without a user gesture and show a "Pop-up blocked" bar).
 - Entries saved while offline, or while the token is expired, stay in the offline queue (`bq.queue`) and are
   flushed as soon as a valid token is available. They are only removed from the queue after the API confirms
   them.
-- API errors are handled explicitly: **401** → clear token, silent refresh, retry once, else re-auth banner;
+- API errors are handled explicitly: **401** → clear token, retry once, else re-auth banner;
   **403** → "Google refused access" or "quota limit was reached" depending on the reason; **404** → sheet
   deleted/missing; **429** → retried with exponential backoff (400 ms, 800 ms); **5xx** → retried with backoff
   for reads only (a write that failed with 5xx may already have been applied — it is left in the queue and the
@@ -211,10 +213,10 @@ spreadsheet, the copy keeps those rows (it appends) and replaces its Settings wi
 rows that were already copied are not duplicated.
 
 ## 6. Known limits
-- **Hourly re-auth.** The token model has no refresh token. The access token lasts about **1 hour**; after
-  that the app tries a silent refresh, and if Google requires interaction you have to tap *Sign in again*
-  (a user gesture is required for the popup). Saving entries never blocks on this: they go to the offline
-  queue and sync after you sign in again.
+- **Hourly re-auth.** The token model has no refresh token. The access token lasts about **1 hour** and
+  survives page refreshes within the same tab; after that you have to tap *Sign in again* (a user gesture
+  is required for the popup). Saving entries never blocks on this: they go to the offline queue and sync
+  after you sign in again.
 - **No cross-device lock.** There is no server and no `LockService` in Google mode. Appends are atomic on
   Google's side and duplicate-protected by `Entry ID`, so two devices adding entries at the same moment is
   safe. Edits and deletes use a fresh read-before-write check (`rowMatches_`): if another device changed or
@@ -288,6 +290,19 @@ in the OAuth client, and real `drive.file` visibility rules in a user's Drive. T
 credentials should be done by you once after deploying.
 
 ## Version notes
+### v1.9.5 – Open source plan readiness
+- Added `CODE_OF_CONDUCT.md` (Contributor Covenant 2.1) at the repo top level and linked it from the README.
+- Added a "This site is powered by Netlify" link to the setup screen, the app footer and the privacy page
+  (required for Netlify's Open Source Plan).
+
+### v1.9.4 – Login polish and refresh fixes
+- Setup / sign-in screen now uses the same green top bar and card style as the rest of the app.
+- After signing in (Google or Apps Script) the app always opens on the Log tab. Settings / Search overlays
+  are no longer saved as the restore tab, so a reload can't land you on Settings.
+- The Google access token is kept in `sessionStorage` for the current tab, so pull-to-refresh / reload no
+  longer looks like an expired sign-in. The app no longer opens the GIS popup automatically on load (which
+  Chrome blocks and reports as "Pop-up blocked"); sign-in only opens from the **Sign in again** button.
+
 ### v1.9.3 – Privacy policy page
 - New standalone **`privacy.html`** covering what the app accesses (`drive.file` scope only), on-device
   storage, the Google API Services User Data Policy / Limited Use disclosure, deletion and revocation.

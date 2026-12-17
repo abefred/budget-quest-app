@@ -1,7 +1,7 @@
 "use strict";
 /*! Budget Quest · © 2026 Abe Luther · MIT License */
 (function () {
-  const APP_VERSION = "1.9.3";
+  const APP_VERSION = "1.9.5";
   // Public OAuth Client ID for Google mode (safe to ship in client-side code — there is NO client secret).
   // Read from config.js (gitignored, see config.example.js) so the real client id is not in the repo;
   // falls back to the placeholder, which keeps Google mode disabled with a friendly message.
@@ -12,6 +12,7 @@
   const K = { cfg: "bq.cfg", queue: "bq.queue", opts: "bq.opts", game: "bq.game", dash: "bq.dash", last: "bq.last", boot: "bq.boot", catCount: "bq.catCount", tab: "bq.tab", view: "bq.view", gschema: "bq.gschema" };
   const FRESH_MS = 3 * 60 * 1000; // skip background refresh if data is newer than this
   const TABS = ["log", "dashboard", "game", "search", "settings", "items"]; // "search"/"settings" are overlays from the top bar; "items" is the Bills & items editor
+  const MAIN_TABS = ["log", "dashboard", "game"]; // only these are remembered across a reload; overlays always leave you on the tab underneath
 
   // ======================= helpers =======================
   const $ = id => document.getElementById(id);
@@ -136,8 +137,8 @@
     return false;
   }
 
-  // Google mode banner: shown when the in-memory token expired and silent refresh failed.
-  // The popup is only opened from the "Sign in again" button (a real user gesture).
+  // Google mode banner: shown when the saved token expired (or is missing after the browser closed).
+  // The sign-in popup is only opened from the "Sign in again" button (a real user gesture).
   function showReauth() {
     if (currentMode() !== "google") return;
     const bar = $("reauthBar");
@@ -1130,19 +1131,35 @@
   // OAuth uses Google Identity Services with the token model and the drive.file scope ONLY
   // (https://www.googleapis.com/auth/drive.file). That scope lets the app read and write only the
   // spreadsheet this app created; it cannot see any other file in the user's Drive. The access
-  // token lives in memory ONLY (never localStorage, never logged). It expires after ~1 hour and
-  // the browser token model has no refresh token, so:
-  //   - while the token is valid, requests just use it
-  //   - when it expires (or after a reload), the app tries a silent refresh with prompt: "none"
-  //   - if that fails, API calls fail with code "reauth" and the UI shows a "Sign in again" button;
-  //     a tap (user gesture) opens the interactive popup. Offline-queue entries stay in bq.queue
-  //     and flush automatically after re-auth.
+  // token is kept in memory and in sessionStorage for this tab ONLY (never localStorage, never
+  // logged) so a reload / pull-to-refresh keeps you signed in; it is cleared when the tab closes
+  // or you sign out. It expires after ~1 hour and the browser token model has no refresh token, so:
+  //   - while the token is valid, requests just use it (including right after a page refresh)
+  //   - once it has expired, API calls fail with code "reauth" and the UI shows a "Sign in again"
+  //     button; a tap (user gesture) opens the interactive popup. We never call the silent
+  //     prompt: "none" request automatically — without a tap the browser blocks that popup and
+  //     shows a "Pop-up blocked" bar. Offline-queue entries stay in bq.queue and flush automatically
+  //     after re-auth.
+  const GTOKEN_KEY = "bq.gtoken";
   const gAuth = {
-    token: null,        // { accessToken, expiresAt } — in memory only
+    token: null,        // { accessToken, expiresAt }
     client: null,
     pending: null,
     resolvePending: null,
-    clear() { this.token = null; },
+    init() {
+      try {
+        const t = JSON.parse(sessionStorage.getItem(GTOKEN_KEY) || "null");
+        if (t && t.accessToken && Date.now() < t.expiresAt - 30000) this.token = t;
+        else sessionStorage.removeItem(GTOKEN_KEY);
+      } catch (e) { this.token = null; }
+    },
+    persist() {
+      try {
+        if (this.token) sessionStorage.setItem(GTOKEN_KEY, JSON.stringify(this.token));
+        else sessionStorage.removeItem(GTOKEN_KEY);
+      } catch (e) { /* storage full or blocked */ }
+    },
+    clear() { this.token = null; this.persist(); },
     valid() { return !!(this.token && Date.now() < this.token.expiresAt - 30000); },
     loadScript() {
       if (document.getElementById("gisScript") || (window.google && window.google.accounts)) return;
@@ -1180,47 +1197,49 @@
       this.resolvePending = null;
       if (r) r(resp || { error: "auth_error" });
     },
-    // prompt: "none" = silent (no UI, 10s timeout); "select_account" = interactive (call only from a click handler).
+    // Interactive sign-in only (select_account), called from a click handler so the popup is allowed.
     request(prompt) {
       if (this.pending) return this.pending;
       const p = (async () => {
         const client = await this.ensureClient();
         const resp = await new Promise(resolve => {
-          // A silent request that gets no answer must not hang the app: give up and show the banner.
+          // An unanswered popup must not hang the app: give up after 3 minutes.
           const done = r => { clearTimeout(timer); resolve(r); };
-          const timer = setTimeout(() => { if (this.resolvePending === done) { this.resolvePending = null; resolve({ error: "timeout" }); } },
-            prompt === "none" ? 10000 : 180000);
+          const timer = setTimeout(() => { if (this.resolvePending === done) { this.resolvePending = null; resolve({ error: "timeout" }); } }, 180000);
           this.resolvePending = done;
-          try { client.requestAccessToken({ prompt: prompt }); }
+          try { client.requestAccessToken({ prompt: prompt || "select_account" }); }
           catch (e) { clearTimeout(timer); this.resolvePending = null; resolve({ error: "auth_error" }); }
         });
         if (resp && resp.access_token) {
           const secs = Number(resp.expires_in) || 3600;
           this.token = { accessToken: resp.access_token, expiresAt: Date.now() + secs * 1000 };
+          this.persist();
           return this.token;
         }
-        this.token = null;
+        this.clear();
         const err = (resp && resp.error) || "auth_error";
-        throw new ApiError(prompt !== "none" ? "Google sign-in was cancelled or failed." : "Google sign-in needs a tap.", "reauth", err);
+        throw new ApiError("Google sign-in was cancelled or failed.", "reauth", err);
       })();
       this.pending = p;
       const clear = () => { if (this.pending === p) this.pending = null; };
       p.then(clear, clear);
       return p;
     },
-    // Returns a usable token, silently refreshing first. Throws code "reauth" if that fails.
+    // Returns a usable token from memory/sessionStorage. Throws code "reauth" when it has expired
+    // so the UI asks for a tap on "Sign in again" (never opens a popup on its own).
     async getToken() {
       if (this.valid()) return this.token.accessToken;
-      const t = await this.request("none");
-      return t.accessToken;
+      this.clear();
+      throw new ApiError("Google sign-in expired.", "reauth");
     },
     // Interactive sign-in: only called from click handlers.
     async signIn() {
-      this.token = null;
+      this.clear();
       const t = await this.request("select_account");
       return t.accessToken;
     }
   };
+  gAuth.init();
 
   const SHEETS_API = "https://sheets.googleapis.com/v4";
   const DRIVE_API = "https://www.googleapis.com/drive/v3";
@@ -1229,7 +1248,7 @@
   const sleep_ = ms => new Promise(r => setTimeout(r, ms));
 
   // Every Google REST call goes through here.
-  //  401       -> forget the token, silently refresh once and retry; still 401 -> "reauth"
+  //  401       -> forget the token and retry once (only helps if a fresh token was saved); still 401 -> "reauth"
   //  403       -> "quota" (rate limit) or "permission"
   //  404       -> "not_found" (sheet deleted / inaccessible)
   //  429       -> always retried with exponential backoff (the request was rejected, not applied)
@@ -1597,7 +1616,7 @@
       save(K.cfg, cfg);
       applyBootstrap(data);
       hideReauth();
-      startApp();
+      startApp("log");
     } catch (e) {
       cfg = prev;
       say(friendlyError(e));
@@ -1631,7 +1650,7 @@
       const data = await api("bootstrap", {}, 40000);
       applyBootstrap(data);
       hideReauth();
-      startApp();
+      startApp("log");
       toast(info.created ? "✅ Created 'Budget Quest' in your Drive" : "✅ Connected to 'Budget Quest' in your Drive", { ms: 5000 });
     } catch (e) {
       cfg = prev;
@@ -1883,7 +1902,7 @@
     renderGame();
   }
 
-  function startApp() {
+  function startApp(initialTab) {
     $("setup").hidden = true;
     $("app").hidden = false;
     if (!$("rowsContainer").children.length) resetForm();
@@ -1892,8 +1911,10 @@
     renderGame();
     view.anchor = todayISO(); // open on the current month/week
     const want = new URLSearchParams(location.search).get("tab");
-    const saved = tabMemory.get() || "log";
-    const initial = TABS.indexOf(want) >= 0 ? want : (TABS.indexOf(saved) >= 0 ? saved : "log");
+    const saved = tabMemory.get();
+    const initial = MAIN_TABS.indexOf(initialTab) >= 0 ? initialTab
+      : (TABS.indexOf(want) >= 0 ? want
+        : (MAIN_TABS.indexOf(saved) >= 0 ? saved : "log"));
     showTab(initial);
     refreshAll(false); // uses the cached form/game instantly; refreshes only if older than a few minutes
     if (tab !== "dashboard") loadDashboard(); // prefetch, so the Dashboard tab is ready when you tap it
@@ -1925,7 +1946,8 @@
     if (overlay && tab !== name && !wasOverlay) prevTab = tab;
     if (tab === "items" && name !== "items") itemsEd = null;
     tab = name;
-    if (name !== "search" && name !== "items") tabMemory.set(name); // a page refresh reopens on the same tab; a fresh launch starts on Log
+    if (MAIN_TABS.indexOf(name) >= 0) tabMemory.set(name); // only main tabs: Settings/Search never become the restore target
+
     document.body.dataset.tab = name;
     document.querySelectorAll(".view").forEach(v => { v.hidden = v.id !== "view-" + name; });
     document.querySelectorAll(".tabbar button").forEach(b => b.classList.toggle("active", b.dataset.tab === name));
