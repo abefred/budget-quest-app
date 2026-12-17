@@ -1,7 +1,7 @@
 "use strict";
 /*! Budget Quest · © 2026 Abe Luther · MIT License */
 (function () {
-  const APP_VERSION = "1.9.5";
+  const APP_VERSION = "1.9.6";
   // Public OAuth Client ID for Google mode (safe to ship in client-side code — there is NO client secret).
   // Read from config.js (gitignored, see config.example.js) so the real client id is not in the repo;
   // falls back to the placeholder, which keeps Google mode disabled with a friendly message.
@@ -155,6 +155,15 @@
     dash.ts = 0;
     dash.loaded = false;
     dash.stale = false;
+  }
+  // Sign out / disconnect: forget everything cached from this account on this device so it can never
+  // show (or prefill) for a different account signed in on the same browser. The offline queue is
+  // kept on purpose (see signOutGoogle) because those entries have not reached any Sheet yet.
+  function clearAccountCache_() {
+    cfg = null; opts = null; game = null; metaCache = null;
+    lastUsed = {}; catCount = {};
+    [K.cfg, K.opts, K.game, K.last, K.catCount, K.gschema].forEach(k => { try { localStorage.removeItem(k); } catch (e) {} });
+    clearDashCache();
   }
 
   // ======================= Google mode: Code.gs logic ported to the browser =======================
@@ -3630,9 +3639,7 @@
       const oauth2 = window.google && window.google.accounts && window.google.accounts.oauth2;
       if (oauth2 && oauth2.revoke && token) oauth2.revoke(token, () => {});
     } catch (e) {}
-    cfg = null; opts = null; game = null; metaCache = null;
-    [K.cfg, K.opts, K.game].forEach(k => { try { localStorage.removeItem(k); } catch (e) {} });
-    clearDashCache();
+    clearAccountCache_();
     delete b.dataset.armed;
     b.classList.remove("armed");
     b.textContent = "Sign out";
@@ -3827,9 +3834,7 @@
       setTimeout(() => { delete b.dataset.armed; b.classList.remove("armed"); b.textContent = "Disconnect"; }, 4000);
       return;
     }
-    cfg = null; opts = null; game = null; metaCache = null;
-    [K.cfg, K.opts, K.game].forEach(k => { try { localStorage.removeItem(k); } catch (e) {} });
-    clearDashCache();
+    clearAccountCache_();
     hideReauth();
     delete b.dataset.armed;
     b.classList.remove("armed");

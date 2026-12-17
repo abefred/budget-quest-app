@@ -290,6 +290,12 @@ in the OAuth client, and real `drive.file` visibility rules in a user's Drive. T
 credentials should be done by you once after deploying.
 
 ## Version notes
+### v1.9.6 – Sign-out clears account caches
+- Sign out / Disconnect now also clears the remembered form defaults (`bq.last`, which can hold custom
+  item and payment-method names such as card digits) and category counts (`bq.catCount`), in addition to
+  `bq.cfg`, `bq.opts`, `bq.game` and the dashboard cache. A different account signing in on the same
+  browser starts from a clean slate. The offline queue is still kept on purpose for unsigned entries.
+
 ### v1.9.5 – Open source plan readiness
 - Added `CODE_OF_CONDUCT.md` (Contributor Covenant 2.1) at the repo top level and linked it from the README.
 - Added a "This site is powered by Netlify" link to the setup screen, the app footer and the privacy page
