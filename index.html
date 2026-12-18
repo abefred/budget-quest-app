@@ -356,15 +356,18 @@
         <div class="f"><label for="e-method">Payment Method</label><select id="e-method"></select></div>
         <div class="f receipt-field" id="e-receiptField" hidden>
           <label>Receipt</label>
-          <input type="file" id="e-receiptInput" accept="image/*" capture="environment" hidden>
+          <input type="file" id="e-receiptCameraInput" accept="image/*" capture="environment" hidden>
+          <input type="file" id="e-receiptInput" accept="image/*" hidden>
           <div class="receipt-empty" id="e-receiptEmpty">
-            <button type="button" class="btn soft" id="e-receiptAdd">📷 Add receipt</button>
+            <button type="button" class="btn soft" id="e-receiptCameraBtn">📷 Take photo</button>
+            <button type="button" class="btn soft" id="e-receiptGalleryBtn">🖼️ From gallery</button>
           </div>
           <div class="receipt-preview" id="e-receiptPreview" hidden>
             <img id="e-receiptImg" class="receipt-thumb" alt="Receipt preview">
             <div class="receipt-actions">
               <button type="button" class="link-btn" id="e-receiptView">🔍 View</button>
-              <button type="button" class="link-btn" id="e-receiptReplace">Replace</button>
+              <button type="button" class="link-btn" id="e-receiptCameraBtn2">📷 Camera</button>
+              <button type="button" class="link-btn" id="e-receiptGalleryBtn2">🖼️ Gallery</button>
               <button type="button" class="link-btn danger" id="e-receiptRemove">Remove</button>
             </div>
           </div>

@@ -291,6 +291,11 @@ in the OAuth client, and real `drive.file` visibility rules in a user's Drive. T
 credentials should be done by you once after deploying.
 
 ## Version notes
+### v1.18.1 – Receipt camera or gallery picker
+- Receipt attachment now offers two explicit choices on the Log card and Edit modal: **📷 Take photo** (opens
+  the camera) and **🖼️ From gallery** (opens the photo library/file picker), instead of camera-only capture.
+- Service worker cache bumped to `bq-v1.18.1`.
+
 ### v1.18.0 – Receipt photos in Google Drive
 - Google mode can attach one receipt photo per entry: a **📷 Add receipt** control on the Log card opens
   the camera/file picker, compresses the image in the browser (1600px long edge, JPEG), uploads it directly

@@ -214,10 +214,11 @@ input:focus, select:focus { outline: 2px solid var(--accent); outline-offset: 0;
 .f-chips .chip { flex: none; white-space: nowrap; }
 .receipt-field { margin-bottom: 12px; }
 .receipt-field label { margin: 0 0 6px; }
-.receipt-empty .btn, #e-receiptAdd { padding: 8px 12px; font-size: 13.5px; }
+.receipt-empty { display: flex; flex-wrap: wrap; gap: 8px; }
+.receipt-empty .btn { padding: 8px 12px; font-size: 13.5px; width: auto; flex: 1 1 auto; }
 .receipt-preview { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .receipt-thumb { width: 72px; height: 72px; object-fit: cover; border-radius: 10px; border: 1px solid var(--border); background: var(--field); }
-.receipt-actions { display: flex; flex-direction: column; gap: 2px; align-items: flex-start; }
+.receipt-actions { display: flex; flex-wrap: wrap; gap: 2px 10px; align-items: center; }
 .receipt-actions .link-btn { padding: 4px 0; }
 .receipt-note { margin-top: 6px; }
 .receipt-pill { border: 1px solid var(--border); background: var(--field); color: var(--text); border-radius: 999px; padding: 2px 6px; font-size: 11px; cursor: pointer; vertical-align: middle; margin-left: 6px; }
