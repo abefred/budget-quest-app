@@ -1,7 +1,7 @@
 "use strict";
 /*! Budget Quest · © 2026 Abe Luther · MIT License */
 (function () {
-  const APP_VERSION = "1.22.1";
+  const APP_VERSION = "1.22.2";
   // Public OAuth Client ID for Google mode (safe to ship in client-side code — there is NO client secret).
   // Read from config.js (gitignored, see config.example.js) so the real client id is not in the repo;
   // falls back to the placeholder, which keeps Google mode disabled with a friendly message.
@@ -1932,58 +1932,58 @@
     { id: "raya", name: "Hari Raya", icon: "🌙", meta: "#14532d", fx: ["✨", "🌙", "✨", "⭐"],
       test: c => (c.isl.m === 9 && c.isl.d >= 20) || (c.isl.m === 10 && c.isl.d <= 7), // last 10 days of Ramadan to 7 Syawal
       msgs: c => c.isl.m === 9 && c.isl.d < 29 // from the eve, greet with Selamat Hari Raya
-        ? ["Last days of Ramadan: log your bazaar and Raya shopping as you go. 🌙",
-           "Raya is near. Set aside your duit raya and log your balik kampung costs."]
+        ? ["Last ten days of Ramadan: bazaar food and Raya prep still count — log them as you go. 🌙",
+           "Raya is creeping closer. Park the duit raya aside and log those balik kampung costs."]
         : ["Selamat Hari Raya Aidilfitri! Maaf zahir dan batin. 🌙",
-           "Log your duit raya and open-house spending so the month stays on track."] },
+           "Between duit raya and open houses, the wallet takes a hit — log it as it happens."] },
     { id: "valentines", name: "Valentine's Day", icon: "💝", meta: "#9d174d", fx: ["💗", "🌹", "💝", "💗"],
       // 10-14 Feb, but inside the Chinese New Year window only the 14th itself, and never during its core days
       test: c => !cnyCore(c) && (c.md === "02-14" || (c.md >= "02-10" && c.md < "02-14" && !inCny(c))),
-      msgs: () => ["Happy Valentine's Day! Dinners, flowers and gifts add up. Log them while you remember. 💝",
+      msgs: () => ["Happy Valentine's Day! Flowers, dinner and gifts — romance has a price tag, so log it. 💝",
                    "Treating someone (or yourself)? Log it as you go so the month stays on track."] },
     { id: "cny", name: "Chinese New Year", icon: "🧧", meta: "#7f1d1d", fx: ["🧧", "🏮", "✨", "🧧"],
       test: c => (c.chi.m === 12 && c.chi.d >= 20) || (c.chi.m === 1 && c.chi.d <= 15), // 20th of the last lunar month to Chap Goh Mei
       msgs: c => c.chi.m === 12 && c.chi.d < 29 // from the eve, greet with Gong Xi Fa Cai
-        ? ["Reunion dinner and ang pow season: log as you go so Chinese New Year stays on budget. 🧧",
-           "Almost Chinese New Year! Log your shopping and gifts while you remember."]
+        ? ["Reunion dinner and ang pow season: log as you go so CNY stays on budget. 🧧",
+           "CNY is closing in. Log your shopping and gifts while you still remember them."]
         : ["Gong Xi Fa Cai! Log your ang pow and festive spending. 🧧",
-           "Happy Chinese New Year! A quick log keeps your streak going. 🏮"] },
+           "Happy Chinese New Year! A quick log between visits keeps your streak going. 🏮"] },
     { id: "rayahaji", name: "Hari Raya Haji", icon: "🌙", meta: "#0f6b66", fx: ["✨", "🌙", "⭐", "✨"],
       test: c => c.isl.m === 12 && c.isl.d >= 5 && c.isl.d <= 11, // 5 days before to 1 day after Aidiladha (10 Dhul Hijjah)
       msgs: c => c.isl.d < 9
-        ? ["Hari Raya Aidiladha is near. Log your qurban contribution and balik kampung costs as you go. 🌙"]
+        ? ["Aidiladha is near. Log your qurban contribution and balik kampung costs as you go. 🌙"]
         : ["Selamat Hari Raya Aidiladha! 🌙",
-           "Log your qurban contribution and festive spending to keep the month on track."] },
+           "Qurban and open-house spending: log it while the weekend is still fresh. 🌙"] },
     { id: "harvest", name: "Kaamatan and Gawai", icon: "🌾", meta: "#8a5a00", fx: ["🌾", "🍃", "🌾", "✨"],
       test: c => c.md >= "05-25" && c.md <= "06-03", // Kaamatan 30-31 May, Gawai Dayak 1-2 June
       msgs: c => c.md < "05-30"
-        ? ["Kaamatan and Gawai are near. Log your balik kampung trip and festive costs as you go. 🌾"]
+        ? ["Kaamatan and Gawai are coming. Log your balik kampung trip and festive costs as you go. 🌾"]
         : c.md <= "05-31"
-          ? ["Kotobian Tadau Tagazo Do Kaamatan! Log your festive spending to keep your streak. 🌾"]
-          : ["Gayu Guru Gerai Nyamai! Selamat Hari Gawai. Log your festive spending to keep your streak. 🌾"] },
+          ? ["Kotobian Tadau Tagazo Do Kaamatan! Keep the streak going — log your festive spending. 🌾"]
+          : ["Gayu Guru Gerai Nyamai! Selamat Hari Gawai. Log your festive spending to keep your streak going. 🌾"] },
     { id: "mooncake", name: "Mid-Autumn", icon: "🥮", meta: "#7c3a14", fx: ["🏮", "🥮", "🌕", "✨"],
       test: c => c.chi.m === 8 && c.chi.d >= 10 && c.chi.d <= 15, // the week up to the 15th of the 8th lunar month
       msgs: c => c.chi.d < 14
-        ? ["Mid-Autumn is near. Mooncakes and lanterns add up, so log them while you remember. 🥮"]
+        ? ["Mid-Autumn is on its way. Mooncakes and lanterns add up — log them as you go. 🥮"]
         : ["Happy Mid-Autumn Festival! Zhong Qiu Jie Kuai Le. 🏮",
-           "Log your family dinner and mooncake spending to keep the month on track."] },
+           "Family dinner and mooncake boxes: log both so the month stays on track."] },
     { id: "merdeka", name: "Merdeka", icon: "🌺", meta: "#0f3a8a", fx: ["🌺", "⭐", "✨", "🌺"],
       test: c => (c.g.m === 8 && c.g.d >= 20) || (c.g.m === 9 && c.g.d <= 16), // Merdeka (31 Aug) to Malaysia Day (16 Sep)
       msgs: c => c.g.m === 9
         ? ["Selamat Hari Malaysia! Log your long-weekend spending so the month stays on track. 🌺"]
-        : ["Selamat Hari Merdeka! Log your holiday and trip spending, and keep your streak. 🌺",
-           "Merdeka long weekend ahead? Log your trip costs as you go."] },
+        : ["Selamat Hari Merdeka! Log your holiday and trip spending, and keep your streak going. 🌺",
+           "Long weekend ahead? Log your trip costs as you go. 🌺"] },
     { id: "deepavali", name: "Deepavali", icon: "🪔", meta: "#3b1670", fx: ["✨", "🪔", "✨", "🎇"],
       test: c => c.deepa <= 10 && c.deepa >= -2, // ten days before to two days after
       msgs: c => c.deepa > 0 && c.deepa <= 10
-        ? ["Deepavali is near. Log your festive shopping and gifts as you go. 🪔",
-           "Sweets, clothes and gifts add up. Log them while you remember."]
+        ? ["Deepavali is approaching. Log your festive shopping and gifts as you go. 🪔",
+           "Sweets, clothes and gifts stack up fast — log them while you remember."]
         : ["Happy Deepavali! May your year be bright. 🪔",
-           "Log today's festive spending to keep your streak."] },
+           "Log today's festive spending to keep your streak going."] },
     { id: "halloween", name: "Halloween", icon: "🎃", meta: "#2a1b3d", fx: ["🎃", "👻", "🦇", "🎃"],
       test: c => c.md >= "10-24" && c.md <= "10-31",
-      msgs: () => ["Happy Halloween! Costumes, treats and parties add up. Log them while you remember. 🎃",
-                   "Trick or treat? Log your party and costume spending so the month stays on track."] },
+      msgs: () => ["Happy Halloween! Costumes, treats and parties add up — log them while you remember. 🎃",
+                   "Trick or treat? Log your costume and party spending so the month stays on track. 🎃"] },
     { id: "easter", name: "Easter", icon: "🕊️", meta: "#527a14", fx: ["🌷", "🕊️", "✨", "🌷"],
       test: c => c.easter <= 7 && c.easter >= -1, // Palm Sunday to Easter Monday
       // Holy Week (Palm Sunday to Holy Saturday) is solemn: cross icon, purple, no emoji burst.
@@ -2016,7 +2016,7 @@
     { id: "newyear", name: "New Year", icon: "🎆", meta: "#1e2a5a", fx: ["✨", "🎉", "🎊", "✨"],
       test: c => c.md >= "12-28" || c.md <= "01-03",
       msgs: c => c.md >= "12-01"
-        ? ["Last days of the year. Log what's left so December is complete. 🥂",
+        ? ["Final days of the year. Log what's left so December closes clean. 🥂",
            "Year-end check: are all your monthly bills logged in Progress?"]
         : ["Selamat Tahun Baru! Set your monthly bills in Progress for a fresh start. ✨",
            "New year, new quest: add your income and bills to see your cash flow."] }
@@ -4914,6 +4914,29 @@
     return null;
   }
 
+  // Festive flavor for the bill reminder, shown only while a seasonal theme is active.
+  const DUE_SEASON_FLAVOR = {
+    raya: "Even the balik kampung budget can spare five seconds. 🌙",
+    valentines: "Flowers are expensive; logging is free. 💝",
+    cny: "The ang pow budget is watching. 🧧",
+    rayahaji: "Qurban budget aside, this bill still counts. 🌙",
+    harvest: "Balik kampung isn't free — log this one too. 🌾",
+    mooncake: "Mooncake calories don't count, but this bill does. 🥮",
+    merdeka: "Merdeka from surprise bills. 🌺",
+    deepavali: "Festival lights don't pay the bills — logging does. 🪔",
+    halloween: "The scariest thing tonight is an untracked bill. 🎃",
+    easter: "A quiet log keeps the season peaceful. 🕊️",
+    christmas: "Santa has a list; so does your budget. 🎄",
+    newyear: "Old year's bill, new year's resolution. 🎆"
+  };
+  function hintText_(h) {
+    const text = (h && h.text) || "";
+    if (!h || h.id !== "due_window") return text;
+    const s = activeSeason();
+    const flavor = s && DUE_SEASON_FLAVOR[s.id];
+    return flavor ? text + " " + flavor : text;
+  }
+
   // Hints shown per main tab: Log gets everything (including sync), Dashboard gets the
   // numbers-related hints, and Progress gets the bills/game nudges. The empty-checklist blocker
   // is skipped on Progress because that view already has its own empty state and Add button.
@@ -4965,7 +4988,7 @@
         });
       }
       el.hidden = !show.length;
-      el.innerHTML = show.map(item => '<div class="log-hint-line">' + esc(item.h.text) + '</div>').join("");
+      el.innerHTML = show.map(item => '<div class="log-hint-line">' + esc(hintText_(item.h)) + '</div>').join("");
     });
     if (dirty) save(K.hints, seen);
   }

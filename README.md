@@ -291,6 +291,13 @@ in the OAuth client, and real `drive.file` visibility rules in a user's Drive. T
 credentials should be done by you once after deploying.
 
 ## Version notes
+### v1.22.2 – Seasonal wording pass
+- Seasonal top-bar messages refreshed with drier, more creative phrasing (Easter and Christmas keep their
+  devotional wording unchanged).
+- The Progress bill reminder (`due_window`) gets a short seasonal one-liner while a seasonal theme is active,
+  applied at display time in `renderHints_` so it works in both Google and Apps Script modes. Service worker
+  cache bumped to `bq-v1.22.2`.
+
 ### v1.22.1 – Casual bill reminders
 - The due-date hint on Progress now speaks plainly: *"N bill(s) past due (names). Paid already? Log it so the
   nagging stops."* or *"N bill(s) due soon (names). Paid? Log it before it turns into a nag."* Same wording in
