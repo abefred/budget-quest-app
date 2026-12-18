@@ -291,6 +291,13 @@ in the OAuth client, and real `drive.file` visibility rules in a user's Drive. T
 credentials should be done by you once after deploying.
 
 ## Version notes
+### v1.23.1 – Privacy masking fix
+- Fixed a regression from the v1.22.0 P1 patch that switched regular spending amounts back to the privacy-masked
+  formatter. Privacy mode again only masks cash-flow summaries (Cash flow card, Monthly trends, and Net income /
+  Planned surplus in Progress → Monthly plan), while Dashboard spending totals, category breakdowns, entries,
+  search results, Progress bill amounts and Planned outflow stay visible. Toggles remain in the Cash flow and
+  Monthly plan card headers. Service worker cache bumped to `bq-v1.23.1`.
+
 ### v1.23.0 – One-tap receipt picker
 - The Log card and Edit modal now offer a single **🧾 Add receipt** button (and **🔁 Replace** when a photo is
   attached) instead of separate Take photo / From gallery buttons. The file input has no `capture` attribute,

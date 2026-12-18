@@ -1,7 +1,7 @@
 "use strict";
 /*! Budget Quest · © 2026 Abe Luther · MIT License */
 (function () {
-  const APP_VERSION = "1.23.0";
+  const APP_VERSION = "1.23.1";
   // Public OAuth Client ID for Google mode (safe to ship in client-side code — there is NO client secret).
   // Read from config.js (gitignored, see config.example.js) so the real client id is not in the repo;
   // falls back to the placeholder, which keeps Google mode disabled with a friendly message.
@@ -4317,7 +4317,7 @@
     if (x === y) return dm(x);
     return x.slice(0, 7) === y.slice(0, 7) ? (+x.slice(8, 10)) + "–" + dm(y) : dm(x) + " – " + dm(y);
   }
-  const fmtDelta = n => (n < 0 ? "−" : "+") + rmv(Math.abs(n));
+  const fmtDelta = n => (n < 0 ? "−" : "+") + rm(Math.abs(n));
   const fmtPct = p => (p < 0 ? "−" : "+") + Math.abs(p).toFixed(1) + "%";
 
   // ---------- what the Dashboard is showing ----------
@@ -4513,7 +4513,7 @@
           ${desc ? `<div class="tx-remark">"${esc(maskNo(desc))}"</div>` : ""}
         </div>
         <div class="tx-right">
-          <div class="tx-amt">${rmv(r.amount)}</div>
+          <div class="tx-amt">${rm(r.amount)}</div>
           ${r.pending ? '<span class="tag-pending">⏳ waiting to sync</span>'
             : (editable ? '' : '<span class="tag-saved">✓ saved</span>')}
         </div>
@@ -4582,7 +4582,7 @@
     const cur = currentRows.filter(counts), prv = prevRows.filter(counts);
     const curTotal = sumOf(cur), prevTotal = sumOf(prv);
     const nTransfer = currentRows.filter(isTransfer).length;
-    $("totalAmount").textContent = rmv(curTotal);
+    $("totalAmount").textContent = rm(curTotal);
     $("txCount").textContent = cur.length + " transaction(s)" + (nTransfer ? " · " + nTransfer + " transfer(s) not counted" : "");
 
     if (prevTotal > 0) {
@@ -4597,7 +4597,7 @@
     const skipped = currentRows.filter(r => !isTransfer(r) && !isIncome(r) && !inScope(r));
     if (skipped.length) {
       excl.hidden = false;
-      excl.innerHTML = "Excluded: bills &amp; periodic payments · " + esc(rmv(sumOf(skipped))) + " (" + skipped.length + ")" +
+      excl.innerHTML = "Excluded: bills &amp; periodic payments · " + esc(rm(sumOf(skipped))) + " (" + skipped.length + ")" +
         ' <button type="button" class="link-btn" data-showall="1">Show all</button>';
     } else if (!hasTypes() && opts) {
       excl.hidden = false;
@@ -4779,8 +4779,8 @@
       return `
         <div class="cat-row${i.other ? " static" : ""}${i.c === activeCat ? " active" : ""}"${i.other ? "" : ` data-cat="${esc(i.c)}"`}>
           <div class="cat-top"><span class="cat-name">${esc(i.other ? "Other (" + i.n + ")" : i.c)}</span>${delta}</div>
-          <div class="cmp-line cur"><div class="bar-bg cmp-track"><div class="cmp-bar cur" style="width:${(i.cur / max) * 100}%"></div></div><span class="cmp-amt">${rmv(i.cur)}</span></div>
-          ${hasPrev ? `<div class="cmp-line prev"><div class="bar-bg cmp-track"><div class="cmp-bar prev" style="width:${(i.prev / max) * 100}%"></div></div><span class="cmp-amt">${rmv(i.prev)}</span></div>` : ""}
+          <div class="cmp-line cur"><div class="bar-bg cmp-track"><div class="cmp-bar cur" style="width:${(i.cur / max) * 100}%"></div></div><span class="cmp-amt">${rm(i.cur)}</span></div>
+          ${hasPrev ? `<div class="cmp-line prev"><div class="bar-bg cmp-track"><div class="cmp-bar prev" style="width:${(i.prev / max) * 100}%"></div></div><span class="cmp-amt">${rm(i.prev)}</span></div>` : ""}
         </div>`;
     }).join("");
 
@@ -4792,7 +4792,7 @@
     else {
       const driver = items.filter(i => (d < 0 ? i.cur - i.prev < 0 : i.cur - i.prev > 0))
         .sort((a, b) => Math.abs(b.cur - b.prev) - Math.abs(a.cur - a.prev))[0];
-      text = "Spend is " + (d < 0 ? "down " : "up ") + rmv(Math.abs(d)) + (P.toDate ? " so far" : "") +
+      text = "Spend is " + (d < 0 ? "down " : "up ") + rm(Math.abs(d)) + (P.toDate ? " so far" : "") +
         (driver ? ", driven by " + (d < 0 ? "lower " : "higher ") + driver.c + " (" + fmtDelta(driver.cur - driver.prev) + ")." : ".");
     }
     insight.hidden = false;
@@ -4838,11 +4838,11 @@
     });
 
     if (filtered) {
-      info.innerHTML = `Showing ${list.length} of ${base.length} in ${esc(P.title)} · ${rmv(sum)}<a href="#" data-clear="1">Clear</a>`;
+      info.innerHTML = `Showing ${list.length} of ${base.length} in ${esc(P.title)} · ${rm(sum)}<a href="#" data-clear="1">Clear</a>`;
     } else if (scope === "today") {
-      info.textContent = `${list.length} ${list.length === 1 ? "entry" : "entries"} today · ${rmv(sum)}`;
+      info.textContent = `${list.length} ${list.length === 1 ? "entry" : "entries"} today · ${rm(sum)}`;
     } else {
-      info.textContent = `All ${list.length} ${list.length === 1 ? "entry" : "entries"} in ${P.title} · ${rmv(sum)}`;
+      info.textContent = `All ${list.length} ${list.length === 1 ? "entry" : "entries"} in ${P.title} · ${rm(sum)}`;
     }
 
     if (!list.length) {
@@ -4871,7 +4871,7 @@
         <section class="tx-day">
           <button type="button" class="tx-day-head" data-day-toggle="${esc(g.date)}" aria-expanded="${open}">
             <span class="tx-day-name">${esc(dayLabel(g.date))}</span>
-            <span class="tx-day-meta">${g.rows.length} ${g.rows.length === 1 ? "entry" : "entries"} · ${rmv(gSum)}</span>
+            <span class="tx-day-meta">${g.rows.length} ${g.rows.length === 1 ? "entry" : "entries"} · ${rm(gSum)}</span>
             <span class="tx-day-chev" aria-hidden="true">▾</span>
           </button>
           <div class="tx-day-body"${open ? "" : " hidden"}>${g.rows.map(r => txRowHtml(r, true)).join("")}</div>
@@ -5057,7 +5057,7 @@
         return `
           <div class="bill-row ${i.status === "overdue" ? "bill-overdue" : ""}">
             <div><div class="bill-name">${icon[i.status]} ${esc(maskNo(i.item))}</div><div class="bill-meta">${esc(meta)}</div></div>
-            <div class="bill-amt">${i.paid > 0 ? rmv(i.paid) : "~" + rmv(i.budget)}</div>
+            <div class="bill-amt">${i.paid > 0 ? rm(i.paid) : "~" + rm(i.budget)}</div>
           </div>`;
       }).join("") + unsetHtml;
 
@@ -5072,7 +5072,7 @@
       $("planCard").hidden = false;
       $("planGrid").innerHTML = `
         <div><div class="p-val">${rmv(g.plan.income)}</div><div class="p-lab">Net income</div></div>
-        <div><div class="p-val">${rmv(g.plan.plannedOutflow)}</div><div class="p-lab">Planned outflow</div></div>
+        <div><div class="p-val">${rm(g.plan.plannedOutflow)}</div><div class="p-lab">Planned outflow</div></div>
         <div><div class="p-val">${rmv(g.plan.plannedSurplus)}</div><div class="p-lab">Planned surplus</div></div>`;
     } else {
       $("planCard").hidden = true;
@@ -5224,7 +5224,7 @@
     }
     res.rows.forEach(r => { rowIndex[r.row] = r; });
     const more = res.truncated ? ` · showing the latest ${res.rows.length}` : "";
-    box.innerHTML = `<div class="search-sum">${res.total} match${res.total === 1 ? "" : "es"} · ${rmv(res.sum)}${more}</div>` +
+    box.innerHTML = `<div class="search-sum">${res.total} match${res.total === 1 ? "" : "es"} · ${rm(res.sum)}${more}</div>` +
       res.rows.map(r => txRowHtml(r)).join("");
   }
 
