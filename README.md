@@ -291,6 +291,11 @@ in the OAuth client, and real `drive.file` visibility rules in a user's Drive. T
 credentials should be done by you once after deploying.
 
 ## Version notes
+### v1.26.1 – Save button label fix
+- The Log Save button's short double-tap lock now shows **Saved ✓** instead of **Saving…**, matching the
+  "Saved / Syncing to your Sheet…" toast; real sync progress stays on the top-bar pill and XP toast. Service
+  worker cache bumped to `bq-v1.26.1`.
+
 ### v1.26.0 – Hold-and-release rename on Log
 - Holding a category tile, More-sheet category, item chip or payment method and releasing without moving opens
   an action sheet with **Rename**. Dragging still reorders as before; right-click opens the same sheet on desktop.
