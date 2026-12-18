@@ -291,6 +291,11 @@ in the OAuth client, and real `drive.file` visibility rules in a user's Drive. T
 credentials should be done by you once after deploying.
 
 ## Version notes
+### v1.24.1 – Quick-add item polish
+- Quick-add item modal shows the current category as a read-only label (items always belong to the category
+  picked on the Log card) and adds a **Manage items…** link that opens Bills & items with Back returning to
+  Log, keeping the Log draft. Service worker cache bumped to `bq-v1.24.1`.
+
 ### v1.24.0 – Quick-add item from the Log form
 - Each category's Item chips now end with **＋ New item**. Tapping it opens a small modal pre-filled with the
   current category and its usual type (e.g. Everyday for Food, Variable for Utilities); enter a name, pick or

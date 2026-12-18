@@ -446,9 +446,8 @@
         <h3>New item</h3>
         <div class="f"><label for="qi-name">Item name</label><input type="text" id="qi-name" maxlength="80" autocomplete="off" autocapitalize="words" enterkeyhint="done" placeholder="e.g. Parking, Gym, Pet food"></div>
         <div class="f">
-          <label for="qi-cat">Category</label>
-          <input type="text" id="qi-cat" list="qi-catList" autocomplete="off" autocapitalize="words">
-          <datalist id="qi-catList"></datalist>
+          <label>Category</label>
+          <div class="qi-cat" id="qi-cat" aria-label="Category"></div>
         </div>
         <div class="f">
           <label for="qi-type">Type</label>
@@ -460,6 +459,7 @@
           <button type="button" class="btn soft" id="qiCancel">Cancel</button>
           <button type="button" class="btn primary" id="qiSave">Add item</button>
         </div>
+        <button type="button" class="link-btn qi-manage" id="qiManage">Manage items…</button>
       </div>
     </div>
 

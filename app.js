@@ -1,7 +1,7 @@
 "use strict";
 /*! Budget Quest · © 2026 Abe Luther · MIT License */
 (function () {
-  const APP_VERSION = "1.24.0";
+  const APP_VERSION = "1.24.1";
   // Public OAuth Client ID for Google mode (safe to ship in client-side code — there is NO client secret).
   // Read from config.js (gitignored, see config.example.js) so the real client id is not in the repo;
   // falls back to the placeholder, which keeps Google mode disabled with a friendly message.
@@ -3249,7 +3249,7 @@
   }
 
   // ---- quick-add item from the Log form ----
-  let quickItemCard = null, quickItemBusy = false, quickItemTypeTouched = false;
+  let quickItemCard = null, quickItemBusy = false;
 
   function quickItemInferType_(category, isIncome) {
     if (isIncome) return "Income";
@@ -3274,11 +3274,9 @@
     if (offline()) { toast("📴 Adding an item needs a connection", { ms: 3000 }); return; }
     quickItemCard = card;
     quickItemBusy = false;
-    quickItemTypeTouched = false;
     const cur = card.querySelector(".f-cat").value || "";
     const isInc = card.dataset.kind === "income" || isIncomeCat(cur);
-    $("qi-catList").innerHTML = (opts.categories || []).map(c => `<option value="${esc(c.name)}"></option>`).join("");
-    $("qi-cat").value = cur;
+    $("qi-cat").textContent = cur ? catIcon(cur) + "  " + cur : "";
     $("qi-type").innerHTML = TYPE_OPTIONS.map(t => `<option value="${esc(t.value)}">${esc(t.label)}</option>`).join("");
     $("qi-type").value = quickItemInferType_(cur, isInc);
     quickItemTypeHint_();
@@ -3293,14 +3291,6 @@
     $("quickItemModal").hidden = true;
     quickItemCard = null;
     quickItemBusy = false;
-  }
-
-  function quickItemCatChanged() {
-    if (quickItemTypeTouched) return;
-    const cat = $("qi-cat").value.trim();
-    const isInc = (quickItemCard && quickItemCard.dataset.kind === "income") || isIncomeCat(cat);
-    $("qi-type").value = quickItemInferType_(cat, isInc);
-    quickItemTypeHint_();
   }
 
   function applyQuickItem_(card, category, item, data) {
@@ -3338,7 +3328,7 @@
     if (quickItemBusy || !quickItemCard) return;
     const fail = t => { const m = $("qiMsg"); m.hidden = false; m.className = "msg err"; m.textContent = t; };
     const name = $("qi-name").value.trim();
-    const category = $("qi-cat").value.trim();
+    const category = (quickItemCard.querySelector(".f-cat").value || "").trim();
     const type = $("qi-type").value;
     if (!name) return fail("Item name is required.");
     if (!category) return fail("Category is required.");
@@ -6117,11 +6107,10 @@
     });
 
     // Quick-add item from the Log form.
-    $("qi-cat").addEventListener("input", quickItemCatChanged);
-    $("qi-cat").addEventListener("change", quickItemCatChanged);
-    $("qi-type").addEventListener("change", () => { quickItemTypeTouched = true; quickItemTypeHint_(); });
+    $("qi-type").addEventListener("change", quickItemTypeHint_);
     $("qiSave").addEventListener("click", quickItemSave);
     $("qiCancel").addEventListener("click", closeQuickItemModal);
+    $("qiManage").addEventListener("click", () => { closeQuickItemModal(); openItemsEditor("log", false); });
     $("quickItemModal").addEventListener("click", e => { if (e.target.id === "quickItemModal") closeQuickItemModal(); });
     $("quickItemModal").addEventListener("keydown", e => {
       if (e.key === "Escape") closeQuickItemModal();
