@@ -1,7 +1,7 @@
 "use strict";
 /*! Budget Quest · © 2026 Abe Luther · MIT License */
 (function () {
-  const APP_VERSION = "1.9.9";
+  const APP_VERSION = "1.9.10";
   // Public OAuth Client ID for Google mode (safe to ship in client-side code — there is NO client secret).
   // Read from config.js (gitignored, see config.example.js) so the real client id is not in the repo;
   // falls back to the placeholder, which keeps Google mode disabled with a friendly message.
@@ -2672,6 +2672,47 @@
     return intPart;
   }
 
+
+  // ---- Cents-first amount (Log form) ----
+  // Digits shift in from the right like a payment terminal: 1, 0, 5, 0 shows 0.01, 0.10, 1.05, 10.50.
+  // Backspace removes the last digit. Typing "." or "," switches that field to normal decimal typing, so
+  // "17" then "." then "5" gives 17.5 (the digits typed so far become the whole ringgit part).
+  // A pasted amount is read as a normal amount ("1,050.00" -> 1050.00).
+  const amtCents = d => { if (!d) return ""; const n = d.padStart(3, "0"); return n.slice(0, -2) + "." + n.slice(-2); };
+  const amtShow = st => (st.mode === "cents" ? amtCents(st.s) : st.s);
+  function amtKey(st, ch) {
+    if (/\d/.test(ch)) {
+      if (st.mode === "cents") { const d = (st.s + ch).replace(/^0+/, ""); return d.length > 9 ? st : { mode: "cents", s: d }; }
+      const dot = st.s.indexOf(".");
+      if (dot === -1) return st.s.length >= 7 ? st : { mode: "lit", s: (st.s + ch).replace(/^0+(?=\d)/, "") };
+      return st.s.length - dot - 1 >= 2 ? st : { mode: "lit", s: st.s + ch };
+    }
+    if (ch === "." || ch === ",") {
+      if (st.mode === "cents") return { mode: "lit", s: (st.s ? String(parseInt(st.s, 10)) : "0") + "." };
+      return st.s.indexOf(".") === -1 ? { mode: "lit", s: (st.s || "0") + "." } : st;
+    }
+    return st;
+  }
+  function amtBack(st) {
+    if (st.mode === "cents") return { mode: "cents", s: st.s.slice(0, -1) };
+    const s = st.s.slice(0, -1);
+    return s ? { mode: "lit", s: s } : { mode: "cents", s: "" };
+  }
+  function onAmtInput(el, inputType) {
+    const old = el.dataset.prev || "", nv = el.value;
+    let st = el._amt || (old ? { mode: "lit", s: cleanMoney(old) } : { mode: "cents", s: "" });
+    if (!nv) st = { mode: "cents", s: "" };
+    else if (nv.length === old.length + 1 && nv.startsWith(old)) st = amtKey(st, nv.slice(-1));        // one key typed
+    else if (nv.length === old.length - 1 && old.startsWith(nv)) st = amtBack(st);                       // backspace
+    else if (inputType !== "insertFromPaste" && /^[\d.,]$/.test(nv)) st = amtKey({ mode: "cents", s: "" }, nv); // typed over a selection
+    else { const c = cleanMoney(nv, true); st = c ? { mode: "lit", s: c } : { mode: "cents", s: "" }; }      // paste, cut, drag
+    el._amt = st;
+    const out = amtShow(st);
+    el.value = out;
+    el.dataset.prev = out;
+    try { el.setSelectionRange(out.length, out.length); } catch (err) { /* caret stays where the browser put it */ }
+  }
+
   // Keep the field being typed in visible above the software keyboard and the sticky Save dock.
   function keepFieldVisible() {
     const el = document.activeElement;
@@ -2751,7 +2792,7 @@
         </div>
       </div>
       <div class="kind-seg" role="group" aria-label="Entry type"><button type="button" data-kind="expense" class="on" aria-pressed="true">Expense</button><button type="button" data-kind="income" aria-pressed="false">Income</button></div>
-      <div class="amt-box"><span class="amt-rm">RM</span><input type="text" inputmode="decimal" enterkeyhint="done" autocomplete="off" placeholder="0.00" class="f-amt money" aria-label="Amount (RM)"></div>
+      <div class="amt-box"><span class="amt-rm">RM</span><input type="text" inputmode="decimal" enterkeyhint="done" autocomplete="off" placeholder="0.00" class="f-amt" aria-label="Amount (RM)"></div>
       <label class="cat-label">Category</label>
       <div class="cat-grid"></div>
       <input type="hidden" class="f-cat" value="">
@@ -4148,6 +4189,7 @@
     // money inputs (text + decimal keypad): see cleanMoney. Tidy "12.5" -> "12.50" when you leave the field.
     document.addEventListener("input", e => {
       const el = e.target;
+      if (el.classList && el.classList.contains("f-amt")) { onAmtInput(el, e.inputType); return; }
       if (!el.classList || !el.classList.contains("money")) return;
       const before = el.value, caret = el.selectionStart;
       const out = cleanMoney(before, e.inputType === "insertFromPaste");
@@ -4160,8 +4202,18 @@
       if (!e.target.classList.contains("f-amt")) return;
       const v = parseFloat(e.target.value);
       if (v > 0) e.target.value = v.toFixed(2);
+      e.target._amt = e.target.value ? { mode: "lit", s: e.target.value } : { mode: "cents", s: "" };
+      e.target.dataset.prev = e.target.value;
       updateSaveLabel();
     });
+    // keep the caret at the end of the amount so digits always shift in from the right
+    const amtCaretEnd = e => {
+      const el = e.target;
+      if (!el.classList || !el.classList.contains("f-amt")) return;
+      setTimeout(() => { try { el.setSelectionRange(el.value.length, el.value.length); } catch (err) { /* ignore */ } }, 0);
+    };
+    $("rowsContainer").addEventListener("focusin", amtCaretEnd);
+    $("rowsContainer").addEventListener("click", amtCaretEnd);
     $("rowsContainer").addEventListener("input", e => {
       const card = e.target.closest(".row-card");
       if (card) {
