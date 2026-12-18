@@ -1,3 +1,6 @@
+html { touch-action: manipulation; -webkit-tap-highlight-color: transparent; } /* no double-tap-zoom wait, so taps open at once; pinch and scroll still work */
+.sheet, .modal, .log-dock { overscroll-behavior: contain; }
+input.money { font-variant-numeric: tabular-nums; }
 :root {
   --bg: #f4f6f5;
   --card: #ffffff;

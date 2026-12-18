@@ -305,7 +305,7 @@
         <div class="f"><label for="e-date">Date</label><input type="date" id="e-date"></div>
         <div class="f"><label for="e-cat">Category</label><select id="e-cat"></select></div>
         <div class="f"><label for="e-item">Expense Item</label><select id="e-item"></select></div>
-        <div class="f"><label for="e-amt">Amount (RM)</label><input type="number" step="0.01" min="0" inputmode="decimal" id="e-amt"></div>
+        <div class="f"><label for="e-amt">Amount (RM)</label><input type="text" inputmode="decimal" autocomplete="off" class="money" id="e-amt"></div>
         <div class="f"><label for="e-desc">Description</label><input type="text" id="e-desc"></div>
         <div class="f"><label for="e-method">Payment Method</label><select id="e-method"></select></div>
         <div class="msg err" id="editMsg" hidden></div>
@@ -333,7 +333,7 @@
           <datalist id="i-catList"></datalist>
         </div>
         <div class="f"><label for="i-item">Expense Item</label><input type="text" id="i-item" autocomplete="off" autocapitalize="words"></div>
-        <div class="f"><label for="i-budget">Budget (RM / month)</label><input type="number" step="0.01" min="0" inputmode="decimal" id="i-budget" placeholder="0.00"></div>
+        <div class="f"><label for="i-budget">Budget (RM / month)</label><input type="text" inputmode="decimal" autocomplete="off" class="money" id="i-budget" placeholder="0.00"></div>
         <div class="f"><label for="i-due">Due Day <span class="hint">(1–31, blank = any day)</span></label><input type="number" step="1" min="1" max="31" inputmode="numeric" id="i-due" placeholder="e.g. 28"></div>
         <div class="msg err" id="itemMsg" hidden></div>
         <div class="modal-actions">

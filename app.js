@@ -1,7 +1,7 @@
 "use strict";
 /*! Budget Quest · © 2026 Abe Luther · MIT License */
 (function () {
-  const APP_VERSION = "1.9.8";
+  const APP_VERSION = "1.9.9";
   // Public OAuth Client ID for Google mode (safe to ship in client-side code — there is NO client secret).
   // Read from config.js (gitignored, see config.example.js) so the real client id is not in the repo;
   // falls back to the placeholder, which keeps Google mode disabled with a friendly message.
@@ -2228,7 +2228,7 @@
       <div class="card">
         <details class="items-details" id="moreDetails"${itemsEd.openMore ? " open" : ""}>
           <summary>Income, start date &amp; payment methods</summary>
-          <div class="ed-field"><label for="ed-income">Monthly net income (RM)</label><input type="number" step="0.01" min="0" inputmode="decimal" id="ed-income" value="${esc(c.income)}"></div>
+          <div class="ed-field"><label for="ed-income">Monthly net income (RM)</label><input type="text" inputmode="decimal" autocomplete="off" class="money" id="ed-income" value="${esc(c.income)}"></div>
           <div class="ed-field"><label for="ed-start">Game start date</label><input type="date" id="ed-start" value="${esc(c.startStr)}"></div>
           <label>Payment methods</label>
           <div class="method-list">${c.methods.map((m, i) => `<div class="method-row"><span>${esc(m)}</span><button type="button" class="method-rm" data-rmmethod="${i}" aria-label="Remove ${esc(m)}">✕</button></div>`).join("")}</div>
@@ -2644,6 +2644,49 @@
     updateSaveLabel();
   }
 
+
+  // Money typed on any phone keyboard. Samsung and some Gboard layouts offer "," as the decimal key, which a
+  // type="number" input rejects (value comes back empty), so these are text inputs with a decimal keypad.
+  // Typing: the first "." or "," is the decimal point, anything else is dropped. Pasting "1,050.00" or
+  // "RM 1.050,50" is read as a whole. Max 2 decimals, max 7 whole digits, no leading zeros ("007" -> "7").
+  function cleanMoney(raw, pasted) {
+    let s = String(raw == null ? "" : raw).replace(/[^\d.,]/g, "");
+    if (!s) return "";
+    let intPart, frac = "", hasSep = false;
+    const dots = (s.match(/\./g) || []).length, commas = (s.match(/,/g) || []).length;
+    if (pasted && (dots + commas) > 1) {
+      // several separators: the last one is the decimal point only when it is the only one of its kind
+      const last = Math.max(s.lastIndexOf("."), s.lastIndexOf(","));
+      const ch = s[last], same = ch === "." ? dots : commas;
+      if (same === 1 && s.length - last - 1 <= 2) { hasSep = true; intPart = s.slice(0, last).replace(/[.,]/g, ""); frac = s.slice(last + 1); }
+      else intPart = s.replace(/[.,]/g, ""); // all thousands separators
+    } else if (pasted && commas === 1 && dots === 0 && /^\d{1,3},\d{3}$/.test(s)) {
+      intPart = s.replace(",", ""); // "1,050" pasted = one thousand and fifty
+    } else {
+      const i = s.search(/[.,]/);
+      if (i === -1) intPart = s;
+      else { hasSep = true; intPart = s.slice(0, i); frac = s.slice(i + 1).replace(/[.,]/g, ""); }
+    }
+    intPart = intPart.replace(/^0+(?=\d)/, "").slice(0, 7);
+    if (hasSep) return (intPart || "0") + "." + frac.slice(0, 2);
+    return intPart;
+  }
+
+  // Keep the field being typed in visible above the software keyboard and the sticky Save dock.
+  function keepFieldVisible() {
+    const el = document.activeElement;
+    if (!el || !/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) || /^(date|checkbox|radio|button)$/.test(el.type)) return;
+    const vv = window.visualViewport;
+    let bottom = vv ? vv.height : window.innerHeight;
+    const dock = document.querySelector(".log-dock:not([hidden])");
+    if (dock && dock.getClientRects().length) bottom = Math.min(bottom, dock.getBoundingClientRect().top);
+    const bar = document.querySelector(".topbar");
+    const top = (bar ? bar.getBoundingClientRect().bottom : 0) + 8;
+    const r = el.getBoundingClientRect();
+    if (r.bottom > bottom - 12) window.scrollBy({ top: r.bottom - bottom + 24, behavior: "smooth" });
+    else if (r.top < top) window.scrollBy({ top: r.top - top - 16, behavior: "smooth" });
+  }
+
   // Expense / Income switch on a Log card. Income pins the category to the Income category and shows its items.
   function setKind(card, kind) {
     const inc = kind === "income" ? incomeCatName() : "";
@@ -2708,7 +2751,7 @@
         </div>
       </div>
       <div class="kind-seg" role="group" aria-label="Entry type"><button type="button" data-kind="expense" class="on" aria-pressed="true">Expense</button><button type="button" data-kind="income" aria-pressed="false">Income</button></div>
-      <div class="amt-box"><span class="amt-rm">RM</span><input type="number" step="0.01" min="0" inputmode="decimal" placeholder="0.00" class="f-amt" aria-label="Amount (RM)"></div>
+      <div class="amt-box"><span class="amt-rm">RM</span><input type="text" inputmode="decimal" enterkeyhint="done" autocomplete="off" placeholder="0.00" class="f-amt money" aria-label="Amount (RM)"></div>
       <label class="cat-label">Category</label>
       <div class="cat-grid"></div>
       <input type="hidden" class="f-cat" value="">
@@ -4102,12 +4145,17 @@
     // keep red markers/banner in step with edits (setTimeout: let the click/input handlers finish first)
     $("rowsContainer").addEventListener("click", () => setTimeout(syncValidation, 0));
     $("rowsContainer").addEventListener("input", () => setTimeout(syncValidation, 0));
-    // money input: at most 2 decimals while typing, tidy "12.5" -> "12.50" when you leave the field
-    $("rowsContainer").addEventListener("input", e => {
-      if (!e.target.classList.contains("f-amt")) return;
-      const m = e.target.value.match(/^(\d*)\.(\d{3,})$/);
-      if (m) e.target.value = m[1] + "." + m[2].slice(0, 2);
-    });
+    // money inputs (text + decimal keypad): see cleanMoney. Tidy "12.5" -> "12.50" when you leave the field.
+    document.addEventListener("input", e => {
+      const el = e.target;
+      if (!el.classList || !el.classList.contains("money")) return;
+      const before = el.value, caret = el.selectionStart;
+      const out = cleanMoney(before, e.inputType === "insertFromPaste");
+      if (out === before) return;
+      el.value = out;
+      const pos = Math.max(0, Math.min(out.length, (caret == null ? out.length : caret) - (before.length - out.length)));
+      try { el.setSelectionRange(pos, pos); } catch (err) { /* not supported: caret stays at the end */ }
+    }, true); // capture: runs before the handlers below read the value
     $("rowsContainer").addEventListener("focusout", e => {
       if (!e.target.classList.contains("f-amt")) return;
       const v = parseFloat(e.target.value);
@@ -4166,7 +4214,7 @@
         card.querySelector(".note-toggle").hidden = true;
         const d = card.querySelector(".f-desc");
         d.hidden = false;
-        d.focus();
+        d.focus({ preventScroll: true });
         return;
       }
 
@@ -4231,6 +4279,10 @@
     $("txList").addEventListener("keydown", openOnKey);
     $("searchResults").addEventListener("keydown", openOnKey);
     $("view-dashboard").addEventListener("click", e => { if (e.target.closest("[data-retry]")) loadDashboard(); });
+    let kbTimer = 0;
+    const kbSoon = ms => { clearTimeout(kbTimer); kbTimer = setTimeout(keepFieldVisible, ms); };
+    document.addEventListener("focusin", () => kbSoon(320)); // after the keyboard has slid up
+    if (window.visualViewport) window.visualViewport.addEventListener("resize", () => kbSoon(120));
     $("trendToggle").addEventListener("click", toggleTrend);
     $("trendBody").addEventListener("click", e => {
       const g = e.target.closest("g[data-i]");
