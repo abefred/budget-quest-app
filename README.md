@@ -291,6 +291,11 @@ in the OAuth client, and real `drive.file` visibility rules in a user's Drive. T
 credentials should be done by you once after deploying.
 
 ## Version notes
+### v1.23.0 – One-tap receipt picker
+- The Log card and Edit modal now offer a single **🧾 Add receipt** button (and **🔁 Replace** when a photo is
+  attached) instead of separate Take photo / From gallery buttons. The file input has no `capture` attribute,
+  so the phone's own sheet offers camera, photo library and files. Service worker cache bumped to `bq-v1.23.0`.
+
 ### v1.22.2 – Seasonal wording pass
 - Seasonal top-bar messages refreshed with drier, more creative phrasing (Easter and Christmas keep their
   devotional wording unchanged).

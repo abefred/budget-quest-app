@@ -1,7 +1,7 @@
 "use strict";
 /*! Budget Quest · © 2026 Abe Luther · MIT License */
 (function () {
-  const APP_VERSION = "1.22.2";
+  const APP_VERSION = "1.23.0";
   // Public OAuth Client ID for Google mode (safe to ship in client-side code — there is NO client secret).
   // Read from config.js (gitignored, see config.example.js) so the real client id is not in the repo;
   // falls back to the placeholder, which keeps Google mode disabled with a friendly message.
@@ -3791,14 +3791,12 @@
         <input type="file" accept="image/*" capture="environment" class="f-receipt-scan" hidden>
         <input type="file" accept="image/*" class="f-receipt-gallery" hidden>
         <div class="receipt-empty">
-          <button type="button" class="btn soft" data-receipt-pick="scan">📷 Take photo</button>
-          <button type="button" class="btn soft" data-receipt-pick="gallery">🖼️ From gallery</button>
+          <button type="button" class="btn soft block" data-receipt-pick="gallery">🧾 Add receipt</button>
         </div>
         <div class="receipt-preview" hidden>
           <img class="receipt-thumb" alt="Receipt preview">
           <div class="receipt-actions">
-            <button type="button" class="link-btn" data-receipt-pick="scan">📷 Retake</button>
-            <button type="button" class="link-btn" data-receipt-pick="gallery">🖼️ Gallery</button>
+            <button type="button" class="link-btn" data-receipt-pick="gallery">🔁 Replace</button>
             <button type="button" class="link-btn danger receipt-remove">Remove</button>
           </div>
         </div>
@@ -5249,12 +5247,9 @@
     const img = $("e-receiptImg");
     if (has && src) { img.src = src; img.hidden = false; } else { img.removeAttribute("src"); img.hidden = true; }
     $("e-receiptView").hidden = !src;
-    $("e-receiptCameraBtn2").hidden = !has;
     $("e-receiptGalleryBtn2").hidden = !has;
     $("e-receiptRemove").hidden = !has;
-    $("e-receiptCameraBtn").disabled = offline();
     $("e-receiptGalleryBtn").disabled = offline();
-    $("e-receiptCameraBtn2").disabled = offline();
     $("e-receiptGalleryBtn2").disabled = offline();
     let note = "";
     if (offline()) note = "Receipts need a connection.";
@@ -5860,15 +5855,13 @@
     const pickEditReceipt = which => {
       if (!editReceipt) return;
       if (offline()) { editReceipt.error = "Receipts need a connection."; renderEditReceipt(); return; }
-      const inp = $(which === "camera" ? "e-receiptCameraInput" : "e-receiptInput");
+      const inp = $("e-receiptInput"); // no capture attribute: the phone offers camera, photo library and files in one sheet
       inp.value = "";
       inp.click();
     };
-    $("e-receiptCameraBtn").addEventListener("click", () => pickEditReceipt("camera"));
     $("e-receiptGalleryBtn").addEventListener("click", () => pickEditReceipt("gallery"));
-    $("e-receiptCameraBtn2").addEventListener("click", () => pickEditReceipt("camera"));
     $("e-receiptGalleryBtn2").addEventListener("click", () => pickEditReceipt("gallery"));
-    ["e-receiptCameraInput", "e-receiptInput"].forEach(id => $(id).addEventListener("change", e => {
+    ["e-receiptInput"].forEach(id => $(id).addEventListener("change", e => {
       const file = e.target.files && e.target.files[0];
       e.target.value = "";
       if (file) setEditReceiptFile(file);
