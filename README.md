@@ -291,6 +291,17 @@ in the OAuth client, and real `drive.file` visibility rules in a user's Drive. T
 credentials should be done by you once after deploying.
 
 ## Version notes
+### v1.26.0 – Hold-and-release rename on Log
+- Holding a category tile, More-sheet category, item chip or payment method and releasing without moving opens
+  an action sheet with **Rename**. Dragging still reorders as before; right-click opens the same sheet on desktop.
+  Transfers and Income categories can't be renamed here.
+- **Rename item / payment method** validates unique names and warns when past entries keep the old name.
+  **Rename category** bulk-renames every item in that category; if it touches multiple items, merges into an
+  existing category, or affects past entries, a warning shows the counts and requires a second **Rename anyway**
+  tap (Cancel to abort). Warnings reset if the name is edited.
+- Renames save through `getSettings` / `saveSettings`, keep custom `bq.order` positions, `lastUsed`, and Log
+  card selections in sync. Service worker cache bumped to `bq-v1.26.0`.
+
 ### v1.25.0 – Drag to reorder Log pickers
 - Hold and drag (long-press on touch; drag with the mouse on desktop) to reorder the Log category tiles,
   categories in the More sheet, item chips within a category, and payment methods. Order is saved locally per

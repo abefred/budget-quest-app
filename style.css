@@ -430,6 +430,7 @@ body[data-tab="log"] .toast { bottom: calc(var(--tabh) + 120px + env(safe-area-i
 .sheet-cat { display: flex; align-items: center; gap: 9px; padding: 12px 10px; border: 1px solid var(--border); border-radius: 12px; background: var(--field); color: var(--text); font: inherit; font-size: 14.5px; font-weight: 600; text-align: left; cursor: pointer; min-width: 0; }
 .sheet-cat .ci { font-size: 20px; line-height: 1; }
 .sheet-cat.on { border-color: var(--accent); background: var(--soft); color: var(--soft-text); }
+.sheet-actions { display: flex; flex-direction: column; gap: 8px; }
 
 /* ---------- bills & items editor ---------- */
 #view-items { padding-bottom: 110px; }

@@ -1,7 +1,7 @@
 "use strict";
 /*! Budget Quest · © 2026 Abe Luther · MIT License */
 (function () {
-  const APP_VERSION = "1.25.0";
+  const APP_VERSION = "1.26.0";
   // Public OAuth Client ID for Google mode (safe to ship in client-side code — there is NO client secret).
   // Read from config.js (gitignored, see config.example.js) so the real client id is not in the repo;
   // falls back to the placeholder, which keeps Google mode disabled with a friendly message.
@@ -594,8 +594,8 @@
 
     // One-time tip: the Log pickers can be rearranged by holding and dragging.
     hints.push({
-      id: "reorder_tip", severity: 5, cooldown: 3650, state: "v1",
-      text: "Tip: hold and drag categories, items or payment methods on Log to change their order."
+      id: "reorder_tip", severity: 5, cooldown: 3650, state: "v2",
+      text: "Tip: on Log, hold and drag categories, items or payment methods to reorder them — or hold and release to rename."
     });
 
     return hints;
@@ -3556,7 +3556,10 @@
     document.documentElement.classList.remove("reorder-drag");
     if (st.active) {
       suppressClickUntil = Date.now() + 400;
-      if (commit) commitReorder_(st);
+      if (commit) {
+        if (st.moved) commitReorder_(st);
+        else openPickActionsFromHit_(st); // held still and released -> rename menu
+      }
     }
   }
 
@@ -3569,7 +3572,7 @@
       pending: true, active: false, moved: false, timer: 0, ghost: null, initialOrder: []
     };
     const st = reorderState;
-    if (touch) st.timer = setTimeout(() => { if (reorderState === st && st.pending) reorderActivate_(st); }, 380);
+    st.timer = setTimeout(() => { if (reorderState === st && st.pending) reorderActivate_(st); }, 380);
   }
 
   function reorderCancelPending_(st) {
@@ -3639,7 +3642,11 @@
       if (!st || st.touch) return;
       if (st.active) reorderEnd_(st, true); else reorderCancelPending_(st);
     });
-    document.addEventListener("contextmenu", e => { if (reorderState) e.preventDefault(); }, false);
+    document.addEventListener("contextmenu", e => {
+      if (reorderState) { e.preventDefault(); return; }
+      const hit = reorderHit_(e.target);
+      if (hit) { e.preventDefault(); openPickActionsFromHit_(hit); }
+    }, false);
     document.addEventListener("click", e => {
       if (Date.now() < suppressClickUntil) { e.preventDefault(); e.stopPropagation(); }
     }, true);
@@ -3648,6 +3655,236 @@
       if (!st) return;
       if (st.active) reorderEnd_(st, true); else reorderCancelPending_(st);
     });
+  }
+
+  // ---- hold-and-release action sheet + rename (items, categories, payment methods) ----
+  let pickActionTarget = null, renameState = null;
+
+  function openPickActionsFromHit_(hit) {
+    if (!hit || !hit.el) return;
+    const kind = hit.kind === "items" ? "item" : hit.kind === "methods" ? "method" : "category";
+    const name = hit.kind === "items" ? hit.el.dataset.item : hit.kind === "methods" ? hit.el.dataset.m : hit.el.dataset.cat;
+    if (!name) return;
+    if (kind === "category" && (isTransferCat(name) || isIncomeCat(name))) {
+      toast("Transfers and Income categories can't be renamed here.", { ms: 2500 });
+      return;
+    }
+    let category = "";
+    if (kind === "item") {
+      const card = hit.el.closest(".row-card");
+      category = card ? card.querySelector(".f-cat").value : "";
+    }
+    pickActionTarget = { kind: kind, name: name, category: category };
+    $("pickSheetTitle").textContent = name;
+    $("pickRenameBtn").innerHTML = `<span class="ci">✏️</span><span>Rename ${kind}…</span>`;
+    $("pickSheet").hidden = false;
+  }
+
+  function closePickSheet() {
+    $("pickSheet").hidden = true;
+    pickActionTarget = null;
+  }
+
+  function closeRenameModal() {
+    $("renameModal").hidden = true;
+    renameState = null;
+  }
+
+  function openRenameModal(target) {
+    if (!target) return;
+    if (offline()) { toast("📴 Renaming needs a connection", { ms: 3000 }); return; }
+    renameState = { target: target, snapshot: null, usage: {}, warned: false, busy: false };
+    $("renameTitle").textContent = target.kind === "category" ? "Rename category" : target.kind === "item" ? "Rename item" : "Rename payment method";
+    $("renameInput").value = target.name;
+    $("renameNote").hidden = false;
+    $("renameNote").textContent = target.kind === "category"
+      ? "Updates the category on every item in it. Past entries keep the old category name."
+      : target.kind === "item"
+        ? "Past entries keep the old item name, so they won't match the new one."
+        : "Past entries keep the old payment method name.";
+    $("renameWarn").hidden = true; $("renameWarn").textContent = "";
+    $("renameMsg").hidden = true; $("renameMsg").textContent = "";
+    $("renameSave").disabled = false; $("renameSave").textContent = "Rename";
+    $("renameModal").hidden = false;
+    setTimeout(() => { try { $("renameInput").focus(); $("renameInput").select(); } catch (e) {} }, 50);
+  }
+
+  function renameResetWarn() {
+    if (!renameState || !renameState.warned) return;
+    renameState.warned = false;
+    renameState.snapshot = null;
+    $("renameWarn").hidden = true; $("renameWarn").textContent = "";
+    $("renameSave").textContent = "Rename";
+  }
+
+  function validateRename_(kind, oldName, newName, settings) {
+    const items = settings.items || [];
+    if (kind === "item") {
+      if (!items.some(i => String(i.item || "").trim() === oldName)) return "That item no longer exists in Settings.";
+      if (items.some(i => String(i.item || "").trim() !== oldName && String(i.item || "").trim().toLowerCase() === newName.toLowerCase())) {
+        return 'Another item is already called "' + newName + '".';
+      }
+    } else if (kind === "category") {
+      if (!items.some(i => String(i.category || "").trim() === oldName)) return "That category no longer exists in Settings.";
+    } else if (kind === "method") {
+      const methods = settings.methods || [];
+      if (!methods.some(m => String(m || "").trim() === oldName)) return "That payment method no longer exists in Settings.";
+      if (methods.some(m => String(m || "").trim() !== oldName && String(m || "").trim().toLowerCase() === newName.toLowerCase())) {
+        return 'Another payment method is already called "' + newName + '".';
+      }
+    }
+    return "";
+  }
+
+  function renameImpact_(kind, oldName, settings, usage) {
+    const items = settings.items || [];
+    if (kind === "item") {
+      const used = Number((usage && (usage[oldName] || usage[String(oldName).trim()])) || 0);
+      return { affectedItems: 1, affectedEntries: used };
+    }
+    if (kind === "category") {
+      const names = items.filter(i => String(i.category || "").trim() === oldName).map(i => String(i.item || "").trim());
+      let entries = 0;
+      names.forEach(n => { entries += Number((usage && usage[n]) || 0); });
+      return { affectedItems: names.length, affectedEntries: entries };
+    }
+    return { affectedItems: 0, affectedEntries: 0 };
+  }
+
+  function applyRenameResult_(target, newName, data) {
+    const old = target.name;
+    if (target.kind === "item") {
+      pageCards().forEach(c => { const ii = c.querySelector(".f-item"); if (ii && ii.value === old) ii.value = newName; });
+      if (lastUsed[old]) { lastUsed[newName] = lastUsed[old]; delete lastUsed[old]; }
+      save(K.last, lastUsed);
+      Object.keys(orderData.items || {}).forEach(k => {
+        const list = orderData.items[k];
+        if (list && list.indexOf(old) !== -1) orderData.items[k] = list.map(x => x === old ? newName : x);
+      });
+    } else if (target.kind === "category") {
+      pageCards().forEach(c => { const ci = c.querySelector(".f-cat"); if (ci && ci.value === old) ci.value = newName; });
+      if (lastUsed.__cat === old) lastUsed.__cat = newName;
+      if (lastUsed.__pick === old) lastUsed.__pick = newName;
+      save(K.last, lastUsed);
+      if (orderData.cats && orderData.cats.length) {
+        orderData.cats = orderData.cats.map(x => x === old ? newName : x).filter((x, i, a) => a.indexOf(x) === i);
+      }
+      if (orderData.items && orderData.items[old]) {
+        const merged = (orderData.items[newName] || []).slice();
+        orderData.items[old].forEach(n => { if (merged.indexOf(n) === -1) merged.push(n); });
+        orderData.items[newName] = merged;
+        delete orderData.items[old];
+      }
+    } else if (target.kind === "method") {
+      pageCards().forEach(c => { const mi = c.querySelector(".f-method"); if (mi && mi.value === old) mi.value = newName; });
+      if (lastUsed.__method === old) { lastUsed.__method = newName; save(K.last, lastUsed); }
+      if (orderData.methods && orderData.methods.length) {
+        orderData.methods = orderData.methods.map(x => x === old ? newName : x).filter((x, i, a) => a.indexOf(x) === i);
+      }
+    }
+    save(K.order, orderData);
+    if (data && data.options) opts = data.options;
+    if (data && data.game) { game = data.game; save(K.game, game); renderGame(); }
+    if (opts) save(K.opts, opts);
+    refreshLogForm();
+  }
+
+  async function renameSave() {
+    if (!renameState || renameState.busy) return;
+    const st = renameState;
+    const target = st.target;
+    const newName = $("renameInput").value.trim();
+    const fail = t => { const m = $("renameMsg"); m.hidden = false; m.className = "msg err"; m.textContent = t; };
+    $("renameMsg").hidden = true;
+    if (!newName) return fail("Enter a name.");
+    if (newName === target.name) return fail("That's the same name.");
+    st.busy = true;
+    const btn = $("renameSave");
+    btn.disabled = true;
+    btn.textContent = "Checking…";
+    try {
+      let settings = st.snapshot;
+      let usage = st.usage || {};
+      if (!settings) {
+        const cur = await api("getSettings");
+        if (!cur || !cur.settings) throw new ApiError("The server sent an unexpected reply. Try again.", "server");
+        const invalid = validateRename_(target.kind, target.name, newName, cur.settings);
+        if (invalid) { st.busy = false; btn.disabled = false; btn.textContent = st.warned ? "Rename anyway" : "Rename"; return fail(invalid); }
+        const impact = renameImpact_(target.kind, target.name, cur.settings, cur.usage || {});
+        const mergeCat = target.kind === "category" && (cur.settings.items || []).some(i => String(i.category || "").trim() === newName);
+        let warning = "";
+        if (target.kind === "item" && impact.affectedEntries > 0) {
+          warning = impact.affectedEntries + " past " + (impact.affectedEntries === 1 ? "entry keeps" : "entries keep") + " the old item name and won't match the new one.";
+        } else if (target.kind === "category") {
+          const partsWarn = [];
+          if (impact.affectedItems > 1) partsWarn.push("This renames the category on " + impact.affectedItems + " items.");
+          if (mergeCat) partsWarn.push('"' + newName + '" already exists, so those items will merge into it.');
+          if (impact.affectedEntries > 0) {
+            partsWarn.push(impact.affectedEntries + " past " + (impact.affectedEntries === 1 ? "entry keeps" : "entries keep") + " the old category name and won't match the new one.");
+          }
+          if (partsWarn.length) warning = partsWarn.join(" ");
+        }
+        if (warning && !st.warned) {
+          st.warned = true;
+          st.snapshot = cur.settings;
+          st.usage = cur.usage || {};
+          const box = $("renameWarn");
+          box.hidden = false;
+          box.textContent = warning + " Rename anyway?";
+          st.busy = false; btn.disabled = false; btn.textContent = "Rename anyway";
+          return;
+        }
+        st.snapshot = cur.settings;
+        st.usage = cur.usage || {};
+        settings = cur.settings;
+        usage = cur.usage || {};
+      } else {
+        const invalid = validateRename_(target.kind, target.name, newName, settings);
+        if (invalid) { st.busy = false; btn.disabled = false; btn.textContent = st.warned ? "Rename anyway" : "Rename"; return fail(invalid); }
+      }
+      const next = itemsCopy_(settings);
+      if (target.kind === "item") {
+        const idx = next.items.findIndex(i => i.item === target.name);
+        if (idx === -1) throw new Error("That item no longer exists in Settings.");
+        next.items[idx].item = newName;
+      } else if (target.kind === "category") {
+        let changed = 0;
+        next.items.forEach(i => { if (i.category === target.name) { i.category = newName; changed++; } });
+        if (!changed) throw new Error("That category no longer exists in Settings.");
+      } else if (target.kind === "method") {
+        const idx = next.methods.indexOf(target.name);
+        if (idx === -1) throw new Error("That payment method no longer exists in Settings.");
+        next.methods[idx] = newName;
+      }
+      const data = await api("saveSettings", { settings: itemsPlain_(next), expected: settings });
+      if (!data || data.ok === false || !data.settings) {
+        st.busy = false; btn.disabled = false; btn.textContent = "Rename";
+        st.snapshot = null; st.warned = false;
+        $("renameWarn").hidden = true;
+        if (data && data.stale) return fail("Settings were changed on another device. Try again.");
+        return fail((data && data.message) || "Couldn't rename. Try again.");
+      }
+      applyRenameResult_(target, newName, data);
+      closeRenameModal();
+      if (sheetCard && !$("catSheet").hidden) openMoreSheet(sheetCard);
+      if (dash.loaded) renderDashboard();
+      toast("✅ Renamed to " + newName, { ms: 2500 });
+    } catch (e) {
+      st.busy = false; btn.disabled = false; btn.textContent = st.warned ? "Rename anyway" : "Rename";
+      if (e && e.code === "bad_action") {
+        fail("Your Apps Script deployment doesn't have saveSettings yet. In Apps Script, replace Code.gs with the updated copy (budget-quest-app/Code.gs) and deploy a New version, then try again.");
+      } else if (handleAuth(e)) {
+        closeRenameModal();
+      } else {
+        fail(friendlyError(e));
+      }
+    } finally {
+      if (renameState === st && !$("renameModal").hidden) {
+        st.busy = false;
+        btn.disabled = false;
+        if (btn.textContent === "Checking…") btn.textContent = st.warned ? "Rename anyway" : "Rename";
+      }
+    }
   }
 
 
@@ -6154,6 +6391,21 @@
       pageCards().forEach(c => { renderTiles(c); renderItems(c); });
       if (sheetCard) openMoreSheet(sheetCard);
       toast("↺ Category order reset", { ms: 2000 });
+    });
+    $("pickSheetClose").addEventListener("click", closePickSheet);
+    $("pickSheet").addEventListener("click", e => { if (e.target.id === "pickSheet") closePickSheet(); });
+    $("pickRenameBtn").addEventListener("click", () => {
+      const target = pickActionTarget;
+      closePickSheet();
+      if (target) openRenameModal(target);
+    });
+    $("renameCancel").addEventListener("click", closeRenameModal);
+    $("renameSave").addEventListener("click", renameSave);
+    $("renameInput").addEventListener("input", renameResetWarn);
+    $("renameModal").addEventListener("click", e => { if (e.target.id === "renameModal") closeRenameModal(); });
+    $("renameModal").addEventListener("keydown", e => {
+      if (e.key === "Escape") closeRenameModal();
+      else if (e.key === "Enter" && e.target.id === "renameInput") { e.preventDefault(); renameSave(); }
     });
     $("catSheetList").addEventListener("click", e => {
       const b = e.target.closest(".sheet-cat");

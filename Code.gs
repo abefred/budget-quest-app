@@ -737,8 +737,8 @@ function computeHints_(allRows, st, todayStr, ctx) {
 
   // One-time tip: the Log pickers can be rearranged by holding and dragging.
   hints.push({
-    id: "reorder_tip", severity: 5, cooldown: 3650, state: "v1",
-    text: "Tip: hold and drag categories, items or payment methods on Log to change their order."
+    id: "reorder_tip", severity: 5, cooldown: 3650, state: "v2",
+    text: "Tip: on Log, hold and drag categories, items or payment methods to reorder them — or hold and release to rename."
   });
 
   return hints;
