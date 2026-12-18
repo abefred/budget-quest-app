@@ -383,6 +383,21 @@
       </div>
     </div>
 
+    <!-- OCR scan prompt -->
+    <div class="modal" id="ocrPrompt" hidden role="dialog" aria-modal="true" aria-labelledby="ocrPromptTitle">
+      <div class="modal-box ocr-prompt-box">
+        <h3 id="ocrPromptTitle">Scan receipt with OCR?</h3>
+        <p>Budget Quest will read the receipt on this device and try to fill in the amount, date and shop. You can check and edit everything before saving.</p>
+        <p class="ocr-prompt-privacy">🔒 The photo stays private — it only goes to your Google Drive, never to a server.</p>
+        <p class="muted small" id="ocrPromptTime">First scan downloads the OCR engine (~36 MB) and can take up to 30 seconds. Later scans are faster.</p>
+        <div class="modal-actions">
+          <button id="ocrPromptScan" type="button" class="btn primary">Scan now</button>
+          <button id="ocrPromptAttach" type="button" class="btn soft">Add photo (no scan)</button>
+        </div>
+        <button id="ocrPromptCancel" type="button" class="link-btn ocr-prompt-cancel">Cancel</button>
+      </div>
+    </div>
+
     <!-- Receipt viewer -->
     <div class="modal receipt-viewer" id="receiptViewer" hidden>
       <div class="receipt-viewer-box">

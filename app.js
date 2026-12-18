@@ -1,7 +1,7 @@
 "use strict";
 /*! Budget Quest · © 2026 Abe Luther · MIT License */
 (function () {
-  const APP_VERSION = "1.21.0";
+  const APP_VERSION = "1.21.1";
   // Public OAuth Client ID for Google mode (safe to ship in client-side code — there is NO client secret).
   // Read from config.js (gitignored, see config.example.js) so the real client id is not in the repo;
   // falls back to the placeholder, which keeps Google mode disabled with a friendly message.
@@ -9,7 +9,7 @@
   // JavaScript origin. Required APIs: Google Sheets API and Google Drive API.
   const GOOGLE_CLIENT_ID = String((window.BQ_CONFIG && window.BQ_CONFIG.googleClientId) || "YOUR_GOOGLE_CLIENT_ID.apps.googleusercontent.com").trim();
   const GOOGLE_SCOPE = "https://www.googleapis.com/auth/drive.file"; // only files this app created — never the broad drive/spreadsheets scopes
-  const K = { cfg: "bq.cfg", queue: "bq.queue", opts: "bq.opts", game: "bq.game", dash: "bq.dash", last: "bq.last", boot: "bq.boot", catCount: "bq.catCount", tab: "bq.tab", view: "bq.view", gschema: "bq.gschema", season: "bq.season", seasonX: "bq.seasonX", hints: "bq.hints", privacy: "bq.private" };
+  const K = { cfg: "bq.cfg", queue: "bq.queue", opts: "bq.opts", game: "bq.game", dash: "bq.dash", last: "bq.last", boot: "bq.boot", catCount: "bq.catCount", tab: "bq.tab", view: "bq.view", gschema: "bq.gschema", season: "bq.season", seasonX: "bq.seasonX", hints: "bq.hints", privacy: "bq.private", ocrUsed: "bq.ocrUsed" };
   const FRESH_MS = 3 * 60 * 1000; // skip background refresh if data is newer than this
   const TABS = ["log", "dashboard", "game", "search", "settings", "items"]; // "search"/"settings" are overlays from the top bar; "items" is the Bills & items editor
   const MAIN_TABS = ["log", "dashboard", "game"]; // only these are remembered across a reload; overlays always leave you on the tab underneath
@@ -3327,7 +3327,10 @@
     else if (card._scanStatus) msg = card._scanStatus;
     else if (card._receiptError) msg = card._receiptError;
     note.hidden = !msg;
-    note.textContent = msg;
+    const txt = note.querySelector(".receipt-note-text");
+    if (txt) txt.textContent = msg; else note.textContent = msg;
+    const stop = note.querySelector(".receipt-stop-scan");
+    if (stop) stop.hidden = !(card._scanStatus && !off);
   }
 
   function syncReceiptControls_() {
@@ -3380,6 +3383,24 @@
   // ======================= on-device receipt OCR (PP-OCRv4 via ONNX Runtime Web, in ocr/ppocr/) =======================
   let ocrScriptPromise = null, ppOcrPromise = null, ppOcr = null;
   let ocrChain = Promise.resolve();
+  let ocrPromptCtx = null; // { card, which } while the scan confirmation is open
+
+  function openOcrPrompt(card, which) {
+    if (!receiptMode() || !$("ocrPrompt")) return;
+    ocrPromptCtx = { card: card, which: which };
+    const used = !!load(K.ocrUsed, false);
+    $("ocrPromptTime").textContent = used
+      ? "Scanning can take up to 30 seconds on some phones. You can stop it and enter the details manually."
+      : "First scan downloads the OCR engine (~36 MB) and can take up to 30 seconds. Later scans are faster.";
+    $("ocrPrompt").hidden = false;
+    setTimeout(() => { try { $("ocrPromptScan").focus(); } catch (e) {} }, 40);
+  }
+
+  function closeOcrPrompt() {
+    ocrPromptCtx = null;
+    const m = $("ocrPrompt");
+    if (m) m.hidden = true;
+  }
 
   function loadPpOcrScript() {
     if (window.PPOCR) return Promise.resolve(window.PPOCR);
@@ -3424,9 +3445,10 @@
   // Returns the recognized lines joined with newlines; progress has coarse stages only.
   function runReceiptOcr(blob, onProgress) {
     const job = async () => {
-      if (onProgress) onProgress(null, "Preparing OCR engine…");
+      const usedBefore = !!load(K.ocrUsed, false);
+      if (onProgress) onProgress(null, usedBefore ? "Preparing OCR engine…" : "Preparing OCR engine… first scan may take up to 30 seconds");
       const ocr = await getPpOcr();
-      if (onProgress) onProgress(null, "Reading receipt…");
+      if (onProgress) onProgress(null, "Reading receipt… this can take up to 30 seconds");
       await new Promise(r => setTimeout(r, 40)); // let the status note paint before the OCR work starts
       const url = URL.createObjectURL(blob);
       try {
@@ -3616,6 +3638,7 @@
     }).then(res => {
       if (!res || card._scanSeq !== seq) return;
       card._scanStatus = "";
+      save(K.ocrUsed, true);
       const parsed = parseReceiptText(res.text, null, res.confs);
       const filled = applyParsedReceipt(card, parsed);
       if (filled.length) card._receiptError = "Read from receipt: " + filled.join(", ") + " filled — check before saving.";
@@ -3679,7 +3702,7 @@
             <button type="button" class="link-btn danger receipt-remove">Remove</button>
           </div>
         </div>
-        <div class="receipt-note muted small" hidden></div>
+        <div class="receipt-note muted small" hidden><span class="receipt-note-text"></span><button type="button" class="link-btn receipt-stop-scan" hidden>Stop scanning</button></div>
       </div>
       <button type="button" class="note-toggle">＋ Add note (optional)</button>
       <input type="text" placeholder="e.g. Nasi lemak &amp; kopi, DC fast charge" class="f-desc" hidden>`;
@@ -3704,16 +3727,25 @@
     const pickReceipt = which => {
       if (offline()) { card._receiptError = "Receipts need a connection."; refreshCardReceipt_(card); return; }
       if (card._receiptBusy || card._scanStatus) return;
-      const inp = which === "scan" ? receiptScan : receiptGallery;
-      inp.value = "";
-      inp.click();
+      openOcrPrompt(card, which);
     };
     card.querySelectorAll("[data-receipt-pick]").forEach(b => b.addEventListener("click", () => pickReceipt(b.dataset.receiptPick)));
     card.querySelector(".receipt-remove").addEventListener("click", () => clearCardReceipt(card));
+    card.querySelector(".receipt-stop-scan").addEventListener("click", () => {
+      card._scanSeq = (card._scanSeq || 0) + 1;
+      card._receiptBusy = false;
+      card._scanStatus = "";
+      card._receiptError = "Scan stopped — enter the details manually.";
+      refreshCardReceipt_(card);
+    });
     [receiptScan, receiptGallery].forEach(inp => inp.addEventListener("change", () => {
       const file = inp.files && inp.files[0];
       inp.value = "";
-      if (file) scanCardReceipt(card, file);
+      if (!file) return;
+      const action = card._nextReceiptAction || "scan";
+      card._nextReceiptAction = "";
+      if (action === "attach") setCardReceiptFile(card, file);
+      else scanCardReceipt(card, file);
     }));
     refreshCardReceipt_(card);
 
@@ -5676,9 +5708,28 @@
     });
     $("receiptViewerClose").addEventListener("click", closeReceiptViewer);
     $("receiptViewer").addEventListener("click", e => { if (e.target.id === "receiptViewer") closeReceiptViewer(); });
+    $("ocrPromptScan").addEventListener("click", () => {
+      const ctx = ocrPromptCtx;
+      closeOcrPrompt();
+      if (!ctx || !ctx.card) return;
+      ctx.card._nextReceiptAction = "scan";
+      const inp = ctx.card.querySelector(ctx.which === "scan" ? ".f-receipt-scan" : ".f-receipt-gallery");
+      if (inp) { inp.value = ""; inp.click(); }
+    });
+    $("ocrPromptAttach").addEventListener("click", () => {
+      const ctx = ocrPromptCtx;
+      closeOcrPrompt();
+      if (!ctx || !ctx.card) return;
+      ctx.card._nextReceiptAction = "attach";
+      const inp = ctx.card.querySelector(ctx.which === "scan" ? ".f-receipt-scan" : ".f-receipt-gallery");
+      if (inp) { inp.value = ""; inp.click(); }
+    });
+    $("ocrPromptCancel").addEventListener("click", closeOcrPrompt);
+    $("ocrPrompt").addEventListener("click", e => { if (e.target.id === "ocrPrompt") closeOcrPrompt(); });
     document.addEventListener("keydown", e => {
       if (e.key !== "Escape") return;
       if (!$("receiptViewer").hidden) closeReceiptViewer();
+      else if (!$("ocrPrompt").hidden) closeOcrPrompt();
     });
 
     // Bills & items editor (opened from Progress and from Settings)

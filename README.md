@@ -291,6 +291,15 @@ in the OAuth client, and real `drive.file` visibility rules in a user's Drive. T
 credentials should be done by you once after deploying.
 
 ## Version notes
+### v1.21.1 – OCR scan prompt and stop control
+- Tapping **🧾 Scan receipt** / **🖼️ Scan from gallery** now opens a confirmation dialog explaining that
+  OCR runs on-device, the photo stays private, and that the first scan downloads ~36 MB and can take up to
+  30 seconds. Options: **Scan now**, **Add photo (no scan)** (attaches the photo without OCR and lets the
+  user fill fields manually), or **Cancel**. After the first completed scan (`bq.ocrUsed`) the prompt
+  shortens the timing note.
+- While scanning, the status explains the wait and offers **Stop scanning** (keeps the photo, cancels the
+  status/result, manual entry continues). Service worker cache bumped to `bq-v1.21.1`.
+
 ### v1.21.0 – PP-OCRv4 on-device receipt scanning
 - Replaced Tesseract.js with **PP-OCRv4 (PaddleOCR)** running on-device via ONNX Runtime Web + OpenCV.js
   (bundled in `ocr/ppocr/`, models `ch_PP-OCRv4_det/rec` and dictionary vendored). Much more accurate on
