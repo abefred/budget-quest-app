@@ -291,6 +291,15 @@ in the OAuth client, and real `drive.file` visibility rules in a user's Drive. T
 credentials should be done by you once after deploying.
 
 ## Version notes
+### v1.12.0 – Today-first Entries list
+- Dashboard Entries now has a **Today / Period** toggle (defaulting to Today when the selected period includes
+  today). Today shows only today's entries with a one-tap link to show the whole period when empty.
+- Entries are grouped by date with collapsible day headers showing the entry count and daily total
+  (Today/Yesterday/short date labels). The newest day is open by default and older days collapse; active
+  search or category filters expand results across the period.
+- Removed the redundant Edit button on entry rows (the row and chevron remain tappable) and showed the entry
+  count and total for the active Entries scope. Service worker cache bumped to `bq-v1.12.0`.
+
 ### v1.11.2 – Contextual hints and Dashboard polish
 - Added contextual hints on Dashboard (pace drift, category spike, descriptions, unmapped items) and
   Progress (due-window, streak/quiet-day, first log), sharing the same ranking and cooldown state as Log.

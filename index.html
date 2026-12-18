@@ -170,7 +170,13 @@
         </div>
 
         <div class="card">
-          <div class="card-title">Entries</div>
+          <div class="card-title card-title-row entries-head">
+            <span>Entries</span>
+            <div class="seg mini" id="entryScopeSeg" role="group" aria-label="Entries date range" hidden>
+              <button type="button" data-entry-scope="today">Today</button>
+              <button type="button" data-entry-scope="period">Period</button>
+            </div>
+          </div>
           <input type="search" class="field" id="entryFilter" placeholder="Filter these entries..." autocomplete="off">
           <div class="filter-info" id="entryInfo"></div>
           <div id="txList"></div>

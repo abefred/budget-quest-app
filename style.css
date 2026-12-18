@@ -258,6 +258,18 @@ input:focus, select:focus { outline: 2px solid var(--accent); outline-offset: 0;
 
 .filter-info { font-size: 13px; color: var(--text); font-weight: 600; margin: 8px 0 4px; }
 .filter-info a { color: var(--head); margin-left: 8px; }
+.entries-head { align-items: center; margin-bottom: 8px; }
+.seg.mini { display: flex; padding: 2px; gap: 2px; border-radius: 999px; }
+.seg.mini button { padding: 4px 10px; font-size: 12px; border-radius: 999px; }
+.seg button:disabled { opacity: 0.45; cursor: default; }
+.tx-day { border-bottom: 1px solid var(--border); }
+.tx-day:last-child { border-bottom: none; }
+.tx-day-head { width: 100%; display: flex; align-items: center; gap: 8px; background: transparent; border: none; color: var(--text); padding: 10px 0 6px; font: inherit; cursor: pointer; text-align: left; }
+.tx-day-name { font-weight: 800; font-size: 13px; }
+.tx-day-meta { font-size: 12px; color: var(--muted); flex: 1; }
+.tx-day-chev { font-size: 12px; color: var(--muted); transition: transform 0.15s ease; }
+.tx-day-head[aria-expanded="false"] .tx-day-chev { transform: rotate(-90deg); }
+.tx-day-body .tx-item:last-child { border-bottom: none; }
 .tx-item { border-bottom: 1px solid var(--border); padding: 10px 0; display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
 .tx-item:last-child { border-bottom: none; }
 .tx-item.is-pending { opacity: 0.75; }
@@ -270,7 +282,7 @@ input:focus, select:focus { outline: 2px solid var(--accent); outline-offset: 0;
 .tx-remark { font-size: 13px; font-style: italic; margin-top: 2px; }
 .tx-right { text-align: right; }
 .tx-amt { font-weight: 700; font-size: 15px; white-space: nowrap; }
-.edit-btn { display: inline-block; margin-top: 6px; background: transparent; border: 1px solid var(--border); color: var(--text); border-radius: 6px; padding: 4px 12px; font-size: 12px; font-weight: 700; cursor: pointer; }
+.empty .link-btn { color: var(--head); padding: 6px 0 0; }
 .tag-pending { display: inline-block; margin-top: 6px; font-size: 11px; font-weight: 700; color: var(--warn-soft-text); background: var(--warn-soft); padding: 3px 8px; border-radius: 999px; }
 
 /* ---------- search ---------- */

@@ -1,7 +1,7 @@
 "use strict";
 /*! Budget Quest · © 2026 Abe Luther · MIT License */
 (function () {
-  const APP_VERSION = "1.11.2";
+  const APP_VERSION = "1.12.0";
   // Public OAuth Client ID for Google mode (safe to ship in client-side code — there is NO client secret).
   // Read from config.js (gitignored, see config.example.js) so the real client id is not in the repo;
   // falls back to the placeholder, which keeps Google mode disabled with a friendly message.
@@ -3440,6 +3440,8 @@
   const dash = { start: "", end: "", rows: [], ts: 0, stale: false, loaded: false, error: "", errorDetail: "" };
   let currentRows = [];
   let activeCat = "";
+  let entryScope = "today"; // "today" or "period" in the Entries card
+  const dayState = {}; // user expand/collapse overrides per date for the Entries list
   let customInputsFor = ""; // "cs|ce" currently written into the From/To inputs, so a late re-render can't overwrite a date being typed
   let dashSeq = 0;
   const rowIndex = {};
@@ -3648,20 +3650,21 @@
     return r.remark || r.payee || "";
   }
 
-  function txRowHtml(r) {
+  function txRowHtml(r, noDate) {
     const desc = descOf(r);
     const editable = !r.pending && r.row != null;
+    const meta = (noDate ? "" : esc(r.date) + " • ") + (isTransfer(r) ? "↔ Transfer (not counted)" : isIncome(r) ? "💵 Income" : esc(r.category)) + (r.method ? " (" + esc(r.method) + ")" : "");
     return `
       <div class="tx-item ${r.pending ? "is-pending" : ""} ${isTransfer(r) ? "is-transfer" : ""}"${editable ? ` data-edit="${Number(r.row)}" role="button" tabindex="0"` : ""}>
         <div class="tx-main">
           <div class="tx-title">${esc(r.expenseItem)}</div>
-          <div class="tx-meta">${esc(r.date)} • ${isTransfer(r) ? "↔ Transfer (not counted)" : isIncome(r) ? "💵 Income" : esc(r.category)}${r.method ? " (" + esc(r.method) + ")" : ""}</div>
+          <div class="tx-meta">${meta}</div>
           ${desc ? `<div class="tx-remark">"${esc(desc)}"</div>` : ""}
         </div>
         <div class="tx-right">
           <div class="tx-amt">${rm(r.amount)}</div>
           ${r.pending ? '<span class="tag-pending">⏳ waiting to sync</span>'
-            : (editable ? '<span class="edit-btn">Edit</span>' : '<span class="tag-saved">✓ saved</span>')}
+            : (editable ? '' : '<span class="tag-saved">✓ saved</span>')}
         </div>
         ${editable ? '<div class="chev" aria-hidden="true">›</div>' : ""}
       </div>`;
@@ -3945,28 +3948,76 @@
   }
 
   function renderEntries() {
-    const listBox = $("txList"), info = $("entryInfo");
+    const listBox = $("txList"), info = $("entryInfo"), seg = $("entryScopeSeg");
     const base = currentRows.filter(r => isTransfer(r) || isIncome(r) || inScope(r)); // the list follows the chosen scope, like the total
+    const today = todayISO();
+    const includesToday = !!P && today >= P.curEff.start && today <= P.curEff.end;
+    const terms = $("entryFilter").value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    const filtered = !!(activeCat || terms.length);
+    // Searching or picking a category always looks across the whole selected period.
+    const scope = (filtered || !includesToday) ? "period" : entryScope;
     if (!base.length) {
-      listBox.innerHTML = '<div class="empty">No entries found in this period.</div>';
+      seg.hidden = true;
       info.textContent = "";
+      listBox.innerHTML = '<div class="empty">No entries found in this period.</div>';
       return;
     }
-    const terms = $("entryFilter").value.trim().toLowerCase().split(/\s+/).filter(Boolean);
-    const list = base
+    const matching = base
       .filter(r => !activeCat || r.category === activeCat)
       .filter(r => {
         const hay = [r.date, r.category, r.expenseItem, descOf(r), r.method, r.amount.toFixed(2)].join(" | ").toLowerCase();
         return terms.every(t => hay.indexOf(t) !== -1);
-      })
+      });
+    const list = (scope === "today" ? matching.filter(r => r.date === today) : matching)
       .sort((a, b) => b.date.localeCompare(a.date));
-    if (activeCat || terms.length) {
-      const sum = list.filter(r => !isTransfer(r) && !isIncome(r)).reduce((s, r) => s + r.amount, 0);
-      info.innerHTML = `Showing ${list.length} of ${base.length} · ${rm(sum)}<a href="#" data-clear="1">Clear</a>`;
+    const sum = list.filter(r => !isTransfer(r) && !isIncome(r)).reduce((s, r) => s + r.amount, 0);
+
+    seg.hidden = !includesToday;
+    seg.querySelectorAll("button").forEach(b => {
+      b.classList.toggle("on", b.dataset.entryScope === scope);
+      b.disabled = filtered && b.dataset.entryScope === "today";
+    });
+
+    if (filtered) {
+      info.innerHTML = `Showing ${list.length} of ${base.length} in ${esc(P.title)} · ${rm(sum)}<a href="#" data-clear="1">Clear</a>`;
+    } else if (scope === "today") {
+      info.textContent = `${list.length} ${list.length === 1 ? "entry" : "entries"} today · ${rm(sum)}`;
     } else {
-      info.textContent = "";
+      info.textContent = `All ${list.length} ${list.length === 1 ? "entry" : "entries"} in ${P.title} · ${rm(sum)}`;
     }
-    listBox.innerHTML = list.length ? list.map(txRowHtml).join("") : '<div class="empty">No entries match this filter.</div>';
+
+    if (!list.length) {
+      if (scope === "today") {
+        listBox.innerHTML = `<div class="empty">No entries today yet.<div><button type="button" class="link-btn" data-show-period="1">Show all entries in ${esc(P.title)}</button></div></div>`;
+      } else {
+        listBox.innerHTML = '<div class="empty">No entries match this filter.</div>';
+      }
+      return;
+    }
+
+    // Group by date; newest day open, older days collapsed unless the user expands them or a filter is active.
+    const groups = [];
+    list.forEach(r => {
+      const g = groups[groups.length - 1];
+      if (g && g.date === r.date) g.rows.push(r);
+      else groups.push({ date: r.date, rows: [r] });
+    });
+    const yesterday = D.add(today, -1);
+    const dayLabel = d => d === today ? "Today" : d === yesterday ? "Yesterday"
+      : fmtD(d, d.slice(0, 4) === today.slice(0, 4) ? { weekday: "short", day: "numeric", month: "short" } : { day: "numeric", month: "short", year: "numeric" });
+    listBox.innerHTML = groups.map((g, idx) => {
+      const open = Object.prototype.hasOwnProperty.call(dayState, g.date) ? dayState[g.date] : (filtered || idx === 0);
+      const gSum = g.rows.filter(r => !isTransfer(r) && !isIncome(r)).reduce((s, r) => s + r.amount, 0);
+      return `
+        <section class="tx-day">
+          <button type="button" class="tx-day-head" data-day-toggle="${esc(g.date)}" aria-expanded="${open}">
+            <span class="tx-day-name">${esc(dayLabel(g.date))}</span>
+            <span class="tx-day-meta">${g.rows.length} ${g.rows.length === 1 ? "entry" : "entries"} · ${rm(gSum)}</span>
+            <span class="tx-day-chev" aria-hidden="true">▾</span>
+          </button>
+          <div class="tx-day-body"${open ? "" : " hidden"}>${g.rows.map(r => txRowHtml(r, true)).join("")}</div>
+        </section>`;
+    }).join("");
   }
 
   function clearEntryFilters() {
@@ -4263,7 +4314,7 @@
     res.rows.forEach(r => { rowIndex[r.row] = r; });
     const more = res.truncated ? ` · showing the latest ${res.rows.length}` : "";
     box.innerHTML = `<div class="search-sum">${res.total} match${res.total === 1 ? "" : "es"} · ${rm(res.sum)}${more}</div>` +
-      res.rows.map(txRowHtml).join("");
+      res.rows.map(r => txRowHtml(r)).join("");
   }
 
   // ======================= edit / delete =======================
@@ -4604,12 +4655,28 @@
     $("entryInfo").addEventListener("click", e => {
       if (e.target.dataset && e.target.dataset.clear) { e.preventDefault(); clearEntryFilters(); }
     });
+    $("entryScopeSeg").addEventListener("click", e => {
+      const b = e.target.closest("[data-entry-scope]");
+      if (!b || b.disabled) return;
+      entryScope = b.dataset.entryScope;
+      renderEntries();
+    });
 
     const openFromList = e => {
       const b = e.target.closest("[data-edit]");
       if (b) openEdit(Number(b.dataset.edit));
     };
-    $("txList").addEventListener("click", openFromList);
+    $("txList").addEventListener("click", e => {
+      const dayBtn = e.target.closest("[data-day-toggle]");
+      if (dayBtn) {
+        const d = dayBtn.dataset.dayToggle;
+        dayState[d] = dayBtn.getAttribute("aria-expanded") !== "true";
+        renderEntries();
+        return;
+      }
+      if (e.target.closest("[data-show-period]")) { entryScope = "period"; renderEntries(); return; }
+      openFromList(e);
+    });
     $("searchResults").addEventListener("click", openFromList);
     const openOnKey = e => { if (e.key === "Enter" || e.key === " ") { const b = e.target.closest("[data-edit]"); if (b) { e.preventDefault(); openEdit(Number(b.dataset.edit)); } } };
     $("txList").addEventListener("keydown", openOnKey);
