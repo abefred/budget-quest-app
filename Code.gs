@@ -504,7 +504,9 @@ function logRowsFrom_(data) {
       date: date,
       item: String(r[2] || "").trim(),
       amount: Number(r[5]) || 0,
-      loggedDate: r[7] instanceof Date ? fmt_(r[7], "yyyy-MM-dd") : ""
+      loggedDate: r[7] instanceof Date ? fmt_(r[7], "yyyy-MM-dd") : "",
+      description: String(r[3] || "").trim(),
+      category: String(r[1] || "Uncategorized").trim() || "Uncategorized"
     });
   });
   return rows;
@@ -591,6 +593,137 @@ function streakInfo_(days, todayStr) {
   weeks += Math.floor(run / 7);
   if (nums.length && (prev === today || prev === today - 1)) current = run;
   return { current: current, longest: longest, weekBonuses: weeks };
+}
+
+// Shift a yyyy-MM-dd date string by n days (UTC, no time zone drift).
+function shiftDayStr_(dateStr, n) {
+  const y = +dateStr.slice(0, 4), m = +dateStr.slice(5, 7), d = +dateStr.slice(8, 10);
+  const dt = new Date(Date.UTC(y, m - 1, d + n));
+  const mm = dt.getUTCMonth() + 1, dd = dt.getUTCDate();
+  return dt.getUTCFullYear() + "-" + (mm < 10 ? "0" : "") + mm + "-" + (dd < 10 ? "0" : "") + dd;
+}
+
+// Deterministic hints computed with the game state (same rules as app.js computeHints_).
+// The app filters them by cooldown/severity and shows at most two on the Log tab.
+function computeHints_(allRows, st, todayStr, ctx) {
+  const itemMap = {};
+  st.items.forEach(i => { itemMap[i.item] = i; });
+  const hints = [];
+  const rows = ctx.rows;
+  const bills = ctx.bills;
+  const billItems = ctx.billItems;
+  const lastLogged = ctx.lastLogged;
+  const streakCurrent = ctx.streakCurrent;
+  const thisMonth = ctx.thisMonth;
+  const todayDay = ctx.todayDay;
+  const y = +todayStr.slice(0, 4), m = +todayStr.slice(5, 7);
+  const pad2 = n => (n < 10 ? "0" : "") + n;
+
+  // Setup blocker: no monthly bill checklist yet.
+  if (bills.length === 0) {
+    hints.push({
+      id: "setup_bills", severity: 1, state: "empty",
+      text: "Checklist isn't set up yet—add your recurring bills so you know what's still pending."
+    });
+  }
+
+  // Pace & anomaly: flexible spend = Variable + Everyday (and unknown items, like the Dashboard).
+  const flexRow = r => { const it = itemMap[r.item]; return !it || it.type === "Variable" || it.type === "Everyday"; };
+  const sumAmt = list => list.reduce((s, r) => s + (Number(r.amount) || 0), 0);
+  const curStart = y + "-" + pad2(m) + "-01";
+  const py = m === 1 ? y - 1 : y, pm = m === 1 ? 12 : m - 1;
+  const daysInPrev = new Date(Date.UTC(py, pm, 0)).getUTCDate();
+  const prevStart = py + "-" + pad2(pm) + "-01";
+  const prevEnd = py + "-" + pad2(pm) + "-" + pad2(Math.min(todayDay, daysInPrev));
+  const mtdFlex = rows.filter(r => r.date >= curStart && r.date <= todayStr && flexRow(r));
+  const prevFlex = rows.filter(r => r.date >= prevStart && r.date <= prevEnd && flexRow(r));
+  const curFlex = sumAmt(mtdFlex), prevFlexAmt = sumAmt(prevFlex);
+
+  if (todayDay >= 7 && curFlex >= 50 && prevFlexAmt > 0) {
+    const diff = Math.round(((curFlex - prevFlexAmt) / prevFlexAmt) * 100);
+    if (diff >= 20) {
+      hints.push({
+        id: "pace_drift", severity: 3, state: thisMonth,
+        text: "At current pace, variable spend is tracking " + diff + "% above the same point last month."
+      });
+    }
+  }
+
+  if (curFlex >= 50 && prevFlexAmt > 0) {
+    const byCat = list => {
+      const o = {};
+      list.forEach(r => {
+        const c = String(r.category || "Uncategorized").trim() || "Uncategorized";
+        o[c] = (o[c] || 0) + (Number(r.amount) || 0);
+      });
+      return o;
+    };
+    const curCat = byCat(mtdFlex), prevCat = byCat(prevFlex);
+    let best = null;
+    Object.keys(curCat).forEach(c => {
+      const share = curCat[c] / curFlex;
+      const prevShare = (prevCat[c] || 0) / prevFlexAmt;
+      const jump = share - prevShare;
+      if (curCat[c] > 0 && share >= 0.4 && jump >= 0.2) {
+        if (!best || jump > best.jump) best = { c: c, share: Math.round(share * 100), prevShare: Math.round(prevShare * 100), jump: jump };
+      }
+    });
+    if (best) {
+      hints.push({
+        id: "category_spike", severity: 3, state: thisMonth + "|" + best.c,
+        text: best.c + " is " + best.share + "% of MTD spending—up from " + best.prevShare + "%. Check if a one-off top-up skewed it."
+      });
+    }
+  }
+
+  // Logging cadence: first log, keep streak, quiet day / gap.
+  if (lastLogged === "") {
+    hints.push({ id: "first_log", severity: 4, state: "none", text: "Log your first expense to start your streak." });
+  } else {
+    const gap = dayNum_(todayStr) - dayNum_(lastLogged);
+    if (gap === 1 && streakCurrent >= 1) {
+      hints.push({ id: "keep_streak", severity: 4, state: lastLogged, text: "Log something today to keep your " + streakCurrent + "-day streak." });
+    } else if (gap === 2) {
+      hints.push({ id: "quiet_day", severity: 4, state: lastLogged, text: "No entries logged yesterday—quiet day, or did a payment slip through?" });
+    } else if (gap > 2) {
+      hints.push({ id: "quiet_day", severity: 4, state: lastLogged, text: "It's been " + gap + " days since your last log—quiet stretch, or did a payment slip through?" });
+    }
+  }
+
+  // Soft due-window reminder for recurring items with a Due Day.
+  const dueSoon = billItems.filter(i => i.status === "overdue" || i.status === "due-soon");
+  if (dueSoon.length) {
+    const names = dueSoon.slice(0, 2).map(i => i.item).join(", ") + (dueSoon.length > 2 ? " +" + (dueSoon.length - 2) + " more" : "");
+    const overdue = dueSoon.filter(i => i.status === "overdue").length;
+    const one = dueSoon.length === 1;
+    const text = overdue === dueSoon.length
+      ? dueSoon.length + " recurring item" + (one ? "" : "s") + " past due (" + names + ")—log " + (one ? "it" : "them") + " once cleared."
+      : "Recurring items due around now (" + names + ")—log " + (one ? "it" : "them") + " once cleared.";
+    hints.push({
+      id: "due_window", severity: 4, state: thisMonth + "|" + dueSoon.map(i => i.item).sort().join("|"), text: text
+    });
+  }
+
+  // Data quality: blank descriptions in the last 7 days, and items no longer in Settings this month.
+  const weekStart = shiftDayStr_(todayStr, -6);
+  const noDesc = rows.filter(r => r.date >= weekStart && r.date <= todayStr && !String(r.description || "").trim());
+  if (noDesc.length) {
+    const n = noDesc.length;
+    hints.push({
+      id: "desc_blank", severity: 4, state: String(n),
+      text: n + (n === 1 ? " entry this week has" : " entries this week have") + " no description—worth tagging before month-end."
+    });
+  }
+  const unmapped = rows.filter(r => r.date >= curStart && r.date <= todayStr && r.item && !itemMap[r.item]);
+  if (unmapped.length) {
+    const n = unmapped.length;
+    hints.push({
+      id: "unmapped_items", severity: 4, state: String(n),
+      text: n + (n === 1 ? " entry this month uses" : " entries this month use") + " items that aren't in Settings anymore—review their categories."
+    });
+  }
+
+  return hints;
 }
 
 function computeGame_(allRows, st, todayStr) {
@@ -696,6 +829,11 @@ function computeGame_(allRows, st, todayStr) {
   });
   const y = +todayStr.slice(0, 4), m = +todayStr.slice(5, 7);
   const daysInMonth = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  const lastLogged = days.length ? days[days.length - 1] : "";
+  const hints = computeHints_(allRows, st, todayStr, {
+    rows: rows, bills: bills, billItems: billItems, lastLogged: lastLogged,
+    streakCurrent: sk.current, thisMonth: thisMonth, todayDay: todayDay
+  });
 
   return {
     xp: xp,
@@ -704,7 +842,8 @@ function computeGame_(allRows, st, todayStr) {
     levelStartXp: curFloor,
     nextLevelXp: nextFloor,
     streak: { current: sk.current, longest: sk.longest },
-    lastLogged: days.length ? days[days.length - 1] : "",
+    lastLogged: lastLogged,
+    hints: hints,
     breakdown: parts,
     badges: badges,
     bills: {

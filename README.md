@@ -291,6 +291,19 @@ in the OAuth client, and real `drive.file` visibility rules in a user's Drive. T
 credentials should be done by you once after deploying.
 
 ## Version notes
+### v1.11.0 – Smarter Log hints
+- Hints are now computed deterministically with the game state in both `app.js` and `Code.gs` and returned
+  as a small `hints[]` array: setup blocker (empty bill checklist), pace drift (variable spend ≥20% above
+  the same point last month, after day 7 and at least RM 50), category spike (≥40% of month-to-date
+  spending and ≥20 points above last month's share), quiet-day/streak nudges, soft due-window reminders,
+  blank descriptions in the last 7 days, and items no longer in Settings. A device-side hint flags entries
+  stuck in the offline queue for over 48h or with sync errors.
+- The Log tab shows at most two ranked hints (setup > sync > pace/anomaly > gentle nudge). Non-critical
+  hints have a cooldown (5 days for gentle, 7 for pace/anomaly) stored in `bq.hints`, reset when the
+  underlying state changes; setup/sync blockers stay visible until resolved. `bq.hints` is cleared on sign
+  out. Apps Script mode needs the updated `Code.gs` deployed for the new hints.
+- Service worker cache bumped to `bq-v1.11.0`.
+
 ### v1.10.1 – Generic hosting references
 - Removed the hosting-provider attribution links from the setup screen, app footer and privacy page, and
   dropped the unused `.powered` styles.

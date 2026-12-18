@@ -1,7 +1,7 @@
 "use strict";
 /*! Budget Quest · © 2026 Abe Luther · MIT License */
 (function () {
-  const APP_VERSION = "1.10.1";
+  const APP_VERSION = "1.11.0";
   // Public OAuth Client ID for Google mode (safe to ship in client-side code — there is NO client secret).
   // Read from config.js (gitignored, see config.example.js) so the real client id is not in the repo;
   // falls back to the placeholder, which keeps Google mode disabled with a friendly message.
@@ -9,7 +9,7 @@
   // JavaScript origin. Required APIs: Google Sheets API and Google Drive API.
   const GOOGLE_CLIENT_ID = String((window.BQ_CONFIG && window.BQ_CONFIG.googleClientId) || "YOUR_GOOGLE_CLIENT_ID.apps.googleusercontent.com").trim();
   const GOOGLE_SCOPE = "https://www.googleapis.com/auth/drive.file"; // only files this app created — never the broad drive/spreadsheets scopes
-  const K = { cfg: "bq.cfg", queue: "bq.queue", opts: "bq.opts", game: "bq.game", dash: "bq.dash", last: "bq.last", boot: "bq.boot", catCount: "bq.catCount", tab: "bq.tab", view: "bq.view", gschema: "bq.gschema", season: "bq.season", seasonX: "bq.seasonX" };
+  const K = { cfg: "bq.cfg", queue: "bq.queue", opts: "bq.opts", game: "bq.game", dash: "bq.dash", last: "bq.last", boot: "bq.boot", catCount: "bq.catCount", tab: "bq.tab", view: "bq.view", gschema: "bq.gschema", season: "bq.season", seasonX: "bq.seasonX", hints: "bq.hints" };
   const FRESH_MS = 3 * 60 * 1000; // skip background refresh if data is newer than this
   const TABS = ["log", "dashboard", "game", "search", "settings", "items"]; // "search"/"settings" are overlays from the top bar; "items" is the Bills & items editor
   const MAIN_TABS = ["log", "dashboard", "game"]; // only these are remembered across a reload; overlays always leave you on the tab underneath
@@ -162,7 +162,7 @@
   function clearAccountCache_() {
     cfg = null; opts = null; game = null; metaCache = null;
     lastUsed = {}; catCount = {};
-    [K.cfg, K.opts, K.game, K.last, K.catCount, K.gschema].forEach(k => { try { localStorage.removeItem(k); } catch (e) {} });
+    [K.cfg, K.opts, K.game, K.last, K.catCount, K.gschema, K.hints].forEach(k => { try { localStorage.removeItem(k); } catch (e) {} });
     clearDashCache();
   }
 
@@ -381,6 +381,137 @@
     return { current: current, longest: longest, weekBonuses: weeks };
   }
 
+  // Shift a yyyy-MM-dd date string by n days (UTC, no time zone drift).
+  function shiftDayStr_(dateStr, n) {
+    const y = +dateStr.slice(0, 4), m = +dateStr.slice(5, 7), d = +dateStr.slice(8, 10);
+    const dt = new Date(Date.UTC(y, m - 1, d + n));
+    const mm = dt.getUTCMonth() + 1, dd = dt.getUTCDate();
+    return dt.getUTCFullYear() + "-" + (mm < 10 ? "0" : "") + mm + "-" + (dd < 10 ? "0" : "") + dd;
+  }
+
+  // Deterministic hints computed with the game state (same rules as Code.gs computeHints_).
+  // The app filters them by cooldown/severity and shows at most two on the Log tab.
+  function computeHints_(allRows, st, todayStr, ctx) {
+    const itemMap = {};
+    st.items.forEach(i => { itemMap[i.item] = i; });
+    const hints = [];
+    const rows = ctx.rows;
+    const bills = ctx.bills;
+    const billItems = ctx.billItems;
+    const lastLogged = ctx.lastLogged;
+    const streakCurrent = ctx.streakCurrent;
+    const thisMonth = ctx.thisMonth;
+    const todayDay = ctx.todayDay;
+    const y = +todayStr.slice(0, 4), m = +todayStr.slice(5, 7);
+    const pad2 = n => (n < 10 ? "0" : "") + n;
+
+    // Setup blocker: no monthly bill checklist yet.
+    if (bills.length === 0) {
+      hints.push({
+        id: "setup_bills", severity: 1, state: "empty",
+        text: "Checklist isn't set up yet—add your recurring bills so you know what's still pending."
+      });
+    }
+
+    // Pace & anomaly: flexible spend = Variable + Everyday (and unknown items, like the Dashboard).
+    const flexRow = r => { const it = itemMap[r.item]; return !it || it.type === "Variable" || it.type === "Everyday"; };
+    const sumAmt = list => list.reduce((s, r) => s + (Number(r.amount) || 0), 0);
+    const curStart = y + "-" + pad2(m) + "-01";
+    const py = m === 1 ? y - 1 : y, pm = m === 1 ? 12 : m - 1;
+    const daysInPrev = new Date(Date.UTC(py, pm, 0)).getUTCDate();
+    const prevStart = py + "-" + pad2(pm) + "-01";
+    const prevEnd = py + "-" + pad2(pm) + "-" + pad2(Math.min(todayDay, daysInPrev));
+    const mtdFlex = rows.filter(r => r.date >= curStart && r.date <= todayStr && flexRow(r));
+    const prevFlex = rows.filter(r => r.date >= prevStart && r.date <= prevEnd && flexRow(r));
+    const curFlex = sumAmt(mtdFlex), prevFlexAmt = sumAmt(prevFlex);
+
+    if (todayDay >= 7 && curFlex >= 50 && prevFlexAmt > 0) {
+      const diff = Math.round(((curFlex - prevFlexAmt) / prevFlexAmt) * 100);
+      if (diff >= 20) {
+        hints.push({
+          id: "pace_drift", severity: 3, state: thisMonth,
+          text: "At current pace, variable spend is tracking " + diff + "% above the same point last month."
+        });
+      }
+    }
+
+    if (curFlex >= 50 && prevFlexAmt > 0) {
+      const byCat = list => {
+        const o = {};
+        list.forEach(r => {
+          const c = String(r.category || "Uncategorized").trim() || "Uncategorized";
+          o[c] = (o[c] || 0) + (Number(r.amount) || 0);
+        });
+        return o;
+      };
+      const curCat = byCat(mtdFlex), prevCat = byCat(prevFlex);
+      let best = null;
+      Object.keys(curCat).forEach(c => {
+        const share = curCat[c] / curFlex;
+        const prevShare = (prevCat[c] || 0) / prevFlexAmt;
+        const jump = share - prevShare;
+        if (curCat[c] > 0 && share >= 0.4 && jump >= 0.2) {
+          if (!best || jump > best.jump) best = { c: c, share: Math.round(share * 100), prevShare: Math.round(prevShare * 100), jump: jump };
+        }
+      });
+      if (best) {
+        hints.push({
+          id: "category_spike", severity: 3, state: thisMonth + "|" + best.c,
+          text: best.c + " is " + best.share + "% of MTD spending—up from " + best.prevShare + "%. Check if a one-off top-up skewed it."
+        });
+      }
+    }
+
+    // Logging cadence: first log, keep streak, quiet day / gap.
+    if (lastLogged === "") {
+      hints.push({ id: "first_log", severity: 4, state: "none", text: "Log your first expense to start your streak." });
+    } else {
+      const gap = dayNum_(todayStr) - dayNum_(lastLogged);
+      if (gap === 1 && streakCurrent >= 1) {
+        hints.push({ id: "keep_streak", severity: 4, state: lastLogged, text: "Log something today to keep your " + streakCurrent + "-day streak." });
+      } else if (gap === 2) {
+        hints.push({ id: "quiet_day", severity: 4, state: lastLogged, text: "No entries logged yesterday—quiet day, or did a payment slip through?" });
+      } else if (gap > 2) {
+        hints.push({ id: "quiet_day", severity: 4, state: lastLogged, text: "It's been " + gap + " days since your last log—quiet stretch, or did a payment slip through?" });
+      }
+    }
+
+    // Soft due-window reminder for recurring items with a Due Day.
+    const dueSoon = billItems.filter(i => i.status === "overdue" || i.status === "due-soon");
+    if (dueSoon.length) {
+      const names = dueSoon.slice(0, 2).map(i => i.item).join(", ") + (dueSoon.length > 2 ? " +" + (dueSoon.length - 2) + " more" : "");
+      const overdue = dueSoon.filter(i => i.status === "overdue").length;
+      const one = dueSoon.length === 1;
+      const text = overdue === dueSoon.length
+        ? dueSoon.length + " recurring item" + (one ? "" : "s") + " past due (" + names + ")—log " + (one ? "it" : "them") + " once cleared."
+        : "Recurring items due around now (" + names + ")—log " + (one ? "it" : "them") + " once cleared.";
+      hints.push({
+        id: "due_window", severity: 4, state: thisMonth + "|" + dueSoon.map(i => i.item).sort().join("|"), text: text
+      });
+    }
+
+    // Data quality: blank descriptions in the last 7 days, and items no longer in Settings this month.
+    const weekStart = shiftDayStr_(todayStr, -6);
+    const noDesc = rows.filter(r => r.date >= weekStart && r.date <= todayStr && !String(r.description || "").trim());
+    if (noDesc.length) {
+      const n = noDesc.length;
+      hints.push({
+        id: "desc_blank", severity: 4, state: String(n),
+        text: n + (n === 1 ? " entry this week has" : " entries this week have") + " no description—worth tagging before month-end."
+      });
+    }
+    const unmapped = rows.filter(r => r.date >= curStart && r.date <= todayStr && r.item && !itemMap[r.item]);
+    if (unmapped.length) {
+      const n = unmapped.length;
+      hints.push({
+        id: "unmapped_items", severity: 4, state: String(n),
+        text: n + (n === 1 ? " entry this month uses" : " entries this month use") + " items that aren't in Settings anymore—review their categories."
+      });
+    }
+
+    return hints;
+  }
+
   // Port of Code.gs computeGame_ (identical XP, bills, chest, badges and plan maths)
   function computeGame_(allRows, st, todayStr) {
     const itemMap = {};
@@ -485,6 +616,11 @@
     });
     const y = +todayStr.slice(0, 4), m = +todayStr.slice(5, 7);
     const daysInMonth = new Date(Date.UTC(y, m, 0)).getUTCDate();
+    const lastLogged = days.length ? days[days.length - 1] : "";
+    const hints = computeHints_(allRows, st, todayStr, {
+      rows: rows, bills: bills, billItems: billItems, lastLogged: lastLogged,
+      streakCurrent: sk.current, thisMonth: thisMonth, todayDay: todayDay
+    });
 
     return {
       xp: xp,
@@ -493,7 +629,8 @@
       levelStartXp: curFloor,
       nextLevelXp: nextFloor,
       streak: { current: sk.current, longest: sk.longest },
-      lastLogged: days.length ? days[days.length - 1] : "",
+      lastLogged: lastLogged,
+      hints: hints,
       breakdown: parts,
       badges: badges,
       bills: {
@@ -765,7 +902,9 @@
         date: date,
         item: String(r[2] || "").trim(),
         amount: Number(r[5]) || 0,
-        loggedDate: loggedDateOf_(r[7])
+        loggedDate: loggedDateOf_(r[7]),
+        description: String(r[3] || "").trim(),
+        category: String(r[1] || "Uncategorized").trim() || "Uncategorized"
       });
     });
     return rows;
@@ -3835,24 +3974,67 @@
     renderEntries();
   }
 
-  // One gentle nudge on the Log tab. First matching rule wins; stays hidden when there is nothing to say.
+  // Device-side sync health hint: only flags entries that are actually stuck, so a quiet week
+  // with nothing to sync never triggers it.
+  function syncHint_() {
+    if (!queue || !queue.length) return null;
+    const bad = queue.filter(q => q.error);
+    if (bad.length) {
+      return {
+        id: "sync_error", severity: 2, cooldown: 0, state: "err" + bad.length,
+        text: bad.length + (bad.length === 1 ? " entry couldn't" : " entries couldn't") + " sync—check your connection or sign in again."
+      };
+    }
+    const now = Date.now();
+    const stale = queue.filter(q => {
+      const t = Date.parse(q.loggedAt || "");
+      return isFinite(t) && now - t > 48 * 3600 * 1000;
+    });
+    if (stale.length) {
+      return {
+        id: "sync_stale", severity: 2, cooldown: 0, state: "stale" + stale.length,
+        text: stale.length + (stale.length === 1 ? " entry has" : " entries have") + " been waiting to sync for over 48h—check your connection or sign in again."
+      };
+    }
+    return null;
+  }
+
+  // Show up to two ranked hints on the Log tab, with a per-hint cooldown that resets when the
+  // underlying state changes. Setup/sync blockers (severity 1-2) stay visible until resolved.
   function renderLogHint() {
     const el = $("logHint");
     if (!el) return;
     const g = game;
-    let msg = "";
-    if (g) {
-      const today = todayISO();
-      const last = g.lastLogged || "";
-      const gap = last ? dayNum_(today) - dayNum_(last) : null;
-      const b = g.bills || {};
-      if (last === "" && g.lastLogged !== undefined) msg = "Log your first expense to start your streak.";
-      else if (gap === 1 && g.streak && g.streak.current >= 1) msg = "Log something today to keep your " + g.streak.current + "-day streak.";
-      else if (gap !== null && gap >= 2) msg = "It's been " + gap + " days since your last log. A quick catch-up keeps your numbers honest.";
-      else if (b.total > 0 && b.cleared < b.total && +todayISO().slice(8, 10) >= 15) msg = (b.total - b.cleared) + " of " + b.total + " monthly bills still to log this month.";
-    }
-    el.hidden = !msg;
-    el.textContent = msg;
+    const all = (g && Array.isArray(g.hints)) ? g.hints.slice() : [];
+    const sh = syncHint_();
+    if (sh) all.push(sh);
+    all.sort((a, b) => (a.severity || 9) - (b.severity || 9));
+    const today = todayISO();
+    const seen = load(K.hints, {});
+    const active = [];
+    all.forEach(h => {
+      if (!h || !h.id || !h.text) return;
+      const st = seen[h.id];
+      const cd = h.cooldown != null ? h.cooldown : (h.severity <= 2 ? 0 : (h.severity === 3 ? 7 : 5));
+      const state = h.state || "";
+      if (st && st.state === state && today < st.until && st.shownOn !== today) return;
+      active.push({ h: h, cd: cd });
+    });
+    const show = active.slice(0, 2);
+    let dirty = false;
+    show.forEach(item => {
+      const h = item.h;
+      const until = shiftDayStr_(today, item.cd);
+      const state = h.state || "";
+      const prev = seen[h.id];
+      if (!prev || prev.shownOn !== today || prev.state !== state || prev.until !== until) {
+        seen[h.id] = { state: state, shownOn: today, until: until };
+        dirty = true;
+      }
+    });
+    if (dirty) save(K.hints, seen);
+    el.hidden = !show.length;
+    el.innerHTML = show.map(item => '<div class="log-hint-line">' + esc(item.h.text) + '</div>').join("");
   }
 
   // ======================= game =======================
