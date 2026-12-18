@@ -291,6 +291,39 @@ in the OAuth client, and real `drive.file` visibility rules in a user's Drive. T
 credentials should be done by you once after deploying.
 
 ## Version notes
+### v1.17.2 – Tidier Settings, payment grid, Sign out
+
+- Settings now opens with Bills & items, then Connection, then a collapsed Seasonal theme row (it shows the current choice, for example "Auto · Christmas").
+- Switch mode and the Drive copy button moved under "Advanced" and have plainer names.
+- "Sign out" sits alone at the bottom, for both storage modes. The two-tap confirm now says how many entries haven't synced yet.
+- "Paid with" shows every payment method in a grid instead of a sideways scroll.
+- Service worker cache bumped to `bq-v1.17.2`.
+
+### v1.17.1 – More devotional Christmas and Easter messages
+
+- Christmas messages follow the season: Advent (18-23 Dec), Christmas Eve, Christmas Day and the days after.
+- Easter messages follow Holy Week: Palm Sunday, Holy Thursday, Good Friday, Holy Saturday, then Easter Sunday and Monday.
+- Holy Week is solemn: a cross icon, liturgical purple and no emoji burst. Easter Sunday brings back the dove and spring colours.
+- Service worker cache bumped to `bq-v1.17.1`.
+
+### v1.17.0 – Ten more festival themes (Malaysian festivals and popular days)
+- New automatic themes, each with its own colours (light and dark), header emoji animation, an emoji burst
+  and greetings: **Hari Raya Aidilfitri**, **Chinese New Year**, **Deepavali**, **Merdeka / Malaysia Day**,
+  **Easter**, **Hari Raya Haji**, **Kaamatan and Gawai** (30 May to 2 Jun), **Mid-Autumn**, **Halloween** and
+  **Valentine's Day**. Christmas and New Year are unchanged. Settings -> Seasonal theme has a chip for each,
+  plus Auto and Off.
+- Moving dates are worked out on the device (no network, no yearly table): the browser's Islamic civil
+  calendar for Raya and Raya Haji, its Chinese calendar for Chinese New Year and Mid-Autumn, the Gregorian
+  computus for Easter, and a new-moon calculation (Meeus ch. 49) for Deepavali (first new moon on or after
+  18 Oct, festival the day before; matches Malaysian dates 2019-2027). Dates can differ by about a day from
+  the announced ones; the multi-day windows absorb that. If a browser lacks a calendar, that theme stays off.
+- Windows overlap in a few places, so the first match wins in this order: Raya, Valentine's, Chinese New
+  Year, Raya Haji, Kaamatan and Gawai, Mid-Autumn, Merdeka, Deepavali, Halloween, Easter, Christmas, New
+  Year. Valentine's takes 10-14 Feb, but only the 14th inside the Chinese New Year window and never over its
+  core days; Mid-Autumn week sits inside Merdeka with Malaysia Day (16 Sep) still shown; Halloween only
+  applies once Deepavali has finished.
+- Service worker cache bumped to `bq-v1.17.0`.
+
 ### v1.16.1 – Log tab no longer adds a row; new Log icon
 - Tapping the **Log** tab while already on Log now just stays on Log (and scrolls to top) instead of
   adding a blank entry page; use **+ Add another** in the dock to add pages.

@@ -231,13 +231,10 @@
           <h2>Settings</h2>
         </div>
         <div class="card">
-          <div class="card-title">Seasonal theme</div>
-          <div class="muted small">Festive colours, a little animation and a greeting at Christmas and New Year. Auto follows the date and turns itself off afterwards.</div>
-          <div class="chips season-chips" id="seasonRow" role="group" aria-label="Seasonal theme">
-            <button type="button" class="chip" data-season="auto">Auto</button>
-            <button type="button" class="chip" data-season="off">Off</button>
-            <button type="button" class="chip" data-season="christmas">🎄 Christmas</button>
-            <button type="button" class="chip" data-season="newyear">🎆 New Year</button>
+          <div class="card-title">Bills &amp; items</div>
+          <div class="muted small">Edit your monthly bills, other items, income, game start date and payment methods. The Log form, Dashboard and Progress all read from these.</div>
+          <div class="conn-actions">
+            <button id="settingsItemsBtn" type="button" class="btn soft">Edit bills &amp; items</button>
           </div>
         </div>
         <div class="card">
@@ -251,11 +248,14 @@
             <button id="testConnBtn" type="button" class="btn soft">Test connection</button>
             <button id="installBtn" type="button" class="btn soft" hidden>Install app</button>
             <button id="updateBtn" type="button" class="btn soft">Check for update</button>
-            <button id="switchModeBtn" type="button" class="btn soft">Switch mode</button>
-            <button id="migrateBtn" type="button" class="btn soft" hidden>Copy my Apps Script Sheet to Google Drive</button>
-            <button id="signOutBtn" type="button" class="btn danger-soft" hidden>Sign out</button>
-            <button id="disconnectBtn" type="button" class="btn danger-soft">Disconnect</button>
           </div>
+          <details class="adv">
+            <summary>Advanced</summary>
+            <div class="conn-actions">
+              <button id="switchModeBtn" type="button" class="btn soft">Change where data is saved</button>
+              <button id="migrateBtn" type="button" class="btn soft" hidden>Move my data to Google Drive</button>
+            </div>
+          </details>
           <div id="migrateMsg" class="msg" hidden></div>
           <div id="testConnMsg" class="msg" hidden></div>
           <div class="muted small conn-ver" id="connInfo"></div>
@@ -263,12 +263,30 @@
           <p class="privacy small">Your data stays in your own Google Drive. We never see it, and the app can only open the one spreadsheet it created.</p>
           <p class="policy-link"><a href="privacy.html" target="_blank" rel="noopener">Privacy policy</a></p>
         </div>
-        <div class="card">
-          <div class="card-title">Bills &amp; items</div>
-          <div class="muted small">Edit your monthly bills, other items, income, game start date and payment methods. The Log form, Dashboard and Progress all read from these.</div>
-          <div class="conn-actions">
-            <button id="settingsItemsBtn" type="button" class="btn soft">Edit bills &amp; items</button>
+        <details class="card fold" id="seasonCard">
+          <summary><span class="card-title">Seasonal theme</span><span class="fold-val" id="seasonVal">Auto</span></summary>
+          <div class="muted small">Festive colours, a little animation and a greeting for Malaysian festivals and a few popular days. Auto follows the date and turns itself off afterwards. Pick Off to never see them.</div>
+          <div class="chips season-chips" id="seasonRow" role="group" aria-label="Seasonal theme">
+            <button type="button" class="chip" data-season="auto">Auto</button>
+            <button type="button" class="chip" data-season="off">Off</button>
+            <button type="button" class="chip" data-season="newyear">🎆 New Year</button>
+            <button type="button" class="chip" data-season="valentines">💝 Valentine's</button>
+            <button type="button" class="chip" data-season="cny">🧧 Chinese New Year</button>
+            <button type="button" class="chip" data-season="raya">🌙 Hari Raya</button>
+            <button type="button" class="chip" data-season="easter">🐣 Easter</button>
+            <button type="button" class="chip" data-season="rayahaji">🌙 Hari Raya Haji</button>
+            <button type="button" class="chip" data-season="harvest">🌾 Kaamatan &amp; Gawai</button>
+            <button type="button" class="chip" data-season="merdeka">🌺 Merdeka</button>
+            <button type="button" class="chip" data-season="mooncake">🥮 Mid-Autumn</button>
+            <button type="button" class="chip" data-season="deepavali">🪔 Deepavali</button>
+            <button type="button" class="chip" data-season="halloween">🎃 Halloween</button>
+            <button type="button" class="chip" data-season="christmas">🎄 Christmas</button>
           </div>
+        </details>
+        <div class="card signout-card">
+          <button id="signOutBtn" type="button" class="btn danger-soft" hidden>Sign out</button>
+          <button id="disconnectBtn" type="button" class="btn danger-soft">Sign out</button>
+          <div class="muted small">Entries that haven't synced yet stay on this device.</div>
         </div>
       </section>
 

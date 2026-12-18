@@ -553,9 +553,69 @@ code { background: var(--soft); padding: 1px 5px; border-radius: 4px; font-size:
 /* a short burst of falling snow (Christmas) or rising sparkles (New Year); app.js removes it after a few seconds */
 .fx { position: fixed; inset: 0; pointer-events: none; overflow: hidden; z-index: 70; }
 .fx-p { position: absolute; top: -30px; left: var(--l); font-size: var(--s); opacity: 0; will-change: transform; animation: sx-fall var(--t) linear var(--d) 1 forwards; }
-:root[data-season="newyear"] .fx-p { top: auto; bottom: -30px; animation-name: sx-rise; }
+:root[data-season="newyear"] .fx-p, :root[data-season="deepavali"] .fx-p, :root[data-season="valentines"] .fx-p, :root[data-season="mooncake"] .fx-p { top: auto; bottom: -30px; animation-name: sx-rise; } /* sparkles and lamps float up; the rest fall */
 @keyframes sx-fall { 0% { transform: translate3d(0, 0, 0) rotate(0); opacity: 0; } 10% { opacity: 0.95; } 90% { opacity: 0.9; } 100% { transform: translate3d(var(--x), 105vh, 0) rotate(300deg); opacity: 0; } }
 @keyframes sx-rise { 0% { transform: translate3d(0, 0, 0) scale(0.6); opacity: 0; } 15% { opacity: 1; } 100% { transform: translate3d(var(--x), -75vh, 0) scale(1.15); opacity: 0; } }
+
+/* ---- Hari Raya, Chinese New Year, Deepavali, Merdeka ---- */
+:root[data-season="raya"] { --accent: #8a6a00; --soft: #faf3dc; --soft-text: #5c4400; --track: #eadfc0; }
+:root[data-season="cny"] { --primary: #a31d24; --head: #8a1c1c; --accent: #b3202a; --soft: #fdeceb; --soft-text: #7a1414; --track: #f0d9d7; }
+:root[data-season="deepavali"] { --primary: #5b2a86; --head: #5b2a86; --accent: #7b3fb0; --soft: #f3e8fb; --soft-text: #4a1d6e; --track: #e2d3ef; }
+:root[data-season="merdeka"] { --primary: #0f3a8a; --head: #0f3a8a; --accent: #c8102e; --soft: #e8eefb; --soft-text: #0f2a5e; --track: #d6e0f5; }
+@media (prefers-color-scheme: dark) {
+  :root[data-season="raya"] { --primary: #14532d; --accent: #e6b84a; --soft: #2c2a1a; --soft-text: #f3e3a3; --track: #3d3a24; --border: #3a3822; }
+  :root[data-season="cny"] { --primary: #8f1d24; --head: #f2c14e; --accent: #ff9a8f; --soft: #3b1b1b; --soft-text: #fecaca; --track: #4a2a2e; --border: #44292c; }
+  :root[data-season="deepavali"] { --bg: #130d1c; --card: #1d1429; --border: #3a2a52; --field: #160f21; --row: #170f23; --primary: #5b2a86; --head: #f5c26b; --accent: #d8a8ff; --soft: #2a1c3d; --soft-text: #e9d5ff; --track: #3a2a52; }
+  :root[data-season="merdeka"] { --primary: #1d3f94; --head: #ffd84d; --accent: #ff7b8a; --soft: #162a52; --soft-text: #dbe7ff; --track: #233a6b; --border: #243a66; }
+}
+:root[data-season="raya"] .topbar, :root[data-season="cny"] .topbar { box-shadow: inset 0 -3px 0 #e6b84a; }
+:root[data-season="deepavali"] .topbar { box-shadow: inset 0 -3px 0 #f5c26b; }
+:root[data-season="merdeka"] .topbar { box-shadow: inset 0 -3px 0 #c8102e, inset 0 -4px 0 #fcd116; }
+:root[data-season="cny"] .toast { background: #7f1d1d; }
+:root[data-season="deepavali"] .toast { background: #3b1670; }
+:root[data-season="merdeka"] .toast { background: #0f3a8a; }
+:root[data-season="raya"] .toast.big, :root[data-season="cny"] .toast.big, :root[data-season="deepavali"] .toast.big, :root[data-season="merdeka"] .toast.big { border-color: #f2c14e; }
+:root[data-season="cny"] .season-ico { animation: sx-sway 2.6s ease-in-out infinite; }
+:root[data-season="raya"] .season-ico, :root[data-season="merdeka"] .season-ico { animation: sx-twinkle 1.8s ease-in-out infinite; }
+:root[data-season="deepavali"] .season-ico { animation: sx-flicker 1.6s ease-in-out infinite; }
+@keyframes sx-flicker { 0%, 100% { opacity: 1; transform: scale(1); } 20% { opacity: 0.7; transform: scale(0.94); } 45% { opacity: 1; transform: scale(1.08); } 70% { opacity: 0.85; transform: scale(0.98); } }
+
+/* ---- Valentine's, Easter, Hari Raya Haji, Kaamatan and Gawai, Mid-Autumn, Halloween ---- */
+:root[data-season="valentines"] { --primary: #9d174d; --head: #9d174d; --accent: #be185d; --soft: #fdeaf3; --soft-text: #831843; --track: #f3d5e3; }
+:root[data-season="easter"] { --primary: #527a14; --head: #3f6212; --accent: #7c4dbd; --soft: #f1eafb; --soft-text: #4c2a85; --track: #e3d8f3; }
+:root[data-season="rayahaji"] { --primary: #0f6b66; --head: #0f5c57; --accent: #0f766e; --soft: #e2f4f2; --soft-text: #0b4b47; --track: #cde7e4; }
+:root[data-season="harvest"] { --primary: #8a5a00; --head: #6b4500; --accent: #a05a00; --soft: #fbf0d9; --soft-text: #5c3d00; --track: #ecdcb8; }
+:root[data-season="mooncake"] { --primary: #7c3a14; --head: #7c3a14; --accent: #a8480c; --soft: #fdeedd; --soft-text: #6b2f0c; --track: #efd9c2; }
+:root[data-season="halloween"] { --primary: #2a1b3d; --head: #2a1b3d; --accent: #c2410c; --soft: #fff1e6; --soft-text: #7c2d12; --track: #f1ddcb; }
+@media (prefers-color-scheme: dark) {
+  :root[data-season="valentines"] { --primary: #831843; --head: #f9a8d4; --accent: #f472b6; --soft: #3a1a2b; --soft-text: #fbcfe8; --track: #4d2a3d; --border: #472434; }
+  :root[data-season="easter"] { --primary: #3f6212; --accent: #c4a5ff; --soft: #2a2240; --soft-text: #e3d4ff; --track: #3a3158; --border: #37304f; }
+  :root[data-season="rayahaji"] { --primary: #0f5c57; --accent: #5eead4; --soft: #12302e; --soft-text: #ccfbf1; --track: #1f4642; --border: #23403d; }
+  :root[data-season="harvest"] { --primary: #6b4500; --head: #f2c14e; --accent: #f2a93b; --soft: #33250f; --soft-text: #ffe1a8; --track: #473418; --border: #43331a; }
+  :root[data-season="mooncake"] { --primary: #7c3a14; --head: #ffbf69; --accent: #ffa94d; --soft: #32200f; --soft-text: #ffe0bd; --track: #46301a; --border: #41301c; }
+  :root[data-season="halloween"] { --bg: #0d0a12; --card: #171220; --border: #2d2438; --field: #110d18; --row: #130f1a; --primary: #2a1b3d; --head: #ffa94d; --accent: #ff9f43; --soft: #2b1a14; --soft-text: #ffd7b5; --track: #44281d; }
+}
+:root[data-season="valentines"] .topbar { box-shadow: inset 0 -3px 0 #f9a8d4; }
+:root[data-season="easter"] .topbar { box-shadow: inset 0 -3px 0 #f6d365, inset 0 -4px 0 #c4a5ff; }
+:root[data-season="rayahaji"] .topbar { box-shadow: inset 0 -3px 0 #cfe9e6; }
+:root[data-season="harvest"] .topbar { box-shadow: inset 0 -3px 0 #7fa83a; }
+:root[data-season="mooncake"] .topbar { box-shadow: inset 0 -3px 0 #f5a623; }
+:root[data-season="halloween"] .topbar { box-shadow: inset 0 -3px 0 #f97316; }
+:root[data-season="valentines"] .toast { background: #831843; }
+:root[data-season="easter"] .toast { background: #3f6212; }
+:root[data-season="rayahaji"] .toast { background: #0f5c57; }
+:root[data-season="harvest"] .toast { background: #6b4500; }
+:root[data-season="mooncake"] .toast { background: #7c3a14; }
+:root[data-season="halloween"] .toast { background: #2a1b3d; }
+:root[data-season="valentines"] .toast.big, :root[data-season="easter"] .toast.big, :root[data-season="rayahaji"] .toast.big, :root[data-season="harvest"] .toast.big, :root[data-season="mooncake"] .toast.big, :root[data-season="halloween"] .toast.big { border-color: #f2c14e; }
+:root[data-season="harvest"] .season-ico, :root[data-season="mooncake"] .season-ico { animation: sx-sway 2.6s ease-in-out infinite; }
+:root[data-season="rayahaji"] .season-ico { animation: sx-twinkle 1.8s ease-in-out infinite; }
+:root[data-season="valentines"] .season-ico { animation: sx-beat 1.3s ease-in-out infinite; }
+:root[data-season="easter"] .season-ico { animation: sx-hop 1.6s ease-in-out infinite; }
+:root[data-season="halloween"] .season-ico { animation: sx-wobble 2s ease-in-out infinite; }
+@keyframes sx-beat { 0%, 100% { transform: scale(1); } 15% { transform: scale(1.22); } 30% { transform: scale(1); } 45% { transform: scale(1.14); } }
+@keyframes sx-hop { 0%, 100% { transform: translateY(0); } 30% { transform: translateY(-4px); } 55% { transform: translateY(0); } }
+@keyframes sx-wobble { 0%, 100% { transform: rotate(0); } 20% { transform: rotate(-10deg); } 40% { transform: rotate(8deg); } 60% { transform: rotate(-5deg); } 80% { transform: rotate(3deg); } }
 
 @media (prefers-reduced-motion: reduce) {
   .season-ico, .fx-p { animation: none !important; }
@@ -566,3 +626,30 @@ code { background: var(--soft); padding: 1px 5px; border-radius: 4px; font-size:
 #views { position: relative; overflow-x: clip; }
 .view { display: flow-root; } /* keep first-child margins inside each view so drag/static tops align */
 #views > .view.swipe-drag { position: absolute; top: 0; left: 0; right: 0; pointer-events: none; }
+
+/* Easter: Holy Week is solemn (liturgical purple, no animation) */
+:root[data-season="easter"][data-phase="solemn"] { --primary: #4a2d73; --head: #4a2d73; --accent: #6b3fa0; --soft: #f0e9f8; --soft-text: #3b2160; --track: #e0d4ee; }
+:root[data-season="easter"][data-phase="solemn"] .topbar { box-shadow: inset 0 -3px 0 #4a2d73, inset 0 -4px 0 #c4a5ff; }
+:root[data-season="easter"][data-phase="solemn"] .toast { background: #4a2d73; }
+:root[data-season="easter"][data-phase="solemn"] .season-ico { animation: none; }
+@media (prefers-color-scheme: dark) {
+  :root[data-season="easter"][data-phase="solemn"] { --primary: #6b3fa0; --head: #d8b4fe; --accent: #c4a5ff; --soft: #2a2240; --soft-text: #e3d4ff; --track: #3a3158; --border: #37304f; }
+}
+
+/* v1.17.2: collapsible Settings cards, payment-method grid, sign-out card */
+details.fold { margin-top: 0; color: var(--text); }
+details.fold > summary { display: flex; justify-content: space-between; align-items: center; gap: 8px; cursor: pointer; list-style: none; min-height: 28px; }
+details.fold > summary::-webkit-details-marker { display: none; }
+details.fold > summary .card-title { margin: 0; }
+details.fold > summary::after { content: "›"; color: var(--muted); font-size: 18px; margin-left: 4px; transition: transform .15s; }
+details.fold[open] > summary::after { transform: rotate(90deg); }
+details.fold > summary .fold-val { margin-left: auto; font-size: 13px; color: var(--muted); font-weight: 600; }
+details.fold[open] > summary { margin-bottom: 8px; }
+details.adv { margin-top: 12px; }
+details.adv > summary { cursor: pointer; font-size: 13px; font-weight: 700; color: var(--muted); padding: 4px 0; }
+details.adv .conn-actions { margin-top: 8px; }
+.signout-card { text-align: center; }
+.signout-card .btn { width: 100%; margin-bottom: 8px; }
+.f-chips { flex-wrap: wrap; overflow: visible; display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; padding: 0; margin: 0; }
+.f-chips .chip { white-space: normal; text-align: left; display: flex; align-items: center; min-height: 44px; }
+@media (min-width: 420px) { .f-chips { grid-template-columns: repeat(3, 1fr); } }
