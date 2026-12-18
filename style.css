@@ -316,6 +316,7 @@ html.reorder-drag body { cursor: grabbing; }
 .tx-main { flex: 1; min-width: 0; }
 .chev { font-size: 22px; color: var(--muted); line-height: 1; padding-left: 2px; }
 .tx-title { font-weight: 700; font-size: 15px; }
+.tx-time { color: var(--muted); font-weight: 600; font-size: 12.5px; font-variant-numeric: tabular-nums; }
 .tx-meta { font-size: 13px; color: var(--muted); margin-top: 2px; }
 .tx-remark { font-size: 13px; font-style: italic; margin-top: 2px; }
 .tx-right { text-align: right; }

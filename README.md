@@ -291,6 +291,10 @@ in the OAuth client, and real `drive.file` visibility rules in a user's Drive. T
 credentials should be done by you once after deploying.
 
 ## Version notes
+### v1.27.2 – Diary-style time placement
+- Moved Today's save time from the meta line onto the title line, before the item name (e.g. `9:41 PM Groceries`),
+  styled muted so it reads like a diary entry. Service worker cache bumped to `bq-v1.27.2`.
+
 ### v1.27.1 – Save time on Today's entries
 - Entries in Dashboard → Entries **Today** group now show their save time (e.g. `9:41 PM • Food (Cash)`)
   before the category, taken from Logged At. Shown only when the entry was logged on its own date; older

@@ -1,7 +1,7 @@
 "use strict";
 /*! Budget Quest · © 2026 Abe Luther · MIT License */
 (function () {
-  const APP_VERSION = "1.27.1";
+  const APP_VERSION = "1.27.2";
   // Public OAuth Client ID for Google mode (safe to ship in client-side code — there is NO client secret).
   // Read from config.js (gitignored, see config.example.js) so the real client id is not in the repo;
   // falls back to the placeholder, which keeps Google mode disabled with a friendly message.
@@ -5199,12 +5199,12 @@
     const editable = !r.pending && r.row != null;
     // Today's grouped entries show the save time (only when logged on the entry's own date).
     const loggedTime = noDate && r.date === todayISO() && r.loggedAt && String(r.loggedAt).slice(0, 10) === r.date ? timeShort_(r.loggedAt) : "";
-    const meta = (noDate ? "" : esc(fmtDMY(r.date)) + " • ") + (loggedTime ? esc(loggedTime) + " • " : "") + (isTransfer(r) ? "↔ Transfer (not counted)" : isIncome(r) ? "💵 Income" : esc(r.category)) + (r.method ? " (" + esc(r.method) + ")" : "");
+    const meta = (noDate ? "" : esc(fmtDMY(r.date)) + " • ") + (isTransfer(r) ? "↔ Transfer (not counted)" : isIncome(r) ? "💵 Income" : esc(r.category)) + (r.method ? " (" + esc(r.method) + ")" : "");
     const receiptBtn = receiptMode() && r.receipt ? ` <button type="button" class="receipt-pill" data-receipt="${esc(r.receipt)}" aria-label="View receipt" title="View receipt">📷</button>` : "";
     return `
       <div class="tx-item ${r.pending ? "is-pending" : ""} ${isTransfer(r) ? "is-transfer" : ""}"${editable ? ` data-edit="${Number(r.row)}" role="button" tabindex="0"` : ""}>
         <div class="tx-main">
-          <div class="tx-title">${esc(maskNo(r.expenseItem))}${receiptBtn}</div>
+          <div class="tx-title">${loggedTime ? `<span class="tx-time">${esc(loggedTime)}</span> ` : ""}${esc(maskNo(r.expenseItem))}${receiptBtn}</div>
           <div class="tx-meta">${meta}</div>
           ${desc ? `<div class="tx-remark">"${esc(maskNo(desc))}"</div>` : ""}
         </div>
