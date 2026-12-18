@@ -1,7 +1,7 @@
 "use strict";
 /*! Budget Quest · © 2026 Abe Luther · MIT License */
 (function () {
-  const APP_VERSION = "1.16.0";
+  const APP_VERSION = "1.16.1";
   // Public OAuth Client ID for Google mode (safe to ship in client-side code — there is NO client secret).
   // Read from config.js (gitignored, see config.example.js) so the real client id is not in the repo;
   // falls back to the placeholder, which keeps Google mode disabled with a friendly message.
@@ -4537,10 +4537,7 @@
     $("migrateBtn").addEventListener("click", migrateFromApps);
 
     document.querySelectorAll(".tabbar button").forEach(b => b.addEventListener("click", () => {
-      const name = b.dataset.tab;
-      // Tapping the Log tab while already on Log adds a new (blank) page.
-      if (name === "log" && tab === "log" && !$("app").hidden) { addPage(); return; }
-      showTab(name);
+      showTab(b.dataset.tab);
     }));
     document.querySelectorAll("[data-privacy-toggle]").forEach(b => b.addEventListener("click", togglePrivacy));
     applyPrivacy();

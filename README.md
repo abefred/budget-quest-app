@@ -291,6 +291,12 @@ in the OAuth client, and real `drive.file` visibility rules in a user's Drive. T
 credentials should be done by you once after deploying.
 
 ## Version notes
+### v1.16.1 – Log tab no longer adds a row; new Log icon
+- Tapping the **Log** tab while already on Log now just stays on Log (and scrolls to top) instead of
+  adding a blank entry page; use **+ Add another** in the dock to add pages.
+- Swapped the Log tab icon from ➕ to 📝 so it reads as the logging screen rather than an add action.
+- Service worker cache bumped to `bq-v1.16.1`.
+
 ### v1.16.0 – Visual payment method chips
 - Payment method chips now show a small keyword-based icon (💵 cash, 💳 cards, 🏦 bank/online transfer,
   👛 e-wallets, 🏷️ fallback) on the Log form and in the Edit entry payment-method dropdown. Methods stay
