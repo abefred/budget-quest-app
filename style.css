@@ -127,7 +127,10 @@ main { max-width: 720px; margin: 0 auto; padding: 12px 12px calc(96px + env(safe
 .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 14px; margin-bottom: 14px; }
 .card-title { font-size: 13px; font-weight: 800; color: var(--text); margin-bottom: 8px; }
 .card-title-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
-.card-title-row .link-btn { color: var(--accent); padding: 4px 6px; margin: -4px -6px -4px 0; }
+.card-title-row .link-btn { color: var(--accent); padding: 4px 6px; margin: -4px -6px -4px 0; white-space: nowrap; flex: none; }
+.cash-head { align-items: flex-start; }
+.cash-head .card-title { margin-bottom: 0; }
+.cash-period { display: block; margin: 2px 0 0; font-size: 12px; }
 .bills-empty { margin-top: 10px; }
 .bills-empty p { margin: 0 0 12px; }
 
@@ -147,7 +150,7 @@ input:focus, select:focus { outline: 2px solid var(--accent); outline-offset: 0;
 .btn.outline { background: transparent; color: var(--accent); border: 2px dashed var(--accent); }
 .btn.block { width: 100%; }
 .btn:disabled { opacity: 0.6; cursor: not-allowed; }
-#saveBtn:disabled { background: var(--soft, #2a3a33); color: var(--muted, #8a9a92); opacity: 1; }
+#saveBtn:disabled { background: var(--track, #2a3a33); color: var(--text, #8a9a92); opacity: 1; }
 .link-btn { background: none; border: none; font-size: 14px; font-weight: 700; cursor: pointer; color: var(--muted); padding: 6px 8px; }
 .link-btn.danger { color: var(--danger); }
 
@@ -155,7 +158,9 @@ input:focus, select:focus { outline: 2px solid var(--accent); outline-offset: 0;
 .msg.ok { background: var(--ok-soft); color: var(--ok-soft-text); }
 .msg.err { background: var(--danger-soft); color: var(--danger-soft-text); }
 .msg.warn { background: var(--warn-soft); color: var(--warn-soft-text); }
-.log-hint { margin: 0 0 12px; }
+.msg.log-hint { margin: 0 0 8px; padding: 8px 11px; border-radius: 8px; border: 1px solid var(--border); border-left: 3px solid var(--accent); background: var(--row); color: var(--text); font-size: 13px; line-height: 1.4; }
+.log-hint-line { display: flex; gap: 6px; align-items: flex-start; }
+.log-hint-line::before { content: "💡"; flex: none; font-size: 12px; line-height: 1.5; }
 .log-hint-line + .log-hint-line { margin-top: 5px; padding-top: 5px; border-top: 1px solid var(--border); }
 .msg ul { margin: 6px 0 0; padding-left: 18px; }
 .msg li { margin-top: 4px; }
@@ -416,9 +421,9 @@ details ol { padding-left: 20px; }
 code { background: var(--soft); padding: 1px 5px; border-radius: 4px; font-size: 13px; }
 
 /* ---------- dashboard: period + comparison ---------- */
-.seg { display: grid; grid-template-columns: repeat(3, 1fr); background: var(--soft); border-radius: 12px; padding: 3px; gap: 3px; }
-.seg button { border: none; background: transparent; color: var(--soft-text); font: inherit; font-size: 14px; font-weight: 700; padding: 9px 0; border-radius: 10px; cursor: pointer; }
-.seg button.on { background: var(--card); color: var(--head); box-shadow: 0 1px 3px rgba(0,0,0,0.18); }
+.seg { display: grid; grid-template-columns: repeat(3, 1fr); background: var(--field); border: 1px solid var(--border); border-radius: 12px; padding: 3px; gap: 3px; }
+.seg button { border: none; background: transparent; color: var(--text); font: inherit; font-size: 14px; font-weight: 600; padding: 9px 0; border-radius: 10px; cursor: pointer; }
+.seg button.on { background: var(--soft); color: var(--soft-text); font-weight: 800; box-shadow: inset 0 0 0 1px var(--accent); }
 .period-nav { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 12px 0 4px; }
 .period-title { text-align: center; font-weight: 800; font-size: 17px; color: var(--text); min-width: 0; }
 .period-nav .icon-btn { width: 40px; height: 40px; font-size: 22px; flex: 0 0 auto; }
@@ -522,8 +527,8 @@ code { background: var(--soft); padding: 1px 5px; border-radius: 4px; font-size:
 @keyframes sx-twinkle { 0%, 100% { transform: scale(1); opacity: 1; } 50% { transform: scale(1.25); opacity: 0.75; } }
 @media (max-width: 340px) { .season-ico { display: none; } }
 
-.season-msg { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 0 12px; padding: 10px 12px; border-radius: 10px; background: var(--soft); color: var(--soft-text); font-size: 14px; font-weight: 600; }
-.season-x { flex: none; border: none; background: transparent; color: inherit; font: inherit; font-size: 15px; padding: 4px 6px; margin: -4px -6px -4px 0; cursor: pointer; opacity: 0.7; touch-action: manipulation; }
+.season-msg { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 0 8px; padding: 7px 10px; border-radius: 8px; background: var(--soft); color: var(--soft-text); font-size: 13px; font-weight: 600; line-height: 1.35; }
+.season-x { flex: none; border: none; background: transparent; color: inherit; font: inherit; font-size: 13px; padding: 2px 4px; margin: -2px -4px -2px 0; cursor: pointer; opacity: 0.7; touch-action: manipulation; }
 
 /* a short burst of falling snow (Christmas) or rising sparkles (New Year); app.js removes it after a few seconds */
 .fx { position: fixed; inset: 0; pointer-events: none; overflow: hidden; z-index: 70; }

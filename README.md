@@ -291,6 +291,20 @@ in the OAuth client, and real `drive.file` visibility rules in a user's Drive. T
 credentials should be done by you once after deploying.
 
 ## Version notes
+### v1.11.2 – Contextual hints and Dashboard polish
+- Added contextual hints on Dashboard (pace drift, category spike, descriptions, unmapped items) and
+  Progress (due-window, streak/quiet-day, first log), sharing the same ranking and cooldown state as Log.
+  The empty-checklist hint is skipped on Progress because it already has an empty state with an Add button.
+- Fixed the Cash flow header wrapping (period moved below the title, trends button kept on one line),
+  unified the Dashboard segmented control's selected style with the filter chips, and formatted Progress
+  month headings like "December 2026" to match Dashboard.
+- Service worker cache bumped to `bq-v1.11.2`.
+
+### v1.11.1 – Hint and banner polish
+- Softened the Log hint style to a compact neutral info card with a lightbulb marker instead of the amber
+  warning look, and tightened the seasonal greeting banner. Improved disabled Save button contrast in dark
+  and seasonal themes. Service worker cache bumped to `bq-v1.11.1`.
+
 ### v1.11.0 – Smarter Log hints
 - Hints are now computed deterministically with the game state in both `app.js` and `Code.gs` and returned
   as a small `hints[]` array: setup blocker (empty bill checklist), pace drift (variable spend ≥20% above

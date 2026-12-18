@@ -89,7 +89,7 @@
       <section id="view-log" class="view">
         <h2>Log expense</h2>
         <div id="seasonMsg" class="season-msg" hidden><span id="seasonMsgText"></span><button type="button" id="seasonMsgX" class="season-x" aria-label="Dismiss for today">✕</button></div>
-        <div id="logHint" class="msg warn log-hint" hidden></div>
+        <div id="logHint" class="msg log-hint" hidden></div>
         <div id="batchBar" class="batch-bar" hidden></div>
         <div id="rowsContainer"></div>
 
@@ -112,6 +112,7 @@
 
       <!-- DASHBOARD -->
       <section id="view-dashboard" class="view" hidden>
+        <div id="dashHint" class="msg log-hint" hidden></div>
         <div class="card dash-head">
           <div class="seg" id="periodSeg" role="group" aria-label="Period">
             <button type="button" data-mode="week">Week</button>
@@ -146,8 +147,11 @@
         </div>
 
         <div class="card" id="cashCard" hidden>
-          <div class="card-title-row">
-            <div class="card-title">Cash flow <span class="hint" id="cashPeriod"></span></div>
+          <div class="card-title-row cash-head">
+            <div>
+              <div class="card-title">Cash flow</div>
+              <div class="hint cash-period" id="cashPeriod"></div>
+            </div>
             <button type="button" class="link-btn" id="trendToggle" aria-expanded="false">Monthly trends ›</button>
           </div>
           <div id="cashBody"></div>
@@ -175,6 +179,7 @@
 
       <!-- GAME -->
       <section id="view-game" class="view" hidden>
+        <div id="progressHint" class="msg log-hint" hidden></div>
         <div class="card game-card">
           <div class="lvl-row">
             <div>

@@ -1,7 +1,7 @@
 "use strict";
 /*! Budget Quest · © 2026 Abe Luther · MIT License */
 (function () {
-  const APP_VERSION = "1.11.0";
+  const APP_VERSION = "1.11.2";
   // Public OAuth Client ID for Google mode (safe to ship in client-side code — there is NO client secret).
   // Read from config.js (gitignored, see config.example.js) so the real client id is not in the repo;
   // falls back to the placeholder, which keeps Google mode disabled with a friendly message.
@@ -2209,6 +2209,7 @@
     $("searchBtn").classList.toggle("active", name === "search");
     $("settingsBtn").classList.toggle("active", name === "settings");
     window.scrollTo(0, 0);
+    if (MAIN_TABS.indexOf(name) >= 0) renderHints_();
     if (name === "search") setTimeout(() => $("searchInput").focus(), 50);
     if (name === "dashboard") loadDashboard();
     if (name === "game") renderGame();
@@ -3703,6 +3704,7 @@
   function renderDashboard() {
     rebuildRows();
     renderChrome();
+    renderHints_();
     const stale = $("staleNote"), pill = $("deltaPill"), excl = $("exclNote");
 
     if (!dash.loaded) { // nothing real to show yet: dashes and one skeleton, never a fake RM 0.00
@@ -3999,48 +4001,63 @@
     return null;
   }
 
-  // Show up to two ranked hints on the Log tab, with a per-hint cooldown that resets when the
+  // Hints shown per main tab: Log gets everything (including sync), Dashboard gets the
+  // numbers-related hints, and Progress gets the bills/game nudges. The empty-checklist blocker
+  // is skipped on Progress because that view already has its own empty state and Add button.
+  const HINT_VIEWS = [
+    { tab: "log", el: "logHint", ids: null },
+    { tab: "dashboard", el: "dashHint", ids: ["pace_drift", "category_spike", "desc_blank", "unmapped_items"] },
+    { tab: "game", el: "progressHint", ids: ["due_window", "keep_streak", "quiet_day", "first_log"] }
+  ];
+
+  // Show up to two ranked hints per view, with a shared per-hint cooldown that resets when the
   // underlying state changes. Setup/sync blockers (severity 1-2) stay visible until resolved.
-  function renderLogHint() {
-    const el = $("logHint");
-    if (!el) return;
+  function renderHints_() {
     const g = game;
-    const all = (g && Array.isArray(g.hints)) ? g.hints.slice() : [];
+    const base = (g && Array.isArray(g.hints)) ? g.hints.slice() : [];
     const sh = syncHint_();
-    if (sh) all.push(sh);
-    all.sort((a, b) => (a.severity || 9) - (b.severity || 9));
+    if (sh) base.push(sh);
     const today = todayISO();
     const seen = load(K.hints, {});
-    const active = [];
-    all.forEach(h => {
-      if (!h || !h.id || !h.text) return;
-      const st = seen[h.id];
-      const cd = h.cooldown != null ? h.cooldown : (h.severity <= 2 ? 0 : (h.severity === 3 ? 7 : 5));
-      const state = h.state || "";
-      if (st && st.state === state && today < st.until && st.shownOn !== today) return;
-      active.push({ h: h, cd: cd });
-    });
-    const show = active.slice(0, 2);
     let dirty = false;
-    show.forEach(item => {
-      const h = item.h;
-      const until = shiftDayStr_(today, item.cd);
-      const state = h.state || "";
-      const prev = seen[h.id];
-      if (!prev || prev.shownOn !== today || prev.state !== state || prev.until !== until) {
-        seen[h.id] = { state: state, shownOn: today, until: until };
-        dirty = true;
+    HINT_VIEWS.forEach(v => {
+      const el = $(v.el);
+      if (!el) return;
+      const view = el.closest(".view");
+      const visible = tab === v.tab && !(view && view.hidden);
+      const list = base.filter(h => h && h.id && h.text && (!v.ids || v.ids.indexOf(h.id) !== -1));
+      list.sort((a, b) => (a.severity || 9) - (b.severity || 9));
+      const active = [];
+      list.forEach(h => {
+        const st = seen[h.id];
+        const cd = h.cooldown != null ? h.cooldown : (h.severity <= 2 ? 0 : (h.severity === 3 ? 7 : 5));
+        const state = h.state || "";
+        if (st && st.state === state && today < st.until && st.shownOn !== today) return;
+        active.push({ h: h, cd: cd });
+      });
+      const show = active.slice(0, 2);
+      if (visible) {
+        show.forEach(item => {
+          const h = item.h;
+          const state = h.state || "";
+          const until = shiftDayStr_(today, item.cd);
+          const prev = seen[h.id];
+          if (!prev || prev.shownOn !== today || prev.state !== state || prev.until !== until) {
+            seen[h.id] = { state: state, shownOn: today, until: until };
+            dirty = true;
+          }
+        });
       }
+      el.hidden = !show.length;
+      el.innerHTML = show.map(item => '<div class="log-hint-line">' + esc(item.h.text) + '</div>').join("");
     });
     if (dirty) save(K.hints, seen);
-    el.hidden = !show.length;
-    el.innerHTML = show.map(item => '<div class="log-hint-line">' + esc(item.h.text) + '</div>').join("");
   }
 
   // ======================= game =======================
   function renderGame() {
     renderConnection();
-    renderLogHint();
+    renderHints_();
     const g = game;
     if (!g) return;
     $("lvlTitle").textContent = `Lv ${g.level} · ${g.title}`;
@@ -4052,7 +4069,7 @@
     $("xpToNext").textContent = `${g.nextLevelXp - g.xp} XP to Level ${g.level + 1} · best streak ${g.streak.longest} day(s)`;
 
     const b = g.bills;
-    $("billsMonth").textContent = b.month;
+    $("billsMonth").textContent = monthName(b.month + "-01");
     const billsBar = $("billsBar"), billsEmpty = $("billsEmpty"), chest = $("chestNote");
     if (!b.total) {
       $("billsCount").textContent = "No monthly bills yet.";
