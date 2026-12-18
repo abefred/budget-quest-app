@@ -1,7 +1,7 @@
 "use strict";
 /*! Budget Quest · © 2026 Abe Luther · MIT License */
 (function () {
-  const APP_VERSION = "1.9.10";
+  const APP_VERSION = "1.10.0";
   // Public OAuth Client ID for Google mode (safe to ship in client-side code — there is NO client secret).
   // Read from config.js (gitignored, see config.example.js) so the real client id is not in the repo;
   // falls back to the placeholder, which keeps Google mode disabled with a friendly message.
@@ -9,7 +9,7 @@
   // JavaScript origin. Required APIs: Google Sheets API and Google Drive API.
   const GOOGLE_CLIENT_ID = String((window.BQ_CONFIG && window.BQ_CONFIG.googleClientId) || "YOUR_GOOGLE_CLIENT_ID.apps.googleusercontent.com").trim();
   const GOOGLE_SCOPE = "https://www.googleapis.com/auth/drive.file"; // only files this app created — never the broad drive/spreadsheets scopes
-  const K = { cfg: "bq.cfg", queue: "bq.queue", opts: "bq.opts", game: "bq.game", dash: "bq.dash", last: "bq.last", boot: "bq.boot", catCount: "bq.catCount", tab: "bq.tab", view: "bq.view", gschema: "bq.gschema" };
+  const K = { cfg: "bq.cfg", queue: "bq.queue", opts: "bq.opts", game: "bq.game", dash: "bq.dash", last: "bq.last", boot: "bq.boot", catCount: "bq.catCount", tab: "bq.tab", view: "bq.view", gschema: "bq.gschema", season: "bq.season", seasonX: "bq.seasonX" };
   const FRESH_MS = 3 * 60 * 1000; // skip background refresh if data is newer than this
   const TABS = ["log", "dashboard", "game", "search", "settings", "items"]; // "search"/"settings" are overlays from the top bar; "items" is the Bills & items editor
   const MAIN_TABS = ["log", "dashboard", "game"]; // only these are remembered across a reload; overlays always leave you on the tab underneath
@@ -1568,6 +1568,88 @@
     toastTimer = setTimeout(() => t.classList.remove("show"), o.ms || 4500);
   }
 
+
+  // ======================= Seasonal theme =======================
+  // Dates come from the phone's own clock (month-day windows), so there is no network call and it works offline.
+  // New Year's window wraps over the end of the year. "from"/"to" are MM-DD, inclusive.
+  const SEASONS = [
+    { id: "christmas", name: "Christmas", from: "12-18", to: "12-27", icon: "🎄", meta: "#1b4332",
+      fx: ["❄️", "❄️", "❄️", "⭐"],
+      msgs: () => [
+        "Selamat Hari Krismas! Log your festive spending to keep your streak 🎄",
+        "Gifts, makan and balik kampung trips add up. Log them while you remember.",
+        "Merry Christmas! A quick log today keeps your numbers honest. 🎁"
+      ] },
+    { id: "newyear", name: "New Year", from: "12-28", to: "01-03", icon: "🎆", meta: "#1e2a5a",
+      fx: ["✨", "🎉", "🎊", "✨"],
+      msgs: md => md >= "12-01"
+        ? ["Last days of the year. Log what's left so December is complete. 🥂",
+           "Year-end check: are all your monthly bills logged in Progress?"]
+        : ["Selamat Tahun Baru! Set your monthly bills in Progress for a fresh start. ✨",
+           "New year, new quest: add your income and bills to see your cash flow."] }
+  ];
+  const inSeason = (md, s) => (s.from <= s.to ? md >= s.from && md <= s.to : md >= s.from || md <= s.to);
+  const seasonPref = () => { const p = load(K.season, "auto"); return p === "off" || p === "auto" || SEASONS.some(x => x.id === p) ? p : "auto"; };
+  function activeSeason() {
+    const p = seasonPref();
+    if (p === "off") return null;
+    if (p !== "auto") return SEASONS.find(x => x.id === p) || null;
+    const md = todayISO().slice(5);
+    return SEASONS.find(x => inSeason(md, x)) || null;
+  }
+  const reducedMotion = () => !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+
+  function applySeason() {
+    const s = activeSeason(), root = document.documentElement;
+    if (s) root.dataset.season = s.id; else root.removeAttribute("data-season");
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.setAttribute("content", s ? s.meta : "#1b4332");
+    const ico = $("seasonIco");
+    if (ico) { ico.hidden = !s; ico.textContent = s ? s.icon : ""; }
+    const box = $("seasonMsg");
+    if (box) {
+      let show = false;
+      if (s) {
+        const list = s.msgs(todayISO().slice(5));
+        $("seasonMsgText").textContent = list[dayNum_(todayISO()) % list.length];
+        show = load(K.seasonX, "") !== todayISO() + s.id;
+      }
+      box.hidden = !show;
+    }
+    renderSeasonRow();
+  }
+
+  function renderSeasonRow() {
+    const row = $("seasonRow");
+    if (!row) return;
+    const p = seasonPref();
+    row.querySelectorAll(".chip").forEach(b => {
+      const on = b.dataset.season === p;
+      b.classList.toggle("on", on);
+      b.setAttribute("aria-pressed", on);
+    });
+  }
+
+  // A short burst of snow / sparkles; skipped when the phone asks for reduced motion.
+  function seasonBurst() {
+    const s = activeSeason(), host = $("fx");
+    if (!s || !host || reducedMotion()) return;
+    host.innerHTML = "";
+    for (let i = 0; i < 12; i++) {
+      const p = document.createElement("span");
+      p.className = "fx-p";
+      p.textContent = s.fx[i % s.fx.length];
+      p.style.setProperty("--l", (Math.random() * 96).toFixed(1) + "%");
+      p.style.setProperty("--d", (Math.random() * 0.9).toFixed(2) + "s");
+      p.style.setProperty("--t", (2.4 + Math.random() * 1.2).toFixed(2) + "s");
+      p.style.setProperty("--s", (14 + Math.random() * 12).toFixed(0) + "px");
+      p.style.setProperty("--x", (Math.random() * 60 - 30).toFixed(0) + "px");
+      host.appendChild(p);
+    }
+    clearTimeout(seasonBurst.t);
+    seasonBurst.t = setTimeout(() => { host.innerHTML = ""; }, 4800);
+  }
+
   function showReward(g) {
     if (!g) return;
     const lines = [];
@@ -1576,6 +1658,7 @@
     (g.newBadges || []).forEach(b => lines.push(`<div class="t-line">${esc(b.icon)} Badge unlocked: ${esc(b.name)}</div>`));
     lines.push(`<div class="t-sub">🔥 ${g.streak}-day streak · Bills ${g.billsCleared}/${g.billsTotal} · ${g.xp} XP total</div>`);
     toast(lines.join(""), { big: !!(g.leveledUp || (g.newBadges || []).length), ms: 6000 });
+    seasonBurst();
     if (navigator.vibrate) navigator.vibrate(g.leveledUp ? [40, 60, 40, 60, 120] : 25);
   }
 
@@ -1940,6 +2023,8 @@
     renderPill();
     renderPending();
     renderGame();
+    applySeason();
+    if (!startApp.burst) { startApp.burst = true; setTimeout(seasonBurst, 500); } // once per page load
     view.anchor = todayISO(); // open on the current month/week
     const want = new URLSearchParams(location.search).get("tab");
     const saved = tabMemory.get();
@@ -4335,6 +4420,20 @@
     const kbSoon = ms => { clearTimeout(kbTimer); kbTimer = setTimeout(keepFieldVisible, ms); };
     document.addEventListener("focusin", () => kbSoon(320)); // after the keyboard has slid up
     if (window.visualViewport) window.visualViewport.addEventListener("resize", () => kbSoon(120));
+    $("seasonRow").addEventListener("click", e => {
+      const b = e.target.closest(".chip[data-season]");
+      if (!b) return;
+      save(K.season, b.dataset.season);
+      applySeason();
+      seasonBurst(); // preview the choice
+    });
+    $("seasonMsgX").addEventListener("click", () => {
+      const s = activeSeason();
+      if (s) save(K.seasonX, todayISO() + s.id);
+      $("seasonMsg").hidden = true;
+    });
+    document.addEventListener("visibilitychange", () => { if (!document.hidden) applySeason(); }); // app left open over midnight
+    applySeason();
     $("trendToggle").addEventListener("click", toggleTrend);
     $("trendBody").addEventListener("click", e => {
       const g = e.target.closest("g[data-i]");

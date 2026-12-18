@@ -70,7 +70,7 @@
   <!-- ============ App ============ -->
   <div id="app" hidden>
     <header class="topbar">
-      <div class="brand"><span class="brand-ico">🪙</span> Budget Quest</div>
+      <div class="brand"><span class="brand-ico">🪙</span> Budget Quest<span id="seasonIco" class="season-ico" aria-hidden="true" hidden></span></div>
       <div class="top-right">
         <span id="syncPill" class="pill">…</span>
         <button id="searchBtn" type="button" class="icon-btn" aria-label="Search all entries">🔍</button>
@@ -89,6 +89,7 @@
       <!-- LOG -->
       <section id="view-log" class="view">
         <h2>Log expense</h2>
+        <div id="seasonMsg" class="season-msg" hidden><span id="seasonMsgText"></span><button type="button" id="seasonMsgX" class="season-x" aria-label="Dismiss for today">✕</button></div>
         <div id="logHint" class="msg warn log-hint" hidden></div>
         <div id="batchBar" class="batch-bar" hidden></div>
         <div id="rowsContainer"></div>
@@ -223,6 +224,16 @@
           <h2>Settings</h2>
         </div>
         <div class="card">
+          <div class="card-title">Seasonal theme</div>
+          <div class="muted small">Festive colours, a little animation and a greeting at Christmas and New Year. Auto follows the date and turns itself off afterwards.</div>
+          <div class="chips season-chips" id="seasonRow" role="group" aria-label="Seasonal theme">
+            <button type="button" class="chip" data-season="auto">Auto</button>
+            <button type="button" class="chip" data-season="off">Off</button>
+            <button type="button" class="chip" data-season="christmas">🎄 Christmas</button>
+            <button type="button" class="chip" data-season="newyear">🎆 New Year</button>
+          </div>
+        </div>
+        <div class="card">
           <div class="card-title">Connection</div>
           <div class="conn-rows">
             <div class="conn-row"><span class="conn-k">Connected account</span><span class="conn-v" id="connAccount">—</span></div>
@@ -296,6 +307,7 @@
       <button type="button" data-tab="game"><span>🏆</span>Progress</button>
     </nav>
 
+    <div id="fx" class="fx" aria-hidden="true"></div>
     <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
     <!-- Edit modal -->

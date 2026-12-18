@@ -494,3 +494,47 @@ code { background: var(--soft); padding: 1px 5px; border-radius: 4px; font-size:
 .tr-read { background: var(--soft); color: var(--soft-text); border-radius: 10px; padding: 8px 10px; font-size: 13px; margin-bottom: 10px; }
 .tr-ins { margin: 0; padding-left: 18px; font-size: 14px; }
 .tr-ins li { margin: 3px 0; }
+
+/* ================= Seasonal themes (set by app.js on <html data-season="...">) ================= */
+:root[data-season="christmas"] {
+  --accent: #b3202a; --soft: #fbe9e7; --soft-text: #7f1d1d; --track: #ecdcdc;
+}
+:root[data-season="newyear"] {
+  --primary: #1e2a5a; --head: #1e2a5a; --accent: #3b4cca; --soft: #eceffd; --soft-text: #1e2a5a; --track: #dde1f3;
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-season="christmas"] {
+    --primary: #1f5a3a; --accent: #ff7b7b; --soft: #3a1f22; --soft-text: #fecaca; --track: #4a2a2e; --border: #3d2b2e;
+  }
+  :root[data-season="newyear"] {
+    --bg: #0b1020; --card: #131a33; --border: #26305a; --field: #0e1530; --row: #10162b;
+    --primary: #27346f; --head: #f2c14e; --accent: #f2c14e; --soft: #1a2347; --soft-text: #fde68a; --track: #26305a;
+  }
+}
+/* a thin festive edge under the top bar */
+:root[data-season="christmas"] .topbar { box-shadow: inset 0 -3px 0 #c8102e, inset 0 -4px 0 #e6b84a; }
+:root[data-season="newyear"] .topbar { box-shadow: inset 0 -3px 0 #f2c14e; }
+:root[data-season="newyear"] .toast { background: #1e2a5a; }
+:root[data-season="christmas"] .toast.big, :root[data-season="newyear"] .toast.big { border-color: #f2c14e; }
+
+.season-ico { display: inline-block; margin-left: 6px; transform-origin: 50% 90%; }
+:root[data-season="christmas"] .season-ico { animation: sx-sway 2.6s ease-in-out infinite; }
+:root[data-season="newyear"] .season-ico { animation: sx-twinkle 1.8s ease-in-out infinite; }
+@keyframes sx-sway { 0%, 100% { transform: rotate(-8deg); } 50% { transform: rotate(8deg); } }
+@keyframes sx-twinkle { 0%, 100% { transform: scale(1); opacity: 1; } 50% { transform: scale(1.25); opacity: 0.75; } }
+@media (max-width: 340px) { .season-ico { display: none; } }
+
+.season-msg { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 0 12px; padding: 10px 12px; border-radius: 10px; background: var(--soft); color: var(--soft-text); font-size: 14px; font-weight: 600; }
+.season-x { flex: none; border: none; background: transparent; color: inherit; font: inherit; font-size: 15px; padding: 4px 6px; margin: -4px -6px -4px 0; cursor: pointer; opacity: 0.7; touch-action: manipulation; }
+
+/* a short burst of falling snow (Christmas) or rising sparkles (New Year); app.js removes it after a few seconds */
+.fx { position: fixed; inset: 0; pointer-events: none; overflow: hidden; z-index: 70; }
+.fx-p { position: absolute; top: -30px; left: var(--l); font-size: var(--s); opacity: 0; will-change: transform; animation: sx-fall var(--t) linear var(--d) 1 forwards; }
+:root[data-season="newyear"] .fx-p { top: auto; bottom: -30px; animation-name: sx-rise; }
+@keyframes sx-fall { 0% { transform: translate3d(0, 0, 0) rotate(0); opacity: 0; } 10% { opacity: 0.95; } 90% { opacity: 0.9; } 100% { transform: translate3d(var(--x), 105vh, 0) rotate(300deg); opacity: 0; } }
+@keyframes sx-rise { 0% { transform: translate3d(0, 0, 0) scale(0.6); opacity: 0; } 15% { opacity: 1; } 100% { transform: translate3d(var(--x), -75vh, 0) scale(1.15); opacity: 0; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .season-ico, .fx-p { animation: none !important; }
+  .fx { display: none; }
+}
