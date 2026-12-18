@@ -3506,8 +3506,8 @@
       }
       return out;
     };
-    const excludedAmountLine = /(change|cash|tender|paid|rounding|tax|gst|sst|service\\s*charge|discount|refund|saving|deposit|member|point)/i;
-    const excludedTotalLabel = /\\b(?:sub\\s*-?\\s*total|total\\s+(?:tax|gst|sst|qty|quantity|item|items|discount)|(?:tax|gst|sst)\\s+total)\\b/i;
+    const excludedAmountLine = /(change|cash|tender|paid|rounding|tax|gst|sst|service\s*charge|discount|refund|saving|deposit|member|point)/i;
+    const excludedTotalLabel = /\b(?:sub\s*-?\s*total|total\s+(?:tax|gst|sst|qty|quantity|item|items|discount)|(?:tax|gst|sst)\s+total)\b/i;
 
     const allEntries = [];
     lines.forEach((line, i) => amountsIn(line).forEach(v => allEntries.push({ val: v, idx: i, line: line })));
@@ -3518,11 +3518,11 @@
     const totalCands = [];
     lines.forEach((line, i) => {
       const norm = line.toUpperCase().replace(/[^A-Z0-9]+/g, " ").trim();
-      const compact = norm.replace(/\\s/g, "");
+      const compact = norm.replace(/\s/g, "");
       if (excludedTotalLabel.test(norm) || excludedAmountLine.test(norm)) return;
 
       const strong = /(?:GRANDT[O0]TAL|NETT?T?[O0]TAL|AMOUNTDUE|AMOUNTPAYABLE|BALANCEDUE|TOTALDUE|TOTALBAYAR|JUMLAH(?:BAYAR|PERLU)?)/.test(compact);
-      const weak = !strong && /(?:^|\\s)TOTAL(?:\\s|$)/.test(norm);
+      const weak = !strong && /(?:^|\s)TOTAL(?:\s|$)/.test(norm);
       if (!strong && !weak) return;
 
       // OCR sometimes places the label and right-aligned amount on adjacent text lines.
@@ -3581,16 +3581,16 @@
     const date = (goodDates.length ? goodDates[0] : dateCands[0]) ? (goodDates[0] || dateCands[0]).iso : "";
 
     // Merchant: first plausible text line near the top.
-    const skipMerchant = /(tax\\s*invoice|invoice|receipt|resit|nota|bill|thank\\s*you|welcome|cashier|server|table|order|date|time|tel|phone|fax|address|http|www\\.|@|gst|sst|reg\\.?\\s*no|^\\W*no\\.?\\s*\\d|rm\\s*\\d|\\d+[.,]\\d{2}\\b|\\d{1,2}[\\/\\-.]\\d{1,2}[\\/\\-.]\\d{2,4}|total|jumlah|subtotal|cash|change)/i;
+    const skipMerchant = /(tax\s*invoice|invoice|receipt|resit|nota|bill|thank\s*you|welcome|cashier|server|table|order|date|time|tel|phone|fax|address|http|www\.|@|gst|sst|reg\.?\s*no|^\W*no\.?\s*\d|rm\s*\d|\d+[.,]\d{2}\b|\d{1,2}[\/\-.]\d{1,2}[\/\-.]\d{2,4}|total|jumlah|subtotal|cash|change)/i;
     let merchant = "";
     for (const line of lines.slice(0, 10)) {
       if (line.length < 2 || line.length > 70) continue;
       if (skipMerchant.test(line)) continue;
       const letters = (line.match(/[A-Za-z]/g) || []).length;
       if (letters < 2) continue;
-      if (letters / line.replace(/\\s/g, "").length < 0.55) continue;
+      if (letters / line.replace(/\s/g, "").length < 0.55) continue;
       // Keep numeric brand names such as "99 SPEED MART"; digits at the end still suggest a price/code.
-      if (/[A-Za-z][^A-Za-z]*\\d/.test(line) && !/^\\s*\\d{1,3}\\s+[A-Za-z]/.test(line)) continue;
+      if (/[A-Za-z][^A-Za-z]*\d/.test(line) && !/^\s*\d{1,3}\s+[A-Za-z]/.test(line)) continue;
       const clean = line.replace(/^[^A-Za-z0-9]+|[^A-Za-z0-9).&'-]+$/g, "").trim();
       if (clean.length >= 2) { merchant = clean.slice(0, 60); break; }
     }
