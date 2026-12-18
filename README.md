@@ -291,6 +291,17 @@ in the OAuth client, and real `drive.file` visibility rules in a user's Drive. T
 credentials should be done by you once after deploying.
 
 ## Version notes
+### v1.28.0 – Rewards for early bills, clean months and receipts
+- **Early Bird (+15 XP):** a monthly bill logged 3 or more days before its due day.
+- **Clean sweep (+100 XP):** every monthly bill logged on or before its due day in one month (on top of
+  the month chest).
+- **Receipt bonus (+3 XP):** any entry saved with a receipt photo, whether uploaded or scanned with OCR.
+- The reward toast now also calls out the month chest opening, clean sweeps, early bills and receipts,
+  plus a nod when the scanner filled in the form.
+- New Progress-tab celebration hints (all bills done, clean sweep, early bird, receipt trail), shown only
+  when nothing needs fixing. Both the app engine (`app.js`) and the Apps Script backend (`Code.gs`) carry
+  the same rules. Service worker cache bumped to `bq-v1.28.0`.
+
 ### v1.27.5 – Diary-style time on every day group
 - All day groups in Dashboard → Entries (not just Today) now show the save time in bold before the item name,
   so past days read like a diary/vacation log. Entries logged on a different date than the entry date show

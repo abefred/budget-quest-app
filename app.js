@@ -1,7 +1,7 @@
 "use strict";
 /*! Budget Quest · © 2026 Abe Luther · MIT License */
 (function () {
-  const APP_VERSION = "1.27.5";
+  const APP_VERSION = "1.28.0";
   // Public OAuth Client ID for Google mode (safe to ship in client-side code — there is NO client secret).
   // Read from config.js (gitignored, see config.example.js) so the real client id is not in the repo;
   // falls back to the placeholder, which keeps Google mode disabled with a friendly message.
@@ -254,8 +254,12 @@
     BILL_LATE: 25,     // monthly bill logged after its due day
     PERIODIC: 40,      // periodic bill (tax, insurance, road tax...) logged
     MONTH_CHEST: 200,  // every monthly bill logged in a month
-    STREAK_WEEK: 50    // each full 7 days of logging in a row
+    STREAK_WEEK: 50,   // each full 7 days of logging in a row
+    EARLY_BIRD: 15,    // monthly bill logged 3+ days before its due day
+    ON_TIME_MONTH: 100, // every monthly bill logged on/before its due day in one month
+    RECEIPT: 3         // entry saved with a receipt photo (uploaded or scanned)
   };
+  const EARLY_DAYS = 3;
 
   // Port of Code.gs LEVEL_TITLES
   const LEVEL_TITLES = [
@@ -592,6 +596,32 @@
       });
     }
 
+    // Celebration hints (low priority; they only appear when nothing needs fixing).
+    if (billItems.length && billItems.every(i => i.status === "paid" || i.status === "late")) {
+      const clean = billItems.every(i => i.status === "paid");
+      hints.push({
+        id: clean ? "bills_clean_sweep" : "bills_done", severity: 5, state: thisMonth,
+        text: clean ? "Every bill beat its due date this month. The only thing running late now is the kettle."
+                    : "All " + billItems.length + " bills are filed for the month. The drawer of final notices stays shut."
+      });
+    }
+    const early = billItems.filter(i => i.status === "paid" && i.dueDay && i.date && i.dueDay - (+i.date.slice(8, 10)) >= EARLY_DAYS);
+    if (early.length) {
+      const e = early[0], d = e.dueDay - (+e.date.slice(8, 10));
+      hints.push({
+        id: "early_bird", severity: 5, state: thisMonth + "|" + early.map(i => i.item).sort().join("|"),
+        text: e.item + " went out " + d + " days before its due date" + (early.length > 1 ? " (and " + (early.length - 1) + " more did too)" : "") + ". Early money sleeps better."
+      });
+    }
+    const withReceipt = rows.filter(r => r.receipt).length;
+    if (withReceipt) {
+      hints.push({
+        id: "receipt_trail", severity: 5, state: withReceipt === 1 ? "first" : String(Math.floor(withReceipt / 5)),
+        text: withReceipt === 1 ? "First receipt is safely in your Drive. The crumpled one in your wallet can retire."
+                               : withReceipt + " receipts are filed in your Drive. Your wallet gets to be a wallet again."
+      });
+    }
+
     // Data quality: blank descriptions in the last 7 days, and items no longer in Settings this month.
     const weekStart = shiftDayStr_(todayStr, -6);
     const noDesc = rows.filter(r => r.date >= weekStart && r.date <= todayStr && !String(r.description || "").trim());
@@ -634,12 +664,13 @@
 
     const startStr = st.startStr;
     const eligible = rows.filter(r => r.date >= startStr);
-    const parts = { logging: 0, sameDay: 0, bills: 0, periodic: 0, chests: 0, streak: 0 };
+    const parts = { logging: 0, sameDay: 0, bills: 0, periodic: 0, chests: 0, streak: 0, early: 0, onTimeMonths: 0, receipts: 0 };
 
     // 1) logging + same-day bonus
     let sameDayCount = 0;
     eligible.forEach(r => {
       parts.logging += XP.LOG;
+      if (r.receipt) parts.receipts += XP.RECEIPT;
       if (r.loggedDate && r.loggedDate === r.date) {
         parts.sameDay += XP.SAME_DAY;
         sameDayCount++;
@@ -660,6 +691,7 @@
         const day = +r.date.slice(8, 10);
         const onTime = !it.dueDay || day <= it.dueDay;
         parts.bills += onTime ? XP.BILL_ON_TIME : XP.BILL_LATE;
+        if (onTime && it.dueDay && day <= it.dueDay - EARLY_DAYS) parts.early += XP.EARLY_BIRD;
       }
     });
 
@@ -669,7 +701,14 @@
     if (bills.length > 0) {
       monthsBetween_(startStr.slice(0, 7), thisMonth).forEach(month => {
         const done = bills.every(b => rows.some(r => r.item === b.item && r.date.slice(0, 7) === month));
-        if (done) chestMonths++;
+        if (done) {
+          chestMonths++;
+          const clean = bills.every(b => {
+            const first = rows.filter(r => r.item === b.item && r.date.slice(0, 7) === month).map(r => r.date).sort()[0];
+            return !b.dueDay || +first.slice(8, 10) <= b.dueDay;
+          });
+          if (clean) parts.onTimeMonths += XP.ON_TIME_MONTH;
+        }
       });
     }
     parts.chests = chestMonths * XP.MONTH_CHEST;
@@ -679,7 +718,7 @@
     const sk = streakInfo_(days, todayStr);
     parts.streak = sk.weekBonuses * XP.STREAK_WEEK;
 
-    const xp = parts.logging + parts.sameDay + parts.bills + parts.periodic + parts.chests + parts.streak;
+    const xp = parts.logging + parts.sameDay + parts.bills + parts.periodic + parts.chests + parts.streak + parts.early + parts.onTimeMonths + parts.receipts;
     const level = levelFor_(xp);
     const curFloor = xpForLevel_(level);
     const nextFloor = xpForLevel_(level + 1);
@@ -1270,7 +1309,13 @@
         billsCleared: after.bills.cleared,
         billsTotal: after.bills.total,
         newBadges: after.badges.filter(b => b.earned && !beforeEarned[b.id])
-          .map(b => ({ icon: b.icon, name: b.name }))
+          .map(b => ({ icon: b.icon, name: b.name })),
+        bonus: {
+          chest: after.breakdown.chests - before.breakdown.chests,
+          early: after.breakdown.early - before.breakdown.early,
+          onTime: after.breakdown.onTimeMonths - before.breakdown.onTimeMonths,
+          receipts: after.breakdown.receipts - before.breakdown.receipts
+        }
       };
       result.state = after; // full game state, so the app doesn't need a second request
     } catch (err) {}
@@ -2191,6 +2236,12 @@
     lines.push(g.xpGained > 0 ? `<div class="t-xp">+${g.xpGained} XP</div>` : `<div class="t-line">✅ Saved</div>`);
     if (g.leveledUp) lines.push(`<div class="t-line">🎉 LEVEL UP! Lv ${g.level} · ${esc(g.title)}</div>`);
     (g.newBadges || []).forEach(b => lines.push(`<div class="t-line">${esc(b.icon)} Badge unlocked: ${esc(b.name)}</div>`));
+    const bn = g.bonus || {};
+    if (bn.chest > 0) lines.push(`<div class="t-line">🎁 Last bill filed. The month's chest is open (+${bn.chest})</div>`);
+    if (bn.onTime > 0) lines.push(`<div class="t-line">📆 Clean sweep: every bill beat its due date (+${bn.onTime})</div>`);
+    if (bn.early > 0) lines.push(`<div class="t-line">⏰ Ahead of the calendar (+${bn.early})</div>`);
+    if (bn.receipts > 0) lines.push(`<div class="t-line">🧾 Paper trail secured (+${bn.receipts})</div>`);
+    if (g.scans > 0) lines.push(`<div class="t-line">🔍 The scanner did the typing. You just pointed.</div>`);
     lines.push(`<div class="t-sub">🔥 ${g.streak}-day streak · Bills ${g.billsCleared}/${g.billsTotal} · ${g.xp} XP total</div>`);
     toast(lines.join(""), { big: !!(g.leveledUp || (g.newBadges || []).length), ms: 6000 });
     seasonBurst();
@@ -4116,6 +4167,7 @@
   function clearCardReceipt(card) {
     if (card._receipt && card._receipt.url) URL.revokeObjectURL(card._receipt.url);
     delete card._receipt;
+    delete card._scanned;
     card._receiptError = "";
     card._receiptBusy = false;
     card._scanStatus = "";
@@ -4417,6 +4469,7 @@
       save(K.ocrUsed, true);
       const parsed = parseReceiptText(res.text, null, res.confs);
       const filled = applyParsedReceipt(card, parsed);
+      if (filled.length) card._scanned = true;
       if (filled.length) card._receiptError = "Read from receipt: " + filled.join(", ") + " filled — check before saving.";
       else if (parsed.amount == null && !parsed.date && !parsed.merchant) card._receiptError = "Couldn't read the receipt — enter the details manually.";
       else card._receiptError = "Read the receipt, but those fields already have values.";
@@ -4606,6 +4659,7 @@
       amt: amt > 0 ? amt : 0,
       amount: amt > 0 ? amt.toFixed(2) : "",
       receipt: hasReceipt ? card._receipt : null,
+      scanned: !!card._scanned,
       blank: blank
     };
   }
@@ -4771,7 +4825,8 @@
       description: x.d.description,
       method: x.d.method,
       amount: x.d.amount,
-      receiptFileId: ""
+      receiptFileId: "",
+      scanned: !!x.d.scanned
     }));
 
     // Receipts are online-only: upload the compressed photo first, then queue the entry with its Drive id.
@@ -4878,6 +4933,8 @@
     flushing = true;
     renderPill();
     let totalXp = 0, savedAny = false, lastGame = null, leveled = false, badges = [], lastState = null;
+    const bonus = { chest: 0, early: 0, onTime: 0, receipts: 0 };
+    let scans = 0;
     try {
       while (true) {
         const batch = queue.filter(q => !q.error).slice(0, 50);
@@ -4890,6 +4947,7 @@
           }))
         });
         const accepted = new Set(res.accepted || []);
+        scans += batch.filter(q => accepted.has(q.id) && q.scanned && q.receiptFileId).length;
         batch.filter(q => accepted.has(q.id)).forEach(q => justSaved.push({ t: Date.now(), r: {
           row: null, pending: false, id: q.id, date: q.date, category: q.category, expenseItem: q.expenseItem,
           description: descOf(q), method: q.method, amount: Number(q.amount), loggedAt: loggedAtWall_(q.loggedAt),
@@ -4908,11 +4966,12 @@
           if (res.state) lastState = res.state;
           leveled = leveled || res.game.leveledUp;
           badges = badges.concat(res.game.newBadges || []);
+          Object.keys(bonus).forEach(k => { bonus[k] += (res.game.bonus && res.game.bonus[k]) || 0; });
         }
         if (!(res.accepted || []).length && !(res.rejected || []).length) break;
       }
       if (savedAny && lastGame) {
-        showReward(Object.assign({}, lastGame, { xpGained: totalXp, leveledUp: leveled, newBadges: badges }));
+        showReward(Object.assign({}, lastGame, { xpGained: totalXp, leveledUp: leveled, newBadges: badges, bonus: bonus, scans: scans }));
       } else if (manual) {
         toast("✅ All synced");
       }
@@ -5660,7 +5719,7 @@
   const HINT_VIEWS = [
     { tab: "log", el: "logHint", ids: null },
     { tab: "dashboard", el: "dashHint", ids: ["pace_drift", "category_spike", "desc_blank", "unmapped_items"] },
-    { tab: "game", el: "progressHint", ids: ["due_window", "keep_streak", "quiet_day", "first_log"] }
+    { tab: "game", el: "progressHint", ids: ["due_window", "keep_streak", "quiet_day", "first_log", "bills_done", "bills_clean_sweep", "early_bird", "receipt_trail"] }
   ];
 
   // Show the single top-ranked hint per view, with a shared per-hint cooldown that resets when the

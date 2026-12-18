@@ -14,8 +14,12 @@ const XP = {
   BILL_LATE: 25,     // monthly bill logged after its due day
   PERIODIC: 40,      // periodic bill (tax, insurance, road tax...) logged
   MONTH_CHEST: 200,  // every monthly bill logged in a month
-  STREAK_WEEK: 50    // each full 7 days of logging in a row
+  STREAK_WEEK: 50,   // each full 7 days of logging in a row
+  EARLY_BIRD: 15,    // monthly bill logged 3+ days before its due day
+  ON_TIME_MONTH: 100, // every monthly bill logged on/before its due day in one month
+  RECEIPT: 3         // entry saved with a receipt photo (uploaded or scanned)
 };
+const EARLY_DAYS = 3;
 
 const LEVEL_TITLES = [
   "Rookie Logger", "Penny Pincher", "Budget Apprentice", "Bill Slayer",
@@ -716,6 +720,32 @@ function computeHints_(allRows, st, todayStr, ctx) {
     });
   }
 
+  // Celebration hints (low priority; they only appear when nothing needs fixing).
+  if (billItems.length && billItems.every(i => i.status === "paid" || i.status === "late")) {
+    const clean = billItems.every(i => i.status === "paid");
+    hints.push({
+      id: clean ? "bills_clean_sweep" : "bills_done", severity: 5, state: thisMonth,
+      text: clean ? "Every bill beat its due date this month. The only thing running late now is the kettle."
+                  : "All " + billItems.length + " bills are filed for the month. The drawer of final notices stays shut."
+    });
+  }
+  const early = billItems.filter(i => i.status === "paid" && i.dueDay && i.date && i.dueDay - (+i.date.slice(8, 10)) >= EARLY_DAYS);
+  if (early.length) {
+    const e = early[0], d = e.dueDay - (+e.date.slice(8, 10));
+    hints.push({
+      id: "early_bird", severity: 5, state: thisMonth + "|" + early.map(i => i.item).sort().join("|"),
+      text: e.item + " went out " + d + " days before its due date" + (early.length > 1 ? " (and " + (early.length - 1) + " more did too)" : "") + ". Early money sleeps better."
+    });
+  }
+  const withReceipt = rows.filter(r => r.receipt).length;
+  if (withReceipt) {
+    hints.push({
+      id: "receipt_trail", severity: 5, state: withReceipt === 1 ? "first" : String(Math.floor(withReceipt / 5)),
+      text: withReceipt === 1 ? "First receipt is safely in your Drive. The crumpled one in your wallet can retire."
+                             : withReceipt + " receipts are filed in your Drive. Your wallet gets to be a wallet again."
+    });
+  }
+
   // Data quality: blank descriptions in the last 7 days, and items no longer in Settings this month.
   const weekStart = shiftDayStr_(todayStr, -6);
   const noDesc = rows.filter(r => r.date >= weekStart && r.date <= todayStr && !String(r.description || "").trim());
@@ -757,12 +787,13 @@ function computeGame_(allRows, st, todayStr) {
 
   const startStr = st.startStr;
   const eligible = rows.filter(r => r.date >= startStr);
-  const parts = { logging: 0, sameDay: 0, bills: 0, periodic: 0, chests: 0, streak: 0 };
+  const parts = { logging: 0, sameDay: 0, bills: 0, periodic: 0, chests: 0, streak: 0, early: 0, onTimeMonths: 0, receipts: 0 };
 
   // 1) logging + same-day bonus
   let sameDayCount = 0;
   eligible.forEach(r => {
     parts.logging += XP.LOG;
+    if (r.receipt) parts.receipts += XP.RECEIPT;
     if (r.loggedDate && r.loggedDate === r.date) {
       parts.sameDay += XP.SAME_DAY;
       sameDayCount++;
@@ -783,6 +814,7 @@ function computeGame_(allRows, st, todayStr) {
       const day = +r.date.slice(8, 10);
       const onTime = !it.dueDay || day <= it.dueDay;
       parts.bills += onTime ? XP.BILL_ON_TIME : XP.BILL_LATE;
+      if (onTime && it.dueDay && day <= it.dueDay - EARLY_DAYS) parts.early += XP.EARLY_BIRD;
     }
   });
 
@@ -792,7 +824,14 @@ function computeGame_(allRows, st, todayStr) {
   if (bills.length > 0) {
     monthsBetween_(startStr.slice(0, 7), thisMonth).forEach(month => {
       const done = bills.every(b => rows.some(r => r.item === b.item && r.date.slice(0, 7) === month));
-      if (done) chestMonths++;
+      if (done) {
+        chestMonths++;
+        const clean = bills.every(b => {
+          const first = rows.filter(r => r.item === b.item && r.date.slice(0, 7) === month).map(r => r.date).sort()[0];
+          return !b.dueDay || +first.slice(8, 10) <= b.dueDay;
+        });
+        if (clean) parts.onTimeMonths += XP.ON_TIME_MONTH;
+      }
     });
   }
   parts.chests = chestMonths * XP.MONTH_CHEST;
@@ -802,7 +841,7 @@ function computeGame_(allRows, st, todayStr) {
   const sk = streakInfo_(days, todayStr);
   parts.streak = sk.weekBonuses * XP.STREAK_WEEK;
 
-  const xp = parts.logging + parts.sameDay + parts.bills + parts.periodic + parts.chests + parts.streak;
+  const xp = parts.logging + parts.sameDay + parts.bills + parts.periodic + parts.chests + parts.streak + parts.early + parts.onTimeMonths + parts.receipts;
   const level = levelFor_(xp);
   const curFloor = xpForLevel_(level);
   const nextFloor = xpForLevel_(level + 1);
@@ -1178,7 +1217,13 @@ function appendExpensesImpl_(payload) {
       billsCleared: after.bills.cleared,
       billsTotal: after.bills.total,
       newBadges: after.badges.filter(b => b.earned && !beforeEarned[b.id])
-        .map(b => ({ icon: b.icon, name: b.name }))
+        .map(b => ({ icon: b.icon, name: b.name })),
+      bonus: {
+        chest: after.breakdown.chests - before.breakdown.chests,
+        early: after.breakdown.early - before.breakdown.early,
+        onTime: after.breakdown.onTimeMonths - before.breakdown.onTimeMonths,
+        receipts: after.breakdown.receipts - before.breakdown.receipts
+      }
     };
     result.state = after; // full game state, so the app doesn't need a second request
   } catch (err) {}
