@@ -101,10 +101,10 @@ h3 { margin: 0 0 12px; color: var(--head); }
 /* Narrow phones: tighter top bar so the title stays readable and the gear is never squeezed. */
 @media (max-width: 400px) {
   .brand-ico { display: none; }
-  .brand { font-size: 16px; }
-  .top-right { gap: 6px; }
-  .top-right .icon-btn { width: 30px; height: 30px; font-size: 15px; }
-  .pill { font-size: 11px; padding: 4px 7px; }
+  .brand { font-size: 17px; }
+  .top-right { gap: 8px; }
+  .top-right .icon-btn { width: 34px; height: 34px; font-size: 16px; }
+  .pill { font-size: 11px; padding: 4px 8px; }
 }
 
 main { max-width: 720px; margin: 0 auto; padding: 12px 12px calc(96px + env(safe-area-inset-bottom)); }
@@ -131,6 +131,9 @@ main { max-width: 720px; margin: 0 auto; padding: 12px 12px calc(96px + env(safe
 .cash-head { align-items: flex-start; }
 .cash-head .card-title { margin-bottom: 0; }
 .cash-period { display: block; margin: 2px 0 0; font-size: 12px; }
+.cash-actions { display: flex; flex-direction: column; align-items: flex-end; gap: 0; }
+.cash-actions .link-btn { margin: -4px -6px 0 0; padding: 2px 6px; }
+.privacy-toggle { color: var(--muted); font-size: 12px; font-weight: 700; padding: 2px 0; }
 .bills-empty { margin-top: 10px; }
 .bills-empty p { margin: 0 0 12px; }
 

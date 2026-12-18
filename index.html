@@ -72,7 +72,6 @@
       <div class="brand"><span class="brand-ico">🪙</span> Budget Quest<span id="seasonIco" class="season-ico" aria-hidden="true" hidden></span></div>
       <div class="top-right">
         <span id="syncPill" class="pill">…</span>
-        <button id="privacyBtn" type="button" class="icon-btn" aria-label="Hide amounts" title="Hide amounts" aria-pressed="false">👁️</button>
         <button id="searchBtn" type="button" class="icon-btn" aria-label="Search all entries">🔍</button>
         <button id="refreshBtn" type="button" class="icon-btn" aria-label="Refresh">↻</button>
         <button id="settingsBtn" type="button" class="icon-btn" aria-label="Settings">⚙️</button>
@@ -153,7 +152,10 @@
               <div class="card-title">Cash flow</div>
               <div class="hint cash-period" id="cashPeriod"></div>
             </div>
-            <button type="button" class="link-btn" id="trendToggle" aria-expanded="false">Monthly trends ›</button>
+            <div class="cash-actions">
+              <button type="button" class="link-btn" id="trendToggle" aria-expanded="false">Monthly trends ›</button>
+              <button type="button" class="link-btn privacy-toggle" data-privacy-toggle="1" aria-pressed="true">🙈 Show amounts</button>
+            </div>
           </div>
           <div id="cashBody"></div>
         </div>
@@ -217,7 +219,10 @@
         </div>
 
         <div class="card" id="planCard" hidden>
-          <div class="card-title">Monthly plan</div>
+          <div class="card-title-row">
+            <div class="card-title">Monthly plan</div>
+            <button type="button" class="link-btn privacy-toggle" data-privacy-toggle="1" aria-pressed="true">🙈 Show amounts</button>
+          </div>
           <div class="plan-grid" id="planGrid"></div>
         </div>
 

@@ -291,8 +291,17 @@ in the OAuth client, and real `drive.file` visibility rules in a user's Drive. T
 credentials should be done by you once after deploying.
 
 ## Version notes
+### v1.13.1 – Privacy mode defaults on and targets income summaries
+- Privacy mode is now **on by default** (`bq.private`, remembered when toggled) and only masks the
+  income/cash-flow summaries: Cash flow amounts, Monthly trends figures/labels, and Net income / Planned
+  surplus in Progress → Monthly plan. Entries, Spending by category, Dashboard spending totals, Progress
+  bill amounts and search results stay visible.
+- Replaced the ambiguous top-bar eye icon with labelled **🙈 Show amounts / 👁️ Hide amounts** buttons in the
+  Cash flow and Monthly plan card headers (both toggle the same global state).
+- Service worker cache bumped to `bq-v1.13.1`.
+
 ### v1.13.0 – Privacy mode and calmer Cash flow
-- Added a top-bar **Privacy mode** eye toggle (`bq.privacy`, remembered across refreshes) that masks displayed
+- Added a top-bar **Privacy mode** eye toggle (`bq.private`, remembered across refreshes) that masks displayed
   money amounts as `RM ••••` across Dashboard, Progress, Entries, category breakdowns, trends, Search, pending
   queue and the Bills & items list in one tap, while keeping percentages, bars, counts and relative labels.
   The active Log form amounts stay visible so logging still works.
