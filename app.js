@@ -3506,55 +3506,44 @@
       }
       return out;
     };
-    const skipTotalLine = /(change|cash|tender|paid|rounding|discount|refund|saving|deposit|member|point)/i;
-    const skipTaxTotal = /\b(total\s+(?:tax|gst|sst|qty|quantity|item|items|discount)|(?:tax|gst|sst)\s+total)\b/i;
-    const nonTotalLine = /(sub\s*-?\s*total|tax|gst|sst|service\s*charge|discount|rounding|change|cash|tender|paid|refund|saving|deposit|member|point|total)/i;
-    const cashishLine = /(change|cash|tender|paid|rounding|tax|gst|sst|discount|refund|saving|deposit|member|point)/i;
+    const excludedAmountLine = /(change|cash|tender|paid|rounding|tax|gst|sst|service\\s*charge|discount|refund|saving|deposit|member|point)/i;
+    const excludedTotalLabel = /\\b(?:sub\\s*-?\\s*total|total\\s+(?:tax|gst|sst|qty|quantity|item|items|discount)|(?:tax|gst|sst)\\s+total)\\b/i;
 
     const allEntries = [];
     lines.forEach((line, i) => amountsIn(line).forEach(v => allEntries.push({ val: v, idx: i, line: line })));
-    let maxItem = 0;
-    allEntries.forEach(e => { if (!nonTotalLine.test(e.line)) maxItem = Math.max(maxItem, e.val); });
 
-    // Amount: prefer GRAND TOTAL / NET TOTAL / JUMLAH / AMOUNT DUE; plain TOTAL next; skip subtotal/tax/cash.
+    // Never infer a payable amount by choosing the largest number on the receipt. Receipts contain
+    // item prices, subtotals, cash tendered and change; a wrong guess is worse than asking the user.
+    // Match explicit payable-total labels first, including common Malaysian and thermal-OCR variants.
     const totalCands = [];
     lines.forEach((line, i) => {
       const norm = line.toUpperCase().replace(/[^A-Z0-9]+/g, " ").trim();
-      const compact = norm.replace(/ /g, "");
-      const isSub = /SUB\s*T[O0]T[A-Z]{2}/.test(norm) || /SUBTOTAL/.test(compact);
-      const hasTotal = /T[O0]T[A-Z]{2}/.test(compact);
-      const strong = !isSub && (/GRANDT[O0]T[A-Z]{2}/.test(compact) || /NETT[O0]T[A-Z]{2}/.test(compact) ||
-        /\bNETT?\b/.test(norm) || /JUMLAH/.test(compact) || /AMOUNTDUE|AMOUNTPAYABLE|BALANCEDUE|TOTALDUE|TOTALBAYAR/.test(compact));
-      const weak = !strong && !isSub && hasTotal && !skipTotalLine.test(line) && !skipTaxTotal.test(line);
+      const compact = norm.replace(/\\s/g, "");
+      if (excludedTotalLabel.test(norm) || excludedAmountLine.test(norm)) return;
+
+      const strong = /(?:GRANDT[O0]TAL|NETT?T?[O0]TAL|AMOUNTDUE|AMOUNTPAYABLE|BALANCEDUE|TOTALDUE|TOTALBAYAR|JUMLAH(?:BAYAR|PERLU)?)/.test(compact);
+      const weak = !strong && /(?:^|\\s)TOTAL(?:\\s|$)/.test(norm);
       if (!strong && !weak) return;
+
+      // OCR sometimes places the label and right-aligned amount on adjacent text lines.
+      // Check the label line and at most the next two lines; do not scan the whole receipt.
       let vals = amountsIn(line);
-      if (!vals.length && i + 1 < lines.length) vals = amountsIn(lines[i + 1]);
-      vals.forEach(v => totalCands.push({ val: v, score: strong ? 3 : 2, idx: i }));
+      let distance = 0;
+      while (!vals.length && distance < 2 && i + distance + 1 < lines.length) {
+        distance++;
+        const next = lines[i + distance];
+        if (excludedAmountLine.test(next) || excludedTotalLabel.test(next)) break;
+        vals = amountsIn(next);
+      }
+      vals.forEach(v => totalCands.push({
+        val: v,
+        score: (strong ? 100 : 50) - distance * 5,
+        idx: i
+      }));
     });
-    let amount = null;
-    if (totalCands.length) {
-      totalCands.sort((a, b) => b.score - a.score || b.idx - a.idx);
-      amount = totalCands[0].val;
-    }
-    // A "total" that is less than a single item was probably misread (e.g. 30.70 -> 0.70).
-    // Look at the other plausible amounts (subtotal/cash excluded) and take the most repeated / largest.
-    if (amount != null && maxItem > 0 && amount < maxItem) {
-      const cands = allEntries.filter(e => !cashishLine.test(e.line) && e.val >= maxItem);
-      if (cands.length) {
-        const freq = {};
-        cands.forEach(e => { const k = e.val.toFixed(2); freq[k] = (freq[k] || 0) + 1; });
-        const ranked = Object.keys(freq).map(k => ({ val: parseFloat(k), n: freq[k] })).sort((a, b) => b.n - a.n || b.val - a.val);
-        amount = ranked[0].val;
-      }
-    }
-    if (amount == null) {
-      const fallback = allEntries.filter(e => !cashishLine.test(e.line) &&
-        !(/\b(19|20)\d{2}\b/.test(e.line) && /\d[\/\-.]\d/.test(e.line)));
-      if (fallback.length) {
-        fallback.sort((a, b) => b.val - a.val);
-        amount = fallback[0].val;
-      }
-    }
+
+    totalCands.sort((a, b) => b.score - a.score || b.idx - a.idx);
+    const amount = totalCands.length ? totalCands[0].val : null;
 
     // Date: prefer dates not marked expiry/valid; accept ISO, D/M/Y (Malaysian default), and month names.
     const today = todayStr || todayISO();
@@ -3592,15 +3581,16 @@
     const date = (goodDates.length ? goodDates[0] : dateCands[0]) ? (goodDates[0] || dateCands[0]).iso : "";
 
     // Merchant: first plausible text line near the top.
-    const skipMerchant = /(tax\s*invoice|invoice|receipt|resit|nota|bill|thank\s*you|welcome|cashier|server|table|order|date|time|tel|phone|fax|address|http|www\.|@|gst|sst|reg\.?\s*no|^\W*no\.?\s*\d|rm\s*\d|\d+[.,]\d{2}\b|\d{1,2}[\/\-.]\d{1,2}[\/\-.]\d{2,4}|total|jumlah|subtotal|cash|change)/i;
+    const skipMerchant = /(tax\\s*invoice|invoice|receipt|resit|nota|bill|thank\\s*you|welcome|cashier|server|table|order|date|time|tel|phone|fax|address|http|www\\.|@|gst|sst|reg\\.?\\s*no|^\\W*no\\.?\\s*\\d|rm\\s*\\d|\\d+[.,]\\d{2}\\b|\\d{1,2}[\\/\\-.]\\d{1,2}[\\/\\-.]\\d{2,4}|total|jumlah|subtotal|cash|change)/i;
     let merchant = "";
-    for (const line of lines.slice(0, 8)) {
-      if (line.length < 2 || line.length > 60) continue;
+    for (const line of lines.slice(0, 10)) {
+      if (line.length < 2 || line.length > 70) continue;
       if (skipMerchant.test(line)) continue;
       const letters = (line.match(/[A-Za-z]/g) || []).length;
       if (letters < 2) continue;
-      if (letters / line.replace(/\s/g, "").length < 0.65) continue;
-      if (/[A-Za-z][^A-Za-z]*\d/.test(line)) continue; // digits after letters look like item/price lines
+      if (letters / line.replace(/\\s/g, "").length < 0.55) continue;
+      // Keep numeric brand names such as "99 SPEED MART"; digits at the end still suggest a price/code.
+      if (/[A-Za-z][^A-Za-z]*\\d/.test(line) && !/^\\s*\\d{1,3}\\s+[A-Za-z]/.test(line)) continue;
       const clean = line.replace(/^[^A-Za-z0-9]+|[^A-Za-z0-9).&'-]+$/g, "").trim();
       if (clean.length >= 2) { merchant = clean.slice(0, 60); break; }
     }
