@@ -291,6 +291,11 @@ in the OAuth client, and real `drive.file` visibility rules in a user's Drive. T
 credentials should be done by you once after deploying.
 
 ## Version notes
+### v1.27.1 – Save time on Today's entries
+- Entries in Dashboard → Entries **Today** group now show their save time (e.g. `9:41 PM • Food (Cash)`)
+  before the category, taken from Logged At. Shown only when the entry was logged on its own date; older
+  days and legacy rows without Logged At stay unchanged. Service worker cache bumped to `bq-v1.27.1`.
+
 ### v1.27.0 – Newest entries first within a day
 - Dashboard → Entries still sorts newest day first, and within the same date now shows the newest logged
   entry at the top: `getExpensesInRange` (Google and Apps Script) returns `loggedAt` from column H, the
