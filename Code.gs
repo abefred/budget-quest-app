@@ -898,6 +898,17 @@ function getGameState() {
 
 // ======================= Dashboard data =======================
 
+function loggedAtWall_(v) {
+  if (v instanceof Date) return isNaN(v.getTime()) ? "" : fmt_(v, "yyyy-MM-dd HH:mm:ss");
+  if (typeof v === "string") {
+    const s = v.trim();
+    if (/^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}/.test(s) && !/(Z|[+-]\d{2}:?\d{2})$/i.test(s)) return s.replace("T", " ").slice(0, 19);
+    const d = new Date(s);
+    if (!isNaN(d.getTime())) return fmt_(d, "yyyy-MM-dd HH:mm:ss");
+  }
+  return "";
+}
+
 function getExpensesInRange(startDateStr, endDateStr) {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   const sheet = ss.getSheetByName(SHEET_NAME);
@@ -905,7 +916,7 @@ function getExpensesInRange(startDateStr, endDateStr) {
     return { ok: true, rows: [] };
   }
 
-  const data = sheet.getRange(2, 1, sheet.getLastRow() - 1, 7).getValues();
+  const data = sheet.getRange(2, 1, sheet.getLastRow() - 1, 8).getValues(); // A..H (H = Logged At)
 
   const rows = [];
   for (let i = 0; i < data.length; i++) {
@@ -922,7 +933,8 @@ function getExpensesInRange(startDateStr, endDateStr) {
         expenseItem: String(data[i][2] || ""),
         description: String(data[i][3] || ""),
         method: String(data[i][4] || ""),
-        amount: Number(data[i][5]) || 0
+        amount: Number(data[i][5]) || 0,
+        loggedAt: loggedAtWall_(data[i][7])
       });
     }
   }

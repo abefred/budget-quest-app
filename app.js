@@ -1,7 +1,7 @@
 "use strict";
 /*! Budget Quest · © 2026 Abe Luther · MIT License */
 (function () {
-  const APP_VERSION = "1.26.2";
+  const APP_VERSION = "1.27.0";
   // Public OAuth Client ID for Google mode (safe to ship in client-side code — there is NO client secret).
   // Read from config.js (gitignored, see config.example.js) so the real client id is not in the repo;
   // falls back to the placeholder, which keeps Google mode disabled with a friendly message.
@@ -386,6 +386,25 @@
       parts.forEach(p => { o[p.type] = p.value; });
       return o.year + "-" + o.month + "-" + o.day + " " + o.hour + ":" + o.minute + ":" + o.second;
     } catch (e) { return d.toISOString().slice(0, 19).replace("T", " "); }
+  }
+
+  // Logged At as a sortable sheet-wall-clock string ("yyyy-MM-dd HH:mm:ss"), whatever the cell stored:
+  // Date (in-memory), serial number (Sheets API read), ISO string (queue) or text.
+  function loggedAtWall_(v) {
+    if (v instanceof Date) return isNaN(v.getTime()) ? "" : wallString_(v);
+    if (typeof v === "number" && isFinite(v)) {
+      const d = new Date(Math.round((v - 25569) * 86400000));
+      const p2 = x => (x < 10 ? "0" : "") + x;
+      return d.getUTCFullYear() + "-" + p2(d.getUTCMonth() + 1) + "-" + p2(d.getUTCDate()) + " " +
+        p2(d.getUTCHours()) + ":" + p2(d.getUTCMinutes()) + ":" + p2(d.getUTCSeconds());
+    }
+    if (typeof v === "string") {
+      const s = v.trim();
+      if (/^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}/.test(s) && !/(Z|[+-]\d{2}:?\d{2})$/i.test(s)) return s.replace("T", " ").slice(0, 19);
+      const d = new Date(s);
+      if (!isNaN(d.getTime())) return wallString_(d);
+    }
+    return "";
   }
 
   // Port of Code.gs round2_
@@ -1050,6 +1069,7 @@
           description: String(data[i][3] || ""),
           method: String(data[i][4] || ""),
           amount: Number(data[i][5]) || 0,
+          loggedAt: loggedAtWall_(data[i][7]),
           receipt: String(data[i][9] || "").trim()
         });
       }
@@ -4872,7 +4892,8 @@
         const accepted = new Set(res.accepted || []);
         batch.filter(q => accepted.has(q.id)).forEach(q => justSaved.push({ t: Date.now(), r: {
           row: null, pending: false, id: q.id, date: q.date, category: q.category, expenseItem: q.expenseItem,
-          description: descOf(q), method: q.method, amount: Number(q.amount), receipt: q.receiptFileId || "" } }));
+          description: descOf(q), method: q.method, amount: Number(q.amount), loggedAt: loggedAtWall_(q.loggedAt),
+          receipt: q.receiptFileId || "" } }));
         queue = queue.filter(q => !accepted.has(q.id));
         (res.rejected || []).forEach(rj => {
           const q = queue.find(x => x.id === rj.id);
@@ -5147,7 +5168,8 @@
       .filter(q => !q.error && inWin(q.date))
       .map(q => ({
         row: null, pending: true, id: q.id, date: q.date, category: q.category, expenseItem: q.expenseItem,
-        description: descOf(q), method: q.method, amount: Number(q.amount), receipt: q.receiptFileId || ""
+        description: descOf(q), method: q.method, amount: Number(q.amount), loggedAt: loggedAtWall_(q.loggedAt),
+        receipt: q.receiptFileId || ""
       }));
     const saved = justSaved.filter(j => inWin(j.r.date)).map(j => j.r);
     const all = dash.rows.concat(saved, pending);
@@ -5490,8 +5512,19 @@
         const hay = [r.date, r.category, r.expenseItem, descOf(r), r.method, r.amount.toFixed(2)].join(" | ").toLowerCase();
         return terms.every(t => hay.indexOf(t) !== -1);
       });
-    const list = (scope === "today" ? matching.filter(r => r.date === today) : matching)
-      .sort((a, b) => b.date.localeCompare(a.date));
+    // Newest day first; within a day the newest logged entry first (Logged At desc, then Sheet row desc).
+    const entrySort_ = (a, b) => {
+      const dc = b.date.localeCompare(a.date);
+      if (dc) return dc;
+      const ta = a.loggedAt || "", tb = b.loggedAt || "";
+      if (ta && tb && ta !== tb) return tb.localeCompare(ta);
+      const ra = a.row == null ? Infinity : a.row;
+      const rb = b.row == null ? Infinity : b.row;
+      if (ra !== rb) return rb - ra;
+      if (ta !== tb) return ta ? -1 : 1;
+      return 0;
+    };
+    const list = (scope === "today" ? matching.filter(r => r.date === today) : matching).sort(entrySort_);
     const sum = list.filter(r => !isTransfer(r) && !isIncome(r)).reduce((s, r) => s + r.amount, 0);
 
     seg.hidden = !includesToday;

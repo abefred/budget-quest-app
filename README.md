@@ -291,6 +291,14 @@ in the OAuth client, and real `drive.file` visibility rules in a user's Drive. T
 credentials should be done by you once after deploying.
 
 ## Version notes
+### v1.27.0 – Newest entries first within a day
+- Dashboard → Entries still sorts newest day first, and within the same date now shows the newest logged
+  entry at the top: `getExpensesInRange` (Google and Apps Script) returns `loggedAt` from column H, the
+  client normalizes it to sheet wall-clock time (serial numbers, Date objects, ISO strings or text), and the
+  list sorts by date desc, then Logged At desc, then Sheet row desc (pending/just-synced local entries rank
+  newest when timestamps match). Older cached rows without `loggedAt` fall back to row order, so the newest
+  appended row is still first. Service worker cache bumped to `bq-v1.27.0`.
+
 ### v1.26.2 – Add another needs an amount first
 - **Add another** on the Log form no longer stacks a new page when the current entry has no amount yet (e.g.
   after only picking a category); it stays put and shows "Enter an amount before adding another" (or "This
