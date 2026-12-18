@@ -154,10 +154,12 @@
     if (currentMode() !== "google") return;
     const bar = $("reauthBar");
     if (bar) bar.hidden = false;
+    try { renderHints_(); } catch (e) {}
   }
   function hideReauth() {
     const bar = $("reauthBar");
     if (bar) bar.hidden = true;
+    try { renderHints_(); } catch (e) {}
   }
   function clearDashCache() {
     try { localStorage.removeItem(K.dash); } catch (e) {}
@@ -259,6 +261,23 @@
   const SETTINGS_STALE_MSG = "Settings were changed on another device. Reload them and try again.";
 
   // --- Value helpers (Sheets API values <-> Apps Script getValues() values) ---
+
+  // One display format for dates everywhere: 18 Dec 2026 (storage stays yyyy-MM-dd).
+  const MON_ = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  function fmtDMY(iso) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso || "");
+    return m ? (+m[3]) + " " + MON_[+m[2] - 1] + " " + m[1] : (iso || "");
+  }
+
+  // Loan / account / reference numbers: show only the last 4 digits (e.g. "Car loan 1234567890" -> "Car loan •••• 7890").
+  const maskNo = t => String(t == null ? "" : t).replace(/\d[\d -]{5,}\d/g, m => {
+    const d = m.replace(/\D/g, "");
+    return d.length >= 8 && !/^\d{4}-\d{2}-\d{2}$/.test(m) ? "•••• " + d.slice(-4) : m; // 8+ digits; leave dates alone
+  });
+
+  // Native date inputs show the phone's locale format; keep the real input (for the picker) but show our format.
+  function setDateInput(inp, iso) { inp.value = iso || ""; const t = inp.parentNode.querySelector(".dc-text"); if (t) t.textContent = iso ? fmtDMY(iso) : "Pick date"; }
+  function bindDateChip(inp) { const sync = () => setDateInput(inp, inp.value); inp.addEventListener("input", sync); inp.addEventListener("change", sync); sync(); }
 
   // Port of Code.gs fmt_ (yyyy-MM-dd in the spreadsheet's time zone; only that pattern is used).
   function fmt_(d, f) {
@@ -530,7 +549,10 @@
     const isTransferRow = r => !!(itemMap[r.item] && (itemMap[r.item].type === "Transfer" || itemMap[r.item].type === "Income"));
     // ignore future-dated entries, transfers and income (neither is spending, no XP)
     const rows = allRows.filter(r => r.date <= todayStr && !isTransferRow(r));
-    const bills = st.items.filter(i => i.type === "Fixed" || i.type === "Variable");
+    // A bill only counts once it has an amount; Fixed/Variable items still at RM 0.00 are listed as "Set amount".
+    const allBills = st.items.filter(i => i.type === "Fixed" || i.type === "Variable");
+    const bills = allBills.filter(i => i.budget > 0);
+    const unsetBills = allBills.filter(i => !(i.budget > 0)).map(i => ({ item: i.item, category: i.category }));
 
     const startStr = st.startStr;
     const eligible = rows.filter(r => r.date >= startStr);
@@ -650,7 +672,8 @@
         total: bills.length,
         chestEarned: chestEarnedThisMonth,
         chestXp: XP.MONTH_CHEST,
-        items: billItems
+        items: billItems,
+        unset: unsetBills
       },
       plan: {
         income: st.income,
@@ -1345,9 +1368,9 @@
   // or you sign out. It expires after ~1 hour and the browser token model has no refresh token, so:
   //   - while the token is valid, requests just use it (including right after a page refresh)
   //   - once it has expired, API calls fail with code "reauth" and the UI shows a "Sign in again"
-  //     button; a tap (user gesture) opens the interactive popup. We never call the silent
-  //     prompt: "none" request automatically — without a tap the browser blocks that popup and
-  //     shows a "Pop-up blocked" bar. Offline-queue entries stay in bq.queue and flush automatically
+  //     button; a tap (user gesture) opens the interactive popup. Before showing that button we
+  //     try ONE quiet prompt: "none" refresh (5 s timeout, at most once a minute); if the browser
+  //     blocks it we simply fall back to the button. Offline-queue entries stay in bq.queue and flush automatically
   //     after re-auth.
   const GTOKEN_KEY = "bq.gtoken";
   const gAuth = {
@@ -1444,8 +1467,31 @@
     // so the UI asks for a tap on "Sign in again" (never opens a popup on its own).
     async getToken() {
       if (this.valid()) return this.token.accessToken;
+      // Try one quiet refresh first (works when the user is still signed in to Google and already
+      // granted access). If the browser blocks it or it times out, fall through to "Sign in again".
+      if (await this.silentRefresh()) return this.token.accessToken;
       this.clear();
       throw new ApiError("Google sign-in expired.", "reauth");
+    },
+    silentRefresh() {
+      if (this.silentTried && Date.now() - this.silentTried < 60000) return Promise.resolve(false); // at most once a minute
+      this.silentTried = Date.now();
+      return new Promise(async resolve => {
+        let settled = false;
+        const finish = ok => { if (!settled) { settled = true; clearTimeout(timer); this.resolvePending = null; resolve(ok); } };
+        const timer = setTimeout(() => finish(false), 5000);
+        try {
+          const client = await this.ensureClient();
+          this.resolvePending = resp => {
+            if (resp && resp.access_token) {
+              this.token = { accessToken: resp.access_token, expiresAt: Date.now() + (Number(resp.expires_in) || 3600) * 1000 };
+              this.persist();
+              finish(true);
+            } else finish(false);
+          };
+          client.requestAccessToken({ prompt: "none" });
+        } catch (e) { finish(false); }
+      });
     },
     // Interactive sign-in: only called from click handlers.
     async signIn() {
@@ -3085,9 +3131,16 @@
 
   // The three tiles: the two most-logged categories, plus either the last pick from "More"
   // or the third most-logged. Fresh installs fall back to Settings order.
+  // Everyday categories (Food, Transport...) before bills (Housing, Loans...) until real usage reorders them.
+  function catsEverydayFirst_() {
+    const types = (opts && opts.types) || {};
+    const rank = c => ((c.items || []).some(i => types[i] === "Everyday") ? 0 : 1);
+    return (opts.categories || []).map((c, i) => ({ c: c, i: i })).sort((a, b) => rank(a.c) - rank(b.c) || a.i - b.i).map(x => x.c);
+  }
+
   function gridCats() {
     if (!opts || !opts.categories) return [];
-    const prime = opts.categories.map(c => c.name).filter(n => !isTransferCat(n) && !isIncomeCat(n));
+    const prime = catsEverydayFirst_().map(c => c.name).filter(n => !isTransferCat(n) && !isIncomeCat(n));
     const order = {};
     prime.forEach((n, i) => { order[n] = i; });
     const sorted = prime.slice().sort((a, b) => (catCount[b] || 0) - (catCount[a] || 0) || order[a] - order[b]);
@@ -3289,7 +3342,7 @@
   function openMoreSheet(card) {
     sheetCard = card;
     const cur = card.querySelector(".f-cat").value;
-    $("catSheetList").innerHTML = (opts.categories || []).filter(c => !isIncomeCat(c.name)).map(c =>
+    $("catSheetList").innerHTML = catsEverydayFirst_().filter(c => !isIncomeCat(c.name)).map(c =>
       `<button type="button" class="sheet-cat${c.name === cur ? " on" : ""}" data-cat="${esc(c.name)}">` +
       `<span class="ci">${catIcon(c.name)}</span><span>${esc(c.name)}</span></button>`
     ).join("");
@@ -3306,8 +3359,7 @@
     if (iso === todayISO()) return "Today ▾";
     const y = new Date(); y.setDate(y.getDate() - 1);
     if (iso === toISO(y)) return "Yesterday ▾";
-    const d = new Date(iso + "T00:00:00");
-    return (isNaN(d.getTime()) ? iso : d.toLocaleDateString("en-MY", { day: "numeric", month: "short" })) + " ▾";
+    return fmtDMY(iso) + " ▾";
   }
 
   // ======================= receipt images (Google mode, online-only) =======================
@@ -3739,13 +3791,13 @@
         <input type="file" accept="image/*" capture="environment" class="f-receipt-scan" hidden>
         <input type="file" accept="image/*" class="f-receipt-gallery" hidden>
         <div class="receipt-empty">
-          <button type="button" class="btn soft" data-receipt-pick="scan">🧾 Scan receipt</button>
-          <button type="button" class="btn soft" data-receipt-pick="gallery">🖼️ Scan from gallery</button>
+          <button type="button" class="btn soft" data-receipt-pick="scan">📷 Take photo</button>
+          <button type="button" class="btn soft" data-receipt-pick="gallery">🖼️ From gallery</button>
         </div>
         <div class="receipt-preview" hidden>
           <img class="receipt-thumb" alt="Receipt preview">
           <div class="receipt-actions">
-            <button type="button" class="link-btn" data-receipt-pick="scan">🧾 Rescan</button>
+            <button type="button" class="link-btn" data-receipt-pick="scan">📷 Retake</button>
             <button type="button" class="link-btn" data-receipt-pick="gallery">🖼️ Gallery</button>
             <button type="button" class="link-btn danger receipt-remove">Remove</button>
           </div>
@@ -4263,15 +4315,15 @@
   const monthName = x => fmtD(x, { month: "long", year: "numeric" });
   const monthShort = x => fmtD(x, { month: "short" });
   function rangeText(x, y) {
-    const dm = z => fmtD(z, { day: "numeric", month: "short" });
+    const dm = z => fmtDMY(z);
     if (x === y) return dm(x);
     return x.slice(0, 7) === y.slice(0, 7) ? (+x.slice(8, 10)) + "–" + dm(y) : dm(x) + " – " + dm(y);
   }
-  const fmtDelta = n => (n < 0 ? "−" : "+") + rm(Math.abs(n));
+  const fmtDelta = n => (n < 0 ? "−" : "+") + rmv(Math.abs(n));
   const fmtPct = p => (p < 0 ? "−" : "+") + Math.abs(p).toFixed(1) + "%";
 
   // ---------- what the Dashboard is showing ----------
-  let view = Object.assign({ mode: "month", scope: "everyday", basis: "todate", cs: "", ce: "" }, load(K.view, {}));
+  let view = Object.assign({ mode: "month", scope: "everyday", basis: "full", cs: "", ce: "" }, load(K.view, {}));
   view.anchor = todayISO();
   const saveView = () => save(K.view, { mode: view.mode, scope: view.scope, basis: view.basis, cs: view.cs, ce: view.ce });
   const hasTypes = () => !!(opts && opts.types && Object.keys(opts.types).length);
@@ -4315,10 +4367,9 @@
       P.fullLabel = "Full month";
       P.curLegend = toDate ? rangeText(curEff.start, curEff.end) : fmtD(cur.start, { month: "short", year: "numeric" });
       P.prevLegend = toDate ? rangeText(prevEff.start, prevEff.end) : fmtD(prev.start, { month: "short", year: "numeric" });
-      P.sub = toDate ? P.curLegend + " vs " + P.prevLegend : "vs " + P.prevName;
+      P.sub = toDate ? P.curLegend + " vs " + P.prevLegend : "vs " + rangeText(prev.start, prev.end);
     } else {
-      const yr = fmtD(cur.end, { year: "numeric" });
-      P.title = rangeText(cur.start, cur.end) + ", " + yr;
+            P.title = rangeText(cur.start, cur.end);
       P.vsShort = mode === "week" ? "last week" : "prev. period";
       P.prevName = mode === "week" ? "the previous week" : "the previous period";
       P.fullLabel = "Full week";
@@ -4454,17 +4505,17 @@
   function txRowHtml(r, noDate) {
     const desc = descOf(r);
     const editable = !r.pending && r.row != null;
-    const meta = (noDate ? "" : esc(r.date) + " • ") + (isTransfer(r) ? "↔ Transfer (not counted)" : isIncome(r) ? "💵 Income" : esc(r.category)) + (r.method ? " (" + esc(r.method) + ")" : "");
+    const meta = (noDate ? "" : esc(fmtDMY(r.date)) + " • ") + (isTransfer(r) ? "↔ Transfer (not counted)" : isIncome(r) ? "💵 Income" : esc(r.category)) + (r.method ? " (" + esc(r.method) + ")" : "");
     const receiptBtn = receiptMode() && r.receipt ? ` <button type="button" class="receipt-pill" data-receipt="${esc(r.receipt)}" aria-label="View receipt" title="View receipt">📷</button>` : "";
     return `
       <div class="tx-item ${r.pending ? "is-pending" : ""} ${isTransfer(r) ? "is-transfer" : ""}"${editable ? ` data-edit="${Number(r.row)}" role="button" tabindex="0"` : ""}>
         <div class="tx-main">
-          <div class="tx-title">${esc(r.expenseItem)}${receiptBtn}</div>
+          <div class="tx-title">${esc(maskNo(r.expenseItem))}${receiptBtn}</div>
           <div class="tx-meta">${meta}</div>
-          ${desc ? `<div class="tx-remark">"${esc(desc)}"</div>` : ""}
+          ${desc ? `<div class="tx-remark">"${esc(maskNo(desc))}"</div>` : ""}
         </div>
         <div class="tx-right">
-          <div class="tx-amt">${rm(r.amount)}</div>
+          <div class="tx-amt">${rmv(r.amount)}</div>
           ${r.pending ? '<span class="tag-pending">⏳ waiting to sync</span>'
             : (editable ? '' : '<span class="tag-saved">✓ saved</span>')}
         </div>
@@ -4492,8 +4543,8 @@
       const k = view.cs + "|" + view.ce;
       if (k !== customInputsFor) { // only when the applied range changes; never mid-edit
         customInputsFor = k;
-        $("startDate").value = view.cs;
-        $("endDate").value = view.ce;
+        setDateInput($("startDate"), view.cs);
+        setDateInput($("endDate"), view.ce);
       }
     } else {
       customInputsFor = ""; // re-entering Custom refills the inputs from the applied range
@@ -4533,7 +4584,7 @@
     const cur = currentRows.filter(counts), prv = prevRows.filter(counts);
     const curTotal = sumOf(cur), prevTotal = sumOf(prv);
     const nTransfer = currentRows.filter(isTransfer).length;
-    $("totalAmount").textContent = rm(curTotal);
+    $("totalAmount").textContent = rmv(curTotal);
     $("txCount").textContent = cur.length + " transaction(s)" + (nTransfer ? " · " + nTransfer + " transfer(s) not counted" : "");
 
     if (prevTotal > 0) {
@@ -4548,7 +4599,7 @@
     const skipped = currentRows.filter(r => !isTransfer(r) && !isIncome(r) && !inScope(r));
     if (skipped.length) {
       excl.hidden = false;
-      excl.innerHTML = "Excluded: bills &amp; periodic payments · " + esc(rm(sumOf(skipped))) + " (" + skipped.length + ")" +
+      excl.innerHTML = "Excluded: bills &amp; periodic payments · " + esc(rmv(sumOf(skipped))) + " (" + skipped.length + ")" +
         ' <button type="button" class="link-btn" data-showall="1">Show all</button>';
     } else if (!hasTypes() && opts) {
       excl.hidden = false;
@@ -4730,8 +4781,8 @@
       return `
         <div class="cat-row${i.other ? " static" : ""}${i.c === activeCat ? " active" : ""}"${i.other ? "" : ` data-cat="${esc(i.c)}"`}>
           <div class="cat-top"><span class="cat-name">${esc(i.other ? "Other (" + i.n + ")" : i.c)}</span>${delta}</div>
-          <div class="cmp-line cur"><div class="bar-bg cmp-track"><div class="cmp-bar cur" style="width:${(i.cur / max) * 100}%"></div></div><span class="cmp-amt">${rm(i.cur)}</span></div>
-          ${hasPrev ? `<div class="cmp-line prev"><div class="bar-bg cmp-track"><div class="cmp-bar prev" style="width:${(i.prev / max) * 100}%"></div></div><span class="cmp-amt">${rm(i.prev)}</span></div>` : ""}
+          <div class="cmp-line cur"><div class="bar-bg cmp-track"><div class="cmp-bar cur" style="width:${(i.cur / max) * 100}%"></div></div><span class="cmp-amt">${rmv(i.cur)}</span></div>
+          ${hasPrev ? `<div class="cmp-line prev"><div class="bar-bg cmp-track"><div class="cmp-bar prev" style="width:${(i.prev / max) * 100}%"></div></div><span class="cmp-amt">${rmv(i.prev)}</span></div>` : ""}
         </div>`;
     }).join("");
 
@@ -4743,7 +4794,7 @@
     else {
       const driver = items.filter(i => (d < 0 ? i.cur - i.prev < 0 : i.cur - i.prev > 0))
         .sort((a, b) => Math.abs(b.cur - b.prev) - Math.abs(a.cur - a.prev))[0];
-      text = "Spend is " + (d < 0 ? "down " : "up ") + rm(Math.abs(d)) + (P.toDate ? " so far" : "") +
+      text = "Spend is " + (d < 0 ? "down " : "up ") + rmv(Math.abs(d)) + (P.toDate ? " so far" : "") +
         (driver ? ", driven by " + (d < 0 ? "lower " : "higher ") + driver.c + " (" + fmtDelta(driver.cur - driver.prev) + ")." : ".");
     }
     insight.hidden = false;
@@ -4789,11 +4840,11 @@
     });
 
     if (filtered) {
-      info.innerHTML = `Showing ${list.length} of ${base.length} in ${esc(P.title)} · ${rm(sum)}<a href="#" data-clear="1">Clear</a>`;
+      info.innerHTML = `Showing ${list.length} of ${base.length} in ${esc(P.title)} · ${rmv(sum)}<a href="#" data-clear="1">Clear</a>`;
     } else if (scope === "today") {
-      info.textContent = `${list.length} ${list.length === 1 ? "entry" : "entries"} today · ${rm(sum)}`;
+      info.textContent = `${list.length} ${list.length === 1 ? "entry" : "entries"} today · ${rmv(sum)}`;
     } else {
-      info.textContent = `All ${list.length} ${list.length === 1 ? "entry" : "entries"} in ${P.title} · ${rm(sum)}`;
+      info.textContent = `All ${list.length} ${list.length === 1 ? "entry" : "entries"} in ${P.title} · ${rmv(sum)}`;
     }
 
     if (!list.length) {
@@ -4814,7 +4865,7 @@
     });
     const yesterday = D.add(today, -1);
     const dayLabel = d => d === today ? "Today" : d === yesterday ? "Yesterday"
-      : fmtD(d, d.slice(0, 4) === today.slice(0, 4) ? { weekday: "short", day: "numeric", month: "short" } : { day: "numeric", month: "short", year: "numeric" });
+      : fmtD(d, { weekday: "short" }) + ", " + fmtDMY(d);
     listBox.innerHTML = groups.map((g, idx) => {
       const open = Object.prototype.hasOwnProperty.call(dayState, g.date) ? dayState[g.date] : (filtered || idx === 0);
       const gSum = g.rows.filter(r => !isTransfer(r) && !isIncome(r)).reduce((s, r) => s + r.amount, 0);
@@ -4822,7 +4873,7 @@
         <section class="tx-day">
           <button type="button" class="tx-day-head" data-day-toggle="${esc(g.date)}" aria-expanded="${open}">
             <span class="tx-day-name">${esc(dayLabel(g.date))}</span>
-            <span class="tx-day-meta">${g.rows.length} ${g.rows.length === 1 ? "entry" : "entries"} · ${rm(gSum)}</span>
+            <span class="tx-day-meta">${g.rows.length} ${g.rows.length === 1 ? "entry" : "entries"} · ${rmv(gSum)}</span>
             <span class="tx-day-chev" aria-hidden="true">▾</span>
           </button>
           <div class="tx-day-body"${open ? "" : " hidden"}>${g.rows.map(r => txRowHtml(r, true)).join("")}</div>
@@ -4872,7 +4923,7 @@
     { tab: "game", el: "progressHint", ids: ["due_window", "keep_streak", "quiet_day", "first_log"] }
   ];
 
-  // Show up to two ranked hints per view, with a shared per-hint cooldown that resets when the
+  // Show the single top-ranked hint per view, with a shared per-hint cooldown that resets when the
   // underlying state changes. Setup/sync blockers (severity 1-2) stay visible until resolved.
   function renderHints_() {
     const g = game;
@@ -4887,7 +4938,10 @@
       if (!el) return;
       const view = el.closest(".view");
       const visible = tab === v.tab && !(view && view.hidden);
-      const list = base.filter(h => h && h.id && h.text && (!v.ids || v.ids.indexOf(h.id) !== -1));
+      const reauthUp = !!($("reauthBar") && !$("reauthBar").hidden);
+      const settingUp = base.some(h => h && h.id === "setup_bills"); // still setting up: no streak/tagging nudges
+      const NUDGES = ["first_log", "keep_streak", "quiet_day", "desc_blank"];
+      const list = reauthUp ? [] : base.filter(h => h && h.id && h.text && (!v.ids || v.ids.indexOf(h.id) !== -1) && !(settingUp && NUDGES.indexOf(h.id) !== -1));
       list.sort((a, b) => (a.severity || 9) - (b.severity || 9));
       const active = [];
       list.forEach(h => {
@@ -4897,7 +4951,7 @@
         if (st && st.state === state && today < st.until && st.shownOn !== today) return;
         active.push({ h: h, cd: cd });
       });
-      const show = active.slice(0, 2);
+      const show = active.slice(0, 1); // one banner at a time
       if (visible) {
         show.forEach(item => {
           const h = item.h;
@@ -4952,11 +5006,17 @@
     const b = g.bills;
     $("billsMonth").textContent = monthName(b.month + "-01");
     const billsBar = $("billsBar"), billsEmpty = $("billsEmpty"), chest = $("chestNote");
+    const unsetHtml = (b.unset || []).map(i => `
+          <div class="bill-row">
+            <div><div class="bill-name">⬜ ${esc(maskNo(i.item))}</div><div class="bill-meta">${esc(i.category)} · not tracked yet</div></div>
+            <button type="button" class="btn small" data-setbill="1">Set amount</button>
+          </div>`).join("");
     if (!b.total) {
-      $("billsCount").textContent = "No monthly bills yet.";
+      $("billsCount").textContent = (b.unset || []).length ? "Set an amount to start tracking a bill." : "No monthly bills yet.";
       billsBar.hidden = true;
       billsEmpty.hidden = false;
-      $("billsList").innerHTML = "";
+      $("billsList").innerHTML = unsetHtml;
+      billsBar.hidden = !unsetHtml;
       $("billsFill").style.width = "0%";
       chest.hidden = true;
     } else {
@@ -4975,10 +5035,10 @@
         if (i.status === "due-soon") meta += " · due soon";
         return `
           <div class="bill-row ${i.status === "overdue" ? "bill-overdue" : ""}">
-            <div><div class="bill-name">${icon[i.status]} ${esc(i.item)}</div><div class="bill-meta">${esc(meta)}</div></div>
-            <div class="bill-amt">${i.paid > 0 ? rm(i.paid) : "~" + rm(i.budget)}</div>
+            <div><div class="bill-name">${icon[i.status]} ${esc(maskNo(i.item))}</div><div class="bill-meta">${esc(meta)}</div></div>
+            <div class="bill-amt">${i.paid > 0 ? rmv(i.paid) : "~" + rmv(i.budget)}</div>
           </div>`;
-      }).join("");
+      }).join("") + unsetHtml;
 
       chest.hidden = false;
       chest.className = "chest" + (b.chestEarned ? " got" : "");
@@ -4991,7 +5051,7 @@
       $("planCard").hidden = false;
       $("planGrid").innerHTML = `
         <div><div class="p-val">${rmv(g.plan.income)}</div><div class="p-lab">Net income</div></div>
-        <div><div class="p-val">${rm(g.plan.plannedOutflow)}</div><div class="p-lab">Planned outflow</div></div>
+        <div><div class="p-val">${rmv(g.plan.plannedOutflow)}</div><div class="p-lab">Planned outflow</div></div>
         <div><div class="p-val">${rmv(g.plan.plannedSurplus)}</div><div class="p-lab">Planned surplus</div></div>`;
     } else {
       $("planCard").hidden = true;
@@ -5143,7 +5203,7 @@
     }
     res.rows.forEach(r => { rowIndex[r.row] = r; });
     const more = res.truncated ? ` · showing the latest ${res.rows.length}` : "";
-    box.innerHTML = `<div class="search-sum">${res.total} match${res.total === 1 ? "" : "es"} · ${rm(res.sum)}${more}</div>` +
+    box.innerHTML = `<div class="search-sum">${res.total} match${res.total === 1 ? "" : "es"} · ${rmv(res.sum)}${more}</div>` +
       res.rows.map(r => txRowHtml(r)).join("");
   }
 
@@ -5153,6 +5213,7 @@
   const viewerReceipt = { url: "", seq: 0 };
 
   function renderEditReceipt() {
+    try { refreshEditSave(); } catch (e) {}
     const field = $("e-receiptField");
     if (!field) return;
     if (!receiptMode() || !editReceipt) { field.hidden = true; return; }
@@ -5281,9 +5342,25 @@
     el.textContent = text || "";
   }
 
+  // Save stays disabled until something changed; leaving with unsaved changes asks first.
+  let editBase = "", editIsBusy = false, discardArmed = false;
+  const editSig = () => [$("e-date").value, $("e-cat").value, $("e-item").value, $("e-amt").value, $("e-desc").value, $("e-method").value].join("\u0001");
+  const editDirty = () => !!editing && (editSig() !== editBase || !!(editReceipt && (editReceipt.blob || editReceipt.removed)));
+  function refreshEditSave() { $("saveEditBtn").disabled = editIsBusy || !editDirty(); }
+  function requestCloseEdit() {
+    if (editDirty() && !discardArmed) {
+      discardArmed = true;
+      $("cancelEditBtn").textContent = "Discard changes";
+      editMsg("You have unsaved changes. Tap Discard changes to leave without saving.");
+      return;
+    }
+    closeEdit();
+  }
+
   function editBusy(busy) {
-    $("saveEditBtn").disabled = busy;
+    editIsBusy = busy;
     $("delBtn").disabled = busy;
+    refreshEditSave();
   }
 
   function resetDelete() {
@@ -5298,7 +5375,7 @@
     if (!r || !opts) return;
     if (offline()) { toast("📴 Editing needs a connection", { ms: 3000 }); return; }
     editing = r;
-    $("e-date").value = r.date;
+    setDateInput($("e-date"), r.date);
     $("e-amt").value = Number(r.amount).toFixed(2);
     $("e-desc").value = descOf(r);
     fillSelect($("e-cat"), opts.categories.map(c => c.name), r.category);
@@ -5313,12 +5390,17 @@
     if (editReceipt && r.receipt) loadEditReceiptPreview(r.receipt);
     editMsg("");
     resetDelete();
+    editBase = editSig();
+    discardArmed = false;
+    $("cancelEditBtn").textContent = "Cancel";
     editBusy(false);
     $("editModal").hidden = false;
   }
 
   function closeEdit() {
     editing = null;
+    discardArmed = false;
+    $("cancelEditBtn").textContent = "Cancel";
     if (editReceipt) {
       if (editReceipt.url) URL.revokeObjectURL(editReceipt.url);
       if (editReceipt.previewUrl) URL.revokeObjectURL(editReceipt.previewUrl);
@@ -5430,19 +5512,39 @@
       b.classList.add("armed");
       return;
     }
+    if (pendingDelete) await pendingDelete.flush(); // sheet rows shift, so settle the previous delete first
     const target = editing, snap = snapshotDash();
     closeEdit();
     const removeFn = () => null; removeFn.removes = true;
     patchRowsLocal(target.row, removeFn);
     document.querySelectorAll('#searchResults [data-edit="' + Number(target.row) + '"]').forEach(el => el.remove());
     renderDashboard();
-    toast("🗑 Deleted", { ms: 1800 });
-    try {
-      const res = await api("deleteExpense", { row: target.row, original: originalOf(target) });
-      if (!res.ok) throw new ApiError(res.message || "Delete refused", "server");
-      afterEdit();
-    } catch (e) { failEdit(snap, "delete that entry", e); if ($("searchInput").value.trim().length >= 2) runSearch(); }
+    // The entry disappears now, but the sheet is only touched after 5 s so "Undo" is a true undo.
+    const job = { done: false, timer: 0 };
+    job.flush = async () => {
+      if (job.done) return;
+      job.done = true; clearTimeout(job.timer);
+      if (pendingDelete === job) pendingDelete = null;
+      try {
+        const res = await api("deleteExpense", { row: target.row, original: originalOf(target) });
+        if (!res.ok) throw new ApiError(res.message || "Delete refused", "server");
+        afterEdit();
+      } catch (e) { failEdit(snap, "delete that entry", e); if ($("searchInput").value.trim().length >= 2) runSearch(); }
+    };
+    pendingDelete = job;
+    job.timer = setTimeout(job.flush, 5000);
+    toast('🗑 Deleted <button type="button" class="toast-undo" id="undoDelBtn">Undo</button>', { ms: 5000 });
+    $("undoDelBtn").addEventListener("click", () => {
+      if (job.done) return;
+      job.done = true; clearTimeout(job.timer);
+      if (pendingDelete === job) pendingDelete = null;
+      restoreDash(snap);
+      toast("↩️ Entry restored", { ms: 2000 });
+      if ($("searchInput").value.trim().length >= 2) runSearch();
+    });
   }
+  let pendingDelete = null;
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden" && pendingDelete) pendingDelete.flush(); });
 
   // ======================= wiring =======================
   function disconnect() {
@@ -5624,6 +5726,12 @@
     });
     $("syncBtn").addEventListener("click", () => flushQueue(true));
 
+    ["startDate", "endDate", "e-date"].forEach(id => bindDateChip($(id)));
+    // Custom range applies itself as soon as both dates are valid (no Apply button to forget).
+    ["startDate", "endDate"].forEach(id => $(id).addEventListener("change", () => {
+      const x = $("startDate").value, y = $("endDate").value;
+      if (x && y && x <= y && (x !== view.cs || y !== view.ce)) applyCustom();
+    }));
     $("periodSeg").addEventListener("click", e => { const b = e.target.closest("[data-mode]"); if (b) setMode(b.dataset.mode); });
     $("dashPrev").addEventListener("click", () => shiftPeriod(-1));
     $("dashNext").addEventListener("click", () => shiftPeriod(1));
@@ -5720,8 +5828,10 @@
     $("e-cat").addEventListener("change", e => fillItems(e.target.value, ""));
     $("saveEditBtn").addEventListener("click", saveEdit);
     $("delBtn").addEventListener("click", deleteEntry);
-    $("cancelEditBtn").addEventListener("click", closeEdit);
-    $("editModal").addEventListener("click", e => { if (e.target.id === "editModal") closeEdit(); });
+    $("cancelEditBtn").addEventListener("click", requestCloseEdit);
+    $("editModal").addEventListener("input", refreshEditSave);
+    $("editModal").addEventListener("change", refreshEditSave);
+    $("editModal").addEventListener("click", e => { if (e.target.id === "editModal") requestCloseEdit(); });
 
     // Receipt picker inside the Edit modal + full-screen viewer.
     const pickEditReceipt = which => {
@@ -5782,6 +5892,7 @@
     });
 
     // Bills & items editor (opened from Progress and from Settings)
+    $("billsList").addEventListener("click", e => { if (e.target.closest("[data-setbill]")) openItemsEditor("game", false); });
     $("editBillsBtn").addEventListener("click", () => openItemsEditor("game", false));
     $("addBillsBtn").addEventListener("click", () => openItemsEditor("game", true));
     $("settingsItemsBtn").addEventListener("click", () => openItemsEditor("settings", false));

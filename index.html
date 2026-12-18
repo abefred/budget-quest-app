@@ -126,9 +126,9 @@
             <button id="dashNext" type="button" class="icon-btn plain" aria-label="Next period">›</button>
           </div>
           <div class="date-controls" id="customRange" hidden>
-            <div><label for="startDate">From</label><input type="date" id="startDate"></div>
-            <div><label for="endDate">To</label><input type="date" id="endDate"></div>
-            <button id="applyBtn" type="button" class="btn primary">Apply</button>
+            <div><label for="startDate">From</label><label class="date-chip wide"><span class="dc-text"></span><input type="date" id="startDate"></label></div>
+            <div><label for="endDate">To</label><label class="date-chip wide"><span class="dc-text"></span><input type="date" id="endDate"></label></div>
+            <button id="applyBtn" type="button" class="btn primary" hidden>Apply</button>
           </div>
           <div class="opt-row" id="scopeRow" hidden>
             <button type="button" class="chip" data-scope="everyday">Everyday spending</button>
@@ -327,7 +327,7 @@
         </div>
         <div class="card">
           <div class="search-row">
-            <input type="search" class="field" id="searchInput" placeholder="Search all entries (e.g. flight, airasia, dec 2026)" autocomplete="off">
+            <input type="search" class="field" id="searchInput" placeholder="Search all entries" autocomplete="off">
             <button id="searchGoBtn" type="button" class="btn primary">Search</button>
           </div>
           <div id="searchResults"></div>
@@ -359,7 +359,7 @@
     <div class="modal" id="editModal" hidden>
       <div class="modal-box">
         <h3>Edit entry</h3>
-        <div class="f"><label for="e-date">Date</label><input type="date" id="e-date"></div>
+        <div class="f"><label for="e-date">Date</label><label class="date-chip wide"><span class="dc-text"></span><input type="date" id="e-date"></label></div>
         <div class="f"><label for="e-cat">Category</label><select id="e-cat"></select></div>
         <div class="f"><label for="e-item">Expense Item</label><select id="e-item"></select></div>
         <div class="f"><label for="e-amt">Amount (RM)</label><input type="text" inputmode="decimal" autocomplete="off" class="money" id="e-amt"></div>
@@ -377,7 +377,7 @@
             <img id="e-receiptImg" class="receipt-thumb" alt="Receipt preview">
             <div class="receipt-actions">
               <button type="button" class="link-btn" id="e-receiptView">🔍 View</button>
-              <button type="button" class="link-btn" id="e-receiptCameraBtn2">📷 Camera</button>
+              <button type="button" class="link-btn" id="e-receiptCameraBtn2">📷 Retake</button>
               <button type="button" class="link-btn" id="e-receiptGalleryBtn2">🖼️ Gallery</button>
               <button type="button" class="link-btn danger" id="e-receiptRemove">Remove</button>
             </div>

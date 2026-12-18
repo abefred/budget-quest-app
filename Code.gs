@@ -743,7 +743,10 @@ function computeGame_(allRows, st, todayStr) {
   const isTransfer = r => !!(itemMap[r.item] && (itemMap[r.item].type === "Transfer" || itemMap[r.item].type === "Income"));
   // ignore future-dated entries, transfers and income (neither is spending, no XP)
   const rows = allRows.filter(r => r.date <= todayStr && !isTransfer(r));
-  const bills = st.items.filter(i => i.type === "Fixed" || i.type === "Variable");
+  // A bill only counts once it has an amount; Fixed/Variable items still at RM 0.00 are listed as "Set amount".
+  const allBills = st.items.filter(i => i.type === "Fixed" || i.type === "Variable");
+  const bills = allBills.filter(i => i.budget > 0);
+  const unsetBills = allBills.filter(i => !(i.budget > 0)).map(i => ({ item: i.item, category: i.category }));
 
   const startStr = st.startStr;
   const eligible = rows.filter(r => r.date >= startStr);
@@ -863,7 +866,8 @@ function computeGame_(allRows, st, todayStr) {
       total: bills.length,
       chestEarned: chestEarnedThisMonth,
       chestXp: XP.MONTH_CHEST,
-      items: billItems
+      items: billItems,
+      unset: unsetBills
     },
     plan: {
       income: st.income,
