@@ -1,7 +1,7 @@
 "use strict";
 /*! Budget Quest · © 2026 Abe Luther · MIT License */
 (function () {
-  const APP_VERSION = "1.19.0";
+  const APP_VERSION = "1.19.1";
   // Public OAuth Client ID for Google mode (safe to ship in client-side code — there is NO client secret).
   // Read from config.js (gitignored, see config.example.js) so the real client id is not in the repo;
   // falls back to the placeholder, which keeps Google mode disabled with a friendly message.
@@ -3408,13 +3408,15 @@
         logger: m => { if (ocrProgressCb) ocrProgressCb(m); },
         errorHandler: err => console.warn("OCR worker error", err)
       });
+      await worker.setParameters({ tessedit_pageseg_mode: "6", preserve_interword_spaces: "1" });
       ocrWorker = worker;
       return worker;
     })().catch(err => { ocrWorkerPromise = null; throw err; });
     return ocrWorkerPromise;
   }
 
-  // Grayscale + contrast stretch, keeps the OCR image light enough for phones.
+  // Grayscale + bright-paper threshold: faded thermal receipts read much better as crisp black on white.
+  // The threshold is 90% of the paper brightness (90th percentile), so dim/shadowed photos adapt too.
   function preprocessOcrImage(blob) {
     return new Promise(resolve => {
       const url = URL.createObjectURL(blob);
@@ -3422,7 +3424,7 @@
       img.onload = () => {
         try {
           const w = img.naturalWidth || img.width, h = img.naturalHeight || img.height;
-          const scale = Math.min(1, 1800 / Math.max(w, h));
+          const scale = Math.min(1, 1600 / Math.max(w, h));
           const cw = Math.max(1, Math.round(w * scale)), ch = Math.max(1, Math.round(h * scale));
           const cv = document.createElement("canvas");
           cv.width = cw; cv.height = ch;
@@ -3436,18 +3438,15 @@
             const g = Math.max(0, Math.min(255, Math.round(0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2])));
             gray[p] = g; hist[g]++;
           }
-          let lo = 0, hi = 255, acc = 0;
-          for (let i = 0; i < 256; i++) { acc += hist[i]; if (acc > n * 0.02) { lo = i; break; } }
-          acc = 0;
-          for (let i = 255; i >= 0; i--) { acc += hist[i]; if (acc > n * 0.02) { hi = i; break; } }
-          if (hi <= lo) { lo = 0; hi = 255; }
-          const span = hi - lo || 1;
+          let p90 = 255, acc = 0;
+          for (let i = 0; i < 256; i++) { acc += hist[i]; if (acc >= n * 0.9) { p90 = i; break; } }
+          const threshold = Math.max(40, Math.min(235, Math.round(p90 * 0.90)));
           for (let i = 0, p = 0; i < d.length; i += 4, p++) {
-            const v = Math.max(0, Math.min(255, Math.round((gray[p] - lo) * 255 / span)));
+            const v = gray[p] < threshold ? 0 : 255;
             d[i] = d[i + 1] = d[i + 2] = v; d[i + 3] = 255;
           }
           ctx.putImageData(image, 0, 0);
-          cv.toBlob(out => { URL.revokeObjectURL(url); resolve(out || blob); }, "image/jpeg", 0.85);
+          cv.toBlob(out => { URL.revokeObjectURL(url); resolve(out || blob); }, "image/png");
         } catch (e) { URL.revokeObjectURL(url); resolve(blob); }
       };
       img.onerror = () => { URL.revokeObjectURL(url); resolve(blob); };
@@ -3482,7 +3481,8 @@
 
   // Parses Tesseract text into the Log fields. Pure + deterministic so it can be unit tested.
   function parseMoneyToken(tok) {
-    let s = String(tok || "").replace(/\s/g, "").replace(/^(RM|MYR)/i, "");
+    let s = String(tok || "").replace(/\s/g, "").replace(/^(RM|MYR|RH|RN)/i, "");
+    s = s.toUpperCase().replace(/O/g, "0").replace(/[IL]/g, "1").replace(/S/g, "5").replace(/B/g, "8");
     s = s.replace(/,(?=\d{3}(?:\D|$))/g, ""); // thousands separators
     s = s.replace(/,/g, ".");
     const parts = s.split(".");
@@ -3494,7 +3494,8 @@
   function parseReceiptText(text, todayStr) {
     const raw = String(text || "");
     const lines = raw.split(/\r?\n/).map(l => l.replace(/[|]/g, " ").replace(/\s+/g, " ").trim()).filter(Boolean);
-    const moneyRe = /(?:RM|MYR)?\s*(\d{1,3}(?:,\d{3})+(?:[.,]\d{2})|\d+(?:[.,]\d{2}))(?![\d/.])/gi;
+    // Tolerant of OCR noise: RH/RN for RM, O for 0, spaced decimals ("30. 70"), commas as decimals.
+    const moneyRe = /(?<![A-Za-z0-9])(?:RM|MYR|RH|RN)?\s*(?=[0-9OolISB.,]*\d)((?:[0-9OolISB]{1,3}(?:,[0-9OolISB]{3})+|[0-9OolISB]{1,6})\s*[.,]\s*[0-9OolISB]{2})(?![\w/]|\.\d)/gi;
     const amountsIn = line => {
       const out = [];
       let m;
@@ -3505,15 +3506,26 @@
       }
       return out;
     };
-    const strongRe = /(grand\s*total|total\s*due|amount\s*due|amount\s*payable|balance\s*due|jumlah\s*(?:besar|bayaran|harga)?|net\s*total|nett)\b/i;
-    const weakRe = /(?:^|[^a-z])total\b/i;
-    const skipRe = /(sub\s*-?\s*total|tax|gst|sst|service\s*charge|discount|rounding|change|cash|tender|paid|refund|saving|deposit|member|points)/i;
+    const skipTotalLine = /(change|cash|tender|paid|rounding|discount|refund|saving|deposit|member|point)/i;
+    const skipTaxTotal = /\b(total\s+(?:tax|gst|sst|qty|quantity|item|items|discount)|(?:tax|gst|sst)\s+total)\b/i;
+    const nonTotalLine = /(sub\s*-?\s*total|tax|gst|sst|service\s*charge|discount|rounding|change|cash|tender|paid|refund|saving|deposit|member|point|total)/i;
+    const cashishLine = /(change|cash|tender|paid|rounding|tax|gst|sst|discount|refund|saving|deposit|member|point)/i;
 
-    // Amount: prefer TOTAL / GRAND TOTAL / JUMLAH / AMOUNT DUE lines; fall back to largest amount.
+    const allEntries = [];
+    lines.forEach((line, i) => amountsIn(line).forEach(v => allEntries.push({ val: v, idx: i, line: line })));
+    let maxItem = 0;
+    allEntries.forEach(e => { if (!nonTotalLine.test(e.line)) maxItem = Math.max(maxItem, e.val); });
+
+    // Amount: prefer GRAND TOTAL / NET TOTAL / JUMLAH / AMOUNT DUE; plain TOTAL next; skip subtotal/tax/cash.
     const totalCands = [];
     lines.forEach((line, i) => {
-      const strong = strongRe.test(line);
-      const weak = !strong && weakRe.test(line) && !skipRe.test(line);
+      const norm = line.toUpperCase().replace(/[^A-Z0-9]+/g, " ").trim();
+      const compact = norm.replace(/ /g, "");
+      const isSub = /SUB\s*T[O0]T[A-Z]{2}/.test(norm) || /SUBTOTAL/.test(compact);
+      const hasTotal = /T[O0]T[A-Z]{2}/.test(compact);
+      const strong = !isSub && (/GRANDT[O0]T[A-Z]{2}/.test(compact) || /NETT[O0]T[A-Z]{2}/.test(compact) ||
+        /\bNETT?\b/.test(norm) || /JUMLAH/.test(compact) || /AMOUNTDUE|AMOUNTPAYABLE|BALANCEDUE|TOTALDUE|TOTALBAYAR/.test(compact));
+      const weak = !strong && !isSub && hasTotal && !skipTotalLine.test(line) && !skipTaxTotal.test(line);
       if (!strong && !weak) return;
       let vals = amountsIn(line);
       if (!vals.length && i + 1 < lines.length) vals = amountsIn(lines[i + 1]);
@@ -3523,13 +3535,21 @@
     if (totalCands.length) {
       totalCands.sort((a, b) => b.score - a.score || b.idx - a.idx);
       amount = totalCands[0].val;
-    } else {
-      const fallback = [];
-      lines.forEach((line, i) => {
-        if (skipRe.test(line) && !/total/i.test(line)) return;
-        if (/\b(19|20)\d{2}\b/.test(line) && /\d[\/\-.]\d/.test(line)) return; // likely a date line
-        amountsIn(line).forEach(v => fallback.push({ val: v, idx: i }));
-      });
+    }
+    // A "total" that is less than a single item was probably misread (e.g. 30.70 -> 0.70).
+    // Look at the other plausible amounts (subtotal/cash excluded) and take the most repeated / largest.
+    if (amount != null && maxItem > 0 && amount < maxItem) {
+      const cands = allEntries.filter(e => !cashishLine.test(e.line) && e.val >= maxItem);
+      if (cands.length) {
+        const freq = {};
+        cands.forEach(e => { const k = e.val.toFixed(2); freq[k] = (freq[k] || 0) + 1; });
+        const ranked = Object.keys(freq).map(k => ({ val: parseFloat(k), n: freq[k] })).sort((a, b) => b.n - a.n || b.val - a.val);
+        amount = ranked[0].val;
+      }
+    }
+    if (amount == null) {
+      const fallback = allEntries.filter(e => !cashishLine.test(e.line) &&
+        !(/\b(19|20)\d{2}\b/.test(e.line) && /\d[\/\-.]\d/.test(e.line)));
       if (fallback.length) {
         fallback.sort((a, b) => b.val - a.val);
         amount = fallback[0].val;
@@ -3579,7 +3599,8 @@
       if (skipMerchant.test(line)) continue;
       const letters = (line.match(/[A-Za-z]/g) || []).length;
       if (letters < 2) continue;
-      if (letters / line.replace(/\s/g, "").length < 0.5) continue;
+      if (letters / line.replace(/\s/g, "").length < 0.65) continue;
+      if (/[A-Za-z][^A-Za-z]*\d/.test(line)) continue; // digits after letters look like item/price lines
       const clean = line.replace(/^[^A-Za-z0-9]+|[^A-Za-z0-9).&'-]+$/g, "").trim();
       if (clean.length >= 2) { merchant = clean.slice(0, 60); break; }
     }
@@ -3686,19 +3707,16 @@
       </div>
       <div class="receipt-field" hidden>
         <label>Receipt <span class="hint">(saved to your Google Drive)</span></label>
-        <input type="file" accept="image/*" capture="environment" class="f-receipt-camera" hidden>
         <input type="file" accept="image/*" capture="environment" class="f-receipt-scan" hidden>
         <input type="file" accept="image/*" class="f-receipt-gallery" hidden>
         <div class="receipt-empty">
           <button type="button" class="btn soft" data-receipt-pick="scan">🧾 Scan receipt</button>
-          <button type="button" class="btn soft" data-receipt-pick="camera">📷 Take photo</button>
-          <button type="button" class="btn soft" data-receipt-pick="gallery">🖼️ From gallery</button>
+          <button type="button" class="btn soft" data-receipt-pick="gallery">🖼️ Scan from gallery</button>
         </div>
         <div class="receipt-preview" hidden>
           <img class="receipt-thumb" alt="Receipt preview">
           <div class="receipt-actions">
-            <button type="button" class="link-btn" data-receipt-pick="scan">🧾 Scan</button>
-            <button type="button" class="link-btn" data-receipt-pick="camera">📷 Camera</button>
+            <button type="button" class="link-btn" data-receipt-pick="scan">🧾 Rescan</button>
             <button type="button" class="link-btn" data-receipt-pick="gallery">🖼️ Gallery</button>
             <button type="button" class="link-btn danger receipt-remove">Remove</button>
           </div>
@@ -3723,33 +3741,22 @@
     });
 
     // Receipt picker (Google mode only; the field stays hidden in Apps Script mode).
-    const receiptCam = card.querySelector(".f-receipt-camera");
     const receiptScan = card.querySelector(".f-receipt-scan");
     const receiptGallery = card.querySelector(".f-receipt-gallery");
     const pickReceipt = which => {
       if (offline()) { card._receiptError = "Receipts need a connection."; refreshCardReceipt_(card); return; }
       if (card._receiptBusy || card._scanStatus) return;
-      const inp = which === "scan" ? receiptScan : which === "camera" ? receiptCam : receiptGallery;
+      const inp = which === "scan" ? receiptScan : receiptGallery;
       inp.value = "";
       inp.click();
     };
     card.querySelectorAll("[data-receipt-pick]").forEach(b => b.addEventListener("click", () => pickReceipt(b.dataset.receiptPick)));
     card.querySelector(".receipt-remove").addEventListener("click", () => clearCardReceipt(card));
-    receiptCam.addEventListener("change", () => {
-      const file = receiptCam.files && receiptCam.files[0];
-      receiptCam.value = "";
-      if (file) setCardReceiptFile(card, file);
-    });
-    receiptGallery.addEventListener("change", () => {
-      const file = receiptGallery.files && receiptGallery.files[0];
-      receiptGallery.value = "";
-      if (file) setCardReceiptFile(card, file);
-    });
-    receiptScan.addEventListener("change", () => {
-      const file = receiptScan.files && receiptScan.files[0];
-      receiptScan.value = "";
+    [receiptScan, receiptGallery].forEach(inp => inp.addEventListener("change", () => {
+      const file = inp.files && inp.files[0];
+      inp.value = "";
       if (file) scanCardReceipt(card, file);
-    });
+    }));
     refreshCardReceipt_(card);
 
     // Start blank except for the remembered defaults (category, payment method, today's date).
@@ -3800,7 +3807,10 @@
   }
 
   function resetForm() {
-    pageCards().forEach(c => { if (c._receipt && c._receipt.url) URL.revokeObjectURL(c._receipt.url); });
+    pageCards().forEach(c => {
+      c._scanSeq = (c._scanSeq || 0) + 1; // ignore any OCR result that arrives after the form resets
+      if (c._receipt && c._receipt.url) URL.revokeObjectURL(c._receipt.url);
+    });
     $("rowsContainer").innerHTML = "";
     pageIdx = 0;
     addRow(todayISO());

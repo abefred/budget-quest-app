@@ -291,6 +291,18 @@ in the OAuth client, and real `drive.file` visibility rules in a user's Drive. T
 credentials should be done by you once after deploying.
 
 ## Version notes
+### v1.19.1 – Better receipt OCR and gallery scanning
+- Receipt area now offers **🧾 Scan receipt** (camera) and **🖼️ Scan from gallery**; both compress, attach
+  and run OCR automatically (replacing the separate photo-only buttons). Rescan / Gallery / Remove stay
+  available on the preview.
+- OCR preprocessing switched from contrast-stretch to a **bright-paper threshold** (90% of the 90th
+  percentile luminance) and Tesseract runs in single-block mode (`PSM 6`), which reads faded thermal receipts
+  much better (tested against a real 99 Speed Mart receipt: NET TOTAL RM 30.70 now reads cleanly).
+- Total parser is more tolerant of OCR noise (RH/RN for RM, O/0/I/1/S/5/B/8 confusions, spaced decimals
+  like `30. 70`) and sanity-checks a misread total against item amounts; merchant extraction rejects noisy
+  item/price lines.
+- Service worker cache bumped to `bq-v1.19.1`.
+
 ### v1.19.0 – On-device receipt scan (OCR)
 - Log card **🧾 Scan receipt** button (Google mode, online): opens the camera, compresses the photo,
   attaches it as the receipt, then runs **Tesseract.js 7** locally in the browser (vendored under `ocr/`,
