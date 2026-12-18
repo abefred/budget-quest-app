@@ -1,7 +1,7 @@
 "use strict";
 /*! Budget Quest · © 2026 Abe Luther · MIT License */
 (function () {
-  const APP_VERSION = "1.21.2";
+  const APP_VERSION = "1.21.3";
   // Public OAuth Client ID for Google mode (safe to ship in client-side code — there is NO client secret).
   // Read from config.js (gitignored, see config.example.js) so the real client id is not in the repo;
   // falls back to the placeholder, which keeps Google mode disabled with a friendly message.
@@ -2202,7 +2202,6 @@
       requestAnimationFrame(() => requestAnimationFrame(() => {
         if (attempt === authAttempt) hideAuthOverlay();
       }));
-      toast(info.created ? "✅ Created 'Budget Quest' in your Drive" : "✅ Connected to 'Budget Quest' in your Drive", { ms: 5000 });
     } catch (e) {
       cfg = prev;
       if (attempt !== authAttempt) return;

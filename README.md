@@ -69,7 +69,7 @@ OAuth client's **Authorised JavaScript origins** too, otherwise Google refuses t
      `Amount (RM)`, `Old Payee`, `Logged At`, `Entry ID`, `Receipt File ID`;
    - tab **Settings** — income `0`, game start date = today, 16 generic starter items (rent, utilities, groceries…, all
      budgets 0) and 6 generic payment methods. Edit them in **Bills & items**.
-   A one-line message confirms: *Created 'Budget Quest' in your Drive*, and the app opens on the Log tab.
+   The app opens on the Log tab; the top-bar status pill shows **✓ Synced** when the connection is live.
 4. The spreadsheet id is saved in this browser (`localStorage` `bq.cfg`). On the next visit the app opens
    that id. If the saved id is missing (new phone, cleared storage) or the file is gone, it looks the file up
    in Drive by the name **Budget Quest** plus the app-created property `app=budget-quest` instead of creating
@@ -291,6 +291,12 @@ in the OAuth client, and real `drive.file` visibility rules in a user's Drive. T
 credentials should be done by you once after deploying.
 
 ## Version notes
+### v1.21.3 – Cleaner Log screen
+- Removed the redundant “Connected to 'Budget Quest' in your Drive” / “Created 'Budget Quest' in your
+  Drive” toast after Google sign-in — the top-bar **✓ Synced** pill already shows connection status.
+- Removed the “Log expense” heading from the Log tab so the form starts higher and matches the
+  card-first layout of Dashboard/Progress. Service worker cache bumped to `bq-v1.21.3`.
+
 ### v1.21.2 – Smooth Google sign-in handoff
 - Google sign-in now shows a full-bleed, theme-matched overlay (logo, status, spinner) from the tap until
   the first Log frame has painted, covering the setup card while the Google popup/return and Drive/Sheets
