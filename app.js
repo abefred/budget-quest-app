@@ -1,7 +1,7 @@
 "use strict";
 /*! Budget Quest · © 2026 Abe Luther · MIT License */
 (function () {
-  const APP_VERSION = "1.21.1";
+  const APP_VERSION = "1.21.2";
   // Public OAuth Client ID for Google mode (safe to ship in client-side code — there is NO client secret).
   // Read from config.js (gitignored, see config.example.js) so the real client id is not in the repo;
   // falls back to the placeholder, which keeps Google mode disabled with a friendly message.
@@ -1369,6 +1369,12 @@
       } catch (e) { /* storage full or blocked */ }
     },
     clear() { this.token = null; this.persist(); },
+    cancelPending() {
+      const r = this.resolvePending;
+      this.resolvePending = null;
+      this.pending = null;
+      if (r) r({ error: "cancelled" });
+    },
     valid() { return !!(this.token && Date.now() < this.token.expiresAt - 30000); },
     loadScript() {
       if (document.getElementById("gisScript") || (window.google && window.google.accounts)) return;
@@ -2082,6 +2088,34 @@
   }
 
   // ======================= setup / connect =======================
+  let authAttempt = 0; // incremented when a pending Google sign-in is cancelled/superseded
+
+  function showAuthOverlay(text) {
+    $("authOverlayText").textContent = text || "Signing in with Google…";
+    $("authOverlayCancel").hidden = false;
+    $("authOverlay").hidden = false;
+  }
+  function setAuthOverlayPhase(text, canCancel) {
+    $("authOverlayText").textContent = text || "";
+    $("authOverlayCancel").hidden = !canCancel;
+  }
+  function hideAuthOverlay() { $("authOverlay").hidden = true; }
+
+  function cancelGoogleAuth() {
+    if ($("authOverlay").hidden) return;
+    authAttempt++;
+    gAuth.cancelPending();
+    gAuth.clear();
+    hideAuthOverlay();
+    const btn = $("googleSignInBtn");
+    btn.disabled = false;
+    btn.textContent = "Sign in with Google (easiest)";
+    const msg = $("setupMsg");
+    msg.hidden = false;
+    msg.className = "msg";
+    msg.textContent = "Sign-in cancelled.";
+  }
+
   function showSetup(message, canGoBack) {
     itemsEd = null; // leaving the app closes the Bills & items editor
     $("app").hidden = true;
@@ -2146,24 +2180,39 @@
     btn.disabled = true;
     btn.textContent = "Signing in…";
     say("");
+    const attempt = ++authAttempt;
     const prev = cfg, prevMode = prev && prev.mode;
+    showAuthOverlay("Signing in with Google…");
     try {
       await gAuth.signIn();
+      if (attempt !== authAttempt) return;
+      setAuthOverlayPhase("Opening your Budget Quest spreadsheet…", false);
       const info = await googleBackend.openOrCreate_();
+      if (attempt !== authAttempt) return;
       cfg = { mode: "google", spreadsheetId: info.spreadsheetId, tz: info.tz, createdAt: Date.now() };
       if (prevMode !== "google") clearDashCache();
       save(K.cfg, cfg);
+      setAuthOverlayPhase("Loading your Budget Quest data…", false);
       const data = await api("bootstrap", {}, 40000);
+      if (attempt !== authAttempt) return;
       applyBootstrap(data);
       hideReauth();
       startApp("log");
+      // Keep the full-screen surface until the first Log frame has painted.
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        if (attempt === authAttempt) hideAuthOverlay();
+      }));
       toast(info.created ? "✅ Created 'Budget Quest' in your Drive" : "✅ Connected to 'Budget Quest' in your Drive", { ms: 5000 });
     } catch (e) {
       cfg = prev;
+      if (attempt !== authAttempt) return;
+      hideAuthOverlay();
       say(friendlyError(e));
     } finally {
-      btn.disabled = false;
-      btn.textContent = "Sign in with Google (easiest)";
+      if (attempt === authAttempt) {
+        btn.disabled = false;
+        btn.textContent = "Sign in with Google (easiest)";
+      }
     }
   }
 
@@ -5420,6 +5469,7 @@
     $("setupBtn").addEventListener("click", connect);
     $("setupKey").addEventListener("keydown", e => { if (e.key === "Enter") connect(); });
     $("googleSignInBtn").addEventListener("click", connectGoogle);
+    $("authOverlayCancel").addEventListener("click", cancelGoogleAuth);
     $("appsChoiceBtn").addEventListener("click", () => {
       $("appsForm").hidden = false;
       $("appsAlt").hidden = true;

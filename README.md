@@ -291,6 +291,15 @@ in the OAuth client, and real `drive.file` visibility rules in a user's Drive. T
 credentials should be done by you once after deploying.
 
 ## Version notes
+### v1.21.2 – Smooth Google sign-in handoff
+- Google sign-in now shows a full-bleed, theme-matched overlay (logo, status, spinner) from the tap until
+  the first Log frame has painted, covering the setup card while the Google popup/return and Drive/Sheets
+  bootstrap run. Status updates through "Opening your Budget Quest spreadsheet…" and "Loading your Budget
+  Quest data…"; a **Cancel** control (during the Google step) aborts cleanly and ignores late callbacks.
+- Setup/auth view uses `min-height: 100dvh` (with `100vh` fallback), horizontal clipping and
+  `env(safe-area-inset-*)` padding; `html/body` also clip horizontal overflow to avoid edge gaps during
+  Android browser dismissal. Service worker cache bumped to `bq-v1.21.2`.
+
 ### v1.21.1 – OCR scan prompt and stop control
 - Tapping **🧾 Scan receipt** / **🖼️ Scan from gallery** now opens a confirmation dialog explaining that
   OCR runs on-device, the photo stays private, and that the first scan downloads ~36 MB and can take up to
