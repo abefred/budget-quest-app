@@ -313,13 +313,15 @@ html.reorder-drag body { cursor: grabbing; }
 .tx-item.is-pending { opacity: 0.75; }
 .tx-item[data-edit] { cursor: pointer; align-items: center; margin: 0 -6px; padding: 10px 6px; border-radius: 8px; }
 .tx-item[data-edit]:active { background: var(--soft); }
+.tx-item.has-receipt { border-left: 3px solid var(--accent); padding-left: 8px; }
+.tx-item[data-edit].has-receipt { padding-left: 8px; }
 .tx-main { flex: 1; min-width: 0; }
 .chev { font-size: 22px; color: var(--muted); line-height: 1; padding-left: 2px; }
 .tx-title { font-weight: 700; font-size: 15px; }
 .tx-title.has-time { font-weight: 400; }
 .tx-time { color: var(--text); font-weight: 700; font-size: 14px; font-variant-numeric: tabular-nums; }
 .tx-meta { font-size: 13px; color: var(--muted); margin-top: 2px; }
-.tx-remark { font-size: 13px; font-style: italic; margin-top: 2px; }
+.tx-remark { font-size: 13px; font-style: italic; margin-top: 2px; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; text-overflow: ellipsis; word-break: break-word; }
 .tx-right { text-align: right; }
 .tx-amt { font-weight: 700; font-size: 15px; white-space: nowrap; }
 .empty .link-btn { color: var(--head); padding: 6px 0 0; }

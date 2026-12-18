@@ -291,6 +291,12 @@ in the OAuth client, and real `drive.file` visibility rules in a user's Drive. T
 credentials should be done by you once after deploying.
 
 ## Version notes
+### v1.27.4 – Tidy entry rows
+- Entry descriptions are clamped to two lines with an ellipsis (full text remains in the edit modal / hover
+  title) so long notes no longer push row heights around.
+- Entries with a receipt photo get a subtle accent left border, tying them to the **With receipt** filter.
+  Service worker cache bumped to `bq-v1.27.4`.
+
 ### v1.27.3 – Diary-style weight tweak
 - Today's title line now puts the time in bold (primary text, 14px) with the item name in regular weight, so
   the timestamp reads first like a diary entry; category/meta line stays regular muted. Service worker cache
