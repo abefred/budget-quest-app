@@ -1,7 +1,7 @@
 "use strict";
 /*! Budget Quest · © 2026 Abe Luther · MIT License */
 (function () {
-  const APP_VERSION = "1.27.4";
+  const APP_VERSION = "1.27.5";
   // Public OAuth Client ID for Google mode (safe to ship in client-side code — there is NO client secret).
   // Read from config.js (gitignored, see config.example.js) so the real client id is not in the repo;
   // falls back to the placeholder, which keeps Google mode disabled with a friendly message.
@@ -5194,11 +5194,22 @@
     return h + ":" + m[2] + " " + ap;
   }
 
+  function loggedWhenShort_(wall, entryDate) {
+    const t = timeShort_(wall);
+    if (!t) return "";
+    const s = String(wall || "");
+    if (s.slice(0, 10) === entryDate) return t;
+    const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s);
+    if (!m) return t;
+    const sameYear = m[1] === String(entryDate || "").slice(0, 4);
+    return (+m[3]) + " " + MON_[+m[2] - 1] + (sameYear ? "" : " " + m[1]) + " " + t;
+  }
+
   function txRowHtml(r, noDate) {
     const desc = descOf(r);
     const editable = !r.pending && r.row != null;
-    // Today's grouped entries show the save time (only when logged on the entry's own date).
-    const loggedTime = noDate && r.date === todayISO() && r.loggedAt && String(r.loggedAt).slice(0, 10) === r.date ? timeShort_(r.loggedAt) : "";
+    // Day-grouped entries read like a diary: save time before the item name (backdated entries show their logged date too).
+    const loggedTime = noDate && r.loggedAt ? loggedWhenShort_(r.loggedAt, r.date) : "";
     const meta = (noDate ? "" : esc(fmtDMY(r.date)) + " • ") + (isTransfer(r) ? "↔ Transfer (not counted)" : isIncome(r) ? "💵 Income" : esc(r.category)) + (r.method ? " (" + esc(r.method) + ")" : "");
     const hasReceipt = !!(receiptMode() && r.receipt);
     const receiptBtn = hasReceipt ? ` <button type="button" class="receipt-pill" data-receipt="${esc(r.receipt)}" aria-label="View receipt" title="View receipt">📷</button>` : "";

@@ -291,6 +291,12 @@ in the OAuth client, and real `drive.file` visibility rules in a user's Drive. T
 credentials should be done by you once after deploying.
 
 ## Version notes
+### v1.27.5 – Diary-style time on every day group
+- All day groups in Dashboard → Entries (not just Today) now show the save time in bold before the item name,
+  so past days read like a diary/vacation log. Entries logged on a different date than the entry date show
+  their logged date too (e.g. `19 Dec 9:41 PM`). Legacy rows without Logged At keep the plain bold title.
+  Service worker cache bumped to `bq-v1.27.5`.
+
 ### v1.27.4 – Tidy entry rows
 - Entry descriptions are clamped to two lines with an ellipsis (full text remains in the edit modal / hover
   title) so long notes no longer push row heights around.
