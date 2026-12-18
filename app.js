@@ -1,7 +1,7 @@
 "use strict";
 /*! Budget Quest · © 2026 Abe Luther · MIT License */
 (function () {
-  const APP_VERSION = "1.20.0";
+  const APP_VERSION = "1.21.0";
   // Public OAuth Client ID for Google mode (safe to ship in client-side code — there is NO client secret).
   // Read from config.js (gitignored, see config.example.js) so the real client id is not in the repo;
   // falls back to the placeholder, which keeps Google mode disabled with a friendly message.
@@ -3377,101 +3377,67 @@
     });
   }
 
-  // ======================= on-device receipt OCR (Tesseract.js, vendored in ocr/) =======================
-  let ocrScriptPromise = null, ocrWorkerPromise = null, ocrWorker = null, ocrProgressCb = null;
+  // ======================= on-device receipt OCR (PP-OCRv4 via ONNX Runtime Web, in ocr/ppocr/) =======================
+  let ocrScriptPromise = null, ppOcrPromise = null, ppOcr = null;
   let ocrChain = Promise.resolve();
 
-  function loadOcrScript() {
-    if (window.Tesseract) return Promise.resolve(window.Tesseract);
+  function loadPpOcrScript() {
+    if (window.PPOCR) return Promise.resolve(window.PPOCR);
     if (ocrScriptPromise) return ocrScriptPromise;
     ocrScriptPromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = new URL("ocr/tesseract.min.js", location.href).href;
+      s.src = new URL("ocr/ppocr/ppocr.bundle.js", location.href).href;
       s.async = true;
-      s.onload = () => window.Tesseract ? resolve(window.Tesseract) : reject(new Error("OCR library unavailable."));
+      s.onload = () => window.PPOCR ? resolve(window.PPOCR) : reject(new Error("OCR library unavailable."));
       s.onerror = () => { ocrScriptPromise = null; reject(new Error("Couldn't load the OCR engine. Check your connection and try again.")); };
       document.head.appendChild(s);
     });
     return ocrScriptPromise;
   }
 
-  function getOcrWorker() {
-    if (ocrWorker) return Promise.resolve(ocrWorker);
-    if (ocrWorkerPromise) return ocrWorkerPromise;
-    ocrWorkerPromise = (async () => {
-      const T = await loadOcrScript();
-      const base = new URL("ocr/", location.href).href;
-      const worker = await T.createWorker("eng", 1, {
-        workerPath: base + "worker.min.js",
-        corePath: base,
-        langPath: base,
-        logger: m => { if (ocrProgressCb) ocrProgressCb(m); },
-        errorHandler: err => console.warn("OCR worker error", err)
+  function getPpOcr() {
+    if (ppOcr) return Promise.resolve(ppOcr);
+    if (ppOcrPromise) return ppOcrPromise;
+    ppOcrPromise = (async () => {
+      const PP = await loadPpOcrScript();
+      const base = new URL("ocr/ppocr/", location.href).href;
+      const ort = PP.ort;
+      if (ort && ort.env && ort.env.wasm) {
+        ort.env.wasm.wasmPaths = base + "ort/";
+        ort.env.wasm.numThreads = 1;
+        ort.env.wasm.proxy = false;
+      }
+      const ocr = await PP.Ocr.create({
+        models: {
+          detectionPath: base + "models/ch_PP-OCRv4_det_infer.onnx",
+          recognitionPath: base + "models/ch_PP-OCRv4_rec_infer.onnx",
+          dictionaryPath: base + "ppocr_keys_v1.txt"
+        }
       });
-      await worker.setParameters({ tessedit_pageseg_mode: "6", preserve_interword_spaces: "1" });
-      ocrWorker = worker;
-      return worker;
-    })().catch(err => { ocrWorkerPromise = null; throw err; });
-    return ocrWorkerPromise;
+      ppOcr = ocr;
+      return ocr;
+    })().catch(err => { ppOcrPromise = null; throw err; });
+    return ppOcrPromise;
   }
 
-  // Grayscale + bright-paper threshold: faded thermal receipts read much better as crisp black on white.
-  // The threshold is 90% of the paper brightness (90th percentile), so dim/shadowed photos adapt too.
-  function preprocessOcrImage(blob) {
-    return new Promise(resolve => {
-      const url = URL.createObjectURL(blob);
-      const img = new Image();
-      img.onload = () => {
-        try {
-          const w = img.naturalWidth || img.width, h = img.naturalHeight || img.height;
-          const scale = Math.min(1, 1600 / Math.max(w, h));
-          const cw = Math.max(1, Math.round(w * scale)), ch = Math.max(1, Math.round(h * scale));
-          const cv = document.createElement("canvas");
-          cv.width = cw; cv.height = ch;
-          const ctx = cv.getContext("2d");
-          if (!ctx) { URL.revokeObjectURL(url); resolve(blob); return; }
-          ctx.drawImage(img, 0, 0, cw, ch);
-          const image = ctx.getImageData(0, 0, cw, ch);
-          const d = image.data, n = cw * ch;
-          const gray = new Uint8Array(n), hist = new Uint32Array(256);
-          for (let i = 0, p = 0; i < d.length; i += 4, p++) {
-            const g = Math.max(0, Math.min(255, Math.round(0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2])));
-            gray[p] = g; hist[g]++;
-          }
-          let p90 = 255, acc = 0;
-          for (let i = 0; i < 256; i++) { acc += hist[i]; if (acc >= n * 0.9) { p90 = i; break; } }
-          const threshold = Math.max(40, Math.min(235, Math.round(p90 * 0.90)));
-          for (let i = 0, p = 0; i < d.length; i += 4, p++) {
-            const v = gray[p] < threshold ? 0 : 255;
-            d[i] = d[i + 1] = d[i + 2] = v; d[i + 3] = 255;
-          }
-          ctx.putImageData(image, 0, 0);
-          cv.toBlob(out => { URL.revokeObjectURL(url); resolve(out || blob); }, "image/png");
-        } catch (e) { URL.revokeObjectURL(url); resolve(blob); }
-      };
-      img.onerror = () => { URL.revokeObjectURL(url); resolve(blob); };
-      img.src = url;
-    });
-  }
-
+  // Runs PP-OCR detection + recognition on the compressed receipt image (on-device, in WASM).
+  // Returns the recognized lines joined with newlines; progress has coarse stages only.
   function runReceiptOcr(blob, onProgress) {
     const job = async () => {
-      const worker = await getOcrWorker();
-      const image = await preprocessOcrImage(blob);
-      ocrProgressCb = m => {
-        if (!onProgress || !m) return;
-        if (m.status === "recognizing text") {
-          const pct = Math.round((m.progress || 0) * 100);
-          onProgress(pct, "Reading receipt… " + pct + "%");
-        } else if (m.status && /loading|initializing/i.test(m.status)) {
-          onProgress(null, "Preparing OCR engine…");
-        }
-      };
+      if (onProgress) onProgress(null, "Preparing OCR engine…");
+      const ocr = await getPpOcr();
+      if (onProgress) onProgress(null, "Reading receipt…");
+      await new Promise(r => setTimeout(r, 40)); // let the status note paint before the OCR work starts
+      const url = URL.createObjectURL(blob);
       try {
-        const res = await worker.recognize(image);
-        return (res && res.data && res.data.text) || "";
+        const res = await ocr.detect(url);
+        const texts = ((res && res.texts) || []).map(t => ({
+          text: String((t && t.text) || "").replace(/\s+/g, " ").trim(),
+          conf: typeof (t && t.mean) === "number" ? t.mean : (typeof (t && t.score) === "number" ? t.score : 1)
+        })).filter(x => x.text);
+        return { text: texts.map(x => x.text).join("\n"), confs: texts.map(x => x.conf) };
       } finally {
-        ocrProgressCb = null;
+        URL.revokeObjectURL(url);
       }
     };
     const p = ocrChain.then(job, job);
@@ -3479,7 +3445,7 @@
     return p;
   }
 
-  // Parses Tesseract text into the Log fields. Pure + deterministic so it can be unit tested.
+  // Parses OCR text into the Log fields. Pure + deterministic so it can be unit tested.
   function parseMoneyToken(tok) {
     let s = String(tok || "").replace(/\s/g, "").replace(/^(RM|MYR|RH|RN)/i, "");
     s = s.toUpperCase().replace(/O/g, "0").replace(/[IL]/g, "1").replace(/S/g, "5").replace(/B/g, "8");
@@ -3491,7 +3457,7 @@
     return isFinite(n) ? Math.round(n * 100) / 100 : null;
   }
 
-  function parseReceiptText(text, todayStr) {
+  function parseReceiptText(text, todayStr, confs) {
     const raw = String(text || "");
     const lines = raw.split(/\r?\n/).map(l => l.replace(/[|]/g, " ").replace(/\s+/g, " ").trim()).filter(Boolean);
     // Tolerant of OCR noise: RH/RN for RM, O for 0, spaced decimals ("30. 70"), commas as decimals.
@@ -3583,7 +3549,9 @@
     // Merchant: first plausible text line near the top.
     const skipMerchant = /(tax\s*invoice|invoice|receipt|resit|nota|bill|thank\s*you|welcome|cashier|server|table|order|date|time|tel|phone|fax|address|http|www\.|@|gst|sst|reg\.?\s*no|^\W*no\.?\s*\d|rm\s*\d|\d+[.,]\d{2}\b|\d{1,2}[\/\-.]\d{1,2}[\/\-.]\d{2,4}|total|jumlah|subtotal|cash|change)/i;
     let merchant = "";
-    for (const line of lines.slice(0, 10)) {
+    for (let li = 0; li < lines.slice(0, 10).length; li++) {
+      const line = lines[li];
+      if (confs && typeof confs[li] === "number" && confs[li] < 0.8) continue;
       if (line.length < 2 || line.length > 70) continue;
       if (skipMerchant.test(line)) continue;
       const letters = (line.match(/[A-Za-z]/g) || []).length;
@@ -3644,11 +3612,11 @@
       return runReceiptOcr(blob, (pct, status) => {
         if (card._scanSeq !== seq) return;
         if (status) { card._scanStatus = status; refreshCardReceipt_(card); }
-      }).then(text => ({ text: text }));
+      });
     }).then(res => {
       if (!res || card._scanSeq !== seq) return;
       card._scanStatus = "";
-      const parsed = parseReceiptText(res.text);
+      const parsed = parseReceiptText(res.text, null, res.confs);
       const filled = applyParsedReceipt(card, parsed);
       if (filled.length) card._receiptError = "Read from receipt: " + filled.join(", ") + " filled — check before saving.";
       else if (parsed.amount == null && !parsed.date && !parsed.merchant) card._receiptError = "Couldn't read the receipt — enter the details manually.";

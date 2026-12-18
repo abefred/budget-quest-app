@@ -291,6 +291,16 @@ in the OAuth client, and real `drive.file` visibility rules in a user's Drive. T
 credentials should be done by you once after deploying.
 
 ## Version notes
+### v1.21.0 – PP-OCRv4 on-device receipt scanning
+- Replaced Tesseract.js with **PP-OCRv4 (PaddleOCR)** running on-device via ONNX Runtime Web + OpenCV.js
+  (bundled in `ocr/ppocr/`, models `ch_PP-OCRv4_det/rec` and dictionary vendored). Much more accurate on
+  receipt photos: tested on the faded 99 Speed Mart receipt, it reads `NET TOTAL RH 30.70`, item lines and
+  the `08-12-26` date. Loaded lazily (~36 MB total on first scan, cached by the browser afterwards).
+- PP-OCR line confidences are passed to the parser; low-confidence noise lines are ignored for merchant
+  extraction. Existing amount/date/parser heuristics retained.
+- Removed the previous Tesseract assets and updated `ocr/README.md` + privacy policy attribution. Service
+  worker cache bumped to `bq-v1.21.0`.
+
 ### v1.20.0 – Filter entries with receipts
 - Dashboard **Entries** now has a **📷 With receipt** filter chip (Google mode). It shows only entries
   that have a receipt photo attached, searches across the selected period, works together with the text
