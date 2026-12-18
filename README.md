@@ -290,6 +290,49 @@ in the OAuth client, and real `drive.file` visibility rules in a user's Drive. T
 credentials should be done by you once after deploying.
 
 ## Version notes
+### v1.10.0 – Seasonal themes
+- Automatic **Christmas** (Dec 18–27) and **New Year** (Dec 28–Jan 3) themes: festive colours in light and
+  dark mode, a thin accent under the top bar, a small greeting banner on the Log tab (dismissible for the
+  day), and a short burst of snow or sparkles when you save a log, preview a theme or unlock a reward.
+- Settings → **Seasonal theme** switches between **Auto** (follows the phone's date), **Off**, **Christmas**
+  and **New Year**. Preferences are stored locally (`bq.season`, `bq.seasonX`); animations are skipped when
+  the device asks for reduced motion.
+- Service worker cache bumped to `bq-v1.10.0`.
+
+### v1.9.10 – Cents-first amount entry
+- The Log form amount field now shifts digits in from the right like a payment terminal: typing 1, 0, 5, 0
+  shows 0.01, 0.10, 1.05, 10.50; Backspace removes the last digit. Typing `.` or `,` switches that field to
+  normal decimal typing so `17.5` works as expected; pasted amounts are read as normal values.
+- Edit / budget / income fields keep the v1.9.9 text input with decimal keypad.
+- Service worker cache bumped to `bq-v1.9.10`.
+
+### v1.9.9 – Mobile money inputs and keyboard fixes
+- Money fields switched from `type="number"` to text inputs with `inputmode="decimal"`, because some phone
+  keyboards offer `,` as the decimal key and reject it in number inputs. `cleanMoney()` reads `.` or `,`
+  decimals, pasted amounts such as `1,050.00` or `RM 1.050,50`, and limits amounts to 2 decimals / 7 whole
+  digits with no leading zeros.
+- Focused fields scroll into view above the software keyboard and the sticky Save dock; tapping responds
+  immediately (`touch-action: manipulation`), overlays contain overscroll, and money fields use tabular digits.
+- Service worker cache bumped to `bq-v1.9.9`.
+
+### v1.9.8 – Income tracking and cash flow
+- New **Income** item type (starter items *Salary* and *Other Income*) added to `Code.gs` and `app.js`; the
+  v3 schema upgrade adds them to existing Settings tabs if none are present. Income is listed but never
+  counted as spending, XP or bills.
+- Log cards get an **Expense / Income** switch. Income pins the category to the Income category and shows
+  Income items.
+- Dashboard **Cash flow** card shows income received, expenses and net for the selected period; **Monthly
+  trends** charts the last four months of income vs expenses with month selection and short insights.
+- Setup and connection copy tightened; Progress XP line now reads "XP earned" with the start date as a tooltip.
+
+### v1.9.7 – Log nudges and Save guard
+- **Save** stays disabled until at least one entry has an amount above 0, showing *Enter an amount* rather
+  than *Save · RM 0.00*.
+- A single nudge above the Log cards covers the first log, keeping a streak, days since the last log, and
+  bills still to log after the 15th (`lastLogged` returned by `Code.gs`).
+- Setup and Settings wording simplified (Google sign-in as the main path, Apps Script as *Advanced*);
+  service worker cache bumped to `bq-v1.9.7`.
+
 ### v1.9.6 – Sign-out clears account caches
 - Sign out / Disconnect now also clears the remembered form defaults (`bq.last`, which can hold custom
   item and payment-method names such as card digits) and category counts (`bq.catCount`), in addition to
