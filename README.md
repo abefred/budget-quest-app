@@ -291,6 +291,11 @@ in the OAuth client, and real `drive.file` visibility rules in a user's Drive. T
 credentials should be done by you once after deploying.
 
 ## Version notes
+### v1.22.1 – Casual bill reminders
+- The due-date hint on Progress now speaks plainly: *"N bill(s) past due (names). Paid already? Log it so the
+  nagging stops."* or *"N bill(s) due soon (names). Paid? Log it before it turns into a nag."* Same wording in
+  `app.js` and `Code.gs`. `APP_VERSION` and service worker cache bumped to `1.22.1` / `bq-v1.22.1`.
+
 ### v1.21.3 – Cleaner Log screen
 - Removed the redundant “Connected to 'Budget Quest' in your Drive” / “Created 'Budget Quest' in your
   Drive” toast after Google sign-in — the top-bar **✓ Synced** pill already shows connection status.

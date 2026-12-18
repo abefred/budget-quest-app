@@ -708,8 +708,8 @@ function computeHints_(allRows, st, todayStr, ctx) {
     const overdue = dueSoon.filter(i => i.status === "overdue").length;
     const one = dueSoon.length === 1;
     const text = overdue === dueSoon.length
-      ? dueSoon.length + " recurring item" + (one ? "" : "s") + " past due (" + names + ")—log " + (one ? "it" : "them") + " once cleared."
-      : "Recurring items due around now (" + names + ")—log " + (one ? "it" : "them") + " once cleared.";
+      ? dueSoon.length + " bill" + (one ? "" : "s") + " past due (" + names + "). Paid already? Log " + (one ? "it" : "them") + " so the nagging stops."
+      : dueSoon.length + " bill" + (one ? "" : "s") + " due soon (" + names + "). Paid? Log " + (one ? "it" : "them") + " before it turns into a nag.";
     hints.push({
       id: "due_window", severity: 4, state: thisMonth + "|" + dueSoon.map(i => i.item).sort().join("|"), text: text
     });

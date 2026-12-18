@@ -1,7 +1,7 @@
 "use strict";
 /*! Budget Quest · © 2026 Abe Luther · MIT License */
 (function () {
-  const APP_VERSION = "1.21.3";
+  const APP_VERSION = "1.22.1";
   // Public OAuth Client ID for Google mode (safe to ship in client-side code — there is NO client secret).
   // Read from config.js (gitignored, see config.example.js) so the real client id is not in the repo;
   // falls back to the placeholder, which keeps Google mode disabled with a friendly message.
@@ -513,8 +513,8 @@
       const overdue = dueSoon.filter(i => i.status === "overdue").length;
       const one = dueSoon.length === 1;
       const text = overdue === dueSoon.length
-        ? dueSoon.length + " recurring item" + (one ? "" : "s") + " past due (" + names + ")—log " + (one ? "it" : "them") + " once cleared."
-        : "Recurring items due around now (" + names + ")—log " + (one ? "it" : "them") + " once cleared.";
+        ? dueSoon.length + " bill" + (one ? "" : "s") + " past due (" + names + "). Paid already? Log " + (one ? "it" : "them") + " so the nagging stops."
+        : dueSoon.length + " bill" + (one ? "" : "s") + " due soon (" + names + "). Paid? Log " + (one ? "it" : "them") + " before it turns into a nag.";
       hints.push({
         id: "due_window", severity: 4, state: thisMonth + "|" + dueSoon.map(i => i.item).sort().join("|"), text: text
       });
