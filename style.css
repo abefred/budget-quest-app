@@ -560,4 +560,5 @@ code { background: var(--soft); padding: 1px 5px; border-radius: 4px; font-size:
 
 /* live swipe between main tabs (views sit in a clipped relative track) */
 #views { position: relative; overflow-x: clip; }
+.view { display: flow-root; } /* keep first-child margins inside each view so drag/static tops align */
 #views > .view.swipe-drag { position: absolute; top: 0; left: 0; right: 0; pointer-events: none; }

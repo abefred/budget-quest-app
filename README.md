@@ -291,6 +291,13 @@ in the OAuth client, and real `drive.file` visibility rules in a user's Drive. T
 credentials should be done by you once after deploying.
 
 ## Version notes
+### v1.15.1 – Align swipe preview vertically
+- Fixed the small vertical jump when a swipe finished (visible Log → Dashboard): the incoming view was
+  positioned slightly lower during the drag because the Log heading's top margin collapsed out of the
+  view, then moved up once it became the static view. Views now establish their own formatting context
+  (`.view { display: flow-root; }`) so the drag preview and committed view line up exactly.
+- Service worker cache bumped to `bq-v1.15.1`.
+
 ### v1.15.0 – Smooth finger-following tab swipes
 - Swiping between Log, Dashboard and Progress now drags the current and adjacent views live with your
   finger, then snaps forward on a clear swipe/flick or springs back otherwise (no abrupt swap). The Log
