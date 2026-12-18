@@ -1,7 +1,7 @@
 "use strict";
 /*! Budget Quest · © 2026 Abe Luther · MIT License */
 (function () {
-  const APP_VERSION = "1.23.2";
+  const APP_VERSION = "1.23.3";
   // Public OAuth Client ID for Google mode (safe to ship in client-side code — there is NO client secret).
   // Read from config.js (gitignored, see config.example.js) so the real client id is not in the repo;
   // falls back to the placeholder, which keeps Google mode disabled with a friendly message.
@@ -228,16 +228,17 @@
     ["Fixed", "Utilities", "Internet", 0, ""],
     ["Variable", "Utilities", "Electricity", 0, ""],
     ["Variable", "Utilities", "Water", 0, ""],
-    ["Variable", "Credit Cards", "Credit Card", 0, ""],
-    ["Periodic", "Insurance", "Insurance", 0, ""],
-    ["Periodic", "Vehicle", "Road Tax & Servicing", 0, ""],
+    ["Variable", "Credit Cards", "Credit Card Payment", 0, ""],
+    ["Periodic", "Insurance", "Insurance Premiums", 0, ""],
+    ["Periodic", "Vehicle", "Road Tax", 0, ""],
+    ["Periodic", "Vehicle", "Servicing & Repairs", 0, ""],
     ["Everyday", "Food & Dining", "Groceries", 0, ""],
     ["Everyday", "Food & Dining", "Dining Out", 0, ""],
     ["Everyday", "Transport", "Fuel, Tolls & Parking", 0, ""],
-    ["Everyday", "Health & Fitness", "Health & Medical", 0, ""],
-    ["Everyday", "Lifestyle", "Subscriptions", 0, ""],
-    ["Everyday", "Lifestyle", "Shopping & Personal", 0, ""],
-    ["Everyday", "Misc", "Family & Misc", 0, ""],
+    ["Everyday", "Health", "Medical & Dental", 0, ""],
+    ["Everyday", "Subscriptions", "Streaming & Memberships", 0, ""],
+    ["Everyday", "Shopping", "Shopping & Personal Care", 0, ""],
+    ["Everyday", "Other", "Family & Misc", 0, ""],
     ["Transfer", "Transfers", "Top-up / Move Money", 0, ""],
     ["Income", "Income", "Salary", 0, ""],
     ["Income", "Income", "Other Income", 0, ""]
@@ -3114,6 +3115,8 @@
     "Savings & Investments": "💰",
     "Misc": "📦",
     "Miscellaneous": "📦",
+    "Other": "📦",
+    "Health": "💪",
     "Transfers": "🔁",
     "Income": "💵"
   };

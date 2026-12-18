@@ -67,7 +67,7 @@ OAuth client's **Authorised JavaScript origins** too, otherwise Google refuses t
 3. On the first run the app creates a spreadsheet named **Budget Quest** in your Drive, with:
    - tab **Expense Log** — headers `Date`, `Category`, `Expense Item`, `Description`, `Payment Method`,
      `Amount (RM)`, `Old Payee`, `Logged At`, `Entry ID`, `Receipt File ID`;
-   - tab **Settings** — income `0`, game start date = today, 16 generic starter items (rent, utilities, groceries…, all
+   - tab **Settings** — income `0`, game start date = today, 19 generic starter items (rent, utilities, groceries…, all
      budgets 0) and 6 generic payment methods. Edit them in **Bills & items**.
    The app opens on the Log tab; the top-bar status pill shows **✓ Synced** when the connection is live.
 4. The spreadsheet id is saved in this browser (`localStorage` `bq.cfg`). On the next visit the app opens
@@ -291,6 +291,14 @@ in the OAuth client, and real `drive.file` visibility rules in a user's Drive. T
 credentials should be done by you once after deploying.
 
 ## Version notes
+### v1.23.3 – Cleaner starter categories and items
+- Starter Settings list tidied (in both `app.js` and `Code.gs`): "Credit Card" → "Credit Card Payment";
+  "Insurance" → "Insurance Premiums"; "Health & Fitness" category → "Health" with item "Medical & Dental";
+  "Road Tax & Servicing" split into "Road Tax" and "Servicing & Repairs" under Vehicle; Lifestyle split into
+  "Subscriptions" (Streaming & Memberships) and "Shopping" (Shopping & Personal Care); "Misc" → "Other".
+  Category icon map picks up "Health" and "Other"; old names stay mapped for existing custom sheets.
+  Existing sheets are not rewritten — edit them in Bills & items if you want the same names.
+
 ### v1.23.2 – Gesture-only silent token refresh
 - Google mode no longer requests a token in the background on page load or refresh (that made mobile
   browsers show a "Pop-up blocked" prompt). The `prompt: "none"` refresh now only runs during a user tap
