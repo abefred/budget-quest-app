@@ -291,6 +291,11 @@ in the OAuth client, and real `drive.file` visibility rules in a user's Drive. T
 credentials should be done by you once after deploying.
 
 ## Version notes
+### v1.26.2 – Add another needs an amount first
+- **Add another** on the Log form no longer stacks a new page when the current entry has no amount yet (e.g.
+  after only picking a category); it stays put and shows "Enter an amount before adding another" (or "This
+  entry is still empty" for an untouched page). Service worker cache bumped to `bq-v1.26.2`.
+
 ### v1.26.1 – Save button label fix
 - The Log Save button's short double-tap lock now shows **Saved ✓** instead of **Saving…**, matching the
   "Saved / Syncing to your Sheet…" toast; real sync progress stays on the top-bar pill and XP toast. Service

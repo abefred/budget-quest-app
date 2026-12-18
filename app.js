@@ -1,7 +1,7 @@
 "use strict";
 /*! Budget Quest · © 2026 Abe Luther · MIT License */
 (function () {
-  const APP_VERSION = "1.26.1";
+  const APP_VERSION = "1.26.2";
   // Public OAuth Client ID for Google mode (safe to ship in client-side code — there is NO client secret).
   // Read from config.js (gitignored, see config.example.js) so the real client id is not in the repo;
   // falls back to the placeholder, which keeps Google mode disabled with a friendly message.
@@ -4538,11 +4538,18 @@
   }
 
   function addPage() {
-    // Never stack empty pages: if one is still untouched, go to it instead of adding another.
     const ps = pageCards();
+    const cur = ps[pageIdx];
+    const curD = cur ? readCard(cur) : null;
+    // A page without an amount isn't a saveable entry yet: don't stack another page on top of it.
+    if (curD && !(curD.amt > 0)) {
+      if (curD.blank) toast("This entry is still empty", { ms: 1500 });
+      else toast("Enter an amount before adding another", { ms: 1800 });
+      return;
+    }
+    // Never stack empty pages: if one is still untouched, go to it instead of adding another.
     const blank = ps.findIndex(c => readCard(c).blank);
     if (blank !== -1) {
-      if (blank === pageIdx) toast("This entry is still empty", { ms: 1500 });
       showPage(blank);
       return;
     }
