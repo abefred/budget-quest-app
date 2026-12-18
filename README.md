@@ -291,6 +291,21 @@ in the OAuth client, and real `drive.file` visibility rules in a user's Drive. T
 credentials should be done by you once after deploying.
 
 ## Version notes
+### v1.15.0 – Smooth finger-following tab swipes
+- Swiping between Log, Dashboard and Progress now drags the current and adjacent views live with your
+  finger, then snaps forward on a clear swipe/flick or springs back otherwise (no abrupt swap). The Log
+  action dock slides with the Log view; views are clipped inside a `#views` track.
+- Swipes starting on the Log amount field work as a swipe surface, while other text inputs still keep
+  native caret/selection drag. Vertical scrolling cancels the gesture, edge swipes stay with the OS/browser,
+  and reduced-motion users get a direct switch without slide animation.
+- Service worker cache bumped to `bq-v1.15.0`.
+
+### v1.14.1 – Swipe from the Log amount area
+- Swipes starting on the Log amount field now switch tabs too (previously all `input` elements were ignored,
+  which made swiping on the large RM amount area appear broken). Text inputs elsewhere still keep their
+  normal caret/selection behaviour, and switching by swipe blurs the active field so the keyboard closes.
+- Service worker cache bumped to `bq-v1.14.1`.
+
 ### v1.14.0 – Swipe between tabs
 - Swipe left/right on the main content to move between **Log → Dashboard → Progress** (and back), clamped at
   the ends. Ignores edge swipes reserved by the OS/browser, inputs, modals/sheets and horizontally

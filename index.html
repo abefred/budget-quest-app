@@ -85,6 +85,7 @@
     </div>
 
     <main>
+      <div id="views">
       <!-- LOG -->
       <section id="view-log" class="view">
         <h2>Log expense</h2>
@@ -97,16 +98,6 @@
           <div class="card-title">Waiting to sync <span id="pendingCount"></span></div>
           <div id="pendingList"></div>
           <button id="syncBtn" type="button" class="btn soft block">Sync now</button>
-        </div>
-
-        <div id="logDock" class="log-dock">
-          <div class="log-dock-inner">
-            <div id="logStatus" class="msg" hidden></div>
-            <div class="toolbar">
-              <button id="addRowBtn" type="button" class="btn outline">+ Add another</button>
-              <button id="saveBtn" type="button" class="btn primary">Save</button>
-            </div>
-          </div>
         </div>
       </section>
 
@@ -313,8 +304,18 @@
           <div id="searchResults"></div>
         </div>
       </section>
-
+      </div>
     </main>
+
+    <div id="logDock" class="log-dock" hidden>
+      <div class="log-dock-inner">
+        <div id="logStatus" class="msg" hidden></div>
+        <div class="toolbar">
+          <button id="addRowBtn" type="button" class="btn outline">+ Add another</button>
+          <button id="saveBtn" type="button" class="btn primary">Save</button>
+        </div>
+      </div>
+    </div>
 
     <nav class="tabbar" aria-label="Sections">
       <button type="button" data-tab="log" class="active"><span>➕</span>Log</button>

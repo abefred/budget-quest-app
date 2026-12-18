@@ -1,7 +1,7 @@
 "use strict";
 /*! Budget Quest · © 2026 Abe Luther · MIT License */
 (function () {
-  const APP_VERSION = "1.14.0";
+  const APP_VERSION = "1.15.0";
   // Public OAuth Client ID for Google mode (safe to ship in client-side code — there is NO client secret).
   // Read from config.js (gitignored, see config.example.js) so the real client id is not in the repo;
   // falls back to the placeholder, which keeps Google mode disabled with a friendly message.
@@ -2207,6 +2207,7 @@
 
     document.body.dataset.tab = name;
     document.querySelectorAll(".view").forEach(v => { v.hidden = v.id !== "view-" + name; });
+    if ($("logDock")) $("logDock").hidden = name !== "log";
     document.querySelectorAll(".tabbar button").forEach(b => b.classList.toggle("active", b.dataset.tab === name));
     $("searchBtn").classList.toggle("active", name === "search");
     $("settingsBtn").classList.toggle("active", name === "settings");
@@ -4815,12 +4816,16 @@
       } catch (e) { toast("Couldn't check for updates right now."); }
     });
 
-    // Horizontal swipe between the main tabs (Log ↔ Dashboard ↔ Progress). Ignore touches near the
-    // screen edge (reserved by the OS/browser), overlays/modals, inputs and horizontally scrollable controls.
+    // Live horizontal swipe between the main tabs (Log ↔ Dashboard ↔ Progress). The current and
+    // adjacent views follow the finger, then snap to the next tab or back. Ignores edge swipes reserved
+    // by the OS/browser, overlays/modals, text inputs (except the Log amount field) and horizontal scrollers.
     let swipe = null;
+    let swipeAnimating = false;
     const swipeBlocked = target => {
       if (!target || !target.closest) return true;
-      if (target.closest("input, textarea, select, [contenteditable], .modal, .sheet-back, .batch-bar, .tr-svg, .seg, .opt-row, .chips, .date-controls, .log-dock, .tabbar")) return true;
+      if (target.closest("textarea, select, [contenteditable], .modal, .sheet-back, .batch-bar, .tr-svg, .seg, .opt-row, .chips, .date-controls, .log-dock, .tabbar")) return true;
+      // Text inputs keep their normal caret/selection drag, but the Log amount field is a swipe surface too.
+      if (target.closest("input") && !target.closest("input.f-amt")) return true;
       let el = target;
       while (el && el.nodeType === 1) {
         const cs = getComputedStyle(el);
@@ -4829,38 +4834,136 @@
       }
       return false;
     };
+    const beginSwipeDrag = s => {
+      const i = MAIN_TABS.indexOf(tab), ni = i + s.dir;
+      if (i === -1 || ni < 0 || ni >= MAIN_TABS.length) return false;
+      const oldV = $("view-" + tab), newV = $("view-" + MAIN_TABS[ni]), views = $("views"), dock = $("logDock");
+      if (!oldV || !newV || !views) return false;
+      s.oldV = oldV; s.newV = newV; s.dock = dock; s.views = views;
+      s.oldIsLog = tab === "log"; s.newIsLog = MAIN_TABS[ni] === "log";
+      s.nextTab = MAIN_TABS[ni];
+      s.width = views.clientWidth || window.innerWidth;
+      newV.hidden = false;
+      newV.classList.add("swipe-drag");
+      [oldV, newV, dock].forEach(el => { if (el) { el.style.transition = "none"; el.style.willChange = "transform"; } });
+      if (s.newIsLog && dock) dock.hidden = false;
+      return true;
+    };
+    const placeSwipe = (s, dx) => {
+      // Only drag in the locked direction; reversing the finger parks the views at the edge and snaps back.
+      const move = s.dir > 0 ? Math.min(0, dx) : Math.max(0, dx);
+      const base = s.dir > 0 ? s.width : -s.width;
+      const oldX = move, newX = base + move;
+      s.oldV.style.transform = `translate3d(${oldX}px,0,0)`;
+      s.newV.style.transform = `translate3d(${newX}px,0,0)`;
+      if (s.dock) {
+        if (s.oldIsLog) s.dock.style.transform = `translate3d(${oldX}px,0,0)`;
+        else if (s.newIsLog) s.dock.style.transform = `translate3d(${newX}px,0,0)`;
+      }
+    };
+    const finishSwipe = (s, dx, dt, cancelled) => {
+      const dist = s.dir > 0 ? -dx : dx;
+      const commit = !cancelled && (dist > Math.min(110, s.width * 0.28) || (dist / Math.max(dt, 1) > 0.45 && dist > 24));
+      const blurActive = () => { const ae = document.activeElement; if (ae && ae.blur) ae.blur(); };
+      if (s.reduced) {
+        if (commit) { blurActive(); showTab(s.nextTab); }
+        return;
+      }
+      const dur = reducedMotion() ? 0 : (commit || cancelled ? 200 : 180);
+      const oldX = commit ? -s.dir * s.width : 0;
+      const newX = commit ? 0 : s.dir * s.width;
+      swipeAnimating = true;
+      const set = (el, x) => {
+        if (!el) return;
+        el.style.transition = dur ? `transform ${dur}ms cubic-bezier(0.22, 0.61, 0.36, 1)` : "none";
+        el.style.transform = `translate3d(${x}px,0,0)`;
+      };
+      set(s.oldV, oldX);
+      set(s.newV, newX);
+      if (s.dock) {
+        if (s.oldIsLog) set(s.dock, oldX);
+        else if (s.newIsLog) set(s.dock, newX);
+      }
+      setTimeout(() => {
+        const reset = el => { if (!el) return; el.style.transition = ""; el.style.transform = ""; el.style.willChange = ""; };
+        reset(s.oldV); reset(s.newV); reset(s.dock);
+        s.newV.classList.remove("swipe-drag");
+        if (commit) {
+          blurActive();
+          showTab(s.nextTab);
+        } else {
+          s.newV.hidden = true;
+          if (s.dock) {
+            if (s.newIsLog) s.dock.hidden = true;
+            else s.dock.hidden = tab !== "log";
+          }
+        }
+        swipeAnimating = false;
+      }, dur ? dur + 20 : 0);
+    };
     document.addEventListener("touchstart", e => {
       swipe = null;
-      if ($("app").hidden || e.touches.length !== 1 || MAIN_TABS.indexOf(tab) === -1) return;
+      if (swipeAnimating || $("app").hidden || e.touches.length !== 1 || MAIN_TABS.indexOf(tab) === -1) return;
       if (document.querySelector(".modal:not([hidden]), .sheet-back:not([hidden])")) return;
       const t = e.touches[0];
       if (t.clientX < 24 || t.clientX > window.innerWidth - 24) return;
       if (swipeBlocked(e.target)) return;
-      swipe = { x: t.clientX, y: t.clientY, t: Date.now() };
+      swipe = { x: t.clientX, y: t.clientY, t: Date.now(), locked: false, reduced: reducedMotion(), dir: 0, nextTab: "", width: 0 };
     }, { passive: true });
+    document.addEventListener("touchmove", e => {
+      if (!swipe) return;
+      const s = swipe;
+      if (e.touches.length !== 1) {
+        swipe = null;
+        if (s.locked && !s.reduced) finishSwipe(s, 0, 1000, true);
+        return;
+      }
+      const t = e.touches[0];
+      const dx = t.clientX - s.x, dy = t.clientY - s.y;
+      if (!s.locked) {
+        if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
+        if (Math.abs(dy) >= Math.abs(dx) * 1.2) { swipe = null; return; } // vertical scroll wins
+        if (Math.abs(dx) < Math.abs(dy) * 1.2) return; // wait for a clearer horizontal direction
+        s.dir = dx < 0 ? 1 : -1;
+        const i = MAIN_TABS.indexOf(tab);
+        if (i === -1 || i + s.dir < 0 || i + s.dir >= MAIN_TABS.length) { swipe = null; return; }
+        s.width = $("views") ? $("views").clientWidth : window.innerWidth;
+        s.nextTab = MAIN_TABS[i + s.dir];
+        if (s.reduced) { s.locked = true; return; }
+        if (!beginSwipeDrag(s)) { swipe = null; return; }
+        s.locked = true;
+      }
+      if (s.locked) {
+        if (e.cancelable) e.preventDefault();
+        if (!s.reduced) placeSwipe(s, dx);
+      }
+    }, { passive: false });
     document.addEventListener("touchend", e => {
       if (!swipe) return;
       const s = swipe;
       swipe = null;
       const t = e.changedTouches && e.changedTouches[0];
       if (!t) return;
-      const dx = t.clientX - s.x, dy = t.clientY - s.y;
-      if (Date.now() - s.t > 700 || Math.abs(dx) < 60 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
-      const i = MAIN_TABS.indexOf(tab);
-      if (i === -1) return;
-      const next = dx < 0 ? i + 1 : i - 1;
-      if (next < 0 || next >= MAIN_TABS.length) return;
-      showTab(MAIN_TABS[next]);
-      const v = $("view-" + tab);
-      if (v && !reducedMotion()) {
-        const cls = dx < 0 ? "swipe-next" : "swipe-prev";
-        v.classList.remove("swipe-next", "swipe-prev");
-        void v.offsetWidth;
-        v.classList.add(cls);
-        setTimeout(() => v.classList.remove(cls), 220);
+      const dx = t.clientX - s.x, dy = t.clientY - s.y, dt = Date.now() - s.t;
+      if (!s.locked) {
+        // Very quick swipe that never crossed the touchmove lock: keep the old flick fallback.
+        if (dt > 700 || Math.abs(dx) < 60 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
+        const i = MAIN_TABS.indexOf(tab), dir = dx < 0 ? 1 : -1;
+        if (i === -1 || i + dir < 0 || i + dir >= MAIN_TABS.length) return;
+        if (reducedMotion()) { const ae = document.activeElement; if (ae && ae.blur) ae.blur(); showTab(MAIN_TABS[i + dir]); return; }
+        s.dir = dir; s.width = $("views") ? $("views").clientWidth : window.innerWidth;
+        s.reduced = false;
+        if (!beginSwipeDrag(s)) return;
+        s.locked = true;
+        placeSwipe(s, dx);
       }
+      finishSwipe(s, dx, dt, false);
     }, { passive: true });
-    document.addEventListener("touchcancel", () => { swipe = null; }, { passive: true });
+    document.addEventListener("touchcancel", () => {
+      const s = swipe;
+      swipe = null;
+      if (s && s.locked && !s.reduced) finishSwipe(s, 0, 1000, true);
+    }, { passive: true });
 
     window.addEventListener("online", () => { netFail = false; renderPill(); refreshAll(true); });
     window.addEventListener("offline", () => { renderPill(); });
