@@ -1,7 +1,7 @@
 "use strict";
 /*! Budget Quest · © 2026 Abe Luther · MIT License */
 (function () {
-  const APP_VERSION = "1.24.1";
+  const APP_VERSION = "1.25.0";
   // Public OAuth Client ID for Google mode (safe to ship in client-side code — there is NO client secret).
   // Read from config.js (gitignored, see config.example.js) so the real client id is not in the repo;
   // falls back to the placeholder, which keeps Google mode disabled with a friendly message.
@@ -9,7 +9,7 @@
   // JavaScript origin. Required APIs: Google Sheets API and Google Drive API.
   const GOOGLE_CLIENT_ID = String((window.BQ_CONFIG && window.BQ_CONFIG.googleClientId) || "YOUR_GOOGLE_CLIENT_ID.apps.googleusercontent.com").trim();
   const GOOGLE_SCOPE = "https://www.googleapis.com/auth/drive.file"; // only files this app created — never the broad drive/spreadsheets scopes
-  const K = { cfg: "bq.cfg", queue: "bq.queue", opts: "bq.opts", game: "bq.game", dash: "bq.dash", last: "bq.last", boot: "bq.boot", catCount: "bq.catCount", tab: "bq.tab", view: "bq.view", gschema: "bq.gschema", season: "bq.season", seasonX: "bq.seasonX", hints: "bq.hints", privacy: "bq.private", ocrUsed: "bq.ocrUsed" };
+  const K = { cfg: "bq.cfg", queue: "bq.queue", opts: "bq.opts", game: "bq.game", dash: "bq.dash", last: "bq.last", boot: "bq.boot", catCount: "bq.catCount", tab: "bq.tab", view: "bq.view", gschema: "bq.gschema", season: "bq.season", seasonX: "bq.seasonX", hints: "bq.hints", privacy: "bq.private", ocrUsed: "bq.ocrUsed", order: "bq.order" };
   const FRESH_MS = 3 * 60 * 1000; // skip background refresh if data is newer than this
   const TABS = ["log", "dashboard", "game", "search", "settings", "items"]; // "search"/"settings" are overlays from the top bar; "items" is the Bills & items editor
   const MAIN_TABS = ["log", "dashboard", "game"]; // only these are remembered across a reload; overlays always leave you on the tab underneath
@@ -52,6 +52,10 @@
   let queue = load(K.queue, []);
   let lastUsed = load(K.last, {});
   let catCount = load(K.catCount, {}); // logged entries per category, for the 3-tile grid
+  // Custom drag order for the Log pickers (per device): { cats: [...], items: { category: [...] }, methods: [...] }.
+  let orderData = normalizeOrder_(load(K.order, {}));
+  let reorderState = null;       // in-progress long-press / drag reorder
+  let suppressClickUntil = 0;    // swallows the click that follows a drag drop
   let privacy = load(K.privacy, true) !== false; // hide income/cash-flow summaries by default; remembered when toggled
   const rmv = n => (privacy ? "RM ••••" : rm(n));
   let pageIdx = 0;        // which entry card is showing in the Log pager
@@ -174,9 +178,57 @@
   // kept on purpose (see signOutGoogle) because those entries have not reached any Sheet yet.
   function clearAccountCache_() {
     cfg = null; opts = null; game = null; metaCache = null;
-    lastUsed = {}; catCount = {};
-    [K.cfg, K.opts, K.game, K.last, K.catCount, K.gschema, K.hints].forEach(k => { try { localStorage.removeItem(k); } catch (e) {} });
+    lastUsed = {}; catCount = {}; orderData = normalizeOrder_({});
+    [K.cfg, K.opts, K.game, K.last, K.catCount, K.gschema, K.hints, K.order].forEach(k => { try { localStorage.removeItem(k); } catch (e) {} });
     clearDashCache();
+  }
+
+  // ---- Log picker custom order (drag to rearrange; saved per device in bq.order) ----
+  function normalizeOrder_(o) {
+    const src = o && typeof o === "object" ? o : {};
+    const clean = a => {
+      const out = [];
+      (Array.isArray(a) ? a : []).forEach(x => { if (typeof x === "string" && x && out.indexOf(x) === -1) out.push(x); });
+      return out;
+    };
+    const items = {};
+    if (src.items && typeof src.items === "object") {
+      Object.keys(src.items).forEach(k => { const list = clean(src.items[k]); if (list.length) items[k] = list; });
+    }
+    return { cats: clean(src.cats), items: items, methods: clean(src.methods) };
+  }
+  // Stable sort: names present in the saved order come first in that order, new ones keep their Settings order after.
+  function sortByOrder_(list, ord) {
+    const order = Array.isArray(ord) ? ord : [];
+    if (!order.length) return list.slice();
+    const pos = {};
+    order.forEach((x, i) => { if (pos[x] == null) pos[x] = i; });
+    return list.map((x, i) => ({ x: x, i: i })).sort((a, b) => {
+      const pa = pos[a.x], pb = pos[b.x];
+      if (pa != null && pb != null) return pa - pb;
+      if (pa != null) return -1;
+      if (pb != null) return 1;
+      return a.i - b.i;
+    }).map(o => o.x);
+  }
+  function hasCatOrder_() {
+    if (!opts || !Array.isArray(opts.categories) || !orderData.cats.length) return false;
+    const names = opts.categories.map(c => c.name);
+    return orderData.cats.some(n => names.indexOf(n) !== -1);
+  }
+  function orderedCategories_() {
+    if (!opts || !opts.categories) return [];
+    const byName = {};
+    opts.categories.forEach(c => { byName[c.name] = c; });
+    return sortByOrder_(opts.categories.map(c => c.name), orderData.cats).map(n => byName[n]).filter(Boolean);
+  }
+  function orderedItems_(cat) {
+    if (!cat) return [];
+    return sortByOrder_((cat.items || []).slice(), orderData.items[cat.name] || []);
+  }
+  function orderedMethods_() {
+    if (!opts || !Array.isArray(opts.methods)) return [];
+    return sortByOrder_(opts.methods.slice(), orderData.methods);
   }
 
   // ======================= Google mode: Code.gs logic ported to the browser =======================
@@ -539,6 +591,12 @@
         text: n + (n === 1 ? " entry this month uses" : " entries this month use") + " items that aren't in Settings anymore—review their categories."
       });
     }
+
+    // One-time tip: the Log pickers can be rearranged by holding and dragging.
+    hints.push({
+      id: "reorder_tip", severity: 5, cooldown: 3650, state: "v1",
+      text: "Tip: hold and drag categories, items or payment methods on Log to change their order."
+    });
 
     return hints;
   }
@@ -3149,6 +3207,7 @@
   // or the third most-logged. Fresh installs fall back to Settings order.
   // Everyday categories (Food, Transport...) before bills (Housing, Loans...) until real usage reorders them.
   function catsEverydayFirst_() {
+    if (hasCatOrder_()) return orderedCategories_(); // manual drag order wins
     const types = (opts && opts.types) || {};
     const rank = c => ((c.items || []).some(i => types[i] === "Everyday") ? 0 : 1);
     return (opts.categories || []).map((c, i) => ({ c: c, i: i })).sort((a, b) => rank(a.c) - rank(b.c) || a.i - b.i).map(x => x.c);
@@ -3157,6 +3216,7 @@
   function gridCats() {
     if (!opts || !opts.categories) return [];
     const prime = catsEverydayFirst_().map(c => c.name).filter(n => !isTransferCat(n) && !isIncomeCat(n));
+    if (hasCatOrder_()) return prime.slice(0, 3); // first three in the saved order
     const order = {};
     prime.forEach((n, i) => { order[n] = i; });
     const sorted = prime.slice().sort((a, b) => (catCount[b] || 0) - (catCount[a] || 0) || order[a] - order[b]);
@@ -3194,10 +3254,11 @@
     if (last && last.method && opts.methods.indexOf(last.method) !== -1) setMethod(card, last.method);
   }
 
+
   function setMethod(card, method) {
     card.querySelector(".f-method").value = method;
     const box = card.querySelector(".f-chips");
-    box.innerHTML = opts.methods.map(m =>
+    box.innerHTML = orderedMethods_().map(m =>
       `<button type="button" class="chip${m === method ? " on" : ""}" data-m="${esc(m)}" aria-pressed="${m === method}"><span class="chip-ico" aria-hidden="true">${methodIcon(m)}</span>${esc(m)}</button>`
     ).join("");
     // Keep the selected method visible when the single-row chip list scrolls horizontally.
@@ -3219,7 +3280,7 @@
       itemInp.value = "";
       return;
     }
-    const items = cat.items || [];
+    const items = orderedItems_(cat);
     field.hidden = false;
     let auto = false;
     if (items.length === 1) {
@@ -3376,6 +3437,219 @@
     }
   }
 
+  // ---- long-press / drag to reorder Log pickers (categories, items, payment methods) ----
+  function reorderHit_(target) {
+    if (!target || !target.closest) return null;
+    const tile = target.closest(".cat-grid .cat-tile[data-cat]");
+    if (tile) return { kind: "catGrid", el: tile, container: tile.parentElement, selector: ".cat-tile[data-cat]" };
+    const sheetCat = target.closest("#catSheetList .sheet-cat");
+    if (sheetCat) return { kind: "sheetCats", el: sheetCat, container: sheetCat.parentElement, selector: ".sheet-cat" };
+    const itemChip = target.closest(".items-chips .chip[data-item]");
+    if (itemChip) return { kind: "items", el: itemChip, container: itemChip.parentElement, selector: ".chip[data-item]" };
+    const methodChip = target.closest(".f-chips .chip[data-m]");
+    if (methodChip) return { kind: "methods", el: methodChip, container: methodChip.parentElement, selector: ".chip[data-m]" };
+    return null;
+  }
+
+  function reorderKeys_(st, els) {
+    return els.map(el => st.kind === "items" ? el.dataset.item : st.kind === "methods" ? el.dataset.m : el.dataset.cat);
+  }
+
+  function reorderGhostMove_(st, x, y) {
+    if (!st.ghost) return;
+    st.ghost.style.transform = "translate3d(" + (x - st.grabX) + "px," + (y - st.grabY) + "px,0) scale(1.04)";
+  }
+
+  function reorderAutoScroll_(st, x) {
+    const c = st.container;
+    if (!c || c.scrollWidth <= c.clientWidth + 4) return;
+    const r = c.getBoundingClientRect();
+    if (x < r.left + 28) c.scrollLeft -= 12;
+    else if (x > r.right - 28) c.scrollLeft += 12;
+  }
+
+  function reorderDragOver_(st, x, y) {
+    reorderAutoScroll_(st, x);
+    const under = document.elementFromPoint(x, y);
+    const target = under && under.closest ? under.closest(st.selector) : null;
+    if (!target || target === st.el || !st.container.contains(target)) return;
+    const kids = Array.from(st.container.querySelectorAll(st.selector));
+    const from = kids.indexOf(st.el), to = kids.indexOf(target);
+    if (from === -1 || to === -1) return;
+    st.moved = true;
+    if (to > from) st.container.insertBefore(st.el, target.nextSibling);
+    else st.container.insertBefore(st.el, target);
+  }
+
+  function reorderActivate_(st) {
+    if (!st || reorderState !== st || st.active) return;
+    if (!st.el.isConnected) { reorderEnd_(st, false); return; }
+    clearTimeout(st.timer);
+    st.pending = false;
+    st.active = true;
+    const rect = st.el.getBoundingClientRect();
+    st.grabX = st.startX - rect.left;
+    st.grabY = st.startY - rect.top;
+    st.initialOrder = reorderKeys_(st, Array.from(st.container.querySelectorAll(st.selector)));
+    const ghost = st.el.cloneNode(true);
+    ghost.classList.add("drag-ghost");
+    ghost.removeAttribute("data-item");
+    ghost.removeAttribute("data-m");
+    ghost.removeAttribute("data-cat");
+    ghost.style.width = rect.width + "px";
+    ghost.style.height = rect.height + "px";
+    ghost.style.left = "0px";
+    ghost.style.top = "0px";
+    document.body.appendChild(ghost);
+    st.ghost = ghost;
+    st.el.classList.add("drag-source");
+    document.documentElement.classList.add("reorder-drag");
+    reorderGhostMove_(st, st.lastX, st.lastY);
+    try { if (navigator.vibrate) navigator.vibrate(10); } catch (e) {}
+  }
+
+  function commitReorder_(st) {
+    const els = Array.from(st.container.querySelectorAll(st.selector));
+    const keys = reorderKeys_(st, els);
+    if (keys.join("\u0001") === st.initialOrder.join("\u0001")) return;
+    if (st.kind === "items") {
+      const card = st.container.closest(".row-card");
+      const catName = card ? card.querySelector(".f-cat").value : "";
+      if (!catName) return;
+      orderData.items[catName] = keys.slice();
+      save(K.order, orderData);
+      pageCards().forEach(c => renderItems(c));
+      return;
+    }
+    if (st.kind === "methods") {
+      orderData.methods = keys.slice();
+      save(K.order, orderData);
+      pageCards().forEach(c => {
+        const m = c.querySelector(".f-method").value;
+        setMethod(c, opts.methods.indexOf(m) !== -1 ? m : (orderedMethods_()[0] || ""));
+      });
+      return;
+    }
+    let full;
+    if (st.kind === "catGrid") {
+      full = hasCatOrder_() ? orderedCategories_().map(c => c.name) : st.initialOrder.concat(
+        catsEverydayFirst_().map(c => c.name).filter(n => st.initialOrder.indexOf(n) === -1)
+      );
+      const slots = st.initialOrder.map(n => full.indexOf(n));
+      st.initialOrder.forEach((n, i) => { if (slots[i] !== -1) full[slots[i]] = keys[i]; });
+    } else {
+      const rest = catsEverydayFirst_().map(c => c.name).filter(n => keys.indexOf(n) === -1);
+      full = keys.concat(rest);
+    }
+    orderData.cats = full;
+    save(K.order, orderData);
+    pageCards().forEach(c => { renderTiles(c); renderItems(c); });
+    if (sheetCard && !$("catSheet").hidden) openMoreSheet(sheetCard);
+  }
+
+  function reorderEnd_(st, commit) {
+    if (!st) return;
+    if (reorderState === st) reorderState = null;
+    clearTimeout(st.timer);
+    if (st.ghost && st.ghost.parentNode) st.ghost.parentNode.removeChild(st.ghost);
+    if (st.el) st.el.classList.remove("drag-source");
+    document.documentElement.classList.remove("reorder-drag");
+    if (st.active) {
+      suppressClickUntil = Date.now() + 400;
+      if (commit) commitReorder_(st);
+    }
+  }
+
+  function reorderStart_(hit, x, y, touch, id) {
+    if (reorderState || !hit) return;
+    if (hit.container.querySelectorAll(hit.selector).length < 2) return;
+    reorderState = {
+      kind: hit.kind, el: hit.el, container: hit.container, selector: hit.selector,
+      touch: !!touch, touchId: id, startX: x, startY: y, lastX: x, lastY: y,
+      pending: true, active: false, moved: false, timer: 0, ghost: null, initialOrder: []
+    };
+    const st = reorderState;
+    if (touch) st.timer = setTimeout(() => { if (reorderState === st && st.pending) reorderActivate_(st); }, 380);
+  }
+
+  function reorderCancelPending_(st) {
+    if (!st) return;
+    clearTimeout(st.timer);
+    if (reorderState === st) reorderState = null;
+  }
+
+  function initReorder_() {
+    document.addEventListener("touchstart", e => {
+      if (reorderState || e.touches.length !== 1) return;
+      const t = e.touches[0];
+      const hit = reorderHit_(e.target);
+      if (!hit) return;
+      reorderStart_(hit, t.clientX, t.clientY, true, t.identifier);
+    }, { passive: true });
+    document.addEventListener("touchmove", e => {
+      const st = reorderState;
+      if (!st || !st.touch) return;
+      const list = e.touches && e.touches.length ? Array.from(e.touches) : [];
+      const t = list.find(x => x.identifier === st.touchId) || list[0];
+      if (!t) return;
+      if (!st.active) {
+        if (Math.abs(t.clientX - st.startX) > 8 || Math.abs(t.clientY - st.startY) > 8) { reorderCancelPending_(st); return; }
+        st.lastX = t.clientX; st.lastY = t.clientY;
+        return;
+      }
+      if (e.cancelable) e.preventDefault();
+      st.lastX = t.clientX; st.lastY = t.clientY;
+      reorderGhostMove_(st, t.clientX, t.clientY);
+      reorderDragOver_(st, t.clientX, t.clientY);
+    }, { passive: false });
+    document.addEventListener("touchend", e => {
+      const st = reorderState;
+      if (!st || !st.touch) return;
+      const changed = e.changedTouches && Array.from(e.changedTouches);
+      if (changed && !changed.some(x => x.identifier === st.touchId)) return;
+      if (st.active) reorderEnd_(st, true); else reorderCancelPending_(st);
+    }, { passive: true });
+    document.addEventListener("touchcancel", () => {
+      const st = reorderState;
+      if (!st || !st.touch) return;
+      if (st.active) reorderEnd_(st, true); else reorderCancelPending_(st);
+    }, { passive: true });
+    document.addEventListener("mousedown", e => {
+      if (e.button !== 0 || reorderState) return;
+      const hit = reorderHit_(e.target);
+      if (!hit) return;
+      reorderStart_(hit, e.clientX, e.clientY, false, 0);
+    });
+    document.addEventListener("mousemove", e => {
+      const st = reorderState;
+      if (!st || st.touch) return;
+      if (!st.active) {
+        if (Math.abs(e.clientX - st.startX) < 5 && Math.abs(e.clientY - st.startY) < 5) return;
+        st.lastX = e.clientX; st.lastY = e.clientY;
+        reorderActivate_(st);
+        return;
+      }
+      e.preventDefault();
+      st.lastX = e.clientX; st.lastY = e.clientY;
+      reorderGhostMove_(st, e.clientX, e.clientY);
+      reorderDragOver_(st, e.clientX, e.clientY);
+    });
+    document.addEventListener("mouseup", () => {
+      const st = reorderState;
+      if (!st || st.touch) return;
+      if (st.active) reorderEnd_(st, true); else reorderCancelPending_(st);
+    });
+    document.addEventListener("contextmenu", e => { if (reorderState) e.preventDefault(); }, false);
+    document.addEventListener("click", e => {
+      if (Date.now() < suppressClickUntil) { e.preventDefault(); e.stopPropagation(); }
+    }, true);
+    window.addEventListener("blur", () => {
+      const st = reorderState;
+      if (!st) return;
+      if (st.active) reorderEnd_(st, true); else reorderCancelPending_(st);
+    });
+  }
+
 
   // Money typed on any phone keyboard. Samsung and some Gboard layouts offer "," as the decimal key, which a
   // type="number" input rejects (value comes back empty), so these are text inputs with a decimal keypad.
@@ -3490,6 +3764,7 @@
       `<button type="button" class="sheet-cat${c.name === cur ? " on" : ""}" data-cat="${esc(c.name)}">` +
       `<span class="ci">${catIcon(c.name)}</span><span>${esc(c.name)}</span></button>`
     ).join("");
+    $("catSheetReset").hidden = !hasCatOrder_();
     $("catSheet").hidden = false;
   }
 
@@ -3995,7 +4270,7 @@
     if (lastUsed.__cat && opts.categories.some(c => c.name === lastUsed.__cat) && !isIncomeCat(lastUsed.__cat)) {
       card.querySelector(".f-cat").value = lastUsed.__cat;
     }
-    setMethod(card, lastUsed.__method && opts.methods.indexOf(lastUsed.__method) !== -1 ? lastUsed.__method : (opts.methods[0] || ""));
+    setMethod(card, lastUsed.__method && opts.methods.indexOf(lastUsed.__method) !== -1 ? lastUsed.__method : (orderedMethods_()[0] || ""));
     renderTiles(card);
     renderItems(card);
     card.querySelector(".kind-seg").hidden = !incomeCatName(); // nothing to switch to until Settings has an Income item
@@ -5495,7 +5770,7 @@
 
   function fillItems(cat, current) {
     const c = opts.categories.find(x => x.name === cat);
-    fillSelect($("e-item"), c ? c.items : [], current);
+    fillSelect($("e-item"), c ? orderedItems_(c) : [], current);
   }
 
   function editMsg(text) {
@@ -5540,9 +5815,9 @@
     setDateInput($("e-date"), r.date);
     $("e-amt").value = Number(r.amount).toFixed(2);
     $("e-desc").value = descOf(r);
-    fillSelect($("e-cat"), opts.categories.map(c => c.name), r.category);
+    fillSelect($("e-cat"), orderedCategories_().map(c => c.name), r.category);
     fillItems(r.category, r.expenseItem);
-    fillSelect($("e-method"), opts.methods, r.method, true, methodIcon);
+    fillSelect($("e-method"), orderedMethods_(), r.method, true, methodIcon);
     if (editReceipt) {
       if (editReceipt.url) URL.revokeObjectURL(editReceipt.url);
       if (editReceipt.previewUrl) URL.revokeObjectURL(editReceipt.previewUrl);
@@ -5729,6 +6004,7 @@
   }
 
   function wire() {
+    initReorder_();
     $("setupBtn").addEventListener("click", connect);
     $("setupKey").addEventListener("keydown", e => { if (e.key === "Enter") connect(); });
     $("googleSignInBtn").addEventListener("click", connectGoogle);
@@ -5871,6 +6147,14 @@
 
     $("catSheetClose").addEventListener("click", closeCatSheet);
     $("catSheet").addEventListener("click", e => { if (e.target.id === "catSheet") closeCatSheet(); });
+    $("catSheetReset").addEventListener("click", () => {
+      if (!hasCatOrder_()) return;
+      orderData.cats = [];
+      save(K.order, orderData);
+      pageCards().forEach(c => { renderTiles(c); renderItems(c); });
+      if (sheetCard) openMoreSheet(sheetCard);
+      toast("↺ Category order reset", { ms: 2000 });
+    });
     $("catSheetList").addEventListener("click", e => {
       const b = e.target.closest(".sheet-cat");
       if (!b || !sheetCard) return;
@@ -6221,7 +6505,7 @@
     };
     document.addEventListener("touchstart", e => {
       swipe = null;
-      if (swipeAnimating || $("app").hidden || e.touches.length !== 1 || MAIN_TABS.indexOf(tab) === -1) return;
+      if (reorderState || swipeAnimating || $("app").hidden || e.touches.length !== 1 || MAIN_TABS.indexOf(tab) === -1) return;
       if (document.querySelector(".modal:not([hidden]), .sheet-back:not([hidden])")) return;
       const t = e.touches[0];
       if (t.clientX < 24 || t.clientX > window.innerWidth - 24) return;

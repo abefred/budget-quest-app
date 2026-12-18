@@ -291,6 +291,17 @@ in the OAuth client, and real `drive.file` visibility rules in a user's Drive. T
 credentials should be done by you once after deploying.
 
 ## Version notes
+### v1.25.0 – Drag to reorder Log pickers
+- Hold and drag (long-press on touch; drag with the mouse on desktop) to reorder the Log category tiles,
+  categories in the More sheet, item chips within a category, and payment methods. Order is saved locally per
+  device in `bq.order`; new categories/items/methods append at the end and removed ones are ignored. Once
+  categories are reordered manually, the top 3 tiles follow that saved order (More shows the same order);
+  **Reset category order** in the More sheet returns to the automatic most-used ordering.
+- The same order is mirrored in the Edit-entry dropdowns. Item and method order is stored per list; Add item
+  and Settings changes are reconciled automatically.
+- New one-time hint (`reorder_tip`) tells Log users they can hold and drag to reorder. Service worker cache
+  bumped to `bq-v1.25.0`.
+
 ### v1.24.1 – Quick-add item polish
 - Quick-add item modal shows the current category as a read-only label (items always belong to the category
   picked on the Log card) and adds a **Manage items…** link that opens Bills & items with Back returning to

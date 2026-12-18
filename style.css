@@ -215,6 +215,12 @@ input:focus, select:focus { outline: 2px solid var(--accent); outline-offset: 0;
 .chip.add-item { border-style: dashed; color: var(--muted); }
 .qi-cat { display: flex; align-items: center; gap: 6px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--field); color: var(--text); font-weight: 600; }
 .qi-manage { display: block; margin: 10px auto 0; }
+.sheet-reset { display: block; margin: 10px auto 0; }
+.cat-tile, .sheet-cat, .items-chips .chip, .f-chips .chip { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+html.reorder-drag, html.reorder-drag * { -webkit-user-select: none !important; user-select: none !important; }
+html.reorder-drag body { cursor: grabbing; }
+.drag-source { opacity: 0.25; pointer-events: none; }
+.drag-ghost { position: fixed; z-index: 10000; margin: 0 !important; pointer-events: none; box-shadow: 0 8px 22px rgba(0, 0, 0, 0.3); opacity: 0.96; box-sizing: border-box; }
 .chip-ico { margin-right: 5px; font-size: 13px; line-height: 1; }
 .f-chips { flex-wrap: nowrap; overflow-x: auto; padding: 2px 2px 4px; margin: -2px -2px -4px; -webkit-overflow-scrolling: touch; scrollbar-width: none; }
 .f-chips::-webkit-scrollbar { display: none; }
