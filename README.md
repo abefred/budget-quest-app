@@ -11,8 +11,8 @@ There are two storage modes behind the same screens:
 |---|---|---|
 | Setup | Tap **Sign in with Google (easiest)** | Paste an Apps Script web app URL + secret key |
 | Server | None. The browser talks straight to Google Sheets/Drive with your own sign-in | Your Apps Script deployment (runs as you) |
-| Data | A spreadsheet called **Budget Quest** that the app creates in your Drive | Your existing spreadsheet |
-| Scope | `drive.file` only — the app can only see the one file it created/opened | N/A |
+| Data | A spreadsheet called **Budget Quest** that the app creates in your Drive, plus optional receipt photos in a **Budget Quest Receipts** folder | Your existing spreadsheet |
+| Scope | `drive.file` only — the app can only see files it created (the spreadsheet and its receipts) | N/A |
 | Token | 1-hour access token, kept in memory + `sessionStorage` (per tab, cleared on close/sign-out), never logged | Secret key stored in `localStorage` |
 
 Nothing else changes: same Sheet layout, same game, same dashboard, same offline queue.
@@ -66,7 +66,7 @@ OAuth client's **Authorised JavaScript origins** too, otherwise Google refuses t
    "See, edit, create and delete only the specific Google Drive files you use with this app" (`drive.file`).
 3. On the first run the app creates a spreadsheet named **Budget Quest** in your Drive, with:
    - tab **Expense Log** — headers `Date`, `Category`, `Expense Item`, `Description`, `Payment Method`,
-     `Amount (RM)`, `Old Payee`, `Logged At`, `Entry ID`;
+     `Amount (RM)`, `Old Payee`, `Logged At`, `Entry ID`, `Receipt File ID`;
    - tab **Settings** — income `0`, game start date = today, 16 generic starter items (rent, utilities, groceries…, all
      budgets 0) and 6 generic payment methods. Edit them in **Bills & items**.
    A one-line message confirms: *Created 'Budget Quest' in your Drive*, and the app opens on the Log tab.
@@ -167,12 +167,12 @@ phones pick up the new files. The service worker never caches or intercepts requ
 
 ## 5. Sheet compatibility and "Copy my Apps Script Sheet to Google Drive"
 Google mode creates the **same Sheet layout, byte-compatible** with the one Apps Script mode uses: same tab
-names (`Expense Log`, `Settings`), same `LOG_HEADERS` in A1:I1, same Settings rows (B1 income, B2 game start
+names (`Expense Log`, `Settings`), same `LOG_HEADERS` in A1:J1, same Settings rows (B1 income, B2 game start
 date, A3 note, row 4 headers incl. G4 "Payment Methods", items in rows 5–26, methods in G5:G10), same
 column meanings, same data types (dates as dates, amounts as numbers, `Logged At` as a date-time stamped by
-the phone, `Entry ID` in column I). Opening an existing Apps Script spreadsheet in Google mode is also
-recognised: the one-time upgrade routines from `Code.gs` (`migrateDescription_`, `upgradeSettingsTransfer_`,
-`runUpgrades_`) are ported and run once, tracked in `localStorage` (`bq.gschema`) keyed by spreadsheet id.
+the phone, `Entry ID` in column I, `Receipt File ID` in column J). Opening an existing Apps Script spreadsheet in Google mode is also
+recognised: the one-time upgrade routines from `Code.gs` (`migrateDescription_`, `ensureReceiptColumn_`,
+`upgradeSettingsTransfer_`, `runUpgrades_`) are ported and run once, tracked in `localStorage` (`bq.gschema`) keyed by spreadsheet id.
 
 ### Copying your existing Apps Script data into Google mode
 
@@ -291,6 +291,18 @@ in the OAuth client, and real `drive.file` visibility rules in a user's Drive. T
 credentials should be done by you once after deploying.
 
 ## Version notes
+### v1.18.0 – Receipt photos in Google Drive
+- Google mode can attach one receipt photo per entry: a **📷 Add receipt** control on the Log card opens
+  the camera/file picker, compresses the image in the browser (1600px long edge, JPEG), uploads it directly
+  to a visible **Budget Quest Receipts** folder in the user's Drive, and stores only the Drive file ID in
+  the new Expense Log column J (`Receipt File ID`, schema v4). Apps Script mode and offline saves do not
+  attach photos (online-only, Google mode only).
+- Receipts upload before the entry is saved; a failed upload keeps the form and reports the error. Entries
+  show a 📷 badge that opens a full-screen viewer, and Edit entry lets you view, add, replace or remove the
+  receipt (old images move to Drive trash). Deleting an entry trashes its receipt; `Code.gs` schema v4 adds
+  the J header and keeps the sheet layout compatible.
+- Service worker cache bumped to `bq-v1.18.0`.
+
 ### v1.17.2 – Tidier Settings, payment grid, Sign out
 
 - Settings now opens with Bills & items, then Connection, then a collapsed Seasonal theme row (it shows the current choice, for example "Auto · Christmas").

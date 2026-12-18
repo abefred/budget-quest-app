@@ -3,7 +3,7 @@ const SHEET_NAME = "Expense Log";
 const SETTINGS_SHEET = "Settings";
 const LOG_HEADERS = [
   "Date", "Category", "Expense Item", "Description",
-  "Payment Method", "Amount (RM)", "Old Payee", "Logged At", "Entry ID"
+  "Payment Method", "Amount (RM)", "Old Payee", "Logged At", "Entry ID", "Receipt File ID"
 ];
 
 // ---------- XP rules (tweak the numbers here) ----------
@@ -227,14 +227,23 @@ function migrateDescription() {
   return msg;
 }
 
-const SCHEMA_VERSION = "v3"; // bump when a new one-time sheet upgrade is added
+const SCHEMA_VERSION = "v4"; // bump when a new one-time sheet upgrade is added
 
 // Runs once per deployment (then the SCHEMA flag skips it): every one-time sheet upgrade lives here.
 function runUpgrades_() {
   migrateDescription_();
+  ensureReceiptColumn_();
   upgradeSettingsTransfer_();
   upgradeSettingsIncome_();
   PropertiesService.getScriptProperties().setProperty("SCHEMA", SCHEMA_VERSION);
+}
+
+// Schema v4: makes sure Expense Log has the Receipt File ID header in column J.
+function ensureReceiptColumn_() {
+  const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEET_NAME);
+  if (!sheet || sheet.getLastRow() < 1) return;
+  if (sheet.getMaxColumns() < 10) sheet.insertColumnsAfter(sheet.getMaxColumns(), 10 - sheet.getMaxColumns());
+  if (!String(sheet.getRange(1, 10).getValue() || "").trim()) sheet.getRange(1, 10).setValue("Receipt File ID");
 }
 
 // Lets the Type dropdown accept "Transfer" and adds a starter Transfer item if you have none.
@@ -506,7 +515,8 @@ function logRowsFrom_(data) {
       amount: Number(r[5]) || 0,
       loggedDate: r[7] instanceof Date ? fmt_(r[7], "yyyy-MM-dd") : "",
       description: String(r[3] || "").trim(),
-      category: String(r[1] || "Uncategorized").trim() || "Uncategorized"
+      category: String(r[1] || "Uncategorized").trim() || "Uncategorized",
+      receipt: String(r[9] || "").trim()
     });
   });
   return rows;
@@ -515,7 +525,7 @@ function logRowsFrom_(data) {
 function readLog_() {
   const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEET_NAME);
   if (!sh || sh.getLastRow() < 2) return [];
-  const cols = Math.min(8, sh.getMaxColumns());
+  const cols = Math.min(10, sh.getMaxColumns());
   return logRowsFrom_(sh.getRange(2, 1, sh.getLastRow() - 1, cols).getValues());
 }
 
@@ -541,7 +551,8 @@ function exportAll_() {
         amount: round2_(Number(r[5]) || 0),
         oldPayee: String(r[6] || "").trim(),
         loggedAt: r[7] instanceof Date ? fmt_(r[7], "yyyy-MM-dd HH:mm:ss") : "",
-        id: String(r[8] != null ? r[8] : "").trim()
+        id: String(r[8] != null ? r[8] : "").trim(),
+        receiptFileId: String(r[9] || "").trim()
       });
     });
   }
@@ -1012,6 +1023,10 @@ function updateExpense(payload) {
       String(u.method || "").trim(),
       Number(amount.toFixed(2))
     ]]);
+    if (u.receipt !== undefined) {
+      if (sheet.getMaxColumns() < 10) sheet.insertColumnsAfter(sheet.getMaxColumns(), 10 - sheet.getMaxColumns());
+      sheet.getRange(payload.row, 10).setValue(String(u.receipt || "").trim());
+    }
     return { ok: true, message: "Entry updated." };
   });
 }
@@ -1051,21 +1066,22 @@ function appendExpensesImpl_(payload) {
     sheet = ss.insertSheet(SHEET_NAME);
     sheet.appendRow(LOG_HEADERS);
   }
-  if (sheet.getMaxColumns() < 9) {
-    sheet.insertColumnsAfter(sheet.getMaxColumns(), 9 - sheet.getMaxColumns());
+  if (sheet.getMaxColumns() < 10) {
+    sheet.insertColumnsAfter(sheet.getMaxColumns(), 10 - sheet.getMaxColumns());
   }
 
   const rows = payload && Array.isArray(payload.rows) ? payload.rows : [];
   if (rows.length === 0) return { ok: false, message: "Nothing to save.", accepted: [], rejected: [], count: 0 };
   if (rows.length > 200) return { ok: false, message: "Too many rows in one request.", accepted: [], rejected: [], count: 0 };
 
-  // ONE read of the whole log (A..I, header included). Used for duplicate checks AND the game maths.
+  // ONE read of the whole log (A..J, header included). Used for duplicate checks AND the game maths.
   const last = sheet.getLastRow();
-  const all = sheet.getRange(1, 1, Math.max(last, 1), 9).getValues();
+  const all = sheet.getRange(1, 1, Math.max(last, 1), 10).getValues();
   const header = all[0];
   if (String(header[0]).trim() === "Date") {
     if (!header[7]) sheet.getRange(1, 8).setValue("Logged At");
     if (!header[8]) sheet.getRange(1, 9).setValue("Entry ID");
+    if (!header[9]) sheet.getRange(1, 10).setValue("Receipt File ID");
   }
   const existing = all.slice(1);
   const known = {};
@@ -1094,7 +1110,8 @@ function appendExpensesImpl_(payload) {
       Number(parseFloat(r.amount).toFixed(2)),
       "",
       parseLoggedAt_(r.loggedAt, now),
-      id
+      id,
+      String(r.receiptFileId || r.receipt || "").trim()
     ]);
   });
 
@@ -1109,7 +1126,7 @@ function appendExpensesImpl_(payload) {
   // Write first so the save never depends on the game maths. Rows go right after the last used
   // row; when the log only had a header (or was empty) that is row 2 / row 1.
   const startRow = last + 1;
-  sheet.getRange(startRow, 1, toWrite.length, 9).setValues(toWrite);
+  sheet.getRange(startRow, 1, toWrite.length, 10).setValues(toWrite);
 
   const result = {
     ok: rejected.length === 0,

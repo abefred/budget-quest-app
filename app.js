@@ -1,7 +1,7 @@
 "use strict";
 /*! Budget Quest · © 2026 Abe Luther · MIT License */
 (function () {
-  const APP_VERSION = "1.17.2";
+  const APP_VERSION = "1.18.0";
   // Public OAuth Client ID for Google mode (safe to ship in client-side code — there is NO client secret).
   // Read from config.js (gitignored, see config.example.js) so the real client id is not in the repo;
   // falls back to the placeholder, which keeps Google mode disabled with a friendly message.
@@ -188,9 +188,9 @@
   const SETTINGS_SHEET = "Settings";
   const LOG_HEADERS = [
     "Date", "Category", "Expense Item", "Description",
-    "Payment Method", "Amount (RM)", "Old Payee", "Logged At", "Entry ID"
+    "Payment Method", "Amount (RM)", "Old Payee", "Logged At", "Entry ID", "Receipt File ID"
   ];
-  const SCHEMA_VERSION = "v3"; // Code.gs SCHEMA_VERSION
+  const SCHEMA_VERSION = "v4"; // Code.gs SCHEMA_VERSION
 
   // Port of Code.gs XP rules
   const XP = {
@@ -915,7 +915,8 @@
         amount: Number(r[5]) || 0,
         loggedDate: loggedDateOf_(r[7]),
         description: String(r[3] || "").trim(),
-        category: String(r[1] || "Uncategorized").trim() || "Uncategorized"
+        category: String(r[1] || "Uncategorized").trim() || "Uncategorized",
+        receipt: String(r[9] || "").trim()
       });
     });
     return rows;
@@ -926,7 +927,7 @@
     const meta = await sheetMeta_();
     const sh = meta.sheets[SHEET_NAME];
     if (!sh) return [];
-    const cols = Math.min(8, sh.columnCount || 26);
+    const cols = Math.min(10, sh.columnCount || 26);
     const data = await readGrid_(SHEET_NAME, cols);
     if (data.length < 2) return [];
     return logRowsFrom_(data.slice(1));
@@ -948,7 +949,7 @@
   async function getExpensesInRange_(startDateStr, endDateStr) {
     const meta = await sheetMeta_();
     if (!meta.sheets[SHEET_NAME]) return { ok: true, rows: [] };
-    const cols = Math.min(7, meta.sheets[SHEET_NAME].columnCount || 26);
+    const cols = Math.min(10, meta.sheets[SHEET_NAME].columnCount || 26);
     const data = await readGrid_(SHEET_NAME, cols);
     if (data.length < 2) return { ok: true, rows: [] };
 
@@ -961,11 +962,13 @@
         rows.push({
           row: i + 1,
           date: dateStr,
+          id: String(data[i][8] || "").trim(),
           category: String(data[i][1] || "Uncategorized"),
           expenseItem: String(data[i][2] || ""),
           description: String(data[i][3] || ""),
           method: String(data[i][4] || ""),
-          amount: Number(data[i][5]) || 0
+          amount: Number(data[i][5]) || 0,
+          receipt: String(data[i][9] || "").trim()
         });
       }
     }
@@ -1007,7 +1010,7 @@
     const meta = await sheetMeta_();
     const sh = meta.sheets[SHEET_NAME];
     if (!sh) return searchRows_([], query);
-    const cols = Math.min(7, sh.columnCount || 26);
+    const cols = Math.min(10, sh.columnCount || 26);
     const data = await readGrid_(SHEET_NAME, cols);
     if (data.length < 2) return searchRows_([], query);
     const rows = [];
@@ -1018,11 +1021,13 @@
       rows.push({
         row: i + 1,
         date: date,
+        id: String(r[8] || "").trim(),
         category: String(r[1] || ""),
         expenseItem: String(r[2] || ""),
         description: String(r[3] || ""),
         method: String(r[4] || ""),
-        amount: Number(r[5]) || 0
+        amount: Number(r[5]) || 0,
+        receipt: String(r[9] || "").trim()
       });
     }
     return searchRows_(rows, query);
@@ -1074,23 +1079,24 @@
     if (!sh) {
       sh = await ensureLogSheet_();
       meta = await sheetMeta_(true);
-    } else if ((sh.columnCount || 26) < 9) {
-      // Port of Code.gs "if (sheet.getMaxColumns() < 9) insertColumnsAfter"
-      const add = 9 - (sh.columnCount || 26);
+    } else if ((sh.columnCount || 26) < 10) {
+      // Port of Code.gs "if (sheet.getMaxColumns() < 10) insertColumnsAfter"
+      const add = 10 - (sh.columnCount || 26);
       await sheetsBatchUpdate_([{ appendDimension: { sheetId: sh.sheetId, dimension: "COLUMNS", length: add } }]);
-      sh.columnCount = 9;
+      sh.columnCount = 10;
     }
 
     const rows = payload && Array.isArray(payload.rows) ? payload.rows : [];
     if (rows.length === 0) return { ok: false, message: "Nothing to save.", accepted: [], rejected: [], count: 0 };
     if (rows.length > 200) return { ok: false, message: "Too many rows in one request.", accepted: [], rejected: [], count: 0 };
 
-    // ONE read of the whole log (A..I, header included). Used for duplicate checks AND game maths.
-    const all = await readGrid_(SHEET_NAME, 9);
-    const header = all.length ? all[0] : padRow_([], 9);
+    // ONE read of the whole log (A..J, header included). Used for duplicate checks AND game maths.
+    const all = await readGrid_(SHEET_NAME, 10);
+    const header = all.length ? all[0] : padRow_([], 10);
     if (String(header[0]).trim() === "Date") {
       if (!header[7]) await sheetUpdate_(`'${SHEET_NAME}'!H1`, [["Logged At"]], "RAW");
       if (!header[8]) await sheetUpdate_(`'${SHEET_NAME}'!I1`, [["Entry ID"]], "RAW");
+      if (!header[9]) await sheetUpdate_(`'${SHEET_NAME}'!J1`, [["Receipt File ID"]], "RAW");
     }
     const existing = all.slice(1);
     const known = {};
@@ -1119,7 +1125,8 @@
         Number(parseFloat(r.amount).toFixed(2)),
         "",
         parseLoggedAt_(r.loggedAt, now),
-        id
+        id,
+        String(r.receiptFileId || r.receipt || "").trim()
       ]);
     });
 
@@ -1132,7 +1139,7 @@
     }
 
     // Write first so the save never depends on the game maths.
-    await sheetsAppend_(`'${SHEET_NAME}'!A1:I1`, toWrite.map(toSheetRow_));
+    await sheetsAppend_(`'${SHEET_NAME}'!A1:J1`, toWrite.map(toSheetRow_));
 
     const result = {
       ok: rejected.length === 0,
@@ -1169,13 +1176,13 @@
     return result;
   }
 
-  // Reads one log row (columns A..F) fresh from the Sheet. Returns null if the row is empty/out of range.
+  // Reads one log row (columns A..J) fresh from the Sheet. Returns null if the row is empty/out of range.
   async function readLogRow_(row) {
     if (!row || row < 2) return null;
     try {
-      const data = await readRange_(`'${SHEET_NAME}'!A${row}:F${row}`);
+      const data = await readRange_(`'${SHEET_NAME}'!A${row}:J${row}`);
       if (!data || !data.length) return null;
-      return padRow_(data[0], 6);
+      return padRow_(data[0], 10);
     } catch (e) {
       if (e && e.status === 400) return null; // row beyond the sheet's grid
       throw e;
@@ -1210,6 +1217,9 @@
       Number(amount.toFixed(2))
     ]].map(toSheetRow_);
     await sheetUpdate_(`'${SHEET_NAME}'!A${row}:F${row}`, vals, "USER_ENTERED");
+    if (u.receipt !== undefined) {
+      await sheetUpdate_(`'${SHEET_NAME}'!J${row}`, [[String(u.receipt || "").trim()]], "RAW");
+    }
     return { ok: true, message: "Entry updated." };
   }
 
@@ -1221,7 +1231,9 @@
     const row = Number(payload && payload.row);
     const cur = await readLogRow_(row);
     if (!rowMatches_(cur, payload && payload.original)) return { ok: false, message: STALE_MSG };
+    const receipt = String(cur[9] || "").trim();
     await sheetsBatchUpdate_([{ deleteDimension: { range: { sheetId: sh.sheetId, dimension: "ROWS", startIndex: row - 1, endIndex: row } } }]);
+    if (receipt) await driveTrashReceipt_(receipt);
     return { ok: true, message: "Entry deleted." };
   }
 
@@ -1288,9 +1300,25 @@
     }
   }
 
+  // Schema v4: makes sure Expense Log has the Receipt File ID header in column J.
+  async function ensureReceiptColumn_() {
+    const meta = await sheetMeta_();
+    const sh = meta.sheets[SHEET_NAME];
+    if (!sh) return;
+    if ((sh.columnCount || 26) < 10) {
+      const add = 10 - (sh.columnCount || 26);
+      await sheetsBatchUpdate_([{ appendDimension: { sheetId: sh.sheetId, dimension: "COLUMNS", length: add } }]);
+      sh.columnCount = 10;
+    }
+    const all = await readGrid_(SHEET_NAME, 10);
+    if (!all.length) return;
+    if (!String(all[0][9] || "").trim()) await sheetUpdate_(`'${SHEET_NAME}'!J1`, [["Receipt File ID"]], "RAW");
+  }
+
   // Port of Code.gs runUpgrades_
   async function runUpgrades_() {
     await migrateDescription_();
+    await ensureReceiptColumn_();
     await upgradeSettingsTransfer_();
     await upgradeSettingsIncome_();
     const done = load(K.gschema, {});
@@ -1586,11 +1614,11 @@
   async function ensureLogSheet_() {
     const meta = await sheetMeta_();
     if (meta.sheets[SHEET_NAME]) return meta.sheets[SHEET_NAME];
-    const res = await sheetsBatchUpdate_([{ addSheet: { properties: { title: SHEET_NAME, gridProperties: { columnCount: 9 } } } }]);
+    const res = await sheetsBatchUpdate_([{ addSheet: { properties: { title: SHEET_NAME, gridProperties: { columnCount: 10 } } } }]);
     const p = res && res.replies && res.replies[0] && res.replies[0].addSheet && res.replies[0].addSheet.properties;
-    const info = { sheetId: p ? p.sheetId : 0, columnCount: 9 };
+    const info = { sheetId: p ? p.sheetId : 0, columnCount: 10 };
     meta.sheets[SHEET_NAME] = info;
-    await sheetUpdate_(`'${SHEET_NAME}'!A1:I1`, [LOG_HEADERS], "RAW");
+    await sheetUpdate_(`'${SHEET_NAME}'!A1:J1`, [LOG_HEADERS], "RAW");
     return info;
   }
 
@@ -1619,6 +1647,67 @@
     return "";
   }
 
+  // --- Receipts: images in a visible "Budget Quest Receipts" folder in the user's Drive (Google mode) ---
+  const RECEIPT_FOLDER_NAME = "Budget Quest Receipts";
+  const RECEIPT_MAX_EDGE = 1600;
+  let receiptsFolderId = "";
+
+  // Creates/finds the visible receipts folder, tagged so it can be found again with drive.file.
+  async function driveEnsureReceiptFolder_() {
+    if (receiptsFolderId) {
+      try { await googleRequest(`${DRIVE_API}/files/${encodeURIComponent(receiptsFolderId)}?fields=id,trashed`); return receiptsFolderId; }
+      catch (e) { receiptsFolderId = ""; if (e.code !== "not_found" && e.code !== "permission") throw e; }
+    }
+    const q = "name = '" + RECEIPT_FOLDER_NAME + "' and mimeType = 'application/vnd.google-apps.folder' and trashed = false and appProperties has { key='app' and value='budget-quest' }";
+    const res = await googleRequest(`${DRIVE_API}/files?q=${encodeURIComponent(q)}&fields=files(id,name)&pageSize=10&spaces=drive`);
+    let f = ((res && res.files) || []).find(x => x.name === RECEIPT_FOLDER_NAME);
+    if (!f) {
+      f = await googleRequest(`${DRIVE_API}/files?fields=id,name`, {
+        method: "POST", body: JSON.stringify({ name: RECEIPT_FOLDER_NAME, mimeType: "application/vnd.google-apps.folder", appProperties: { app: "budget-quest", kind: "receipts-folder" } })
+      });
+    }
+    receiptsFolderId = f.id;
+    return receiptsFolderId;
+  }
+
+  // Uploads a compressed receipt JPEG to the receipts folder and returns its Drive file id.
+  async function driveUploadReceipt_(blob, filename, entryId) {
+    const folderId = await driveEnsureReceiptFolder_();
+    const meta = await googleRequest(`${DRIVE_API}/files?fields=id,name`, {
+      method: "POST", body: JSON.stringify({
+        name: filename || "receipt.jpg", parents: [folderId],
+        appProperties: { app: "budget-quest", entryId: String(entryId || "") }
+      })
+    });
+    await googleRequest(`https://www.googleapis.com/upload/drive/v3/files/${encodeURIComponent(meta.id)}?uploadType=media&fields=id`, {
+      method: "PATCH", body: blob, headers: { "Content-Type": blob.type || "image/jpeg" }
+    });
+    return meta.id;
+  }
+
+  // Fetches a receipt image with the user's OAuth token (used for previews/viewer).
+  async function driveGetReceiptBlob_(fileId) {
+    if (!fileId) throw new ApiError("No receipt attached.", "not_found");
+    let token;
+    try { token = await gAuth.getToken(); } catch (e) { throw new ApiError("Google sign-in expired.", "reauth", 401); }
+    let res;
+    try {
+      res = await fetch(`${DRIVE_API}/files/${encodeURIComponent(fileId)}?alt=media`, { headers: { Authorization: "Bearer " + token } });
+    } catch (e) { throw new ApiError("Network error", "network"); }
+    if (res.status === 401) { gAuth.clear(); throw new ApiError("Google sign-in expired.", "reauth", 401); }
+    if (res.status === 404) throw new ApiError("Receipt image not found in Drive.", "not_found", 404);
+    if (!res.ok) throw new ApiError("Couldn't load the receipt image.", "server", res.status);
+    return await res.blob();
+  }
+
+  // Best-effort move to the Drive trash (used when an entry is deleted or a receipt replaced).
+  async function driveTrashReceipt_(fileId) {
+    if (!fileId) return;
+    try {
+      await googleRequest(`${DRIVE_API}/files/${encodeURIComponent(fileId)}?fields=id`, { method: "PATCH", body: JSON.stringify({ trashed: true }) });
+    } catch (e) { /* best effort: the entry itself was already changed/deleted */ }
+  }
+
   // Creates the spreadsheet with the exact layout Code.gs produces: the two tabs, LOG_HEADERS in
   // Expense Log, and the seed Settings rows.
   async function createSpreadsheet_() {
@@ -1627,7 +1716,7 @@
     const body = {
       properties: { title: "Budget Quest", timeZone: tz },
       sheets: [
-        { properties: { title: SHEET_NAME, gridProperties: { columnCount: 9 } } },
+        { properties: { title: SHEET_NAME, gridProperties: { columnCount: 10 } } },
         { properties: { title: SETTINGS_SHEET, gridProperties: { frozenRowCount: 4, columnCount: 7 } } }
       ]
     };
@@ -1636,7 +1725,7 @@
     openingSheetId = id;
     metaCache = null;
     pendingSheetTz = (res.properties && res.properties.timeZone) || tz;
-    await sheetUpdate_(`'${SHEET_NAME}'!A1:I1`, [LOG_HEADERS], "RAW");
+    await sheetUpdate_(`'${SHEET_NAME}'!A1:J1`, [LOG_HEADERS], "RAW");
     await writeSettingsSeed_();
     // Tag the file so a later sign-in can find it even if this browser's storage is cleared.
     try {
@@ -2221,16 +2310,16 @@
       const meta = await sheetMeta_();
       let sh = meta.sheets[SHEET_NAME];
       if (!sh) sh = await ensureLogSheet_();
-      if ((sh.columnCount || 26) < 9) {
-        const add = 9 - (sh.columnCount || 26);
+      if ((sh.columnCount || 26) < 10) {
+        const add = 10 - (sh.columnCount || 26);
         await sheetsBatchUpdate_([{ appendDimension: { sheetId: sh.sheetId, dimension: "COLUMNS", length: add } }]);
-        sh.columnCount = 9;
+        sh.columnCount = 10;
       }
-      const allRows = await readGrid_(SHEET_NAME, 9);
+      const allRows = await readGrid_(SHEET_NAME, 10);
       const known = {};
       const sigs = {}; // earlier copied rows that had no Entry ID of their own
       if (!allRows.length || !String(allRows[0][0] || "").trim()) {
-        await sheetUpdate_(`'${SHEET_NAME}'!A1:I1`, [LOG_HEADERS], "RAW");
+        await sheetUpdate_(`'${SHEET_NAME}'!A1:J1`, [LOG_HEADERS], "RAW");
       } else {
         for (let i = 1; i < allRows.length; i++) {
           const r = allRows[i];
@@ -2262,14 +2351,15 @@
           date, category, item, description, method, amount,
           String(r.oldPayee || "").trim(),
           /^\d{4}-\d{2}-\d{2}( \d{2}:\d{2}(:\d{2})?)?$/.test(logged) ? logged : "",
-          id
+          id,
+          String(r.receiptFileId || "").trim()
         ]);
       });
 
       const BATCH = 100;
       for (let i = 0; i < toWrite.length; i += BATCH) {
         const chunk = toWrite.slice(i, i + BATCH);
-        await sheetsAppend_(`'${SHEET_NAME}'!A1:I1`, chunk.map(toSheetRow_));
+        await sheetsAppend_(`'${SHEET_NAME}'!A1:J1`, chunk.map(toSheetRow_));
         migrateMsgSet("Copying entries… " + Math.min(i + BATCH, toWrite.length) + " / " + toWrite.length, "");
       }
 
@@ -2377,6 +2467,7 @@
     if (MAIN_TABS.indexOf(name) >= 0) renderHints_();
     if (name === "search") setTimeout(() => $("searchInput").focus(), 50);
     if (name === "dashboard") loadDashboard();
+    if (name === "log") syncReceiptControls_();
     if (name === "game") renderGame();
     if (name === "settings") renderConnection();
     if (name === "items") renderItemsEditor();
@@ -3171,6 +3262,113 @@
     return (isNaN(d.getTime()) ? iso : d.toLocaleDateString("en-MY", { day: "numeric", month: "short" })) + " ▾";
   }
 
+  // ======================= receipt images (Google mode, online-only) =======================
+  const receiptMode = () => currentMode() === "google";
+
+  function receiptFileName(date, amount, item, id) {
+    const safe = String(item || "receipt").replace(/[^a-z0-9]+/gi, "-").replace(/^-+|-+$/g, "").slice(0, 32) || "receipt";
+    const tail = String(id || "").replace(/[^a-z0-9]/gi, "").slice(-8) || Date.now().toString(36);
+    return (date || todayISO()) + "_" + Number(amount || 0).toFixed(2) + "_" + safe + "_" + tail + ".jpg";
+  }
+
+  // Shrinks a chosen photo to at most 1600px on the long edge and re-encodes it as JPEG (~150-400KB).
+  function compressReceiptImage(file) {
+    return new Promise((resolve, reject) => {
+      if (!file || (!/^image\//i.test(file.type || "") && !/\.(jpe?g|png|webp|heic|heif)$/i.test(file.name || ""))) {
+        reject(new Error("Please choose an image file."));
+        return;
+      }
+      const url = URL.createObjectURL(file);
+      const img = new Image();
+      img.onload = () => {
+        try {
+          const w = img.naturalWidth || img.width, h = img.naturalHeight || img.height;
+          if (!w || !h) throw new Error("That image is empty.");
+          const scale = Math.min(1, RECEIPT_MAX_EDGE / Math.max(w, h));
+          const cw = Math.max(1, Math.round(w * scale)), ch = Math.max(1, Math.round(h * scale));
+          const cv = document.createElement("canvas");
+          cv.width = cw; cv.height = ch;
+          const ctx = cv.getContext("2d");
+          ctx.fillStyle = "#fff";
+          ctx.fillRect(0, 0, cw, ch);
+          ctx.drawImage(img, 0, 0, cw, ch);
+          cv.toBlob(blob => {
+            URL.revokeObjectURL(url);
+            if (blob) resolve(blob);
+            else reject(new Error("Could not process that image."));
+          }, "image/jpeg", 0.75);
+        } catch (err) {
+          URL.revokeObjectURL(url);
+          reject(err);
+        }
+      };
+      img.onerror = () => {
+        URL.revokeObjectURL(url);
+        reject(new Error("Couldn't read that image. Try a JPEG or PNG photo."));
+      };
+      img.src = url;
+    });
+  }
+
+  function refreshCardReceipt_(card) {
+    const field = card && card.querySelector(".receipt-field");
+    if (!field) return;
+    const on = receiptMode();
+    field.hidden = !on;
+    if (!on) return;
+    const off = offline();
+    const add = card.querySelector(".receipt-add-btn"), rep = card.querySelector(".receipt-replace");
+    if (add) add.disabled = off;
+    if (rep) rep.disabled = off;
+    const note = card.querySelector(".receipt-note");
+    let msg = "";
+    if (off) msg = "Receipts need a connection.";
+    else if (card._receiptBusy) msg = "Preparing photo…";
+    else if (card._receiptError) msg = card._receiptError;
+    note.hidden = !msg;
+    note.textContent = msg;
+  }
+
+  function syncReceiptControls_() {
+    pageCards().forEach(refreshCardReceipt_);
+  }
+
+  function clearCardReceipt(card) {
+    if (card._receipt && card._receipt.url) URL.revokeObjectURL(card._receipt.url);
+    delete card._receipt;
+    card._receiptError = "";
+    card._receiptBusy = false;
+    const empty = card.querySelector(".receipt-empty"), prev = card.querySelector(".receipt-preview");
+    if (prev) { prev.hidden = true; const img = prev.querySelector(".receipt-thumb"); if (img) img.removeAttribute("src"); }
+    if (empty) empty.hidden = false;
+    refreshCardReceipt_(card);
+  }
+
+  function setCardReceiptFile(card, file) {
+    if (!file) return;
+    if (!receiptMode()) return;
+    if (offline()) { card._receiptError = "Receipts need a connection."; refreshCardReceipt_(card); return; }
+    card._receiptBusy = true;
+    card._receiptError = "";
+    refreshCardReceipt_(card);
+    compressReceiptImage(file).then(blob => {
+      card._receiptBusy = false;
+      if (card._receipt && card._receipt.url) URL.revokeObjectURL(card._receipt.url);
+      const url = URL.createObjectURL(blob);
+      card._receipt = { blob: blob, url: url };
+      card.dataset.picked = "1";
+      const prev = card.querySelector(".receipt-preview"), empty = card.querySelector(".receipt-empty");
+      prev.querySelector(".receipt-thumb").src = url;
+      prev.hidden = false;
+      empty.hidden = true;
+      refreshCardReceipt_(card);
+    }).catch(err => {
+      card._receiptBusy = false;
+      card._receiptError = err && err.message ? err.message : "Couldn't read that image.";
+      refreshCardReceipt_(card);
+    });
+  }
+
   function addRow(defaultDate) {
     if (!opts) return null;
     const card = document.createElement("div");
@@ -3202,6 +3400,21 @@
         <div class="chips f-chips"></div>
         <input type="hidden" class="f-method" value="">
       </div>
+      <div class="receipt-field" hidden>
+        <label>Receipt <span class="hint">(saved to your Google Drive)</span></label>
+        <input type="file" accept="image/*" capture="environment" class="f-receipt-input" hidden>
+        <div class="receipt-empty">
+          <button type="button" class="btn soft receipt-add-btn">📷 Add receipt</button>
+        </div>
+        <div class="receipt-preview" hidden>
+          <img class="receipt-thumb" alt="Receipt preview">
+          <div class="receipt-actions">
+            <button type="button" class="link-btn receipt-replace">Replace</button>
+            <button type="button" class="link-btn danger receipt-remove">Remove</button>
+          </div>
+        </div>
+        <div class="receipt-note muted small" hidden></div>
+      </div>
       <button type="button" class="note-toggle">＋ Add note (optional)</button>
       <input type="text" placeholder="e.g. Nasi lemak &amp; kopi, DC fast charge" class="f-desc" hidden>`;
 
@@ -3218,6 +3431,19 @@
     desc.addEventListener("blur", () => {
       if (!desc.value.trim()) { desc.hidden = true; noteBtn.hidden = false; }
     });
+
+    // Receipt picker (Google mode only; the field stays hidden in Apps Script mode).
+    const receiptInp = card.querySelector(".f-receipt-input");
+    const pickReceipt = () => { if (offline()) { card._receiptError = "Receipts need a connection."; refreshCardReceipt_(card); return; } receiptInp.value = ""; receiptInp.click(); };
+    card.querySelector(".receipt-add-btn").addEventListener("click", pickReceipt);
+    card.querySelector(".receipt-replace").addEventListener("click", pickReceipt);
+    card.querySelector(".receipt-remove").addEventListener("click", () => clearCardReceipt(card));
+    receiptInp.addEventListener("change", () => {
+      const file = receiptInp.files && receiptInp.files[0];
+      receiptInp.value = "";
+      if (file) setCardReceiptFile(card, file);
+    });
+    refreshCardReceipt_(card);
 
     // Start blank except for the remembered defaults (category, payment method, today's date).
     if (lastUsed.__cat && opts.categories.some(c => c.name === lastUsed.__cat) && !isIncomeCat(lastUsed.__cat)) {
@@ -3267,6 +3493,7 @@
   }
 
   function resetForm() {
+    pageCards().forEach(c => { if (c._receipt && c._receipt.url) URL.revokeObjectURL(c._receipt.url); });
     $("rowsContainer").innerHTML = "";
     pageIdx = 0;
     addRow(todayISO());
@@ -3280,7 +3507,8 @@
     const description = card.querySelector(".f-desc").value.trim();
     // A page counts as blank only when the user hasn't touched anything (remembered
     // defaults and auto-picked single items don't make it non-blank).
-    const blank = !amtRaw && !card.dataset.picked && !description;
+    const hasReceipt = !!(card._receipt && card._receipt.blob);
+    const blank = !amtRaw && !card.dataset.picked && !description && !hasReceipt;
     return {
       date: card.querySelector(".f-date").value,
       category: card.querySelector(".f-cat").value,
@@ -3289,6 +3517,7 @@
       method: card.querySelector(".f-method").value,
       amt: amt > 0 ? amt : 0,
       amount: amt > 0 ? amt.toFixed(2) : "",
+      receipt: hasReceipt ? card._receipt : null,
       blank: blank
     };
   }
@@ -3453,8 +3682,52 @@
       expenseItem: x.d.expenseItem,
       description: x.d.description,
       method: x.d.method,
-      amount: x.d.amount
+      amount: x.d.amount,
+      receiptFileId: ""
     }));
+
+    // Receipts are online-only: upload the compressed photo first, then queue the entry with its Drive id.
+    const withPhotos = targets.map((x, i) => ({ x: x, e: entries[i] })).filter(o => o.x.d.receipt);
+    if (withPhotos.length) {
+      if (offline()) {
+        showPage(rows.indexOf(withPhotos[0].x));
+        window.scrollTo(0, 0);
+        logMsg("Receipt upload needs a connection. Reconnect, or remove the photo to save offline.", "err");
+        return;
+      }
+      if (saveLock) return;
+      const b = $("saveBtn");
+      saveLock = true;
+      b.disabled = true;
+      b.textContent = withPhotos.length > 1 ? "Uploading receipts…" : "Uploading receipt…";
+      logMsg("Uploading receipt photo" + (withPhotos.length > 1 ? "s" : "") + " to your Google Drive…", "");
+      const uploaded = [];
+      try {
+        for (let k = 0; k < withPhotos.length; k++) {
+          const o = withPhotos[k];
+          const fname = receiptFileName(o.e.date, o.e.amount, o.e.expenseItem, o.e.id);
+          const fileId = await driveUploadReceipt_(o.x.d.receipt.blob, fname, o.e.id);
+          uploaded.push(fileId);
+          o.e.receiptFileId = fileId;
+        }
+        logMsg("");
+        saveLock = false;
+      } catch (err) {
+        saveLock = false;
+        b.disabled = false;
+        updateSaveLabel();
+        for (const id of uploaded) await driveTrashReceipt_(id);
+        if (handleAuth(err)) {
+          logMsg("Google sign-in expired. Tap \"Sign in again\" above, then save again. Nothing was saved yet.", "err");
+          return;
+        }
+        const failed = withPhotos[Math.min(uploaded.length, withPhotos.length - 1)].x;
+        showPage(rows.indexOf(failed));
+        window.scrollTo(0, 0);
+        logMsg("Couldn't upload the receipt: " + (err && err.message ? err.message : friendlyError(err)) + " Nothing was saved. Try again or remove the photo.", "err");
+        return;
+      }
+    }
 
     lockSave();
     entries.forEach(e => {
@@ -3524,13 +3797,14 @@
         const res = await api("appendExpenses", {
           rows: batch.map(q => ({
             id: q.id, loggedAt: q.loggedAt, date: q.date, category: q.category, expenseItem: q.expenseItem,
-            description: descOf(q), method: q.method, amount: q.amount
+            description: descOf(q), method: q.method, amount: q.amount,
+            receiptFileId: q.receiptFileId || ""
           }))
         });
         const accepted = new Set(res.accepted || []);
         batch.filter(q => accepted.has(q.id)).forEach(q => justSaved.push({ t: Date.now(), r: {
           row: null, pending: false, id: q.id, date: q.date, category: q.category, expenseItem: q.expenseItem,
-          description: descOf(q), method: q.method, amount: Number(q.amount) } }));
+          description: descOf(q), method: q.method, amount: Number(q.amount), receipt: q.receiptFileId || "" } }));
         queue = queue.filter(q => !accepted.has(q.id));
         (res.rejected || []).forEach(rj => {
           const q = queue.find(x => x.id === rj.id);
@@ -3805,7 +4079,7 @@
       .filter(q => !q.error && inWin(q.date))
       .map(q => ({
         row: null, pending: true, id: q.id, date: q.date, category: q.category, expenseItem: q.expenseItem,
-        description: descOf(q), method: q.method, amount: Number(q.amount)
+        description: descOf(q), method: q.method, amount: Number(q.amount), receipt: q.receiptFileId || ""
       }));
     const saved = justSaved.filter(j => inWin(j.r.date)).map(j => j.r);
     const all = dash.rows.concat(saved, pending);
@@ -3825,10 +4099,11 @@
     const desc = descOf(r);
     const editable = !r.pending && r.row != null;
     const meta = (noDate ? "" : esc(r.date) + " • ") + (isTransfer(r) ? "↔ Transfer (not counted)" : isIncome(r) ? "💵 Income" : esc(r.category)) + (r.method ? " (" + esc(r.method) + ")" : "");
+    const receiptBtn = receiptMode() && r.receipt ? ` <button type="button" class="receipt-pill" data-receipt="${esc(r.receipt)}" aria-label="View receipt" title="View receipt">📷</button>` : "";
     return `
       <div class="tx-item ${r.pending ? "is-pending" : ""} ${isTransfer(r) ? "is-transfer" : ""}"${editable ? ` data-edit="${Number(r.row)}" role="button" tabindex="0"` : ""}>
         <div class="tx-main">
-          <div class="tx-title">${esc(r.expenseItem)}</div>
+          <div class="tx-title">${esc(r.expenseItem)}${receiptBtn}</div>
           <div class="tx-meta">${meta}</div>
           ${desc ? `<div class="tx-remark">"${esc(desc)}"</div>` : ""}
         </div>
@@ -4510,6 +4785,115 @@
 
   // ======================= edit / delete =======================
   let editing = null, delArmed = false;
+  let editReceipt = null; // { currentId, blob, url, previewUrl, removed, loading, preparing, error, seq }
+  const viewerReceipt = { url: "", seq: 0 };
+
+  function renderEditReceipt() {
+    const field = $("e-receiptField");
+    if (!field) return;
+    if (!receiptMode() || !editReceipt) { field.hidden = true; return; }
+    field.hidden = false;
+    const er = editReceipt;
+    const has = !!(er.blob || (er.currentId && !er.removed));
+    const src = er.blob ? er.url : (!er.removed && er.currentId ? er.previewUrl : "");
+    $("e-receiptEmpty").hidden = has;
+    $("e-receiptPreview").hidden = !has;
+    const img = $("e-receiptImg");
+    if (has && src) { img.src = src; img.hidden = false; } else { img.removeAttribute("src"); img.hidden = true; }
+    $("e-receiptView").hidden = !src;
+    $("e-receiptReplace").hidden = !has;
+    $("e-receiptRemove").hidden = !has;
+    $("e-receiptAdd").disabled = offline();
+    $("e-receiptReplace").disabled = offline();
+    let note = "";
+    if (offline()) note = "Receipts need a connection.";
+    else if (er.preparing) note = "Preparing photo…";
+    else if (er.loading) note = "Loading receipt…";
+    else if (er.error) note = er.error;
+    const n = $("e-receiptNote");
+    if (n) { n.hidden = !note; n.textContent = note; }
+  }
+
+  function loadEditReceiptPreview(id) {
+    if (!editReceipt || !id || editReceipt.currentId !== id) { renderEditReceipt(); return; }
+    const seq = ++editReceipt.seq;
+    if (offline()) { editReceipt.loading = false; renderEditReceipt(); return; }
+    editReceipt.loading = true;
+    editReceipt.error = "";
+    renderEditReceipt();
+    driveGetReceiptBlob_(id).then(blob => {
+      if (!editReceipt || editReceipt.seq !== seq) return;
+      if (editReceipt.previewUrl) URL.revokeObjectURL(editReceipt.previewUrl);
+      editReceipt.previewUrl = URL.createObjectURL(blob);
+      editReceipt.loading = false;
+      renderEditReceipt();
+    }).catch(err => {
+      if (!editReceipt || editReceipt.seq !== seq) return;
+      editReceipt.loading = false;
+      if (handleAuth(err)) showReauth();
+      editReceipt.error = (err && err.message) || "Couldn't load receipt preview.";
+      renderEditReceipt();
+    });
+  }
+
+  function setEditReceiptFile(file) {
+    if (!file || !editReceipt || !receiptMode()) return;
+    if (offline()) { editReceipt.error = "Receipts need a connection."; renderEditReceipt(); return; }
+    editReceipt.preparing = true;
+    editReceipt.error = "";
+    renderEditReceipt();
+    compressReceiptImage(file).then(blob => {
+      if (!editReceipt) return;
+      if (editReceipt.blob && editReceipt.url) URL.revokeObjectURL(editReceipt.url);
+      if (editReceipt.previewUrl) { URL.revokeObjectURL(editReceipt.previewUrl); editReceipt.previewUrl = ""; }
+      editReceipt.blob = blob;
+      editReceipt.url = URL.createObjectURL(blob);
+      editReceipt.removed = false;
+      editReceipt.preparing = false;
+      editReceipt.loading = false;
+      editReceipt.error = "";
+      editReceipt.seq++;
+      renderEditReceipt();
+    }).catch(err => {
+      if (!editReceipt) return;
+      editReceipt.preparing = false;
+      editReceipt.error = (err && err.message) || "Couldn't read that image.";
+      renderEditReceipt();
+    });
+  }
+
+  function openReceiptViewer(fileId, localUrl) {
+    const modal = $("receiptViewer"), body = $("receiptViewerBody");
+    modal.hidden = false;
+    const seq = ++viewerReceipt.seq;
+    if (viewerReceipt.url) { URL.revokeObjectURL(viewerReceipt.url); viewerReceipt.url = ""; }
+    body.innerHTML = "";
+    const showImg = src => { const img = document.createElement("img"); img.src = src; img.alt = "Receipt"; body.appendChild(img); };
+    if (localUrl) { showImg(localUrl); return; }
+    if (!receiptMode()) { body.innerHTML = '<div class="empty">Receipts are available in Google mode.</div>'; return; }
+    if (offline()) { body.innerHTML = '<div class="empty">📴 Viewing a receipt needs a connection.</div>'; return; }
+    body.innerHTML = '<div class="empty">Loading receipt…</div>';
+    driveGetReceiptBlob_(fileId).then(blob => {
+      if (seq !== viewerReceipt.seq || modal.hidden) return;
+      const url = URL.createObjectURL(blob);
+      viewerReceipt.url = url;
+      body.innerHTML = "";
+      showImg(url);
+    }).catch(err => {
+      if (seq !== viewerReceipt.seq) return;
+      if (handleAuth(err)) showReauth();
+      body.innerHTML = '<div class="empty">' + esc((err && err.message) || "Couldn't load receipt.") + "</div>";
+    });
+  }
+
+  function closeReceiptViewer() {
+    const modal = $("receiptViewer");
+    if (!modal || modal.hidden) return;
+    modal.hidden = true;
+    viewerReceipt.seq++;
+    if (viewerReceipt.url) { URL.revokeObjectURL(viewerReceipt.url); viewerReceipt.url = ""; }
+    $("receiptViewerBody").innerHTML = "";
+  }
 
   function fillSelect(sel, values, current, allowBlank, iconFn) {
     const list = values.slice();
@@ -4553,6 +4937,13 @@
     fillSelect($("e-cat"), opts.categories.map(c => c.name), r.category);
     fillItems(r.category, r.expenseItem);
     fillSelect($("e-method"), opts.methods, r.method, true, methodIcon);
+    if (editReceipt) {
+      if (editReceipt.url) URL.revokeObjectURL(editReceipt.url);
+      if (editReceipt.previewUrl) URL.revokeObjectURL(editReceipt.previewUrl);
+    }
+    editReceipt = receiptMode() ? { currentId: r.receipt || "", blob: null, url: "", previewUrl: "", removed: false, loading: false, preparing: false, error: "", seq: 0 } : null;
+    renderEditReceipt();
+    if (editReceipt && r.receipt) loadEditReceiptPreview(r.receipt);
     editMsg("");
     resetDelete();
     editBusy(false);
@@ -4561,6 +4952,11 @@
 
   function closeEdit() {
     editing = null;
+    if (editReceipt) {
+      if (editReceipt.url) URL.revokeObjectURL(editReceipt.url);
+      if (editReceipt.previewUrl) URL.revokeObjectURL(editReceipt.previewUrl);
+    }
+    editReceipt = null;
     resetDelete();
     $("editModal").hidden = true;
   }
@@ -4603,6 +4999,7 @@
 
   async function saveEdit() {
     if (!editing) return;
+    const target = editing, er = editReceipt;
     const updated = {
       date: $("e-date").value, category: $("e-cat").value, expenseItem: $("e-item").value,
       amount: $("e-amt").value, description: $("e-desc").value, method: $("e-method").value
@@ -4611,11 +5008,37 @@
       editMsg("Please fill in the date, category, item and a positive amount.");
       return;
     }
-    const target = editing, snap = snapshotDash();
+    if (er && er.preparing) { editMsg("Please wait for the photo to finish preparing."); return; }
+    let newReceiptId = undefined;
+    if (er && er.blob) {
+      if (offline()) { editMsg("Receipt upload needs a connection."); return; }
+      if ($("saveEditBtn").disabled) return;
+      editBusy(true);
+      editMsg("Uploading receipt…");
+      const fname = receiptFileName(updated.date, updated.amount, updated.expenseItem, target.id || ("row" + target.row));
+      try {
+        newReceiptId = await driveUploadReceipt_(er.blob, fname, target.id || ("row" + target.row));
+      } catch (e) {
+        editBusy(false);
+        if (handleAuth(e)) editMsg("Google sign-in expired. Tap \"Sign in again\" above, then try again. Nothing was changed.");
+        else editMsg("Receipt upload failed: " + ((e && e.message) || "unknown error") + " Nothing was changed.");
+        return;
+      }
+      editMsg("");
+    }
+    if (er) {
+      if (newReceiptId !== undefined) updated.receipt = newReceiptId;
+      else if (er.removed) updated.receipt = "";
+      else if (er.currentId) updated.receipt = er.currentId;
+      else if (target.receipt !== undefined) updated.receipt = target.receipt;
+    }
+    const oldReceipt = target.receipt || (er ? er.currentId : "");
+    const snap = snapshotDash();
     closeEdit();
     patchRowsLocal(target.row, r => {
       const n = Object.assign({}, r, { date: updated.date, category: updated.category, expenseItem: updated.expenseItem,
-        description: updated.description.trim(), method: updated.method, amount: Number(parseFloat(updated.amount).toFixed(2)) });
+        description: updated.description.trim(), method: updated.method, amount: Number(parseFloat(updated.amount).toFixed(2)),
+        receipt: updated.receipt !== undefined ? updated.receipt : r.receipt });
       return inRange(n.date, dash.start + "|" + dash.end) ? n : null; // moved out of this range
     });
     renderDashboard();
@@ -4623,8 +5046,12 @@
     try {
       const res = await api("updateExpense", { row: target.row, original: originalOf(target), updated: updated });
       if (!res.ok) throw new ApiError(res.message || "Update refused", "server");
+      if (oldReceipt && updated.receipt !== undefined && updated.receipt !== oldReceipt) driveTrashReceipt_(oldReceipt);
       afterEdit();
-    } catch (e) { failEdit(snap, "save that change", e); }
+    } catch (e) {
+      if (newReceiptId) driveTrashReceipt_(newReceiptId);
+      failEdit(snap, "save that change", e);
+    }
   }
 
   async function deleteEntry() {
@@ -4821,7 +5248,9 @@
     $("pendingList").addEventListener("click", e => {
       const id = e.target.dataset && e.target.dataset.del;
       if (!id) return;
+      const dropped = queue.find(q => q.id === id);
       queue = queue.filter(q => q.id !== id);
+      if (dropped && dropped.receiptFileId && receiptMode()) driveTrashReceipt_(dropped.receiptFileId);
       persistQueue();
       if (tab === "dashboard") renderDashboard();
     });
@@ -4853,10 +5282,14 @@
     });
 
     const openFromList = e => {
+      const rb = e.target.closest("[data-receipt]");
+      if (rb) { e.preventDefault(); e.stopPropagation(); openReceiptViewer(rb.dataset.receipt); return; }
       const b = e.target.closest("[data-edit]");
       if (b) openEdit(Number(b.dataset.edit));
     };
     $("txList").addEventListener("click", e => {
+      const rb = e.target.closest("[data-receipt]");
+      if (rb) { e.preventDefault(); e.stopPropagation(); openReceiptViewer(rb.dataset.receipt); return; }
       const dayBtn = e.target.closest("[data-day-toggle]");
       if (dayBtn) {
         const d = dayBtn.dataset.dayToggle;
@@ -4868,7 +5301,13 @@
       openFromList(e);
     });
     $("searchResults").addEventListener("click", openFromList);
-    const openOnKey = e => { if (e.key === "Enter" || e.key === " ") { const b = e.target.closest("[data-edit]"); if (b) { e.preventDefault(); openEdit(Number(b.dataset.edit)); } } };
+    const openOnKey = e => {
+      if (e.key !== "Enter" && e.key !== " ") return;
+      const rb = e.target.closest("[data-receipt]");
+      if (rb) { e.preventDefault(); openReceiptViewer(rb.dataset.receipt); return; }
+      const b = e.target.closest("[data-edit]");
+      if (b) { e.preventDefault(); openEdit(Number(b.dataset.edit)); }
+    };
     $("txList").addEventListener("keydown", openOnKey);
     $("searchResults").addEventListener("keydown", openOnKey);
     $("view-dashboard").addEventListener("click", e => { if (e.target.closest("[data-retry]")) loadDashboard(); });
@@ -4911,6 +5350,42 @@
     $("delBtn").addEventListener("click", deleteEntry);
     $("cancelEditBtn").addEventListener("click", closeEdit);
     $("editModal").addEventListener("click", e => { if (e.target.id === "editModal") closeEdit(); });
+
+    // Receipt picker inside the Edit modal + full-screen viewer.
+    const pickEditReceipt = () => {
+      if (!editReceipt) return;
+      if (offline()) { editReceipt.error = "Receipts need a connection."; renderEditReceipt(); return; }
+      $("e-receiptInput").value = "";
+      $("e-receiptInput").click();
+    };
+    $("e-receiptAdd").addEventListener("click", pickEditReceipt);
+    $("e-receiptReplace").addEventListener("click", pickEditReceipt);
+    $("e-receiptInput").addEventListener("change", e => {
+      const file = e.target.files && e.target.files[0];
+      e.target.value = "";
+      if (file) setEditReceiptFile(file);
+    });
+    $("e-receiptRemove").addEventListener("click", () => {
+      if (!editReceipt) return;
+      if (editReceipt.blob && editReceipt.url) URL.revokeObjectURL(editReceipt.url);
+      if (editReceipt.previewUrl) URL.revokeObjectURL(editReceipt.previewUrl);
+      editReceipt.blob = null; editReceipt.url = ""; editReceipt.previewUrl = "";
+      editReceipt.removed = true; editReceipt.loading = false; editReceipt.preparing = false; editReceipt.error = "";
+      editReceipt.seq++;
+      renderEditReceipt();
+    });
+    $("e-receiptView").addEventListener("click", () => {
+      if (!editReceipt) return;
+      if (editReceipt.blob) openReceiptViewer(null, editReceipt.url);
+      else if (editReceipt.previewUrl) openReceiptViewer(null, editReceipt.previewUrl);
+      else if (editReceipt.currentId) openReceiptViewer(editReceipt.currentId);
+    });
+    $("receiptViewerClose").addEventListener("click", closeReceiptViewer);
+    $("receiptViewer").addEventListener("click", e => { if (e.target.id === "receiptViewer") closeReceiptViewer(); });
+    document.addEventListener("keydown", e => {
+      if (e.key !== "Escape") return;
+      if (!$("receiptViewer").hidden) closeReceiptViewer();
+    });
 
     // Bills & items editor (opened from Progress and from Settings)
     $("editBillsBtn").addEventListener("click", () => openItemsEditor("game", false));
@@ -5130,8 +5605,8 @@
       if (s && s.locked && !s.reduced) finishSwipe(s, 0, 1000, true);
     }, { passive: true });
 
-    window.addEventListener("online", () => { netFail = false; renderPill(); refreshAll(true); });
-    window.addEventListener("offline", () => { renderPill(); });
+    window.addEventListener("online", () => { netFail = false; renderPill(); syncReceiptControls_(); if (editing) renderEditReceipt(); refreshAll(true); });
+    window.addEventListener("offline", () => { renderPill(); syncReceiptControls_(); if (editing) renderEditReceipt(); });
     document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") refreshAll(false); });
     window.addEventListener("beforeinstallprompt", e => { e.preventDefault(); installEvent = e; renderConnection(); });
     window.addEventListener("appinstalled", () => { installEvent = null; renderConnection(); });

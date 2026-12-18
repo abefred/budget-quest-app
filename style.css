@@ -212,6 +212,16 @@ input:focus, select:focus { outline: 2px solid var(--accent); outline-offset: 0;
 .f-chips { flex-wrap: nowrap; overflow-x: auto; padding: 2px 2px 4px; margin: -2px -2px -4px; -webkit-overflow-scrolling: touch; scrollbar-width: none; }
 .f-chips::-webkit-scrollbar { display: none; }
 .f-chips .chip { flex: none; white-space: nowrap; }
+.receipt-field { margin-bottom: 12px; }
+.receipt-field label { margin: 0 0 6px; }
+.receipt-empty .btn, #e-receiptAdd { padding: 8px 12px; font-size: 13.5px; }
+.receipt-preview { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.receipt-thumb { width: 72px; height: 72px; object-fit: cover; border-radius: 10px; border: 1px solid var(--border); background: var(--field); }
+.receipt-actions { display: flex; flex-direction: column; gap: 2px; align-items: flex-start; }
+.receipt-actions .link-btn { padding: 4px 0; }
+.receipt-note { margin-top: 6px; }
+.receipt-pill { border: 1px solid var(--border); background: var(--field); color: var(--text); border-radius: 999px; padding: 2px 6px; font-size: 11px; cursor: pointer; vertical-align: middle; margin-left: 6px; }
+.tx-item[data-edit] .receipt-pill { cursor: pointer; }
 .note-toggle { width: 100%; background: transparent; border: 1px dashed var(--border); border-radius: 10px; padding: 11px 12px; font: inherit; font-size: 14.5px; font-weight: 600; color: var(--muted); text-align: left; cursor: pointer; }
 .row-card .f-desc { margin-top: 0; }
 .amt-box.field-missing input.f-amt { border-bottom-color: var(--danger); }
@@ -381,6 +391,11 @@ body[data-tab="log"] .toast { bottom: calc(var(--tabh) + 120px + env(safe-area-i
 /* ---------- modal ---------- */
 .modal { position: fixed; inset: 0; background: rgba(17, 24, 39, 0.6); display: flex; align-items: flex-start; justify-content: center; overflow-y: auto; padding: 16px; z-index: 100; }
 .modal-box { background: var(--card); border-radius: 14px; width: 100%; max-width: 520px; padding: 16px; margin: auto; }
+.receipt-viewer { align-items: center; background: rgba(0, 0, 0, 0.86); padding: 12px; }
+.receipt-viewer-box { position: relative; width: 100%; max-width: 720px; display: flex; align-items: center; justify-content: center; }
+.receipt-viewer-body { width: 100%; display: flex; justify-content: center; }
+.receipt-viewer-body img { max-width: 100%; max-height: 86vh; object-fit: contain; border-radius: 10px; background: #fff; }
+.receipt-viewer-close { position: absolute; top: -2px; right: 0; z-index: 2; background: var(--soft); color: var(--soft-text); }
 .f { margin-bottom: 10px; }
 .modal-actions { display: flex; gap: 8px; margin-top: 14px; }
 .modal-actions .btn { flex: 1; padding: 12px 8px; }

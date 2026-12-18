@@ -354,12 +354,36 @@
         <div class="f"><label for="e-amt">Amount (RM)</label><input type="text" inputmode="decimal" autocomplete="off" class="money" id="e-amt"></div>
         <div class="f"><label for="e-desc">Description</label><input type="text" id="e-desc"></div>
         <div class="f"><label for="e-method">Payment Method</label><select id="e-method"></select></div>
+        <div class="f receipt-field" id="e-receiptField" hidden>
+          <label>Receipt</label>
+          <input type="file" id="e-receiptInput" accept="image/*" capture="environment" hidden>
+          <div class="receipt-empty" id="e-receiptEmpty">
+            <button type="button" class="btn soft" id="e-receiptAdd">📷 Add receipt</button>
+          </div>
+          <div class="receipt-preview" id="e-receiptPreview" hidden>
+            <img id="e-receiptImg" class="receipt-thumb" alt="Receipt preview">
+            <div class="receipt-actions">
+              <button type="button" class="link-btn" id="e-receiptView">🔍 View</button>
+              <button type="button" class="link-btn" id="e-receiptReplace">Replace</button>
+              <button type="button" class="link-btn danger" id="e-receiptRemove">Remove</button>
+            </div>
+          </div>
+          <div class="muted small receipt-note" id="e-receiptNote" hidden></div>
+        </div>
         <div class="msg err" id="editMsg" hidden></div>
         <div class="modal-actions">
           <button type="button" class="btn danger-soft" id="delBtn">Delete</button>
           <button type="button" class="btn soft" id="cancelEditBtn">Cancel</button>
           <button type="button" class="btn primary" id="saveEditBtn">Save</button>
         </div>
+      </div>
+    </div>
+
+    <!-- Receipt viewer -->
+    <div class="modal receipt-viewer" id="receiptViewer" hidden>
+      <div class="receipt-viewer-box">
+        <button type="button" id="receiptViewerClose" class="icon-btn plain receipt-viewer-close" aria-label="Close receipt">✕</button>
+        <div id="receiptViewerBody" class="receipt-viewer-body"></div>
       </div>
     </div>
 
