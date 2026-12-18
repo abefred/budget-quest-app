@@ -291,6 +291,19 @@ in the OAuth client, and real `drive.file` visibility rules in a user's Drive. T
 credentials should be done by you once after deploying.
 
 ## Version notes
+### v1.19.0 – On-device receipt scan (OCR)
+- Log card **🧾 Scan receipt** button (Google mode, online): opens the camera, compresses the photo,
+  attaches it as the receipt, then runs **Tesseract.js 7** locally in the browser (vendored under `ocr/`,
+  English LSTM model) to read the receipt. Progress is shown in the card; no image or OCR text leaves the
+  device except the receipt upload to the user's Drive.
+- Parsed fields pre-fill only empty/untouched inputs: **amount** (prefers GRAND TOTAL / TOTAL / JUANLAH /
+  AMOUNT DUE lines, ignoring subtotal/tax/cash lines; falls back to the largest amount), **date** (ISO,
+  D/M/Y, month names; ignores expiry/future dates) and **description** (first plausible merchant line).
+  Shows a "check before saving" note; the user can edit anything or remove the photo.
+- OCR assets load lazily on first scan (≈15 MB total, cached by the browser), keeping normal app startup
+  small. Includes Tesseract.js/core/eng-model license files and `ocr/README.md` attribution.
+- Service worker cache bumped to `bq-v1.19.0`.
+
 ### v1.18.1 – Receipt camera or gallery picker
 - Receipt attachment now offers two explicit choices on the Log card and Edit modal: **📷 Take photo** (opens
   the camera) and **🖼️ From gallery** (opens the photo library/file picker), instead of camera-only capture.

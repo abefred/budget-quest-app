@@ -1,7 +1,7 @@
 "use strict";
 /*! Budget Quest · © 2026 Abe Luther · MIT License */
 (function () {
-  const APP_VERSION = "1.18.1";
+  const APP_VERSION = "1.19.0";
   // Public OAuth Client ID for Google mode (safe to ship in client-side code — there is NO client secret).
   // Read from config.js (gitignored, see config.example.js) so the real client id is not in the repo;
   // falls back to the placeholder, which keeps Google mode disabled with a friendly message.
@@ -3317,12 +3317,14 @@
     field.hidden = !on;
     if (!on) return;
     const off = offline();
+    const busy = !!(card._receiptBusy || card._scanStatus);
     const pickers = card.querySelectorAll("[data-receipt-pick]");
-    pickers.forEach(b => { b.disabled = off; });
+    pickers.forEach(b => { b.disabled = off || busy; });
     const note = card.querySelector(".receipt-note");
     let msg = "";
     if (off) msg = "Receipts need a connection.";
     else if (card._receiptBusy) msg = "Preparing photo…";
+    else if (card._scanStatus) msg = card._scanStatus;
     else if (card._receiptError) msg = card._receiptError;
     note.hidden = !msg;
     note.textContent = msg;
@@ -3337,10 +3339,24 @@
     delete card._receipt;
     card._receiptError = "";
     card._receiptBusy = false;
+    card._scanStatus = "";
+    card._scanSeq = (card._scanSeq || 0) + 1;
     const empty = card.querySelector(".receipt-empty"), prev = card.querySelector(".receipt-preview");
     if (prev) { prev.hidden = true; const img = prev.querySelector(".receipt-thumb"); if (img) img.removeAttribute("src"); }
     if (empty) empty.hidden = false;
     refreshCardReceipt_(card);
+    if (typeof updateSaveLabel === "function") updateSaveLabel();
+  }
+
+  function attachCardReceiptBlob(card, blob) {
+    if (card._receipt && card._receipt.url) URL.revokeObjectURL(card._receipt.url);
+    const url = URL.createObjectURL(blob);
+    card._receipt = { blob: blob, url: url };
+    card.dataset.picked = "1";
+    const prev = card.querySelector(".receipt-preview"), empty = card.querySelector(".receipt-empty");
+    prev.querySelector(".receipt-thumb").src = url;
+    prev.hidden = false;
+    empty.hidden = true;
   }
 
   function setCardReceiptFile(card, file) {
@@ -3352,18 +3368,287 @@
     refreshCardReceipt_(card);
     compressReceiptImage(file).then(blob => {
       card._receiptBusy = false;
-      if (card._receipt && card._receipt.url) URL.revokeObjectURL(card._receipt.url);
-      const url = URL.createObjectURL(blob);
-      card._receipt = { blob: blob, url: url };
-      card.dataset.picked = "1";
-      const prev = card.querySelector(".receipt-preview"), empty = card.querySelector(".receipt-empty");
-      prev.querySelector(".receipt-thumb").src = url;
-      prev.hidden = false;
-      empty.hidden = true;
+      attachCardReceiptBlob(card, blob);
       refreshCardReceipt_(card);
     }).catch(err => {
       card._receiptBusy = false;
       card._receiptError = err && err.message ? err.message : "Couldn't read that image.";
+      refreshCardReceipt_(card);
+    });
+  }
+
+  // ======================= on-device receipt OCR (Tesseract.js, vendored in ocr/) =======================
+  let ocrScriptPromise = null, ocrWorkerPromise = null, ocrWorker = null, ocrProgressCb = null;
+  let ocrChain = Promise.resolve();
+
+  function loadOcrScript() {
+    if (window.Tesseract) return Promise.resolve(window.Tesseract);
+    if (ocrScriptPromise) return ocrScriptPromise;
+    ocrScriptPromise = new Promise((resolve, reject) => {
+      const s = document.createElement("script");
+      s.src = new URL("ocr/tesseract.min.js", location.href).href;
+      s.async = true;
+      s.onload = () => window.Tesseract ? resolve(window.Tesseract) : reject(new Error("OCR library unavailable."));
+      s.onerror = () => { ocrScriptPromise = null; reject(new Error("Couldn't load the OCR engine. Check your connection and try again.")); };
+      document.head.appendChild(s);
+    });
+    return ocrScriptPromise;
+  }
+
+  function getOcrWorker() {
+    if (ocrWorker) return Promise.resolve(ocrWorker);
+    if (ocrWorkerPromise) return ocrWorkerPromise;
+    ocrWorkerPromise = (async () => {
+      const T = await loadOcrScript();
+      const base = new URL("ocr/", location.href).href;
+      const worker = await T.createWorker("eng", 1, {
+        workerPath: base + "worker.min.js",
+        corePath: base,
+        langPath: base,
+        logger: m => { if (ocrProgressCb) ocrProgressCb(m); },
+        errorHandler: err => console.warn("OCR worker error", err)
+      });
+      ocrWorker = worker;
+      return worker;
+    })().catch(err => { ocrWorkerPromise = null; throw err; });
+    return ocrWorkerPromise;
+  }
+
+  // Grayscale + contrast stretch, keeps the OCR image light enough for phones.
+  function preprocessOcrImage(blob) {
+    return new Promise(resolve => {
+      const url = URL.createObjectURL(blob);
+      const img = new Image();
+      img.onload = () => {
+        try {
+          const w = img.naturalWidth || img.width, h = img.naturalHeight || img.height;
+          const scale = Math.min(1, 1800 / Math.max(w, h));
+          const cw = Math.max(1, Math.round(w * scale)), ch = Math.max(1, Math.round(h * scale));
+          const cv = document.createElement("canvas");
+          cv.width = cw; cv.height = ch;
+          const ctx = cv.getContext("2d");
+          if (!ctx) { URL.revokeObjectURL(url); resolve(blob); return; }
+          ctx.drawImage(img, 0, 0, cw, ch);
+          const image = ctx.getImageData(0, 0, cw, ch);
+          const d = image.data, n = cw * ch;
+          const gray = new Uint8Array(n), hist = new Uint32Array(256);
+          for (let i = 0, p = 0; i < d.length; i += 4, p++) {
+            const g = Math.max(0, Math.min(255, Math.round(0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2])));
+            gray[p] = g; hist[g]++;
+          }
+          let lo = 0, hi = 255, acc = 0;
+          for (let i = 0; i < 256; i++) { acc += hist[i]; if (acc > n * 0.02) { lo = i; break; } }
+          acc = 0;
+          for (let i = 255; i >= 0; i--) { acc += hist[i]; if (acc > n * 0.02) { hi = i; break; } }
+          if (hi <= lo) { lo = 0; hi = 255; }
+          const span = hi - lo || 1;
+          for (let i = 0, p = 0; i < d.length; i += 4, p++) {
+            const v = Math.max(0, Math.min(255, Math.round((gray[p] - lo) * 255 / span)));
+            d[i] = d[i + 1] = d[i + 2] = v; d[i + 3] = 255;
+          }
+          ctx.putImageData(image, 0, 0);
+          cv.toBlob(out => { URL.revokeObjectURL(url); resolve(out || blob); }, "image/jpeg", 0.85);
+        } catch (e) { URL.revokeObjectURL(url); resolve(blob); }
+      };
+      img.onerror = () => { URL.revokeObjectURL(url); resolve(blob); };
+      img.src = url;
+    });
+  }
+
+  function runReceiptOcr(blob, onProgress) {
+    const job = async () => {
+      const worker = await getOcrWorker();
+      const image = await preprocessOcrImage(blob);
+      ocrProgressCb = m => {
+        if (!onProgress || !m) return;
+        if (m.status === "recognizing text") {
+          const pct = Math.round((m.progress || 0) * 100);
+          onProgress(pct, "Reading receipt… " + pct + "%");
+        } else if (m.status && /loading|initializing/i.test(m.status)) {
+          onProgress(null, "Preparing OCR engine…");
+        }
+      };
+      try {
+        const res = await worker.recognize(image);
+        return (res && res.data && res.data.text) || "";
+      } finally {
+        ocrProgressCb = null;
+      }
+    };
+    const p = ocrChain.then(job, job);
+    ocrChain = p.catch(() => {});
+    return p;
+  }
+
+  // Parses Tesseract text into the Log fields. Pure + deterministic so it can be unit tested.
+  function parseMoneyToken(tok) {
+    let s = String(tok || "").replace(/\s/g, "").replace(/^(RM|MYR)/i, "");
+    s = s.replace(/,(?=\d{3}(?:\D|$))/g, ""); // thousands separators
+    s = s.replace(/,/g, ".");
+    const parts = s.split(".");
+    if (parts.length > 2) s = parts.slice(0, -1).join("") + "." + parts[parts.length - 1];
+    const n = parseFloat(s);
+    return isFinite(n) ? Math.round(n * 100) / 100 : null;
+  }
+
+  function parseReceiptText(text, todayStr) {
+    const raw = String(text || "");
+    const lines = raw.split(/\r?\n/).map(l => l.replace(/[|]/g, " ").replace(/\s+/g, " ").trim()).filter(Boolean);
+    const moneyRe = /(?:RM|MYR)?\s*(\d{1,3}(?:,\d{3})+(?:[.,]\d{2})|\d+(?:[.,]\d{2}))(?![\d/.])/gi;
+    const amountsIn = line => {
+      const out = [];
+      let m;
+      moneyRe.lastIndex = 0;
+      while ((m = moneyRe.exec(line))) {
+        const v = parseMoneyToken(m[1]);
+        if (v != null && v > 0 && v < 1000000) out.push(v);
+      }
+      return out;
+    };
+    const strongRe = /(grand\s*total|total\s*due|amount\s*due|amount\s*payable|balance\s*due|jumlah\s*(?:besar|bayaran|harga)?|net\s*total|nett)\b/i;
+    const weakRe = /(?:^|[^a-z])total\b/i;
+    const skipRe = /(sub\s*-?\s*total|tax|gst|sst|service\s*charge|discount|rounding|change|cash|tender|paid|refund|saving|deposit|member|points)/i;
+
+    // Amount: prefer TOTAL / GRAND TOTAL / JUMLAH / AMOUNT DUE lines; fall back to largest amount.
+    const totalCands = [];
+    lines.forEach((line, i) => {
+      const strong = strongRe.test(line);
+      const weak = !strong && weakRe.test(line) && !skipRe.test(line);
+      if (!strong && !weak) return;
+      let vals = amountsIn(line);
+      if (!vals.length && i + 1 < lines.length) vals = amountsIn(lines[i + 1]);
+      vals.forEach(v => totalCands.push({ val: v, score: strong ? 3 : 2, idx: i }));
+    });
+    let amount = null;
+    if (totalCands.length) {
+      totalCands.sort((a, b) => b.score - a.score || b.idx - a.idx);
+      amount = totalCands[0].val;
+    } else {
+      const fallback = [];
+      lines.forEach((line, i) => {
+        if (skipRe.test(line) && !/total/i.test(line)) return;
+        if (/\b(19|20)\d{2}\b/.test(line) && /\d[\/\-.]\d/.test(line)) return; // likely a date line
+        amountsIn(line).forEach(v => fallback.push({ val: v, idx: i }));
+      });
+      if (fallback.length) {
+        fallback.sort((a, b) => b.val - a.val);
+        amount = fallback[0].val;
+      }
+    }
+
+    // Date: prefer dates not marked expiry/valid; accept ISO, D/M/Y (Malaysian default), and month names.
+    const today = todayStr || todayISO();
+    const todayMs = Date.UTC(+today.slice(0, 4), +today.slice(5, 7) - 1, +today.slice(8, 10));
+    const dateCands = [];
+    const mon = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12 };
+    const addDate = (y, mo, d, idx, line) => {
+      if (y < 2015 || y > 2100) return;
+      const dt = new Date(Date.UTC(y, mo - 1, d));
+      if (dt.getUTCFullYear() !== y || dt.getUTCMonth() + 1 !== mo || dt.getUTCDate() !== d) return;
+      if (dt.getTime() > todayMs + 86400000) return; // ignore expiry/future dates
+      const iso = y + "-" + String(mo).padStart(2, "0") + "-" + String(d).padStart(2, "0");
+      dateCands.push({ iso: iso, idx: idx, skipLine: /expir|valid|return|warranty|guarantee|promo|offer|until/i.test(line) });
+    };
+    lines.forEach((line, idx) => {
+      let m;
+      const reIso = /\b(20\d{2})[-\/.](\d{1,2})[-\/.](\d{1,2})\b/g;
+      while ((m = reIso.exec(line))) addDate(+m[1], +m[2], +m[3], idx, line);
+      const reDmy = /\b(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{2,4})\b/g;
+      while ((m = reDmy.exec(line))) {
+        let a = +m[1], b = +m[2], y = +m[3];
+        if (y < 100) y += 2000;
+        let d, mo;
+        if (a > 12 && b <= 12) { d = a; mo = b; }
+        else if (b > 12 && a <= 12) { mo = a; d = b; }
+        else { d = a; mo = b; } // Malaysian receipts are D/M/Y
+        addDate(y, mo, d, idx, line);
+      }
+      const reTxt = /\b(\d{1,2})\s*(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?,?\s*(20\d{2}|\d{2})\b/gi;
+      while ((m = reTxt.exec(line))) { let y = +m[3]; if (y < 100) y += 2000; addDate(y, mon[m[2].toLowerCase().slice(0, 3)], +m[1], idx, line); }
+      const reTxt2 = /\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s*(\d{1,2}),?\s*(20\d{2}|\d{2})\b/gi;
+      while ((m = reTxt2.exec(line))) { let y = +m[3]; if (y < 100) y += 2000; addDate(y, mon[m[1].toLowerCase().slice(0, 3)], +m[2], idx, line); }
+    });
+    const goodDates = dateCands.filter(c => !c.skipLine);
+    const date = (goodDates.length ? goodDates[0] : dateCands[0]) ? (goodDates[0] || dateCands[0]).iso : "";
+
+    // Merchant: first plausible text line near the top.
+    const skipMerchant = /(tax\s*invoice|invoice|receipt|resit|nota|bill|thank\s*you|welcome|cashier|server|table|order|date|time|tel|phone|fax|address|http|www\.|@|gst|sst|reg\.?\s*no|^\W*no\.?\s*\d|rm\s*\d|\d+[.,]\d{2}\b|\d{1,2}[\/\-.]\d{1,2}[\/\-.]\d{2,4}|total|jumlah|subtotal|cash|change)/i;
+    let merchant = "";
+    for (const line of lines.slice(0, 8)) {
+      if (line.length < 2 || line.length > 60) continue;
+      if (skipMerchant.test(line)) continue;
+      const letters = (line.match(/[A-Za-z]/g) || []).length;
+      if (letters < 2) continue;
+      if (letters / line.replace(/\s/g, "").length < 0.5) continue;
+      const clean = line.replace(/^[^A-Za-z0-9]+|[^A-Za-z0-9).&'-]+$/g, "").trim();
+      if (clean.length >= 2) { merchant = clean.slice(0, 60); break; }
+    }
+
+    return { amount: amount, date: date, merchant: merchant, description: merchant };
+  }
+
+  function applyParsedReceipt(card, parsed) {
+    const filled = [];
+    const amtEl = card.querySelector(".f-amt");
+    if (parsed.amount != null && parsed.amount > 0 && !(parseFloat(amtEl.value) > 0)) {
+      const val = Number(parsed.amount).toFixed(2);
+      amtEl._amt = { mode: "lit", s: val };
+      amtEl.value = val;
+      amtEl.dataset.prev = val;
+      card.dataset.picked = "1";
+      filled.push("amount");
+    }
+    const dateEl = card.querySelector(".f-date");
+    if (parsed.date && (!dateEl.value || dateEl.value === todayISO())) {
+      dateEl.value = parsed.date;
+      dateEl.dispatchEvent(new Event("input", { bubbles: true }));
+      dateEl.dispatchEvent(new Event("change", { bubbles: true }));
+      card.dataset.picked = "1";
+      filled.push("date");
+    }
+    const descEl = card.querySelector(".f-desc"), noteBtn = card.querySelector(".note-toggle");
+    if (parsed.merchant && !descEl.value.trim()) {
+      descEl.value = parsed.merchant;
+      if (descEl.hidden) { descEl.hidden = false; noteBtn.hidden = true; }
+      card.dataset.picked = "1";
+      filled.push("description");
+    }
+    return filled;
+  }
+
+  function scanCardReceipt(card, file) {
+    if (!file || !receiptMode()) return;
+    if (offline()) { card._receiptError = "Receipts need a connection."; refreshCardReceipt_(card); return; }
+    const seq = card._scanSeq = (card._scanSeq || 0) + 1;
+    card._receiptBusy = true;
+    card._receiptError = "";
+    card._scanStatus = "";
+    refreshCardReceipt_(card);
+    compressReceiptImage(file).then(blob => {
+      if (card._scanSeq !== seq) return null;
+      attachCardReceiptBlob(card, blob);
+      card._receiptBusy = false;
+      card._scanStatus = "Preparing OCR engine…";
+      refreshCardReceipt_(card);
+      return runReceiptOcr(blob, (pct, status) => {
+        if (card._scanSeq !== seq) return;
+        if (status) { card._scanStatus = status; refreshCardReceipt_(card); }
+      }).then(text => ({ text: text }));
+    }).then(res => {
+      if (!res || card._scanSeq !== seq) return;
+      card._scanStatus = "";
+      const parsed = parseReceiptText(res.text);
+      const filled = applyParsedReceipt(card, parsed);
+      if (filled.length) card._receiptError = "Read from receipt: " + filled.join(", ") + " filled — check before saving.";
+      else if (parsed.amount == null && !parsed.date && !parsed.merchant) card._receiptError = "Couldn't read the receipt — enter the details manually.";
+      else card._receiptError = "Read the receipt, but those fields already have values.";
+      refreshCardReceipt_(card);
+      updateSaveLabel();
+    }).catch(err => {
+      if (card._scanSeq !== seq) return;
+      card._receiptBusy = false;
+      card._scanStatus = "";
+      card._receiptError = "Couldn't scan the receipt" + (err && err.message ? ": " + err.message : ". Enter the details manually.");
       refreshCardReceipt_(card);
     });
   }
@@ -3402,14 +3687,17 @@
       <div class="receipt-field" hidden>
         <label>Receipt <span class="hint">(saved to your Google Drive)</span></label>
         <input type="file" accept="image/*" capture="environment" class="f-receipt-camera" hidden>
+        <input type="file" accept="image/*" capture="environment" class="f-receipt-scan" hidden>
         <input type="file" accept="image/*" class="f-receipt-gallery" hidden>
         <div class="receipt-empty">
+          <button type="button" class="btn soft" data-receipt-pick="scan">🧾 Scan receipt</button>
           <button type="button" class="btn soft" data-receipt-pick="camera">📷 Take photo</button>
           <button type="button" class="btn soft" data-receipt-pick="gallery">🖼️ From gallery</button>
         </div>
         <div class="receipt-preview" hidden>
           <img class="receipt-thumb" alt="Receipt preview">
           <div class="receipt-actions">
+            <button type="button" class="link-btn" data-receipt-pick="scan">🧾 Scan</button>
             <button type="button" class="link-btn" data-receipt-pick="camera">📷 Camera</button>
             <button type="button" class="link-btn" data-receipt-pick="gallery">🖼️ Gallery</button>
             <button type="button" class="link-btn danger receipt-remove">Remove</button>
@@ -3436,20 +3724,32 @@
 
     // Receipt picker (Google mode only; the field stays hidden in Apps Script mode).
     const receiptCam = card.querySelector(".f-receipt-camera");
+    const receiptScan = card.querySelector(".f-receipt-scan");
     const receiptGallery = card.querySelector(".f-receipt-gallery");
     const pickReceipt = which => {
       if (offline()) { card._receiptError = "Receipts need a connection."; refreshCardReceipt_(card); return; }
-      const inp = which === "camera" ? receiptCam : receiptGallery;
+      if (card._receiptBusy || card._scanStatus) return;
+      const inp = which === "scan" ? receiptScan : which === "camera" ? receiptCam : receiptGallery;
       inp.value = "";
       inp.click();
     };
     card.querySelectorAll("[data-receipt-pick]").forEach(b => b.addEventListener("click", () => pickReceipt(b.dataset.receiptPick)));
     card.querySelector(".receipt-remove").addEventListener("click", () => clearCardReceipt(card));
-    [receiptCam, receiptGallery].forEach(inp => inp.addEventListener("change", () => {
-      const file = inp.files && inp.files[0];
-      inp.value = "";
+    receiptCam.addEventListener("change", () => {
+      const file = receiptCam.files && receiptCam.files[0];
+      receiptCam.value = "";
       if (file) setCardReceiptFile(card, file);
-    }));
+    });
+    receiptGallery.addEventListener("change", () => {
+      const file = receiptGallery.files && receiptGallery.files[0];
+      receiptGallery.value = "";
+      if (file) setCardReceiptFile(card, file);
+    });
+    receiptScan.addEventListener("change", () => {
+      const file = receiptScan.files && receiptScan.files[0];
+      receiptScan.value = "";
+      if (file) scanCardReceipt(card, file);
+    });
     refreshCardReceipt_(card);
 
     // Start blank except for the remembered defaults (category, payment method, today's date).
