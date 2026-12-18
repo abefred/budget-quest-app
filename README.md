@@ -291,6 +291,14 @@ in the OAuth client, and real `drive.file` visibility rules in a user's Drive. T
 credentials should be done by you once after deploying.
 
 ## Version notes
+### v1.16.0 – Visual payment method chips
+- Payment method chips now show a small keyword-based icon (💵 cash, 💳 cards, 🏦 bank/online transfer,
+  👛 e-wallets, 🏷️ fallback) on the Log form and in the Edit entry payment-method dropdown. Methods stay
+  free text in Settings; no schema change.
+- The Log payment-method row is now a compact single horizontal scroller (selected method auto-scrolled
+  into view), saving vertical space on small phones.
+- Service worker cache bumped to `bq-v1.16.0`.
+
 ### v1.15.1 – Align swipe preview vertically
 - Fixed the small vertical jump when a swipe finished (visible Log → Dashboard): the incoming view was
   positioned slightly lower during the drag because the Log heading's top margin collapsed out of the

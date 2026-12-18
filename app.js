@@ -1,7 +1,7 @@
 "use strict";
 /*! Budget Quest · © 2026 Abe Luther · MIT License */
 (function () {
-  const APP_VERSION = "1.15.1";
+  const APP_VERSION = "1.16.0";
   // Public OAuth Client ID for Google mode (safe to ship in client-side code — there is NO client secret).
   // Read from config.js (gitignored, see config.example.js) so the real client id is not in the repo;
   // falls back to the placeholder, which keeps Google mode disabled with a friendly message.
@@ -18,6 +18,15 @@
   const $ = id => document.getElementById(id);
   const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const rm = n => "RM " + Number(n || 0).toLocaleString("en-MY", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  // Payment methods are free text, so pick a generic icon from keywords in the method name.
+  function methodIcon(name) {
+    const s = String(name || "").toLowerCase();
+    if (/cash|tunai/.test(s)) return "💵";
+    if (/card|credit|debit|visa|mastercard|amex/.test(s)) return "💳";
+    if (/bank|online|fpx|transfer|duitnow|giro/.test(s)) return "🏦";
+    if (/wallet|e-?wallet|tng|touch\s*'?n\s*go|grab|shopeepay|boost|paypal|alipay|wechat|apple\s*pay|google\s*pay/.test(s)) return "👛";
+    return "🏷️";
+  }
 
   function load(key, fallback) {
     try { const v = localStorage.getItem(key); return v ? JSON.parse(v) : fallback; } catch (e) { return fallback; }
@@ -2826,9 +2835,15 @@
 
   function setMethod(card, method) {
     card.querySelector(".f-method").value = method;
-    card.querySelector(".f-chips").innerHTML = opts.methods.map(m =>
-      `<button type="button" class="chip${m === method ? " on" : ""}" data-m="${esc(m)}" aria-pressed="${m === method}">${esc(m)}</button>`
+    const box = card.querySelector(".f-chips");
+    box.innerHTML = opts.methods.map(m =>
+      `<button type="button" class="chip${m === method ? " on" : ""}" data-m="${esc(m)}" aria-pressed="${m === method}"><span class="chip-ico" aria-hidden="true">${methodIcon(m)}</span>${esc(m)}</button>`
     ).join("");
+    // Keep the selected method visible when the single-row chip list scrolls horizontally.
+    const on = box.querySelector(".chip.on");
+    if (on && box.clientWidth && box.scrollWidth > box.clientWidth + 4) {
+      box.scrollLeft = Math.max(0, on.offsetLeft - (box.clientWidth - on.offsetWidth) / 2);
+    }
   }
 
   function renderItems(card) {
@@ -4343,11 +4358,11 @@
   // ======================= edit / delete =======================
   let editing = null, delArmed = false;
 
-  function fillSelect(sel, values, current, allowBlank) {
+  function fillSelect(sel, values, current, allowBlank, iconFn) {
     const list = values.slice();
     if (current && list.indexOf(current) === -1) list.push(current); // keep legacy values editable
     if (allowBlank && !current) list.unshift("");
-    sel.innerHTML = list.map(v => `<option value="${esc(v)}">${v === "" ? "(none)" : esc(v)}</option>`).join("");
+    sel.innerHTML = list.map(v => `<option value="${esc(v)}">${v === "" ? "(none)" : esc(iconFn ? iconFn(v) + " " + v : v)}</option>`).join("");
     sel.value = current || (list.length ? list[0] : "");
   }
 
@@ -4384,7 +4399,7 @@
     $("e-desc").value = descOf(r);
     fillSelect($("e-cat"), opts.categories.map(c => c.name), r.category);
     fillItems(r.category, r.expenseItem);
-    fillSelect($("e-method"), opts.methods, r.method, true);
+    fillSelect($("e-method"), opts.methods, r.method, true, methodIcon);
     editMsg("");
     resetDelete();
     editBusy(false);
