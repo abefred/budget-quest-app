@@ -291,6 +291,15 @@ in the OAuth client, and real `drive.file` visibility rules in a user's Drive. T
 credentials should be done by you once after deploying.
 
 ## Version notes
+### v1.13.0 – Privacy mode and calmer Cash flow
+- Added a top-bar **Privacy mode** eye toggle (`bq.privacy`, remembered across refreshes) that masks displayed
+  money amounts as `RM ••••` across Dashboard, Progress, Entries, category breakdowns, trends, Search, pending
+  queue and the Bills & items list in one tap, while keeping percentages, bars, counts and relative labels.
+  The active Log form amounts stay visible so logging still works.
+- Softened the Cash flow hierarchy: the headline now leads with the relative status ("You're ahead/behind")
+  and the kept percentage, with the net, income and expenses figures moved to smaller secondary text.
+- Service worker cache bumped to `bq-v1.13.0`.
+
 ### v1.12.0 – Today-first Entries list
 - Dashboard Entries now has a **Today / Period** toggle (defaulting to Today when the selected period includes
   today). Today shows only today's entries with a one-tap link to show the whole period when empty.
