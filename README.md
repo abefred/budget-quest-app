@@ -291,6 +291,11 @@ in the OAuth client, and real `drive.file` visibility rules in a user's Drive. T
 credentials should be done by you once after deploying.
 
 ## Version notes
+### v1.27.3 – Diary-style weight tweak
+- Today's title line now puts the time in bold (primary text, 14px) with the item name in regular weight, so
+  the timestamp reads first like a diary entry; category/meta line stays regular muted. Service worker cache
+  bumped to `bq-v1.27.3`.
+
 ### v1.27.2 – Diary-style time placement
 - Moved Today's save time from the meta line onto the title line, before the item name (e.g. `9:41 PM Groceries`),
   styled muted so it reads like a diary entry. Service worker cache bumped to `bq-v1.27.2`.
