@@ -29,10 +29,10 @@ window.BQ_CONFIG = { googleClientId: "YOUR_GOOGLE_CLIENT_ID.apps.googleuserconte
 ```
 
 `config.js` is listed in `.gitignore`, so your real client id stays out of the repository; it does still
-ship when you drag the `budget-quest-app` folder to Netlify (or any static host). Each deployer uses their
-own client id. If `config.js` is missing the app falls back to the placeholder and Google mode stays
-disabled with a friendly message. There is **no client secret** anywhere — a browser app using Google
-Identity Services only needs the client id.
+ship when you upload the `budget-quest-app` folder to a static host. Each deployer uses their own client id.
+If `config.js` is missing the app falls back to the placeholder and Google mode stays disabled with a
+friendly message. There is **no client secret** anywhere — a browser app using Google Identity Services
+only needs the client id.
 
 1. Go to <https://console.cloud.google.com/> and create (or pick) a project, e.g. "Budget Quest".
 2. **APIs & Services → Library**: enable **Google Sheets API** and **Google Drive API**.
@@ -44,16 +44,17 @@ Identity Services only needs the client id.
 4. **APIs & Services → Credentials → Create credentials → OAuth client ID**:
    - Application type: **Web application**.
    - **Authorised JavaScript origins**: add every origin you will open the app from, e.g.
-     `https://YOUR-SITE.netlify.app` and `http://127.0.0.1:8080` if you test locally.
+     `https://your-site.example` and `http://127.0.0.1:8080` if you test locally.
      (Origin = scheme + host + port, no trailing slash and no path. `file://` is not supported.)
    - Authorised redirect URIs: not needed.
    - Create, then copy the **Client ID** (ends in `.apps.googleusercontent.com`).
 5. Copy `config.example.js` to `config.js` and paste the client id into `googleClientId` there. Bump
    `APP_VERSION` in `app.js` and `VERSION` in `sw.js` if you changed anything else, and deploy the folder
-   to Netlify (drag the `budget-quest-app` folder onto Netlify, or connect the repo — for a Git-based deploy,
-   generate `config.js` in a build step or inject the id with a host setting, since it is gitignored).
+   to a static host (upload the `budget-quest-app` folder directly, or connect the repo with that folder as
+   the output directory — for a Git-based deploy, generate `config.js` in a build step or inject the id
+   with a host setting, since it is gitignored).
 
-If you later host the app on another domain (or Netlify gives you a new subdomain), add that origin to the
+If you later host the app on another domain (or your host gives you a new subdomain), add that origin to the
 OAuth client's **Authorised JavaScript origins** too, otherwise Google refuses the sign-in popup with
 `origin_mismatch`.
 
@@ -141,7 +142,7 @@ same Settings data.
    Drive* button (section 5) and the `getSettings` / `saveSettings` actions used by the *Bills & items* editor
    (section 2). **Delete `Index.html` and `Dashboard.html`** from the project. (The web app never
    loads this file — it is only there so you can copy it into the Apps Script editor. It holds no secrets, so
-   hosting it with the site is harmless, but you can leave it out of the Netlify deploy if you prefer.)
+   hosting it with the site is harmless, but you can leave it out of the static host deploy if you prefer.)
    After pasting, deploy a **New version** (step 3) — the editor and the copy button both need the deployed
    code, not just the editor window.
 2. Select `setupApiKey` in the editor, click Run, then open the execution log and copy the key.
@@ -157,8 +158,8 @@ Google button, paste the URL and key. To skip typing, open a pairing link once:
     https://YOUR-SITE/#url=<API URL>&key=<KEY>
 
 ## 4. Hosting and updating
-Netlify/Cloudflare Pages/GitHub Pages: drag the `budget-quest-app` folder in (or deploy the repo root of that
-folder). Any static host with HTTPS works.
+Upload the `budget-quest-app` folder to any static host with HTTPS (upload directly, or connect the repo with
+that folder as the output directory).
 
 After you change any file, bump `APP_VERSION` in `app.js` and `VERSION` in `sw.js` (e.g. `bq-v1.9.3`) so
 phones pick up the new files. The service worker never caches or intercepts requests to `googleapis.com` or
@@ -231,7 +232,7 @@ rows that were already copied are not duplicated.
   Settings saves.
 - **Account e-mail is not shown.** With only `drive.file` Google does not tell the app which account is signed
   in; Settings shows "Google Drive (signed in on this device)".
-- **Origin-bound client id.** The OAuth client id only works on the origins you registered (your Netlify URL).
+- **Origin-bound client id.** The OAuth client id only works on the origins you registered (your static host URL).
 - **Drive lookup needs a permission grant.** After clearing site data, the app can only find an existing
   spreadsheet again after you sign in and grant `drive.file` (Google's Drive list with `drive.file` only shows
   files this app created/opened; the app tags its file `app=budget-quest` to find it).
@@ -285,11 +286,18 @@ actions while the reference `../Code.gs` is untouched).
 
 Not verifiable without a real Google account: the real Google consent screen and popup, real GIS
 `requestAccessToken` / silent-refresh behaviour (including popup blockers and third-party storage rules),
-real Sheets/Drive CORS and quota responses, real Sheets date/time-zone parsing, real Netlify origin matching
+real Sheets/Drive CORS and quota responses, real Sheets date/time-zone parsing, real static-host origin matching
 in the OAuth client, and real `drive.file` visibility rules in a user's Drive. The first run with real Google
 credentials should be done by you once after deploying.
 
 ## Version notes
+### v1.10.1 – Generic hosting references
+- Removed the hosting-provider attribution links from the setup screen, app footer and privacy page, and
+  dropped the unused `.powered` styles.
+- Updated hosting notes and comments (README, `privacy.html`, `config.example.js`, `app.js`) to refer to a
+  generic static host, and kept the privacy policy host description generic. Service worker cache bumped
+  to `bq-v1.10.1`.
+
 ### v1.10.0 – Seasonal themes
 - Automatic **Christmas** (Dec 18–27) and **New Year** (Dec 28–Jan 3) themes: festive colours in light and
   dark mode, a thin accent under the top bar, a small greeting banner on the Log tab (dismissible for the
@@ -341,8 +349,8 @@ credentials should be done by you once after deploying.
 
 ### v1.9.5 – Open source plan readiness
 - Added `CODE_OF_CONDUCT.md` (Contributor Covenant 2.1) at the repo top level and linked it from the README.
-- Added a "This site is powered by Netlify" link to the setup screen, the app footer and the privacy page
-  (required for Netlify's Open Source Plan).
+- Added a hosting-provider attribution link to the setup screen, the app footer and the privacy page
+  (required by the host's open-source hosting plan at the time).
 
 ### v1.9.4 – Login polish and refresh fixes
 - Setup / sign-in screen now uses the same green top bar and card style as the rest of the app.
@@ -366,8 +374,8 @@ credentials should be done by you once after deploying.
 ### v1.9.1 – Client id kept out of Git
 - The Google OAuth client id now lives in a local, **gitignored `config.js`** (`window.BQ_CONFIG.googleClientId`),
   loaded before `app.js`. Copy `config.example.js` to `config.js` to set it.
-- `config.js` still ships when the folder is dragged to Netlify; a missing `config.js` falls back to the
-  placeholder and Google mode stays disabled with the friendly message. No `SHELL` change in the service worker.
+- `config.js` still ships when the folder is uploaded to a static host; a missing `config.js` falls back to
+  the placeholder and Google mode stays disabled with the friendly message. No `SHELL` change in the service worker.
 
 ### v1.9.0 – Shareable and safer Google mode
 - **Generic starter data.** New Google sheets (and `Code.gs` for new Apps Script setups) now start with generic

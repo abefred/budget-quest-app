@@ -400,9 +400,6 @@ body[data-tab="log"] .toast { bottom: calc(var(--tabh) + 120px + env(safe-area-i
 /* ---------- setup ---------- */
 .setup { min-height: 100vh; background: var(--bg); }
 .setup-body { display: flex; flex-direction: column; align-items: center; padding: 16px 12px calc(28px + env(safe-area-inset-bottom)); }
-.powered { text-align: center; font-size: 12px; margin: 14px 0 0; color: var(--muted); }
-.powered a { color: var(--muted); text-decoration: underline; text-underline-offset: 2px; }
-.powered a:hover, .powered a:focus-visible { color: var(--head); }
 .setup-card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 18px 16px; width: 100%; max-width: 420px; }
 .setup-card h1 { margin: 4px 0; font-size: 22px; color: var(--head); }
 .setup-card label { margin-top: 14px; }
