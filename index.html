@@ -440,6 +440,29 @@
       </div>
     </div>
 
+    <!-- Quick-add item modal (Log page) -->
+    <div class="modal" id="quickItemModal" hidden>
+      <div class="modal-box">
+        <h3>New item</h3>
+        <div class="f"><label for="qi-name">Item name</label><input type="text" id="qi-name" maxlength="80" autocomplete="off" autocapitalize="words" enterkeyhint="done" placeholder="e.g. Parking, Gym, Pet food"></div>
+        <div class="f">
+          <label for="qi-cat">Category</label>
+          <input type="text" id="qi-cat" list="qi-catList" autocomplete="off" autocapitalize="words">
+          <datalist id="qi-catList"></datalist>
+        </div>
+        <div class="f">
+          <label for="qi-type">Type</label>
+          <select id="qi-type"></select>
+          <div class="muted small type-hint" id="qi-typeHint"></div>
+        </div>
+        <div class="msg err" id="qiMsg" hidden></div>
+        <div class="modal-actions">
+          <button type="button" class="btn soft" id="qiCancel">Cancel</button>
+          <button type="button" class="btn primary" id="qiSave">Add item</button>
+        </div>
+      </div>
+    </div>
+
     <!-- All categories sheet (Log → More) -->
     <div class="modal sheet-back" id="catSheet" hidden>
       <div class="sheet" role="dialog" aria-modal="true" aria-label="All categories">

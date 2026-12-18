@@ -1,7 +1,7 @@
 "use strict";
 /*! Budget Quest · © 2026 Abe Luther · MIT License */
 (function () {
-  const APP_VERSION = "1.23.3";
+  const APP_VERSION = "1.24.0";
   // Public OAuth Client ID for Google mode (safe to ship in client-side code — there is NO client secret).
   // Read from config.js (gitignored, see config.example.js) so the real client id is not in the repo;
   // falls back to the placeholder, which keeps Google mode disabled with a friendly message.
@@ -3213,13 +3213,13 @@
     const itemInp = card.querySelector(".f-item");
     const catName = card.querySelector(".f-cat").value;
     const cat = catName && opts ? opts.categories.find(c => c.name === catName) : null;
-    const items = cat && cat.items ? cat.items : [];
-    if (!items.length) {
+    if (!cat) {
       field.hidden = true;
       chips.innerHTML = "";
       itemInp.value = "";
       return;
     }
+    const items = cat.items || [];
     field.hidden = false;
     let auto = false;
     if (items.length === 1) {
@@ -3230,7 +3230,7 @@
     }
     chips.innerHTML = items.map(i =>
       `<button type="button" class="chip${itemInp.value === i ? " on" : ""}" data-item="${esc(i)}" aria-pressed="${itemInp.value === i}">${esc(i)}</button>`
-    ).join("");
+    ).join("") + `<button type="button" class="chip add-item" data-additem="1" aria-label="Add a new item">＋ New item</button>`;
     if (auto) prefillFromLast(card);
   }
 
@@ -3246,6 +3246,144 @@
     card.querySelector(".cat-grid").classList.remove("field-missing");
     card.querySelector(".items-chips").classList.remove("field-missing");
     updateSaveLabel();
+  }
+
+  // ---- quick-add item from the Log form ----
+  let quickItemCard = null, quickItemBusy = false, quickItemTypeTouched = false;
+
+  function quickItemInferType_(category, isIncome) {
+    if (isIncome) return "Income";
+    const types = (opts && opts.types) || {};
+    const cat = opts && (opts.categories || []).find(c => c.name === category);
+    if (cat && cat.items && cat.items.length) {
+      const count = {};
+      cat.items.forEach(n => { const t = types[n]; if (t) count[t] = (count[t] || 0) + 1; });
+      const best = Object.keys(count).sort((a, b) => count[b] - count[a])[0];
+      if (best && ITEM_TYPES.indexOf(best) !== -1) return best;
+    }
+    return "Everyday";
+  }
+
+  function quickItemTypeHint_() {
+    const def = TYPE_OPTIONS.find(x => x.value === $("qi-type").value);
+    $("qi-typeHint").textContent = def ? def.hint : "";
+  }
+
+  function openQuickItemModal(card) {
+    if (!cfg || !opts) return;
+    if (offline()) { toast("📴 Adding an item needs a connection", { ms: 3000 }); return; }
+    quickItemCard = card;
+    quickItemBusy = false;
+    quickItemTypeTouched = false;
+    const cur = card.querySelector(".f-cat").value || "";
+    const isInc = card.dataset.kind === "income" || isIncomeCat(cur);
+    $("qi-catList").innerHTML = (opts.categories || []).map(c => `<option value="${esc(c.name)}"></option>`).join("");
+    $("qi-cat").value = cur;
+    $("qi-type").innerHTML = TYPE_OPTIONS.map(t => `<option value="${esc(t.value)}">${esc(t.label)}</option>`).join("");
+    $("qi-type").value = quickItemInferType_(cur, isInc);
+    quickItemTypeHint_();
+    $("qi-name").value = "";
+    const msg = $("qiMsg"); msg.hidden = true; msg.textContent = "";
+    $("qiSave").disabled = false; $("qiSave").textContent = "Add item";
+    $("quickItemModal").hidden = false;
+    setTimeout(() => { try { $("qi-name").focus(); } catch (e) {} }, 50);
+  }
+
+  function closeQuickItemModal() {
+    $("quickItemModal").hidden = true;
+    quickItemCard = null;
+    quickItemBusy = false;
+  }
+
+  function quickItemCatChanged() {
+    if (quickItemTypeTouched) return;
+    const cat = $("qi-cat").value.trim();
+    const isInc = (quickItemCard && quickItemCard.dataset.kind === "income") || isIncomeCat(cat);
+    $("qi-type").value = quickItemInferType_(cat, isInc);
+    quickItemTypeHint_();
+  }
+
+  function applyQuickItem_(card, category, item, data) {
+    if (data && data.options) opts = data.options;
+    if (data && data.game) { game = data.game; renderGame(); }
+    if (opts) save(K.opts, opts);
+    refreshLogForm();
+    if (!card || !card.isConnected) card = pageCards()[pageIdx] || pageCards()[0] || null;
+    if (!card) return;
+    const wantKind = isIncomeCat(category) ? "income" : "expense";
+    if (card.dataset.kind !== wantKind) {
+      if (wantKind === "expense" || incomeCatName()) setKind(card, wantKind);
+    }
+    const catInp = card.querySelector(".f-cat");
+    const itemInp = card.querySelector(".f-item");
+    card.dataset.picked = "1";
+    catInp.value = category;
+    itemInp.value = item;
+    renderTiles(card);
+    renderItems(card);
+    itemInp.value = item;
+    card.querySelectorAll(".items-chips .chip[data-item]").forEach(x => {
+      const on = x.dataset.item === item;
+      x.classList.toggle("on", on);
+      x.setAttribute("aria-pressed", on);
+    });
+    card.classList.remove("invalid");
+    card.querySelector(".items-chips").classList.remove("field-missing");
+    card.querySelector(".cat-grid").classList.remove("field-missing");
+    prefillFromLast(card);
+    updateSaveLabel();
+  }
+
+  async function quickItemSave() {
+    if (quickItemBusy || !quickItemCard) return;
+    const fail = t => { const m = $("qiMsg"); m.hidden = false; m.className = "msg err"; m.textContent = t; };
+    const name = $("qi-name").value.trim();
+    const category = $("qi-cat").value.trim();
+    const type = $("qi-type").value;
+    if (!name) return fail("Item name is required.");
+    if (!category) return fail("Category is required.");
+    if (ITEM_TYPES.indexOf(type) === -1) return fail("Pick a Type.");
+    const card = quickItemCard;
+    quickItemBusy = true;
+    const btn = $("qiSave"); btn.disabled = true; btn.textContent = "Adding…";
+    $("qiMsg").hidden = true;
+    try {
+      const cur = await api("getSettings");
+      if (!cur || !cur.settings) throw new ApiError("The server sent an unexpected reply. Try again.", "server");
+      const dup = (cur.settings.items || []).find(i => String(i.item || "").trim().toLowerCase() === name.toLowerCase());
+      if (dup) {
+        opts = formOptionsFrom_(cur.settings);
+        save(K.opts, opts);
+        closeQuickItemModal();
+        applyQuickItem_(card, dup.category, dup.item, null);
+        toast('"' + name + '" already exists — selected it', { ms: 3000 });
+        return;
+      }
+      const next = itemsCopy_(cur.settings);
+      next.items.push({ type: type, category: category, item: name, budget: 0, dueDay: 0 });
+      const data = await api("saveSettings", { settings: itemsPlain_(next), expected: cur.settings });
+      if (!data || data.ok === false || !data.settings) {
+        if (data && data.stale) return fail("Settings were changed on another device. Close this dialog and try again.");
+        return fail((data && data.message) || "Couldn't add the item. Try again.");
+      }
+      closeQuickItemModal();
+      applyQuickItem_(card, category, name, data);
+      if (dash.loaded) renderDashboard();
+      toast("✅ Added item: " + name, { ms: 2500 });
+    } catch (e) {
+      if (e && e.code === "bad_action") {
+        fail("Your Apps Script deployment doesn't have saveSettings yet. In Apps Script, replace Code.gs with the updated copy (budget-quest-app/Code.gs) and deploy a New version, then try again.");
+      } else if (handleAuth(e)) {
+        closeQuickItemModal();
+      } else {
+        fail(friendlyError(e));
+      }
+    } finally {
+      if (!$("quickItemModal").hidden) {
+        quickItemBusy = false;
+        btn.disabled = false; btn.textContent = "Add item";
+      }
+    }
   }
 
 
@@ -5694,6 +5832,8 @@
         return;
       }
 
+      if (e.target.closest("[data-additem]")) { openQuickItemModal(card); return; }
+
       const ichip = e.target.closest(".chip[data-item]");
       if (ichip) {
         card.dataset.picked = "1";
@@ -5974,6 +6114,18 @@
         d.classList.remove("armed");
         d.textContent = "Delete";
       }
+    });
+
+    // Quick-add item from the Log form.
+    $("qi-cat").addEventListener("input", quickItemCatChanged);
+    $("qi-cat").addEventListener("change", quickItemCatChanged);
+    $("qi-type").addEventListener("change", () => { quickItemTypeTouched = true; quickItemTypeHint_(); });
+    $("qiSave").addEventListener("click", quickItemSave);
+    $("qiCancel").addEventListener("click", closeQuickItemModal);
+    $("quickItemModal").addEventListener("click", e => { if (e.target.id === "quickItemModal") closeQuickItemModal(); });
+    $("quickItemModal").addEventListener("keydown", e => {
+      if (e.key === "Escape") closeQuickItemModal();
+      else if (e.key === "Enter" && e.target.tagName === "INPUT") { e.preventDefault(); quickItemSave(); }
     });
 
     $("disconnectBtn").addEventListener("click", disconnect);

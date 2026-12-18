@@ -291,6 +291,15 @@ in the OAuth client, and real `drive.file` visibility rules in a user's Drive. T
 credentials should be done by you once after deploying.
 
 ## Version notes
+### v1.24.0 – Quick-add item from the Log form
+- Each category's Item chips now end with **＋ New item**. Tapping it opens a small modal pre-filled with the
+  current category and its usual type (e.g. Everyday for Food, Variable for Utilities); enter a name, pick or
+  type a category, confirm the Type, and it is saved to Settings and selected on the current Log card without
+  losing the draft. Budget and Due Day default to 0/blank and can be set later in Bills & items.
+- Duplicate item names are detected (case-insensitive) and the existing item is selected instead; stale
+  Settings from another device are refused with a retry message. Works in Google mode and Apps Script mode via
+  the existing `getSettings` / `saveSettings` actions. Service worker cache bumped to `bq-v1.24.0`.
+
 ### v1.23.3 – Cleaner starter categories and items
 - Starter Settings list tidied (in both `app.js` and `Code.gs`): "Credit Card" → "Credit Card Payment";
   "Insurance" → "Insurance Premiums"; "Health & Fitness" category → "Health" with item "Medical & Dental";
