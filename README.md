@@ -291,6 +291,13 @@ in the OAuth client, and real `drive.file` visibility rules in a user's Drive. T
 credentials should be done by you once after deploying.
 
 ## Version notes
+### v1.23.2 – Gesture-only silent token refresh
+- Google mode no longer requests a token in the background on page load or refresh (that made mobile
+  browsers show a "Pop-up blocked" prompt). The `prompt: "none"` refresh now only runs during a user tap
+  and only when the token is within 10 minutes of expiry; page load falls straight through to the
+  "Sign in again" banner. The GIS client is preloaded in Google mode so the interactive popup and the quiet
+  refresh are called synchronously inside the tap. Service worker cache bumped to `bq-v1.23.2`.
+
 ### v1.23.1 – Privacy masking fix
 - Fixed a regression from the v1.22.0 P1 patch that switched regular spending amounts back to the privacy-masked
   formatter. Privacy mode again only masks cash-flow summaries (Cash flow card, Monthly trends, and Net income /

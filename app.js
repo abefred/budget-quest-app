@@ -1,7 +1,7 @@
 "use strict";
 /*! Budget Quest · © 2026 Abe Luther · MIT License */
 (function () {
-  const APP_VERSION = "1.23.1";
+  const APP_VERSION = "1.23.2";
   // Public OAuth Client ID for Google mode (safe to ship in client-side code — there is NO client secret).
   // Read from config.js (gitignored, see config.example.js) so the real client id is not in the repo;
   // falls back to the placeholder, which keeps Google mode disabled with a friendly message.
@@ -1368,9 +1368,10 @@
   // or you sign out. It expires after ~1 hour and the browser token model has no refresh token, so:
   //   - while the token is valid, requests just use it (including right after a page refresh)
   //   - once it has expired, API calls fail with code "reauth" and the UI shows a "Sign in again"
-  //     button; a tap (user gesture) opens the interactive popup. Before showing that button we
-  //     try ONE quiet prompt: "none" refresh (5 s timeout, at most once a minute); if the browser
-  //     blocks it we simply fall back to the button. Offline-queue entries stay in bq.queue and flush automatically
+  //     button; a tap (user gesture) opens the interactive popup. A quiet prompt: "none" refresh is
+  //     only attempted while the user is actively tapping (and the token is close to expiry), never
+  //     on page load or background sync — unattended token requests make mobile browsers show a
+  //     "Pop-up blocked" prompt. Offline-queue entries stay in bq.queue and flush automatically
   //     after re-auth.
   const GTOKEN_KEY = "bq.gtoken";
   const gAuth = {
@@ -1438,16 +1439,18 @@
     // Interactive sign-in only (select_account), called from a click handler so the popup is allowed.
     request(prompt) {
       if (this.pending) return this.pending;
-      const p = (async () => {
-        const client = await this.ensureClient();
-        const resp = await new Promise(resolve => {
-          // An unanswered popup must not hang the app: give up after 3 minutes.
-          const done = r => { clearTimeout(timer); resolve(r); };
-          const timer = setTimeout(() => { if (this.resolvePending === done) { this.resolvePending = null; resolve({ error: "timeout" }); } }, 180000);
-          this.resolvePending = done;
-          try { client.requestAccessToken({ prompt: prompt || "select_account" }); }
-          catch (e) { clearTimeout(timer); this.resolvePending = null; resolve({ error: "auth_error" }); }
-        });
+      if (this.resolvePending) this.cancelPending(); // a quiet refresh in flight must not steal this callback
+      const ask = client => new Promise(resolve => {
+        // An unanswered popup must not hang the app: give up after 3 minutes.
+        const done = r => { clearTimeout(timer); resolve(r); };
+        const timer = setTimeout(() => { if (this.resolvePending === done) { this.resolvePending = null; resolve({ error: "timeout" }); } }, 180000);
+        this.resolvePending = done;
+        try { client.requestAccessToken({ prompt: prompt || "select_account" }); }
+        catch (e) { clearTimeout(timer); this.resolvePending = null; resolve({ error: "auth_error" }); }
+      });
+      // If the client was preloaded, call requestAccessToken synchronously inside the tap's user gesture.
+      const respP = this.client ? ask(this.client) : this.ensureClient().then(ask);
+      const p = respP.then(resp => {
         if (resp && resp.access_token) {
           const secs = Number(resp.expires_in) || 3600;
           this.token = { accessToken: resp.access_token, expiresAt: Date.now() + secs * 1000 };
@@ -1457,40 +1460,49 @@
         this.clear();
         const err = (resp && resp.error) || "auth_error";
         throw new ApiError("Google sign-in was cancelled or failed.", "reauth", err);
-      })();
+      });
       this.pending = p;
       const clear = () => { if (this.pending === p) this.pending = null; };
       p.then(clear, clear);
       return p;
     },
     // Returns a usable token from memory/sessionStorage. Throws code "reauth" when it has expired
-    // so the UI asks for a tap on "Sign in again" (never opens a popup on its own).
+    // so the UI asks for a tap on "Sign in again" (never opens a popup outside a user gesture).
     async getToken() {
-      if (this.valid()) return this.token.accessToken;
-      // Try one quiet refresh first (works when the user is still signed in to Google and already
-      // granted access). If the browser blocks it or it times out, fall through to "Sign in again".
+      if (this.valid()) {
+        // Opportunistically renew close to expiry while the user is tapping, so active sessions rarely
+        // hit the banner. Fire-and-forget: keep using the current valid token if the quiet refresh fails.
+        if (this.token.expiresAt - Date.now() < 10 * 60 * 1000) this.silentRefresh();
+        return this.token.accessToken;
+      }
+      // Try one quiet refresh only from inside a tap; never prompt outside a user gesture.
       if (await this.silentRefresh()) return this.token.accessToken;
       this.clear();
       throw new ApiError("Google sign-in expired.", "reauth");
     },
     silentRefresh() {
+      const ua = navigator.userActivation;
+      if (!ua || !ua.isActive || !this.client) return Promise.resolve(false); // tap-only; the client is preloaded in Google mode
       if (this.silentTried && Date.now() - this.silentTried < 60000) return Promise.resolve(false); // at most once a minute
       this.silentTried = Date.now();
-      return new Promise(async resolve => {
+      return new Promise(resolve => {
         let settled = false;
-        const finish = ok => { if (!settled) { settled = true; clearTimeout(timer); this.resolvePending = null; resolve(ok); } };
+        const finish = ok => {
+          if (settled) return;
+          settled = true; clearTimeout(timer);
+          if (this.resolvePending === onResp) this.resolvePending = null;
+          resolve(ok);
+        };
+        const onResp = resp => {
+          if (resp && resp.access_token) {
+            this.token = { accessToken: resp.access_token, expiresAt: Date.now() + (Number(resp.expires_in) || 3600) * 1000 };
+            this.persist();
+            finish(true);
+          } else finish(false);
+        };
         const timer = setTimeout(() => finish(false), 5000);
-        try {
-          const client = await this.ensureClient();
-          this.resolvePending = resp => {
-            if (resp && resp.access_token) {
-              this.token = { accessToken: resp.access_token, expiresAt: Date.now() + (Number(resp.expires_in) || 3600) * 1000 };
-              this.persist();
-              finish(true);
-            } else finish(false);
-          };
-          client.requestAccessToken({ prompt: "none" });
-        } catch (e) { finish(false); }
+        this.resolvePending = onResp;
+        try { this.client.requestAccessToken({ prompt: "none" }); } catch (e) { finish(false); }
       });
     },
     // Interactive sign-in: only called from click handlers.
@@ -2506,6 +2518,7 @@
   function startApp(initialTab) {
     $("setup").hidden = true;
     $("app").hidden = false;
+    if (cfg && cfg.mode === "google") gAuth.ensureClient().catch(() => {}); // preload GIS so tap-driven sign-in/refresh stays inside the user gesture
     if (!$("rowsContainer").children.length) resetForm();
     renderPill();
     renderPending();
