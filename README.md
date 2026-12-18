@@ -291,6 +291,13 @@ in the OAuth client, and real `drive.file` visibility rules in a user's Drive. T
 credentials should be done by you once after deploying.
 
 ## Version notes
+### v1.14.0 – Swipe between tabs
+- Swipe left/right on the main content to move between **Log → Dashboard → Progress** (and back), clamped at
+  the ends. Ignores edge swipes reserved by the OS/browser, inputs, modals/sheets and horizontally
+  scrollable controls; vertical scrolling and taps are unaffected. Includes a subtle slide transition that
+  respects reduced-motion settings.
+- Service worker cache bumped to `bq-v1.14.0`.
+
 ### v1.13.1 – Privacy mode defaults on and targets income summaries
 - Privacy mode is now **on by default** (`bq.private`, remembered when toggled) and only masks the
   income/cash-flow summaries: Cash flow amounts, Monthly trends figures/labels, and Net income / Planned

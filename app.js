@@ -1,7 +1,7 @@
 "use strict";
 /*! Budget Quest · © 2026 Abe Luther · MIT License */
 (function () {
-  const APP_VERSION = "1.13.1";
+  const APP_VERSION = "1.14.0";
   // Public OAuth Client ID for Google mode (safe to ship in client-side code — there is NO client secret).
   // Read from config.js (gitignored, see config.example.js) so the real client id is not in the repo;
   // falls back to the placeholder, which keeps Google mode disabled with a friendly message.
@@ -4814,6 +4814,53 @@
         toast("✅ You're on the latest version (v" + APP_VERSION + ")", { ms: 3000 });
       } catch (e) { toast("Couldn't check for updates right now."); }
     });
+
+    // Horizontal swipe between the main tabs (Log ↔ Dashboard ↔ Progress). Ignore touches near the
+    // screen edge (reserved by the OS/browser), overlays/modals, inputs and horizontally scrollable controls.
+    let swipe = null;
+    const swipeBlocked = target => {
+      if (!target || !target.closest) return true;
+      if (target.closest("input, textarea, select, [contenteditable], .modal, .sheet-back, .batch-bar, .tr-svg, .seg, .opt-row, .chips, .date-controls, .log-dock, .tabbar")) return true;
+      let el = target;
+      while (el && el.nodeType === 1) {
+        const cs = getComputedStyle(el);
+        if ((cs.overflowX === "auto" || cs.overflowX === "scroll") && el.scrollWidth > el.clientWidth + 4) return true;
+        el = el.parentElement;
+      }
+      return false;
+    };
+    document.addEventListener("touchstart", e => {
+      swipe = null;
+      if ($("app").hidden || e.touches.length !== 1 || MAIN_TABS.indexOf(tab) === -1) return;
+      if (document.querySelector(".modal:not([hidden]), .sheet-back:not([hidden])")) return;
+      const t = e.touches[0];
+      if (t.clientX < 24 || t.clientX > window.innerWidth - 24) return;
+      if (swipeBlocked(e.target)) return;
+      swipe = { x: t.clientX, y: t.clientY, t: Date.now() };
+    }, { passive: true });
+    document.addEventListener("touchend", e => {
+      if (!swipe) return;
+      const s = swipe;
+      swipe = null;
+      const t = e.changedTouches && e.changedTouches[0];
+      if (!t) return;
+      const dx = t.clientX - s.x, dy = t.clientY - s.y;
+      if (Date.now() - s.t > 700 || Math.abs(dx) < 60 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
+      const i = MAIN_TABS.indexOf(tab);
+      if (i === -1) return;
+      const next = dx < 0 ? i + 1 : i - 1;
+      if (next < 0 || next >= MAIN_TABS.length) return;
+      showTab(MAIN_TABS[next]);
+      const v = $("view-" + tab);
+      if (v && !reducedMotion()) {
+        const cls = dx < 0 ? "swipe-next" : "swipe-prev";
+        v.classList.remove("swipe-next", "swipe-prev");
+        void v.offsetWidth;
+        v.classList.add(cls);
+        setTimeout(() => v.classList.remove(cls), 220);
+      }
+    }, { passive: true });
+    document.addEventListener("touchcancel", () => { swipe = null; }, { passive: true });
 
     window.addEventListener("online", () => { netFail = false; renderPill(); refreshAll(true); });
     window.addEventListener("offline", () => { renderPill(); });

@@ -557,3 +557,12 @@ code { background: var(--soft); padding: 1px 5px; border-radius: 4px; font-size:
   .season-ico, .fx-p { animation: none !important; }
   .fx { display: none; }
 }
+
+/* subtle slide when switching main tabs with a horizontal swipe */
+@keyframes bq-swipe-next { from { opacity: 0; transform: translateX(18px); } to { opacity: 1; transform: none; } }
+@keyframes bq-swipe-prev { from { opacity: 0; transform: translateX(-18px); } to { opacity: 1; transform: none; } }
+.view.swipe-next { animation: bq-swipe-next 0.18s ease-out; }
+.view.swipe-prev { animation: bq-swipe-prev 0.18s ease-out; }
+@media (prefers-reduced-motion: reduce) {
+  .view.swipe-next, .view.swipe-prev { animation: none; }
+}
