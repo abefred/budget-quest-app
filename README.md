@@ -291,6 +291,12 @@ in the OAuth client, and real `drive.file` visibility rules in a user's Drive. T
 credentials should be done by you once after deploying.
 
 ## Version notes
+### v1.20.0 – Filter entries with receipts
+- Dashboard **Entries** now has a **📷 With receipt** filter chip (Google mode). It shows only entries
+  that have a receipt photo attached, searches across the selected period, works together with the text
+  and category filters, and clears with the existing **Clear** link. Service worker cache bumped to
+  `bq-v1.20.0`.
+
 ### v1.19.1 – Better receipt OCR and gallery scanning
 - Receipt area now offers **🧾 Scan receipt** (camera) and **🖼️ Scan from gallery**; both compress, attach
   and run OCR automatically (replacing the separate photo-only buttons). Rescan / Gallery / Remove stay

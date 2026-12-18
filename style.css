@@ -277,6 +277,8 @@ input:focus, select:focus { outline: 2px solid var(--accent); outline-offset: 0;
 .filter-info { font-size: 13px; color: var(--text); font-weight: 600; margin: 8px 0 4px; }
 .filter-info a { color: var(--head); margin-left: 8px; }
 .entries-head { align-items: center; margin-bottom: 8px; }
+.entry-filter-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.entry-filter-row .chip { padding: 5px 10px; font-size: 12.5px; }
 .seg.mini { display: flex; padding: 2px; gap: 2px; border-radius: 999px; }
 .seg.mini button { padding: 4px 10px; font-size: 12px; border-radius: 999px; }
 .seg button:disabled { opacity: 0.45; cursor: default; }

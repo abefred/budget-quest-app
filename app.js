@@ -1,7 +1,7 @@
 "use strict";
 /*! Budget Quest · © 2026 Abe Luther · MIT License */
 (function () {
-  const APP_VERSION = "1.19.1";
+  const APP_VERSION = "1.20.0";
   // Public OAuth Client ID for Google mode (safe to ship in client-side code — there is NO client secret).
   // Read from config.js (gitignored, see config.example.js) so the real client id is not in the repo;
   // falls back to the placeholder, which keeps Google mode disabled with a friendly message.
@@ -4203,6 +4203,7 @@
   let currentRows = [];
   let activeCat = "";
   let entryScope = "today"; // "today" or "period" in the Entries card
+  let entryReceiptOnly = false; // only entries with a receipt photo
   const dayState = {}; // user expand/collapse overrides per date for the Entries list
   let customInputsFor = ""; // "cs|ce" currently written into the From/To inputs, so a late re-render can't overwrite a date being typed
   let dashSeq = 0;
@@ -4712,12 +4713,18 @@
   }
 
   function renderEntries() {
-    const listBox = $("txList"), info = $("entryInfo"), seg = $("entryScopeSeg");
+    const listBox = $("txList"), info = $("entryInfo"), seg = $("entryScopeSeg"), receiptChip = $("entryReceiptFilter");
     const base = currentRows.filter(r => isTransfer(r) || isIncome(r) || inScope(r)); // the list follows the chosen scope, like the total
     const today = todayISO();
     const includesToday = !!P && today >= P.curEff.start && today <= P.curEff.end;
     const terms = $("entryFilter").value.trim().toLowerCase().split(/\s+/).filter(Boolean);
-    const filtered = !!(activeCat || terms.length);
+    const receiptOnly = entryReceiptOnly && receiptMode();
+    const filtered = !!(activeCat || terms.length || receiptOnly);
+    if (receiptChip) {
+      receiptChip.hidden = !receiptMode();
+      receiptChip.classList.toggle("on", receiptOnly);
+      receiptChip.setAttribute("aria-pressed", receiptOnly ? "true" : "false");
+    }
     // Searching or picking a category always looks across the whole selected period.
     const scope = (filtered || !includesToday) ? "period" : entryScope;
     if (!base.length) {
@@ -4728,6 +4735,7 @@
     }
     const matching = base
       .filter(r => !activeCat || r.category === activeCat)
+      .filter(r => !receiptOnly || !!r.receipt)
       .filter(r => {
         const hay = [r.date, r.category, r.expenseItem, descOf(r), r.method, r.amount.toFixed(2)].join(" | ").toLowerCase();
         return terms.every(t => hay.indexOf(t) !== -1);
@@ -4786,6 +4794,7 @@
 
   function clearEntryFilters() {
     activeCat = "";
+    entryReceiptOnly = false;
     $("entryFilter").value = "";
     renderCategories();
     renderEntries();
@@ -5591,6 +5600,10 @@
       renderEntries();
     });
     $("entryFilter").addEventListener("input", renderEntries);
+    $("entryReceiptFilter").addEventListener("click", () => {
+      entryReceiptOnly = !entryReceiptOnly;
+      renderEntries();
+    });
     $("entryInfo").addEventListener("click", e => {
       if (e.target.dataset && e.target.dataset.clear) { e.preventDefault(); clearEntryFilters(); }
     });
