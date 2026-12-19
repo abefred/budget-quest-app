@@ -1,6 +1,9 @@
 "use strict";
 /*! Budget Quest · © 2026 Abe Luther · MIT License */
 // app.js — event wiring, service worker registration and boot.
+  // Start at the top on every load/refresh: browser scroll restoration would otherwise leave the
+  // page parked part-way down, tucking the Log card (and greeting) under the sticky top bar.
+  try { if ("scrollRestoration" in history) history.scrollRestoration = "manual"; } catch (e) {}
   // ======================= wiring =======================
   function disconnect() {
     const b = $("disconnectBtn");

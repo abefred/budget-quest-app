@@ -195,6 +195,15 @@
     if (hide) box.hidden = true;
   }
 
+  // Leaving or re-entering the app (sign out / sign in, setup screen) starts the greeting again.
+  function resetSeasonMsg_() {
+    seasonMsgPlayed = "";
+    stopSeasonMsgAnim_(true);
+    const typed = $("seasonMsgText"), sr = $("seasonMsgSr");
+    if (typed) typed.textContent = "";
+    if (sr) sr.textContent = "";
+  }
+
   function startSeasonMsgAnim_(box, text) {
     stopSeasonMsgAnim_(false);
     box.hidden = false;
@@ -273,13 +282,10 @@
       const key = s ? s.id + "|" + todayISO() + "|" + text : "";
       // Check the view, not the box: the box starts hidden, so its own offsetParent is null.
       const view = box.closest(".view");
-      const onLog = document.body.dataset.tab === "log" && !!view && !view.hidden && !document.hidden;
+      const app = $("app");
+      const onLog = !!app && !app.hidden && document.body.dataset.tab === "log" && !!view && !view.hidden && !document.hidden;
       if (!show) {
-        seasonMsgPlayed = "";
-        stopSeasonMsgAnim_(true);
-        $("seasonMsgText").textContent = "";
-        const sr = $("seasonMsgSr");
-        if (sr) sr.textContent = "";
+        resetSeasonMsg_();
       } else if (onLog && seasonMsgPlayed !== key) {
         seasonMsgPlayed = key;
         startSeasonMsgAnim_(box, text);

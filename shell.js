@@ -54,6 +54,7 @@
     itemsEd = null; // leaving the app closes the Bills & items editor
     $("app").hidden = true;
     $("setup").hidden = false;
+    resetSeasonMsg_(); // stop any greeting still ticking behind setup; the next sign-in plays it again
     const appsCfg = cfg && cfg.mode !== "google" ? cfg : null;
     $("setupUrl").value = appsCfg ? appsCfg.url : ($("setupUrl").value || "");
     $("setupKey").value = "";
@@ -394,6 +395,7 @@
   function startApp(initialTab) {
     $("setup").hidden = true;
     $("app").hidden = false;
+    resetSeasonMsg_(); // each entry into the app (launch, sign-in) may play the seasonal greeting again
     if (cfg && cfg.mode === "google") gAuth.ensureClient().catch(() => {}); // preload GIS so tap-driven sign-in/refresh stays inside the user gesture
     if (!$("rowsContainer").children.length) resetForm();
     renderPill();
