@@ -57,7 +57,7 @@
       },
       {
         tab: "log", target: ".row-card .amt-box", title: "Amount",
-        text: "Type the amount here, or tap the calculator for quick maths. Until there's an amount, Save reads “Enter an amount” and jumps back here."
+        text: "Type the amount here, or tap the calculator for quick maths."
       },
       {
         tab: "log", target: ".row-card .cat-grid", title: "Category & item",

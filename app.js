@@ -55,7 +55,7 @@
     });
 
     document.querySelectorAll(".tabbar button").forEach(b => b.addEventListener("click", () => {
-      showTab(b.dataset.tab);
+      tabSelect_(b.dataset.tab);
     }));
     document.querySelectorAll("[data-privacy-toggle]").forEach(b => b.addEventListener("click", togglePrivacy));
     applyPrivacy();
@@ -71,10 +71,7 @@
     });
 
     $("addRowBtn").addEventListener("click", addPage);
-    $("saveBtn").addEventListener("click", () => {
-      if ($("saveBtn").dataset.focusAmount === "1") { focusCardAmount_(); return; }
-      submitRows();
-    });
+    $("saveBtn").addEventListener("click", () => submitRows());
 
     $("batchBar").addEventListener("click", e => {
       const b = e.target.closest("[data-bb]");
@@ -568,6 +565,52 @@
       }
       return false;
     };
+    // Tapping a bottom tab button slides the views the same way a committed swipe does.
+    function tabSelect_(name) {
+      const fi = MAIN_TABS.indexOf(tab), ti = MAIN_TABS.indexOf(name);
+      if (fi === -1 || ti === -1 || fi === ti) { showTab(name); return; }
+      if (swipeAnimating) return;
+      if (reducedMotion()) { showTab(name); return; }
+      const oldV = $("view-" + tab), newV = $("view-" + name), views = $("views"), dock = $("logDock");
+      if (!oldV || !newV || !views) { showTab(name); return; }
+      const dir = ti > fi ? 1 : -1;
+      const width = views.clientWidth || window.innerWidth;
+      const dur = 230;
+      const oldIsLog = tab === "log", newIsLog = name === "log";
+      const startX = dir * width;
+      newV.hidden = false;
+      newV.classList.add("swipe-drag");
+      [oldV, newV, dock].forEach(el => { if (el) { el.style.transition = "none"; el.style.willChange = "transform"; } });
+      oldV.style.transform = "translate3d(0,0,0)";
+      newV.style.transform = `translate3d(${startX}px,0,0)`;
+      if (dock) {
+        if (newIsLog) { dock.hidden = false; dock.style.transform = `translate3d(${startX}px,0,0)`; }
+        else if (oldIsLog) dock.style.transform = "translate3d(0,0,0)";
+      }
+      void views.offsetWidth; // commit the start positions so the transition runs from them
+      swipeAnimating = true;
+      const ease = `transform ${dur}ms cubic-bezier(0.22, 0.61, 0.36, 1)`;
+      const set = (el, x) => {
+        if (!el) return;
+        el.style.transition = ease;
+        el.style.transform = `translate3d(${x}px,0,0)`;
+      };
+      set(oldV, -dir * width);
+      set(newV, 0);
+      if (dock) {
+        if (oldIsLog) set(dock, -dir * width);
+        else if (newIsLog) set(dock, 0);
+      }
+      setTimeout(() => {
+        const reset = el => { if (!el) return; el.style.transition = ""; el.style.transform = ""; el.style.willChange = ""; };
+        reset(oldV); reset(newV); reset(dock);
+        newV.classList.remove("swipe-drag");
+        swipeAnimating = false;
+        const ae = document.activeElement;
+        if (ae && ae.blur) ae.blur();
+        showTab(name);
+      }, dur + 20);
+    }
     const beginSwipeDrag = s => {
       const i = MAIN_TABS.indexOf(tab), ni = i + s.dir;
       if (i === -1 || ni < 0 || ni >= MAIN_TABS.length) return false;

@@ -931,20 +931,15 @@
     if (!b) return;
     const rows = pageCards().map(readCard).filter(d => !d.blank);
     const sum = rows.reduce((s, d) => s + d.amt, 0);
-    // Save stays disabled until at least one entry has an amount above 0, so "Save · RM 0.00" never shows.
-    // When an entry is being filled in but has no amount, the button still says "Enter an amount" and
-    // acts as a shortcut to focus that amount field (and open the keyboard on phones).
+    // Save stays clickable even with no amount yet: tapping it runs validation and the error motion
+    // shakes the card and marks what's missing, instead of the button sitting disabled with no feedback.
+    b.disabled = false;
     if (!(sum > 0)) {
-      const hasRows = rows.length > 0;
-      b.disabled = !hasRows;
-      b.dataset.focusAmount = hasRows ? "1" : "";
       b.classList.remove("save-long");
-      b.textContent = hasRows ? "Enter an amount" : "Save";
+      b.textContent = "Save";
       return;
     }
-    b.dataset.focusAmount = "";
     const label = (rows.length === 1 ? "Save · " : "Save " + rows.length + " · ") + rm(sum);
-    b.disabled = false;
     b.textContent = "💾 " + label;
     b.classList.toggle("save-long", label.length > 14); // shrink long totals so the centred camera button leaves room
   }
@@ -959,18 +954,6 @@
     if (wrap) wrap.hidden = !show;
     if (noteBtn) noteBtn.hidden = !!show;
     syncDescClear_(card);
-  }
-
-  function focusCardAmount_() {
-    const ps = pageCards();
-    if (!ps.length) return;
-    const card = ps[Math.min(pageIdx, ps.length - 1)] || ps[0];
-    const el = card && card.querySelector(".f-amt");
-    if (!el) return;
-    try { el.focus(); } catch (e) { /* ignore */ }
-    try { const n = el.value.length; el.setSelectionRange(n, n); } catch (e) { /* not supported */ }
-    const box = card.querySelector(".amt-box");
-    if (box) box.classList.remove("field-missing");
   }
 
   // After the Bills & items editor saves: bring the Log form in line with the new options without
