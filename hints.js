@@ -52,8 +52,10 @@
   // Hints shown per main tab: Log gets everything (including sync), Dashboard gets the
   // numbers-related hints, and Progress gets the bills/game nudges. The empty-checklist blocker
   // is skipped on Progress because that view already has its own empty state and Add button.
+  // Celebration hints stay on Progress so they don't push the Log form down; Log keeps actionable hints.
+  const LOG_HIDE_HINTS = ["receipt_trail", "bills_done", "bills_clean_sweep", "early_bird"];
   const HINT_VIEWS = [
-    { tab: "log", el: "logHint", ids: null },
+    { tab: "log", el: "logHint", ids: null, exclude: LOG_HIDE_HINTS },
     { tab: "dashboard", el: "dashHint", ids: ["pace_drift", "category_spike", "desc_blank", "unmapped_items"] },
     { tab: "game", el: "progressHint", ids: ["due_window", "keep_streak", "quiet_day", "first_log", "bills_done", "bills_clean_sweep", "early_bird", "receipt_trail"] }
   ];
@@ -122,7 +124,7 @@
       const visible = tab === v.tab && !(view && view.hidden);
       const reauthUp = !!($("reauthBar") && !$("reauthBar").hidden);
       const settingUp = base.some(h => h && h.id === "setup_bills"); // still setting up: no streak/tagging nudges
-      const list = reauthUp ? [] : base.filter(h => h && h.id && h.text && (!v.ids || v.ids.indexOf(h.id) !== -1) && !(settingUp && NUDGES.indexOf(h.id) !== -1));
+      const list = reauthUp ? [] : base.filter(h => h && h.id && h.text && (!v.ids || v.ids.indexOf(h.id) !== -1) && !(v.exclude && v.exclude.indexOf(h.id) !== -1) && !(settingUp && NUDGES.indexOf(h.id) !== -1));
       list.sort((a, b) => (a.severity || 9) - (b.severity || 9));
       const active = [];
       list.forEach(h => {
