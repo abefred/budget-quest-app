@@ -260,21 +260,22 @@
   function txRowHtml(r, noDate) {
     const desc = descOf(r);
     const editable = !r.pending && r.row != null;
+    const income = isIncome(r);
     // Day-grouped entries read like a diary: save time before the item name (backdated entries show their logged date too).
     const loggedTime = noDate && r.loggedAt ? loggedWhenShort_(r.loggedAt, r.date) : "";
     const meta = [noDate ? "" : esc(fmtDMY(r.date)),
-      isTransfer(r) ? "↔ Transfer (not counted)" : isIncome(r) ? "💵 Income" : esc(r.category), r.method ? esc(r.method) : ""].filter(Boolean).join(" · ");
+      isTransfer(r) ? "↔ Transfer (not counted)" : income ? "💵 Income" : esc(r.category), r.method ? esc(r.method) : ""].filter(Boolean).join(" · ");
     const hasReceipt = !!(receiptMode() && r.receipt);
     const receiptBtn = hasReceipt ? ` <button type="button" class="receipt-pill" data-receipt="${esc(r.receipt)}" aria-label="View receipt" title="View receipt">🧾</button>` : "";
     return `
-      <div class="tx-item ${r.pending ? "is-pending" : ""} ${isTransfer(r) ? "is-transfer" : ""}${hasReceipt ? " has-receipt" : ""}"${editable ? ` data-edit="${Number(r.row)}" role="button" tabindex="0"` : ""}>
+      <div class="tx-item ${r.pending ? "is-pending" : ""} ${isTransfer(r) ? "is-transfer" : ""}${income ? " is-income" : ""}${hasReceipt ? " has-receipt" : ""}"${editable ? ` data-edit="${Number(r.row)}" role="button" tabindex="0"` : ""}>
         <div class="tx-main">
           <div class="tx-title${loggedTime ? " has-time" : ""}">${loggedTime ? `<span class="tx-time">${esc(loggedTime)}</span> ` : ""}${esc(maskNo(r.expenseItem))}${receiptBtn}</div>
           <div class="tx-meta">${meta}</div>
           ${desc ? `<div class="tx-remark" title="${esc(maskNo(desc))}">${esc(maskNo(desc))}</div>` : ""}
         </div>
         <div class="tx-right">
-          <div class="tx-amt">${rm(r.amount)}</div>
+          <div class="tx-amt">${income ? "+ " : ""}${rm(r.amount)}</div>
           ${r.pending ? '<span class="tag-pending">⏳ waiting to sync</span>'
             : (editable ? '' : '<span class="tag-saved">✓ saved</span>')}
         </div>
