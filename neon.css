@@ -3,6 +3,7 @@
 
 /* ---------- tokens: light (pastel neon) ---------- */
 :root[data-theme="neon"] {
+  color-scheme: light dark; /* opt out of browser/OS forced darkening of web pages */
   --bg: #e9edff;
   --card: rgba(255, 255, 255, 0.86);
   --text: #1a2147;
@@ -74,6 +75,7 @@
 /* ---------- tokens: dark (neon night) ---------- */
 @media (prefers-color-scheme: dark) {
   :root[data-theme="neon"] {
+    color-scheme: dark;
     --bg: #060b18;
     --card: rgba(10, 20, 42, 0.82);
     --text: #e8f2ff;
