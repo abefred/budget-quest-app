@@ -241,7 +241,8 @@
     const editable = !r.pending && r.row != null;
     // Day-grouped entries read like a diary: save time before the item name (backdated entries show their logged date too).
     const loggedTime = noDate && r.loggedAt ? loggedWhenShort_(r.loggedAt, r.date) : "";
-    const meta = (noDate ? "" : esc(fmtDMY(r.date)) + " • ") + (isTransfer(r) ? "↔ Transfer (not counted)" : isIncome(r) ? "💵 Income" : esc(r.category)) + (r.method ? " (" + esc(r.method) + ")" : "");
+    const meta = [noDate ? "" : esc(fmtDMY(r.date)),
+      isTransfer(r) ? "↔ Transfer (not counted)" : isIncome(r) ? "💵 Income" : esc(r.category), r.method ? esc(r.method) : ""].filter(Boolean).join(" · ");
     const hasReceipt = !!(receiptMode() && r.receipt);
     const receiptBtn = hasReceipt ? ` <button type="button" class="receipt-pill" data-receipt="${esc(r.receipt)}" aria-label="View receipt" title="View receipt">📷</button>` : "";
     return `
@@ -249,7 +250,7 @@
         <div class="tx-main">
           <div class="tx-title${loggedTime ? " has-time" : ""}">${loggedTime ? `<span class="tx-time">${esc(loggedTime)}</span> ` : ""}${esc(maskNo(r.expenseItem))}${receiptBtn}</div>
           <div class="tx-meta">${meta}</div>
-          ${desc ? `<div class="tx-remark" title="${esc(maskNo(desc))}">"${esc(maskNo(desc))}"</div>` : ""}
+          ${desc ? `<div class="tx-remark" title="${esc(maskNo(desc))}">${esc(maskNo(desc))}</div>` : ""}
         </div>
         <div class="tx-right">
           <div class="tx-amt">${rm(r.amount)}</div>
@@ -308,7 +309,7 @@
       stale.hidden = true;
       $("catCard").hidden = true;
       $("cashCard").hidden = true;
-      $("entryInfo").textContent = "";
+      $("entryInfo").hidden = true;
       $("txList").innerHTML = dash.error
         ? `<div class="err-block"><div class="err-title">${esc(dash.error)}</div>` +
           `${dash.errorDetail ? `<div class="err-sub">${esc(dash.errorDetail)}</div>` : '<div class="err-sub"></div>'}` +
@@ -554,7 +555,7 @@
     const scope = (filtered || !includesToday) ? "period" : entryScope;
     if (!base.length) {
       seg.hidden = true;
-      info.textContent = "";
+      info.hidden = true;
       listBox.innerHTML = '<div class="empty">No entries found in this period.</div>';
       return;
     }
@@ -586,13 +587,9 @@
       b.disabled = filtered && b.dataset.entryScope === "today";
     });
 
-    if (filtered) {
-      info.innerHTML = `Showing ${list.length} of ${base.length} in ${esc(P.title)} · ${rm(sum)}<a href="#" data-clear="1">Clear</a>`;
-    } else if (scope === "today") {
-      info.textContent = `${list.length} ${list.length === 1 ? "entry" : "entries"} today · ${rm(sum)}`;
-    } else {
-      info.textContent = `All ${list.length} ${list.length === 1 ? "entry" : "entries"} in ${P.title} · ${rm(sum)}`;
-    }
+    // Day headers already show each day's count and total, so this line only appears while filtering.
+    info.hidden = !filtered;
+    info.innerHTML = filtered ? `<span class="fi-text">${list.length} of ${base.length} · <span class="nowrap">${esc(rm(sum))}</span></span><a href="#" data-clear="1">Clear</a>` : "";
 
     if (!list.length) {
       if (scope === "today") {

@@ -183,9 +183,11 @@
               <button type="button" data-entry-scope="period">Period</button>
             </div>
           </div>
-          <input type="search" class="field" id="entryFilter" placeholder="Filter these entries..." autocomplete="off">
-          <div class="entry-filter-row"><button type="button" class="chip" id="entryReceiptFilter" aria-pressed="false" hidden>📷 With receipt</button></div>
-          <div class="filter-info" id="entryInfo"></div>
+          <div class="entry-search">
+            <input type="search" class="field" id="entryFilter" placeholder="Filter these entries..." autocomplete="off">
+            <button type="button" class="chip" id="entryReceiptFilter" aria-pressed="false" aria-label="Only entries with a receipt" title="Only entries with a receipt" hidden>📷</button>
+          </div>
+          <div class="filter-info" id="entryInfo" hidden></div>
           <div id="txList"></div>
         </div>
       </section>
