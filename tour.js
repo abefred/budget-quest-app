@@ -53,84 +53,45 @@
     return [
       {
         title: "Welcome to Budget Quest 👋",
-        text: "A quick tour of the app. Use Next / Back to move through it, or Skip anytime — you can replay it later in Settings → App tour."
-      },
-      {
-        tab: "log", target: "#app .topbar", title: "Top bar",
-        text: "The pill shows sync status (✓ Synced / offline). 🔍 searches all entries, ↻ refreshes, and ⚙️ opens Settings."
+        text: "A quick tour of the app — tap Next to move along, or Skip anytime."
       },
       {
         tab: "log", target: ".row-card .amt-box", title: "Amount",
-        text: "Enter the amount here, or tap the calculator for quick maths. While the amount is 0, Save becomes “Enter an amount” and jumps back to this field."
+        text: "Type the amount here, or tap the calculator for quick maths. Until there's an amount, Save reads “Enter an amount” and jumps back here."
       },
       {
         tab: "log", target: ".row-card .cat-grid", title: "Category & item",
-        text: "Pick a category tile, then choose the item underneath (for example EV Charging under Transport). Scanned receipts can select both for you."
-      },
-      {
-        tab: "log", target: [".row-card .desc-field:not([hidden])", ".row-card .note-toggle:not([hidden])"],
-        title: "Note & paid with",
-        text: "Add an optional note like “Nasi lemak”. Below it, Paid with remembers your last payment method; scanned receipts can pick it automatically too."
+        text: "Pick a category tile, then the item underneath — like EV Charging under Transport."
       },
       {
         tab: "log", optional: true, target: ["#receiptBtn:not([hidden])"],
         title: "Scan a receipt",
-        text: "Tap the camera button to choose a photo or PDF. Budget Quest reads it on this device and fills the amount, date, shop, payment method and category. The × in the note field clears it quickly."
+        text: "Tap the camera to read a photo or PDF on this device — it fills in the amount, date, shop, payment and category for you."
       },
       {
-        tab: "log", target: "#logDock .toolbar", title: "Save & more entries",
-        text: "+ New entry adds another page so you can log several things in one save. Save syncs to your Sheet; offline, entries wait safely on this device."
+        tab: "dashboard", target: ".dash-head", title: "Dashboard",
+        text: "Switch between Week, Month and Custom to see your spending total and how it compares. This fills in as you log."
       },
       {
-        tab: "dashboard", target: "#periodSeg", title: "Dashboard periods",
-        text: "Switch between Week, Month and Custom, and step with ‹ ›. The chips below compare like-for-like (To date) or the Full month, and Everyday vs All spending."
+        tab: "dashboard", optional: true, target: ["#cashCard:not([hidden])", "#catCard:not([hidden])"],
+        title: "Cash flow & categories",
+        text: "Income vs expenses and spending by category — these fill in as you log. Monthly trends charts the last four months."
       },
       {
-        tab: "dashboard", target: ".total-row", title: "Your total & comparison",
-        text: "Your spending total for the selected period, plus how it compares with the previous one."
-      },
-      {
-        tab: "dashboard", optional: true, target: ["#cashCard:not([hidden])"],
-        title: "Cash flow & trends",
-        text: "See income vs expenses at a glance. Tap Monthly trends to open a four-month chart, and the 🙈 button hides money amounts on this card."
-      },
-      {
-        tab: "dashboard", optional: true, target: ["#catCard .cat-row", "#catCard:not([hidden])"],
-        title: "Spending by category",
-        text: "Compare categories with the previous period. Tap a category to filter the entries list below."
-      },
-      {
-        tab: "dashboard", optional: true, target: ["#entryFilter"],
-        title: "Entries",
-        text: "Search or filter this period's entries, or tap 🧾 to show only entries with receipts. Tap an entry to edit it."
+        tab: "dashboard", target: ["#entryFilter"], title: "Entries",
+        text: "Search or filter this period's entries, or tap 🧾 to show only those with receipts. Entries appear here as you log them; tap one to edit."
       },
       {
         tab: "game", target: ".game-card", title: "Progress & levels",
-        text: "Logging earns XP, levels and streaks. Keep your streak alive by logging regularly."
+        text: "Logging earns XP and levels and keeps your streak alive — your progress builds as you log."
       },
       {
         tab: "game", target: cardOf("#billsMonth"), title: "Monthly bills",
-        text: "Track this month's bills here — log them on time for extra XP and a clean-sweep reward. Edit or add bills in Bills & items."
+        text: "Tick off this month's bills here — clearing them on time earns extra XP. You can edit or add bills in Bills & items."
       },
       {
-        tab: "game", target: "#badges", title: "Badges",
-        text: "Unlock badges for good habits like logging early, keeping streaks and saving receipts."
-      },
-      {
-        tab: "settings", target: cardOf("#settingsItemsBtn"), title: "Settings → Bills & items",
-        text: "Edit categories, items, budgets, income, payment methods and the game start date. The Log form, Dashboard and Progress all follow these."
-      },
-      {
-        tab: "settings", target: cardOf("#connAccount"), title: "Connection & backup",
-        text: "See where your data lives, test the connection, check for updates or install the app. Your spreadsheet stays in your own Google Drive."
-      },
-      {
-        tab: "settings", target: ["#seasonCard"], title: "Seasonal theme",
-        text: "Pick a festive theme, let Auto follow the date, or turn them Off."
-      },
-      {
-        tab: "settings", target: cardOf("#tourStartBtn"), title: "Replay anytime",
-        text: "Start this tour again from here, or turn on “Show on startup” if you want it to open automatically each time."
+        tab: "settings", target: cardOf("#settingsItemsBtn"), title: "Settings",
+        text: "Edit bills, items, income and payment methods here — Log, Dashboard and Progress all follow these. Connection options and themes are further down."
       },
       {
         title: "You're all set 🎉",
@@ -151,7 +112,7 @@
         '<div class="tour-top"><span class="tour-step">App tour</span><button type="button" class="link-btn tour-skip" id="tourSkip">Skip</button></div>' +
         '<h3 id="tourTitle"></h3>' +
         '<p id="tourText"></p>' +
-        '<div class="tour-actions"><button type="button" class="btn soft" id="tourBack">Back</button><button type="button" class="btn primary" id="tourNext">Next</button></div>' +
+        '<div class="tour-actions"><button type="button" class="btn tour-back" id="tourBack">Back</button><button type="button" class="btn primary" id="tourNext">Next</button></div>' +
       '</div>';
     document.body.appendChild(root);
     const els = {
