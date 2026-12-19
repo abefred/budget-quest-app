@@ -369,9 +369,71 @@
     </div>
 
     <nav class="tabbar" aria-label="Sections">
-      <button type="button" data-tab="log" class="active"><span>📝</span>Log</button>
-      <button type="button" data-tab="dashboard"><span>📊</span>Dashboard</button>
-      <button type="button" data-tab="game"><span>🏆</span>Progress</button>
+      <button type="button" data-tab="log" class="active">
+        <span class="tab-ico" aria-hidden="true">
+          <svg viewBox="0 0 32 32" xmlns="http://www.w3.org/2000/svg">
+            <defs>
+              <linearGradient id="bqTabLogCover" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0" stop-color="#3d8b6b"/><stop offset="1" stop-color="#1b4332"/>
+              </linearGradient>
+              <linearGradient id="bqTabLogCoin" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0" stop-color="#ffe57f"/><stop offset="1" stop-color="#e09f18"/>
+              </linearGradient>
+            </defs>
+            <rect x="4.5" y="4" width="17.5" height="24" rx="3.6" fill="url(#bqTabLogCover)"/>
+            <path d="M9.4 5 V27" stroke="#b7e4c7" stroke-opacity=".6" stroke-width="1.6" stroke-linecap="round"/>
+            <path d="M13 11.2 H18.4 M13 14.8 H17 M13 18.4 H15.6" stroke="#d8f3dc" stroke-width="1.9" stroke-linecap="round" opacity=".92"/>
+            <circle cx="23.6" cy="22.2" r="6.6" fill="url(#bqTabLogCoin)" stroke="#b77a10" stroke-width="1.3"/>
+            <circle cx="23.6" cy="22.2" r="4" fill="#fff6cf" opacity=".65"/>
+            <path d="M23.6 19.6 L24.4 21.4 L26.2 22.2 L24.4 23 L23.6 24.8 L22.8 23 L21 22.2 L22.8 21.4 Z" fill="#9a640a" opacity=".82"/>
+            <path d="M20 19.2 A4.6 4.6 0 0 1 22.5 17.4" fill="none" stroke="#fff" stroke-width="1.1" stroke-linecap="round" opacity=".55"/>
+          </svg>
+        </span>Log
+      </button>
+      <button type="button" data-tab="dashboard">
+        <span class="tab-ico" aria-hidden="true">
+          <svg viewBox="0 0 32 32" xmlns="http://www.w3.org/2000/svg">
+            <defs>
+              <linearGradient id="bqTabDashCard" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0" stop-color="#245843"/><stop offset="1" stop-color="#123024"/>
+              </linearGradient>
+              <linearGradient id="bqTabDashGold" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0" stop-color="#ffe57f"/><stop offset="1" stop-color="#e09f18"/>
+              </linearGradient>
+            </defs>
+            <rect x="3.5" y="5" width="25" height="22" rx="5" fill="url(#bqTabDashCard)"/>
+            <rect x="3.5" y="5" width="25" height="22" rx="5" fill="none" stroke="#3f8064" stroke-width="1"/>
+            <rect x="8.6" y="17" width="4" height="6.2" rx="2" fill="#8fd3b0"/>
+            <rect x="14" y="13.4" width="4" height="9.8" rx="2" fill="#52b788"/>
+            <rect x="19.4" y="9.6" width="4" height="13.6" rx="2" fill="url(#bqTabDashGold)"/>
+            <path d="M6.8 7.6 H25.2" stroke="#fff" stroke-opacity=".1" stroke-width="1.2" stroke-linecap="round"/>
+          </svg>
+        </span>Dashboard
+      </button>
+      <button type="button" data-tab="game">
+        <span class="tab-ico" aria-hidden="true">
+          <svg viewBox="0 0 32 32" xmlns="http://www.w3.org/2000/svg">
+            <defs>
+              <linearGradient id="bqTabTroGold" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0" stop-color="#ffe98a"/><stop offset="1" stop-color="#e2a01a"/>
+              </linearGradient>
+              <linearGradient id="bqTabTroBase" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0" stop-color="#3d8b6b"/><stop offset="1" stop-color="#1b4332"/>
+              </linearGradient>
+            </defs>
+            <path d="M9.2 9.4 H7.4 C4.6 9.4 4.4 14.1 8.9 15" fill="none" stroke="#52b788" stroke-width="2.2" stroke-linecap="round"/>
+            <path d="M22.8 9.4 H24.6 C27.4 9.4 27.6 14.1 23.1 15" fill="none" stroke="#52b788" stroke-width="2.2" stroke-linecap="round"/>
+            <rect x="14.6" y="18.2" width="2.8" height="4.4" fill="#d99a1e"/>
+            <rect x="9.8" y="22.4" width="12.4" height="4.8" rx="2.2" fill="url(#bqTabTroBase)"/>
+            <rect x="12.6" y="23.5" width="6.8" height="2.6" rx="1.3" fill="url(#bqTabTroGold)" opacity=".95"/>
+            <path d="M9.6 6.4 H22.4 V10.8 C22.4 15.1 19.6 18 16 18.4 C12.4 18 9.6 15.1 9.6 10.8 Z" fill="url(#bqTabTroGold)" stroke="#c78a16" stroke-width="1"/>
+            <rect x="8.6" y="4.6" width="14.8" height="3" rx="1.5" fill="#fff1b8" stroke="#e0a526" stroke-width=".9"/>
+            <path d="M16 8 L17.15 10.72 L20.09 10.97 L17.85 12.9 L18.53 15.78 L16 14.25 L13.47 15.78 L14.15 12.9 L11.91 10.97 L14.85 10.72 Z" fill="#fffbe6" opacity=".95"/>
+            <path d="M25.8 6.1 l.55 1.35 1.35 .55 -1.35 .55 -.55 1.35 -.55 -1.35 -1.35 -.55 1.35 -.55 z" fill="#ffe57f"/>
+            <circle cx="6.2" cy="20.8" r="1" fill="#ffe57f" opacity=".85"/>
+          </svg>
+        </span>Progress
+      </button>
     </nav>
 
     <div id="fx" class="fx" aria-hidden="true"></div>

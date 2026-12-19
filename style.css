@@ -130,7 +130,13 @@ main { max-width: 720px; margin: 0 auto; padding: 12px 12px calc(96px + env(safe
   display: flex; flex-direction: column; align-items: center; gap: 2px;
 }
 .tabbar button { position: relative; min-height: var(--tabh); }
-.tabbar button span { font-size: 20px; }
+/* Custom duotone SVG icons: muted when inactive, full colour + glow + pop when active. */
+.tab-ico { width: 27px; height: 27px; display: block; line-height: 0; opacity: 0.62; filter: saturate(0.6); transition: opacity 0.18s ease, filter 0.18s ease, transform 0.18s ease; }
+.tab-ico svg { width: 100%; height: 100%; display: block; }
+.tabbar button.active .tab-ico { opacity: 1; filter: drop-shadow(0 2px 5px rgba(45, 106, 79, 0.4)); transform: translateY(-1px); animation: tabPop 0.28s ease; }
+.tabbar button:active .tab-ico { transform: scale(0.93); }
+@keyframes tabPop { 0% { transform: scale(0.85) translateY(0); } 60% { transform: scale(1.06) translateY(-1px); } 100% { transform: scale(1) translateY(-1px); } }
+@media (prefers-reduced-motion: reduce) { .tab-ico { transition: none !important; } .tabbar button.active .tab-ico { animation: none; } }
 .tabbar button.active { color: var(--head); }
 .tabbar button.active::before { content: ""; position: absolute; top: 0; left: 50%; transform: translateX(-50%); width: 34px; height: 3px; border-radius: 0 0 3px 3px; background: var(--accent); }
 
