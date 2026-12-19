@@ -247,9 +247,9 @@ html.reorder-drag body { cursor: grabbing; }
 .receipt-field label { margin: 0 0 6px; }
 .receipt-empty { display: flex; flex-wrap: wrap; gap: 8px; }
 .receipt-empty .btn { padding: 8px 12px; font-size: 13.5px; width: auto; flex: 1 1 auto; }
-.receipt-add { width: 100%; display: flex; align-items: center; justify-content: center; gap: 8px; padding: 12px; border: 1px dashed var(--border); border-radius: 10px; background: transparent; color: var(--muted); font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; touch-action: manipulation; }
-.receipt-add:active { background: var(--soft); }
-.receipt-add:disabled { opacity: 0.55; cursor: not-allowed; }
+.receipt-status { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; padding: 8px 11px; border-radius: 8px; border: 1px solid var(--border); border-left: 3px solid var(--accent); background: var(--row); color: var(--text); font-size: 12.5px; line-height: 1.35; }
+.receipt-status.err { border-left-color: var(--danger); }
+.receipt-status[hidden] { display: none; }
 .receipt-preview { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .receipt-thumb { width: 72px; height: 72px; object-fit: cover; border-radius: 10px; border: 1px solid var(--border); background: var(--field); }
 .receipt-actions { display: flex; flex-wrap: wrap; gap: 2px 10px; align-items: center; }
@@ -262,8 +262,8 @@ html.reorder-drag body { cursor: grabbing; }
 .ocr-prompt-cancel { display: block; margin: 10px auto 0; }
 .receipt-pill { border: 1px solid var(--border); background: var(--field); color: var(--text); border-radius: 999px; padding: 1px 5px; font-size: 10px; cursor: pointer; vertical-align: middle; margin-left: 6px; }
 .tx-item[data-edit] .receipt-pill { cursor: pointer; }
-.note-toggle { width: 100%; background: transparent; border: 1px dashed var(--border); border-radius: 10px; padding: 11px 12px; font: inherit; font-size: 14.5px; font-weight: 600; color: var(--muted); text-align: left; cursor: pointer; }
-.row-card .f-desc { margin-top: 0; }
+.note-toggle { width: 100%; margin: 0 0 12px; background: transparent; border: 1px dashed var(--border); border-radius: 10px; padding: 11px 12px; font: inherit; font-size: 14.5px; font-weight: 600; color: var(--muted); text-align: left; cursor: pointer; }
+.row-card .f-desc { margin-top: 0; margin-bottom: 12px; }
 .amt-box.field-missing { border-color: var(--danger); box-shadow: 0 0 0 3px var(--danger-soft); }
 .cat-grid.field-missing, .items-chips.field-missing, .f-chips.field-missing { outline: 2px solid var(--danger); outline-offset: 3px; }
 .date-chip.field-missing { outline: 2px solid var(--danger); outline-offset: 2px; }
@@ -459,6 +459,7 @@ body[data-tab="log"] .toast { bottom: calc(var(--tabh) + 120px + env(safe-area-i
 .sheet-cat { display: flex; align-items: center; gap: 9px; padding: 12px 10px; border: 1px solid var(--border); border-radius: 12px; background: var(--field); color: var(--text); font: inherit; font-size: 14.5px; font-weight: 600; text-align: left; cursor: pointer; min-width: 0; }
 .sheet-cat .ci { font-size: 20px; line-height: 1; }
 .sheet-cat.on { border-color: var(--accent); background: var(--soft); color: var(--soft-text); }
+.sheet-cat:disabled { opacity: 0.5; cursor: not-allowed; }
 .sheet-actions { display: flex; flex-direction: column; gap: 8px; }
 
 /* ---------- bills & items editor ---------- */
@@ -754,6 +755,12 @@ details.adv .conn-actions { margin-top: 8px; }
 
 /* ---- Log dock actions ---- */
 .log-dock .toolbar .btn { border-radius: 12px; padding: 13px 12px; font-size: 15px; }
+.log-dock .toolbar .dock-receipt { flex: 0 0 54px; position: relative; display: flex; align-items: center; justify-content: center; padding: 0; font-size: 21px; }
+.dock-receipt .ri { line-height: 1; }
+.dock-receipt .rb { position: absolute; top: -5px; right: -5px; min-width: 19px; height: 19px; padding: 0 3px; border-radius: 50%; background: var(--primary); color: var(--primary-text); font-size: 11px; font-weight: 800; line-height: 19px; text-align: center; box-shadow: 0 0 0 2px var(--bg); }
+.dock-receipt.has-receipt { border: 1px solid var(--sel); background: var(--sel-soft); color: var(--sel-text); }
+.dock-receipt.has-error { border: 1px solid var(--danger); color: var(--danger); }
+.dock-receipt.busy .ri { opacity: 0.55; }
 .log-dock #saveBtn:not(:disabled) { box-shadow: 0 3px 10px rgba(0,0,0,0.18); }
 
 /* ---- calculator modal (Log amount) ---- */

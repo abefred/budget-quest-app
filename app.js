@@ -169,6 +169,14 @@
       }
     });
 
+    $("receiptBtn").addEventListener("click", onReceiptBtn);
+    $("receiptStopBtn").addEventListener("click", () => { const c = pageCards()[pageIdx]; if (c) stopCardReceiptScan(c); });
+    $("receiptSheetClose").addEventListener("click", closeReceiptSheet);
+    $("receiptSheet").addEventListener("click", e => { if (e.target.id === "receiptSheet") closeReceiptSheet(); });
+    $("receiptViewBtn").addEventListener("click", receiptView);
+    $("receiptReplaceBtn").addEventListener("click", receiptReplace);
+    $("receiptRemoveBtn").addEventListener("click", receiptRemove);
+
     $("calcKeys").addEventListener("click", e => { const b = e.target.closest("[data-calc]"); if (b) calcPress(b.dataset.calc); });
     $("calcCancelBtn").addEventListener("click", closeCalc);
     $("calcUseBtn").addEventListener("click", calcUse);
@@ -398,6 +406,8 @@
       if (e.key !== "Escape") return;
       if (!$("receiptViewer").hidden) closeReceiptViewer();
       else if (!$("ocrPrompt").hidden) closeOcrPrompt();
+      else if (!$("receiptSheet").hidden) closeReceiptSheet();
+      else if (!$("calcModal").hidden) closeCalc();
     });
 
     // Bills & items editor (opened from Progress and from Settings)

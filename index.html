@@ -346,8 +346,10 @@
     <div id="logDock" class="log-dock" hidden>
       <div class="log-dock-inner">
         <div id="logStatus" class="msg" hidden></div>
+        <div id="receiptStatus" class="receipt-status" hidden><span id="receiptStatusText"></span><button type="button" class="link-btn receipt-stop-scan" id="receiptStopBtn" hidden>Stop scanning</button></div>
         <div class="toolbar">
           <button id="addRowBtn" type="button" class="btn outline">+ Add another</button>
+          <button id="receiptBtn" type="button" class="btn soft dock-receipt" aria-label="Add receipt" title="Add receipt" hidden><span class="ri" aria-hidden="true">📷</span><span class="rb" id="receiptBadge" hidden aria-hidden="true">✓</span></button>
           <button id="saveBtn" type="button" class="btn primary">Save</button>
         </div>
       </div>
@@ -491,6 +493,21 @@
         </div>
         <div class="sheet-actions">
           <button type="button" class="sheet-cat" id="pickRenameBtn"><span class="ci">✏️</span><span>Rename…</span></button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Receipt actions (Log dock camera button, when a receipt is attached) -->
+    <div class="modal sheet-back" id="receiptSheet" hidden>
+      <div class="sheet" role="dialog" aria-modal="true" aria-label="Receipt">
+        <div class="sheet-head">
+          <h3>Receipt</h3>
+          <button type="button" class="icon-btn plain" id="receiptSheetClose" aria-label="Close">✕</button>
+        </div>
+        <div class="sheet-actions">
+          <button type="button" class="sheet-cat" id="receiptViewBtn"><span class="ci">🔍</span><span>View receipt</span></button>
+          <button type="button" class="sheet-cat" id="receiptReplaceBtn"><span class="ci">🔁</span><span>Replace receipt</span></button>
+          <button type="button" class="sheet-cat" id="receiptRemoveBtn"><span class="ci">🗑</span><span>Remove receipt</span></button>
         </div>
       </div>
     </div>

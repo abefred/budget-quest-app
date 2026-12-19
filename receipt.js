@@ -49,34 +49,62 @@
     });
   }
 
-  function refreshCardReceipt_(card) {
-    const field = card && card.querySelector(".receipt-field");
-    if (!field) return;
+  // Receipt status lives in the dock (camera button + status line) for the entry currently on screen.
+  function updateReceiptButton_() {
+    const btn = $("receiptBtn"), st = $("receiptStatus"), txt = $("receiptStatusText"), stop = $("receiptStopBtn");
+    if (!btn) return;
     const on = receiptMode();
-    field.hidden = !on;
-    if (!on) return;
-    const off = offline();
+    const card = on ? (pageCards()[pageIdx] || null) : null;
+    if (!on || !card) { btn.hidden = true; if (st) st.hidden = true; return; }
+    btn.hidden = false;
+    const has = !!(card._receipt && card._receipt.blob);
     const busy = !!(card._receiptBusy || card._scanStatus);
-    const pickers = card.querySelectorAll("[data-receipt-pick]");
-    pickers.forEach(b => { b.disabled = off || busy; });
-    const note = card.querySelector(".receipt-note");
-    let msg = "";
-    if (off) msg = "Receipts need a connection.";
-    else if (card._receiptBusy) msg = "Preparing photo…";
-    else if (card._scanStatus) msg = card._scanStatus;
-    else if (card._receiptError) msg = card._receiptError;
-    note.hidden = !msg;
-    const txt = note.querySelector(".receipt-note-text");
-    if (txt) txt.textContent = msg; else note.textContent = msg;
-    const stop = note.querySelector(".receipt-stop-scan");
-    if (stop) stop.hidden = !(card._scanStatus && !off);
+    const off = offline();
+    const isErr = !busy && !!card._receiptError && !/^Read/.test(card._receiptError); // OCR success notes stay neutral
+    btn.disabled = busy || (off && !has);
+    btn.classList.toggle("has-receipt", has);
+    btn.classList.toggle("busy", busy);
+    btn.classList.toggle("has-error", isErr);
+    const badge = $("receiptBadge");
+    if (badge) { badge.hidden = !(has || busy); badge.textContent = busy ? "…" : "✓"; }
+    const label = busy ? (card._scanStatus || "Preparing photo…")
+      : has ? "Receipt attached — view, replace or remove"
+      : off ? "Receipts need a connection" : "Add receipt";
+    btn.setAttribute("aria-label", label);
+    btn.title = label;
+    if (st && txt) {
+      let msg = "";
+      if (busy) msg = card._scanStatus || "Preparing photo…";
+      else if (card._receiptError) msg = card._receiptError;
+      else if (off && !has) msg = "Receipts need a connection.";
+      st.hidden = !msg;
+      st.className = "receipt-status" + (isErr ? " err" : "");
+      txt.textContent = msg;
+      if (stop) stop.hidden = !(card._scanStatus && !off);
+    }
+  }
+
+  function refreshCardReceipt_(card) {
+    if (card) card.dataset.receipt = (card._receipt && card._receipt.blob) ? "1" : "";
+    updateReceiptButton_();
   }
 
   function syncReceiptControls_() {
     pageCards().forEach(refreshCardReceipt_);
+    updateReceiptButton_();
+  }
+
+  function stopCardReceiptScan(card) {
+    if (!card) return;
+    card._scanSeq = (card._scanSeq || 0) + 1;
+    card._receiptBusy = false;
+    card._scanStatus = "";
+    card._receiptError = "Scan stopped — enter the details manually.";
+    refreshCardReceipt_(card);
   }
 
   function clearCardReceipt(card) {
+    if (!card) return;
     if (card._receipt && card._receipt.url) URL.revokeObjectURL(card._receipt.url);
     delete card._receipt;
     delete card._scanned;
@@ -84,9 +112,6 @@
     card._receiptBusy = false;
     card._scanStatus = "";
     card._scanSeq = (card._scanSeq || 0) + 1;
-    const empty = card.querySelector(".receipt-empty"), prev = card.querySelector(".receipt-preview");
-    if (prev) { prev.hidden = true; const img = prev.querySelector(".receipt-thumb"); if (img) img.removeAttribute("src"); }
-    if (empty) empty.hidden = false;
     refreshCardReceipt_(card);
     if (typeof updateSaveLabel === "function") updateSaveLabel();
   }
@@ -96,10 +121,43 @@
     const url = URL.createObjectURL(blob);
     card._receipt = { blob: blob, url: url };
     card.dataset.picked = "1";
-    const prev = card.querySelector(".receipt-preview"), empty = card.querySelector(".receipt-empty");
-    prev.querySelector(".receipt-thumb").src = url;
-    prev.hidden = false;
-    empty.hidden = true;
+    card._receiptError = "";
+    refreshCardReceipt_(card);
+  }
+
+  // Dock camera button: no receipt yet -> OCR/attach prompt; attached -> view / replace / remove sheet.
+  let receiptSheetCard = null;
+  function onReceiptBtn() {
+    const card = pageCards()[pageIdx] || null;
+    if (!card || !receiptMode()) return;
+    if (card._receiptBusy || card._scanStatus) return;
+    if (card._receipt && card._receipt.blob) { openReceiptSheet(card); return; }
+    if (offline()) { card._receiptError = "Receipts need a connection."; refreshCardReceipt_(card); return; }
+    card._receiptError = "";
+    refreshCardReceipt_(card);
+    openOcrPrompt(card, "gallery");
+  }
+  function openReceiptSheet(card) {
+    receiptSheetCard = card;
+    $("receiptReplaceBtn").disabled = offline();
+    $("receiptSheet").hidden = false;
+  }
+  function closeReceiptSheet() { $("receiptSheet").hidden = true; receiptSheetCard = null; }
+  function receiptView() {
+    const c = receiptSheetCard; closeReceiptSheet();
+    if (c && c._receipt && c._receipt.url) openReceiptViewer(null, c._receipt.url);
+  }
+  function receiptReplace() {
+    const c = receiptSheetCard; closeReceiptSheet();
+    if (!c) return;
+    if (offline()) { c._receiptError = "Receipts need a connection."; refreshCardReceipt_(c); return; }
+    c._receiptError = "";
+    refreshCardReceipt_(c);
+    openOcrPrompt(c, "gallery");
+  }
+  function receiptRemove() {
+    const c = receiptSheetCard; closeReceiptSheet();
+    if (c) clearCardReceipt(c);
   }
 
   function setCardReceiptFile(card, file) {
@@ -424,29 +482,15 @@
         <div class="chips items-chips"></div>
         <input type="hidden" class="f-item" value="">
       </div>
+      <button type="button" class="note-toggle">＋ Add note (optional)</button>
+      <input type="text" placeholder="e.g. Nasi lemak &amp; kopi, DC fast charge" class="f-desc" hidden>
       <div class="pay-field">
         <label>Paid with <span class="hint">(remembers last used)</span></label>
         <div class="chips f-chips"></div>
         <input type="hidden" class="f-method" value="">
       </div>
-      <div class="receipt-field" hidden>
-        <label>Receipt <span class="hint">(optional · saved to your Google Drive)</span></label>
-        <input type="file" accept="image/*" capture="environment" class="f-receipt-scan" hidden>
-        <input type="file" accept="image/*" class="f-receipt-gallery" hidden>
-        <div class="receipt-empty">
-          <button type="button" class="receipt-add" data-receipt-pick="gallery"><span aria-hidden="true">📷</span> Add receipt</button>
-        </div>
-        <div class="receipt-preview" hidden>
-          <img class="receipt-thumb" alt="Receipt preview">
-          <div class="receipt-actions">
-            <button type="button" class="link-btn" data-receipt-pick="gallery">🔁 Replace</button>
-            <button type="button" class="link-btn danger receipt-remove">Remove</button>
-          </div>
-        </div>
-        <div class="receipt-note muted small" hidden><span class="receipt-note-text"></span><button type="button" class="link-btn receipt-stop-scan" hidden>Stop scanning</button></div>
-      </div>
-      <button type="button" class="note-toggle">＋ Add note (optional)</button>
-      <input type="text" placeholder="e.g. Nasi lemak &amp; kopi, DC fast charge" class="f-desc" hidden>`;
+      <input type="file" accept="image/*" capture="environment" class="f-receipt-scan" hidden>
+      <input type="file" accept="image/*" class="f-receipt-gallery" hidden>`;
 
     const dateInp = card.querySelector(".f-date");
     const dateTxt = card.querySelector(".dc-text");
@@ -462,23 +506,9 @@
       if (!desc.value.trim()) { desc.hidden = true; noteBtn.hidden = false; }
     });
 
-    // Receipt picker (Google mode only; the field stays hidden in Apps Script mode).
+    // Hidden receipt pickers (the visible trigger is the camera button in the dock; Google mode only).
     const receiptScan = card.querySelector(".f-receipt-scan");
     const receiptGallery = card.querySelector(".f-receipt-gallery");
-    const pickReceipt = which => {
-      if (offline()) { card._receiptError = "Receipts need a connection."; refreshCardReceipt_(card); return; }
-      if (card._receiptBusy || card._scanStatus) return;
-      openOcrPrompt(card, which);
-    };
-    card.querySelectorAll("[data-receipt-pick]").forEach(b => b.addEventListener("click", () => pickReceipt(b.dataset.receiptPick)));
-    card.querySelector(".receipt-remove").addEventListener("click", () => clearCardReceipt(card));
-    card.querySelector(".receipt-stop-scan").addEventListener("click", () => {
-      card._scanSeq = (card._scanSeq || 0) + 1;
-      card._receiptBusy = false;
-      card._scanStatus = "";
-      card._receiptError = "Scan stopped — enter the details manually.";
-      refreshCardReceipt_(card);
-    });
     [receiptScan, receiptGallery].forEach(inp => inp.addEventListener("change", () => {
       const file = inp.files && inp.files[0];
       inp.value = "";
@@ -488,7 +518,6 @@
       if (action === "attach") setCardReceiptFile(card, file);
       else scanCardReceipt(card, file);
     }));
-    refreshCardReceipt_(card);
 
     // Start blank except for the remembered defaults (category, payment method, today's date).
     if (lastUsed.__cat && opts.categories.some(c => c.name === lastUsed.__cat) && !isIncomeCat(lastUsed.__cat)) {
@@ -596,6 +625,7 @@
 
   function updateSaveLabel() {
     renderBatchBar();
+    updateReceiptButton_();
     if (saveLock) return;
     const b = $("saveBtn");
     if (!b) return;
