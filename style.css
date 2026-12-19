@@ -263,7 +263,11 @@ html.reorder-drag body { cursor: grabbing; }
 .receipt-pill { border: 1px solid var(--border); background: var(--field); color: var(--text); border-radius: 999px; padding: 1px 5px; font-size: 10px; cursor: pointer; vertical-align: middle; margin-left: 6px; }
 .tx-item[data-edit] .receipt-pill { cursor: pointer; }
 .note-toggle { width: 100%; margin: 0 0 12px; background: transparent; border: 1px dashed var(--border); border-radius: 10px; padding: 11px 12px; font: inherit; font-size: 14.5px; font-weight: 600; color: var(--muted); text-align: left; cursor: pointer; }
-.row-card .f-desc { margin-top: 0; margin-bottom: 12px; }
+.row-card .desc-field { margin: 0 0 12px; }
+.desc-field { position: relative; }
+.desc-field input { padding-right: 42px; }
+.desc-clear { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); width: 34px; height: 34px; padding: 0; display: flex; align-items: center; justify-content: center; border: none; border-radius: 50%; background: transparent; color: var(--muted); font-size: 22px; font-weight: 700; line-height: 1; cursor: pointer; }
+.desc-clear:hover, .desc-clear:active { background: var(--soft); color: var(--text); }
 .amt-box.field-missing { border-color: var(--danger); box-shadow: 0 0 0 3px var(--danger-soft); }
 .cat-grid.field-missing, .items-chips.field-missing, .f-chips.field-missing { outline: 2px solid var(--danger); outline-offset: 3px; }
 .date-chip.field-missing { outline: 2px solid var(--danger); outline-offset: 2px; }

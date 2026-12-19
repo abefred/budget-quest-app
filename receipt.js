@@ -651,10 +651,10 @@
       card.dataset.picked = "1";
       filled.push("date");
     }
-    const descEl = card.querySelector(".f-desc"), noteBtn = card.querySelector(".note-toggle");
+    const descEl = card.querySelector(".f-desc");
     if (parsed.merchant && !descEl.value.trim()) {
       descEl.value = parsed.merchant;
-      if (descEl.hidden) { descEl.hidden = false; noteBtn.hidden = true; }
+      setCardDescVisible_(card, true);
       card.dataset.picked = "1";
       filled.push("description");
     }
@@ -770,7 +770,10 @@
         <input type="hidden" class="f-item" value="">
       </div>
       <button type="button" class="note-toggle">＋ Add note (optional)</button>
-      <input type="search" placeholder="e.g. Nasi lemak &amp; kopi, DC fast charge" class="f-desc" hidden>
+      <div class="desc-field" hidden>
+        <input type="text" placeholder="e.g. Nasi lemak &amp; kopi, DC fast charge" class="f-desc">
+        <button type="button" class="desc-clear" aria-label="Clear description" title="Clear description" hidden>×</button>
+      </div>
       <div class="pay-field">
         <label>Paid with <span class="hint">(remembers last used)</span></label>
         <div class="chips f-chips"></div>
@@ -789,8 +792,22 @@
 
     const desc = card.querySelector(".f-desc");
     const noteBtn = card.querySelector(".note-toggle");
+    const descClear = card.querySelector(".desc-clear");
+    if (descClear) {
+      const keepFocus = e => e.preventDefault();
+      descClear.addEventListener("pointerdown", keepFocus);
+      descClear.addEventListener("mousedown", keepFocus);
+      descClear.addEventListener("click", e => {
+        e.preventDefault();
+        desc.value = "";
+        desc.dispatchEvent(new Event("input", { bubbles: true }));
+        syncDescClear_(card);
+        try { desc.focus(); } catch (err) { /* ignore */ }
+      });
+    }
+    desc.addEventListener("input", () => syncDescClear_(card));
     desc.addEventListener("blur", () => {
-      if (!desc.value.trim()) { desc.hidden = true; noteBtn.hidden = false; }
+      if (!desc.value.trim()) { desc.value = ""; setCardDescVisible_(card, false); }
     });
 
     // Hidden receipt pickers (the visible trigger is the camera button in the dock; Google mode only).
@@ -934,6 +951,18 @@
     b.disabled = false;
     b.textContent = "💾 " + label;
     b.classList.toggle("save-long", label.length > 14); // shrink long totals so the centred camera button leaves room
+  }
+
+  function syncDescClear_(card) {
+    const inp = card.querySelector(".f-desc"), btn = card.querySelector(".desc-clear");
+    if (inp && btn) btn.hidden = !inp.value;
+  }
+
+  function setCardDescVisible_(card, show) {
+    const wrap = card.querySelector(".desc-field"), noteBtn = card.querySelector(".note-toggle");
+    if (wrap) wrap.hidden = !show;
+    if (noteBtn) noteBtn.hidden = !!show;
+    syncDescClear_(card);
   }
 
   function focusCardAmount_() {

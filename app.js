@@ -155,9 +155,8 @@
       }
 
       if (e.target.closest(".note-toggle")) {
-        card.querySelector(".note-toggle").hidden = true;
+        setCardDescVisible_(card, true);
         const d = card.querySelector(".f-desc");
-        d.hidden = false;
         d.focus({ preventScroll: true });
         return;
       }
@@ -359,6 +358,20 @@
     $("editModal").addEventListener("input", refreshEditSave);
     $("editModal").addEventListener("change", refreshEditSave);
     $("editModal").addEventListener("click", e => { if (e.target.id === "editModal") requestCloseEdit(); });
+    const edesc = $("e-desc"), edescClear = $("e-descClear");
+    if (edesc && edescClear) {
+      edesc.addEventListener("input", () => { edescClear.hidden = !edesc.value; });
+      const keepFocus = e => e.preventDefault();
+      edescClear.addEventListener("pointerdown", keepFocus);
+      edescClear.addEventListener("mousedown", keepFocus);
+      edescClear.addEventListener("click", e => {
+        e.preventDefault();
+        edesc.value = "";
+        edesc.dispatchEvent(new Event("input", { bubbles: true }));
+        edescClear.hidden = true;
+        try { edesc.focus(); } catch (err) { /* ignore */ }
+      });
+    }
 
     // Receipt picker inside the Edit modal + full-screen viewer.
     const pickEditReceipt = which => {

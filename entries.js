@@ -257,6 +257,8 @@
     setDateInput($("e-date"), r.date);
     $("e-amt").value = Number(r.amount).toFixed(2);
     $("e-desc").value = descOf(r);
+    const edescClear = $("e-descClear");
+    if (edescClear) edescClear.hidden = !$("e-desc").value;
     fillSelect($("e-cat"), orderedCategories_().map(c => c.name), r.category);
     fillItems(r.category, r.expenseItem);
     fillSelect($("e-method"), orderedMethods_(), r.method, true, v => methodIcon(v) + " " + methodLabel(v));
