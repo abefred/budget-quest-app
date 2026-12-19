@@ -455,7 +455,7 @@
     }
     if (MAIN_TABS.indexOf(name) >= 0) renderHints_();
     if (name === "search") setTimeout(() => $("searchInput").focus(), 50);
-    if (name === "dashboard") loadDashboard();
+    if (name === "dashboard") { requestDashMotion_(); loadDashboard(); }
     if (name === "log") {
       applySeason(); // plays the seasonal greeting if it was waiting for the Log tab
       syncReceiptControls_();

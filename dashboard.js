@@ -105,6 +105,7 @@
     else if (P.mode === "week") view.anchor = D.add(P.cur.start, 7 * dir);
     else { const n = (D.diff(P.cur.start, P.cur.end) + 1) * dir; view.cs = D.add(view.cs, n); view.ce = D.add(view.ce, n); saveView(); }
     snapToToday();
+    requestDashMotion_();
     loadDashboard();
   }
 
@@ -122,6 +123,7 @@
     view.mode = mode;
     snapToToday();
     saveView();
+    requestDashMotion_();
     loadDashboard();
   }
 
@@ -130,6 +132,7 @@
     if (!x || !y || x > y) { toast("Pick a start date on or before the end date", { ms: 2500 }); return; }
     view.cs = x; view.ce = y;
     saveView();
+    requestDashMotion_();
     loadDashboard();
   }
 
@@ -171,7 +174,11 @@
       const res = await api("getExpensesInRange", { start: start, end: end });
       if (seq !== dashSeq) return;
       justSaved = justSaved.filter(j => j.t >= startedAt); // the fresh read already includes anything saved earlier
-      dash.rows = res.rows || [];
+      const freshRows = res.rows || [];
+      // If the cached rows painted a moment ago are identical, keep that DOM (and any motion running
+      // on it) intact and only clear the stale note.
+      const sameRows = dash.loaded && JSON.stringify(freshRows) === JSON.stringify(dash.rows);
+      dash.rows = freshRows;
       dash.ts = Date.now();
       dash.stale = false;
       dash.loaded = true;
@@ -180,7 +187,7 @@
       const pruned = {};
       keep.forEach(k => { pruned[k] = cache[k]; });
       save(K.dash, pruned);
-      renderDashboard();
+      if (sameRows) renderDashStale_(); else renderDashboard();
     } catch (e) {
       if (seq !== dashSeq || handleAuth(e)) return;
       dash.error = e.code === "network" && !navigator.onLine ? "You're offline." : "Couldn't reach your Sheet.";
@@ -295,18 +302,32 @@
     $("dashNext").disabled = !canGoNext(P);
   }
 
+  function renderDashStale_() {
+    const stale = $("staleNote");
+    if (!stale) return;
+    if (dash.stale && dash.ts && (dash.error || offline() || Date.now() - dash.ts > 10 * 60 * 1000)) {
+      stale.hidden = false;
+      const lead = dash.error ? dash.error + " " : (offline() ? "📴 Offline · " : "Refreshing · ");
+      stale.innerHTML = esc(lead) + "Showing data saved " + esc(timeLabel(dash.ts)) +
+        (dash.error ? ' <button type="button" class="link-btn" data-retry="1">Retry</button>' : "");
+    } else {
+      stale.hidden = true;
+    }
+  }
+
   function renderDashboard() {
     rebuildRows();
     renderChrome();
     renderHints_();
-    const stale = $("staleNote"), pill = $("deltaPill"), excl = $("exclNote");
+    const pill = $("deltaPill"), excl = $("exclNote");
 
     if (!dash.loaded) { // nothing real to show yet: dashes and one skeleton, never a fake RM 0.00
+      cancelDashHero_($("totalAmount"));
       $("totalAmount").textContent = "---";
       $("txCount").textContent = " ";
       pill.hidden = true;
       excl.hidden = true;
-      stale.hidden = true;
+      renderDashStale_();
       $("catCard").hidden = true;
       $("cashCard").hidden = true;
       $("entryInfo").hidden = true;
@@ -318,11 +339,12 @@
       return;
     }
 
+    const animate = consumeDashMotion_();
     $("catCard").hidden = false;
     const cur = currentRows.filter(counts), prv = prevRows.filter(counts);
     const curTotal = sumOf(cur), prevTotal = sumOf(prv);
     const nTransfer = currentRows.filter(isTransfer).length;
-    $("totalAmount").textContent = rm(curTotal);
+    setDashHeroTotal_($("totalAmount"), curTotal, animate);
     $("txCount").textContent = cur.length + " transaction(s)" + (nTransfer ? " · " + nTransfer + " transfer(s) not counted" : "");
 
     if (prevTotal > 0) {
@@ -347,16 +369,9 @@
       excl.textContent = "";
     }
 
-    if (dash.stale && dash.ts && (dash.error || offline() || Date.now() - dash.ts > 10 * 60 * 1000)) {
-      stale.hidden = false;
-      const lead = dash.error ? dash.error + " " : (offline() ? "📴 Offline · " : "Refreshing · ");
-      stale.innerHTML = esc(lead) + "Showing data saved " + esc(timeLabel(dash.ts)) +
-        (dash.error ? ' <button type="button" class="link-btn" data-retry="1">Retry</button>' : "");
-    } else {
-      stale.hidden = true;
-    }
+    renderDashStale_();
     renderCashFlow();
-    renderCategories();
+    renderCategories(animate);
     renderEntries();
   }
 
@@ -395,7 +410,7 @@
   }
 
   // Last four calendar months, loaded on demand when the card is opened.
-  let trend = { rows: [], ts: 0, loading: false, error: "", open: false, sel: -1 };
+  let trend = { rows: [], ts: 0, loading: false, error: "", open: false, sel: -1, animate: false };
   async function loadTrend() {
     const today = todayISO();
     trend.loading = true;
@@ -435,12 +450,15 @@
     const box = $("trendBody");
     if (!box) return;
     if (trend.loading && !trend.ts) { box.innerHTML = SKELETON; return; }
-    if (trend.error) { box.innerHTML = `<div class="empty">${esc(trend.error)}</div>`; return; }
+    if (trend.error) { trend.animate = false; box.innerHTML = `<div class="empty">${esc(trend.error)}</div>`; return; }
     const ms = trendMonths();
     if (ms.filter(m => m.n > 0).length < 2) {
+      trend.animate = false;
       box.innerHTML = '<div class="empty">Your trends appear after your second month of entries.</div>';
       return;
     }
+    const animate = trend.animate && dashMotionAllowed_();
+    trend.animate = false;
     const sel = trend.sel >= 0 ? trend.sel : ms.length - 1;
     const W = 320, H = 170, L = 34, T = 8, PH = 118, gw = (W - L) / ms.length, bw = Math.min(26, gw * 0.34);
     const max = niceMax(Math.max(...ms.map(m => Math.max(m.inc, m.exp))));
@@ -448,9 +466,11 @@
     let g = [0, 0.5, 1].map(f => `<line class="tr-grid" x1="${L}" x2="${W}" y1="${y(max * f)}" y2="${y(max * f)}"/><text x="${L - 4}" y="${y(max * f) + 3}" text-anchor="end">${privacy ? "" : esc(kfmt(max * f))}</text>`).join("");
     ms.forEach((m, i) => {
       const cx = L + gw * i + gw / 2, p = m.partial ? " partial" : "";
+      const di = animate ? ` style="--d:${i * 70}ms"` : "";
+      const de = animate ? ` style="--d:${i * 70 + 45}ms"` : "";
       g += `<g data-i="${i}">${i === sel ? `<rect class="tr-sel" x="${cx - gw / 2 + 2}" y="${T - 4}" width="${gw - 4}" height="${PH + 40}" rx="8"/>` : ""}` +
-        `<rect class="tr-inc${p}" x="${cx - bw - 1}" y="${y(m.inc)}" width="${bw}" height="${Math.max(0, T + PH - y(m.inc))}" rx="4"/>` +
-        `<rect class="tr-exp${p}" x="${cx + 1}" y="${y(m.exp)}" width="${bw}" height="${Math.max(0, T + PH - y(m.exp))}" rx="4"/>` +
+        `<rect class="tr-inc${p}"${di} x="${cx - bw - 1}" y="${y(m.inc)}" width="${bw}" height="${Math.max(0, T + PH - y(m.inc))}" rx="4"/>` +
+        `<rect class="tr-exp${p}"${de} x="${cx + 1}" y="${y(m.exp)}" width="${bw}" height="${Math.max(0, T + PH - y(m.exp))}" rx="4"/>` +
         `<text class="tr-mon" x="${cx}" y="${T + PH + 15}" text-anchor="middle">${esc(m.short)}${m.partial ? "*" : ""}</text>` +
         `<text x="${cx}" y="${T + PH + 28}" text-anchor="middle">${m.n ? (privacy ? "•••" : esc(kfmt(Math.abs(m.net))) + (m.net < 0 ? " over" : " kept")) : "–"}</text></g>`;
     });
@@ -466,7 +486,7 @@
       ins.push(a.net >= 0 ? `You kept ${rmv(a.net)} in ${a.name} (${rmv(b.net)} in ${b.name}).` : `You spent ${rmv(-a.net)} more than you earned in ${a.name}.`);
     }
     box.innerHTML =
-      `<svg class="tr-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="Income and expenses for the last four months">${g}</svg>` +
+      `<svg class="tr-svg${animate ? " tr-anim" : ""}" viewBox="0 0 ${W} ${H}" role="img" aria-label="Income and expenses for the last four months">${g}</svg>` +
       '<div class="tr-legend"><span><i style="background:var(--inc)"></i>Income</span><span><i style="background:var(--exp)"></i>Expenses</span></div>' +
       `<div class="tr-read">${read}</div>` +
       (ins.length ? "<ul class=\"tr-ins\">" + ins.slice(0, 3).map(t => `<li>${esc(t)}</li>`).join("") + "</ul>" : "") +
@@ -479,11 +499,14 @@
     const b = $("trendToggle");
     b.textContent = trend.open ? "Hide trends ‹" : "Monthly trends ›";
     b.setAttribute("aria-expanded", trend.open);
-    if (trend.open && (!trend.ts || Date.now() - trend.ts > 60000)) loadTrend(); else if (trend.open) renderTrend();
+    if (trend.open) {
+      trend.animate = true;
+      if (!trend.ts || Date.now() - trend.ts > 60000) loadTrend(); else renderTrend();
+    }
   }
 
   // Current vs previous period, per category. Top 5 + an "Other" row so the rows always add up to the total.
-  function renderCategories() {
+  function renderCategories(animate) {
     const box = $("categoryBreakdown"), legend = $("cmpLegend"), insight = $("insight");
     const cur = currentRows.filter(counts), prv = prevRows.filter(counts);
     if (!cur.length && !prv.length) {
@@ -507,7 +530,7 @@
     const max = Math.max(1, ...rows.map(i => Math.max(i.cur, hasPrev ? i.prev : 0)));
 
     legend.innerHTML = hasPrev ? `<span><i class="l-cur"></i>${esc(P.curLegend)}</span><span><i class="l-prev"></i>${esc(P.prevLegend)}</span>` : ""; // a legend only helps when there are two series
-    box.innerHTML = rows.map(i => {
+    box.innerHTML = rows.map((i, idx) => {
       const d = i.cur - i.prev;
       let delta = "";
       if (hasPrev) {
@@ -516,7 +539,7 @@
         else delta = `<span class="cat-delta ${d < 0 ? "down" : "up"}">${fmtDelta(d)} (${fmtPct(d / i.prev * 100)})</span>`;
       }
       return `
-        <div class="cat-row${i.other ? " static" : ""}${i.c === activeCat ? " active" : ""}"${i.other ? "" : ` data-cat="${esc(i.c)}"`}>
+        <div class="cat-row${i.other ? " static" : ""}${i.c === activeCat ? " active" : ""}${animate ? " cmp-anim" : ""}"${i.other ? "" : ` data-cat="${esc(i.c)}"`}${animate ? ` style="--d:${idx * 45}ms"` : ""}>
           <div class="cat-top"><span class="cat-name">${esc(i.other ? "Other (" + i.n + ")" : i.c)}</span>${delta}</div>
           <div class="cmp-line cur"><div class="bar-bg cmp-track"><div class="cmp-bar cur" style="width:${(i.cur / max) * 100}%"></div></div><span class="cmp-amt">${rm(i.cur)}</span></div>
           ${hasPrev ? `<div class="cmp-line prev"><div class="bar-bg cmp-track"><div class="cmp-bar prev" style="width:${(i.prev / max) * 100}%"></div></div><span class="cmp-amt">${rm(i.prev)}</span></div>` : ""}
