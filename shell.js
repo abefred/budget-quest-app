@@ -1,0 +1,465 @@
+"use strict";
+/*! Budget Quest · © 2026 Abe Luther · MIT License */
+// shell.js — sync status pill, setup/connect flow, Apps Script migration and tab switching.
+  // ======================= status pill =======================
+  function renderPill() {
+    const pill = $("syncPill");
+    if (!pill) return;
+    const bar = $("loadBar");
+    if (bar) bar.hidden = inflight <= 0 || !navigator.onLine;
+    const n = queue.filter(q => !q.error).length;
+    const bad = queue.filter(q => q.error).length;
+    let text, cls = "pill";
+    const offText = () => { text = "📴 Offline" + (n ? " · " + n + " waiting" : ""); cls += " warn"; };
+    if (!navigator.onLine) offText();
+    else if (flushing || inflight > 0) { text = "⏳ Syncing…"; }
+    else if (netFail) offText();
+    else if (n) { text = "⏳ " + n + " waiting"; cls += " warn"; }
+    else if (bad) { text = "⚠️ " + bad + " need attention"; cls += " bad"; }
+    else { text = "✓ Synced"; cls += " ok"; }
+    pill.textContent = text;
+    pill.className = cls;
+  }
+
+  // ======================= setup / connect =======================
+  let authAttempt = 0; // incremented when a pending Google sign-in is cancelled/superseded
+
+  function showAuthOverlay(text) {
+    $("authOverlayText").textContent = text || "Signing in with Google…";
+    $("authOverlayCancel").hidden = false;
+    $("authOverlay").hidden = false;
+  }
+  function setAuthOverlayPhase(text, canCancel) {
+    $("authOverlayText").textContent = text || "";
+    $("authOverlayCancel").hidden = !canCancel;
+  }
+  function hideAuthOverlay() { $("authOverlay").hidden = true; }
+
+  function cancelGoogleAuth() {
+    if ($("authOverlay").hidden) return;
+    authAttempt++;
+    gAuth.cancelPending();
+    gAuth.clear();
+    hideAuthOverlay();
+    const btn = $("googleSignInBtn");
+    btn.disabled = false;
+    btn.textContent = "Sign in with Google (easiest)";
+    const msg = $("setupMsg");
+    msg.hidden = false;
+    msg.className = "msg";
+    msg.textContent = "Sign-in cancelled.";
+  }
+
+  function showSetup(message, canGoBack) {
+    itemsEd = null; // leaving the app closes the Bills & items editor
+    $("app").hidden = true;
+    $("setup").hidden = false;
+    const appsCfg = cfg && cfg.mode !== "google" ? cfg : null;
+    $("setupUrl").value = appsCfg ? appsCfg.url : ($("setupUrl").value || "");
+    $("setupKey").value = "";
+    $("appsForm").hidden = !(appsCfg && !canGoBack);
+    $("appsAlt").hidden = !$("appsForm").hidden;
+    $("setupBackBtn").hidden = !canGoBack;
+    $("googleSignInBtn").disabled = false;
+    $("googleSignInBtn").textContent = "Sign in with Google (easiest)";
+    const m = $("setupMsg");
+    m.hidden = !message;
+    m.className = "msg" + (canGoBack ? "" : " err");
+    m.textContent = message || "";
+  }
+
+  // Apps Script mode: unchanged flow, now saved with mode: "apps".
+  async function connect() {
+    const url = $("setupUrl").value.trim();
+    const key = $("setupKey").value.trim();
+    const msg = $("setupMsg");
+    const say = t => { msg.hidden = !t; msg.className = "msg err"; msg.textContent = t || ""; };
+    if (!/^https?:\/\//i.test(url)) { say("The API URL should start with https:// and end with /exec"); return; }
+    if (!key) { say("Paste your API key."); return; }
+
+    const btn = $("setupBtn");
+    btn.disabled = true;
+    btn.textContent = "Connecting…";
+    say("");
+    const prev = cfg;
+    const prevMode = prev && prev.mode;
+    cfg = { mode: "apps", url: url, key: key };
+    try {
+      const data = await api("bootstrap", {}, 40000);
+      if (prevMode === "google") clearDashCache();
+      save(K.cfg, cfg);
+      applyBootstrap(data);
+      hideReauth();
+      startApp("log");
+    } catch (e) {
+      cfg = prev;
+      say(friendlyError(e));
+    } finally {
+      btn.disabled = false;
+      btn.textContent = "Connect";
+    }
+  }
+
+  // Google mode: one tap. Opens the existing "Budget Quest" spreadsheet in the user's Drive
+  // (by saved id, then Drive lookup) or creates it, then bootstraps and goes straight to Log.
+  async function connectGoogle() {
+    const btn = $("googleSignInBtn");
+    if (btn.disabled) return;
+    const msg = $("setupMsg");
+    const say = t => { msg.hidden = !t; msg.className = "msg err"; msg.textContent = t || ""; };
+    if (!GOOGLE_CLIENT_ID || /YOUR_GOOGLE_CLIENT_ID/.test(GOOGLE_CLIENT_ID)) {
+      say("Google mode isn't configured yet: add your OAuth Client ID to GOOGLE_CLIENT_ID in app.js (see README).");
+      return;
+    }
+    btn.disabled = true;
+    btn.textContent = "Signing in…";
+    say("");
+    const attempt = ++authAttempt;
+    const prev = cfg, prevMode = prev && prev.mode;
+    showAuthOverlay("Signing in with Google…");
+    try {
+      await gAuth.signIn();
+      if (attempt !== authAttempt) return;
+      setAuthOverlayPhase("Opening your Budget Quest spreadsheet…", false);
+      const info = await googleBackend.openOrCreate_();
+      if (attempt !== authAttempt) return;
+      cfg = { mode: "google", spreadsheetId: info.spreadsheetId, tz: info.tz, createdAt: Date.now() };
+      if (prevMode !== "google") clearDashCache();
+      save(K.cfg, cfg);
+      setAuthOverlayPhase("Loading your Budget Quest data…", false);
+      const data = await api("bootstrap", {}, 40000);
+      if (attempt !== authAttempt) return;
+      applyBootstrap(data);
+      hideReauth();
+      startApp("log");
+      // Keep the full-screen surface until the first Log frame has painted.
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        if (attempt === authAttempt) hideAuthOverlay();
+      }));
+    } catch (e) {
+      cfg = prev;
+      if (attempt !== authAttempt) return;
+      hideAuthOverlay();
+      say(friendlyError(e));
+    } finally {
+      if (attempt === authAttempt) {
+        btn.disabled = false;
+        btn.textContent = "Sign in with Google (easiest)";
+      }
+    }
+  }
+
+  // "Sign in again" button: user gesture -> interactive token popup -> flush the offline queue.
+  async function reauthGoogle() {
+    const b = $("reauthBtn");
+    if (b.disabled) return;
+    b.disabled = true;
+    b.textContent = "Signing in…";
+    try {
+      await gAuth.signIn();
+      hideReauth();
+      await flushQueue(false);
+      await refreshAll(true);
+      toast("✅ Signed in again", { ms: 2000 });
+    } catch (e) {
+      toast("⚠️ " + esc(friendlyError(e)), { ms: 6000 });
+    } finally {
+      b.disabled = false;
+      b.textContent = "Sign in again";
+    }
+  }
+
+  // ======================= Copy Apps Script Sheet -> Google Drive =======================
+  // Settings button, Apps Script mode only. Reads the old Sheet through the read-only `exportAll`
+  // action (added to Code.gs in v1.7.1), signs in with Google, finds or creates the Google-mode
+  // spreadsheet, writes the same Settings values and appends the entries (original Entry IDs,
+  // Logged At and Old Payee kept), checks the copy through the new backend, and only then switches
+  // this browser to Google mode. The old Sheet is never written to. Running it again is safe:
+  // entries whose Entry ID is already in the target are skipped, so an interrupted copy resumes.
+
+  function migrateMsgSet(text, kind) {
+    const box = $("migrateMsg");
+    if (!box) return;
+    box.hidden = !text;
+    box.className = "msg " + (kind || "");
+    box.textContent = text || "";
+  }
+
+  // Same Settings sheet layout Code.gs readSettings_ reads: B1 income, B2 start date, A3 note,
+  // row 4 headers incl. G4 "Payment Methods", items in rows 5.., methods in G5..
+  function settingsGridFrom_(st) {
+    const grid = [];
+    grid.push(["Monthly Net Income (RM)", Number(st.income) || 0]);
+    grid.push(["Game Start Date", String(st.startStr || "")]);
+    grid.push([SETTINGS_NOTE]);
+    grid.push(["Type", "Category", "Expense Item", "Budget (RM / month)", "Due Day (1-31, blank = any day)", "", "Payment Methods"]);
+    (st.items || []).forEach(i => grid.push([
+      String(i.type || "").trim(),
+      String(i.category || "").trim(),
+      String(i.item || "").trim(),
+      Number(i.budget) || 0,
+      Number(i.dueDay) ? Number(i.dueDay) : ""
+    ]));
+    (st.methods || []).forEach((m, i) => {
+      const ri = 4 + i;
+      while (grid.length <= ri) grid.push([]);
+      grid[ri] = padRow_(grid[ri], 7);
+      grid[ri][6] = String(m);
+    });
+    return grid.map(r => padRow_(r, 7));
+  }
+
+  // Entry ID for a copied row: the original one when the old Sheet has it; otherwise a stable id
+  // derived from its row position and contents, so a second run skips it instead of duplicating.
+  function migrateIdFor_(r, idx) {
+    const id = r && r.id != null ? String(r.id).trim().slice(0, 64) : "";
+    if (id) return id;
+    const date = String(r && r.date || "").slice(0, 10).replace(/-/g, "");
+    const cents = Math.round((Number(r && r.amount) || 0) * 100);
+    return "imp-" + (Number(r && r.row) || idx + 2) + "-" + date + "-" + cents;
+  }
+
+  function migrateSig_(date, category, item, description, method, amount) {
+    return [date, String(category || "").trim(), String(item || "").trim(), String(description || "").trim(),
+      String(method || "").trim(), round2_(Number(amount) || 0)].join("|");
+  }
+
+  let migrating = false;
+
+  async function migrateFromApps() {
+    const btn = $("migrateBtn");
+    if (migrating || !btn) return;
+    const prev = cfg;
+    if (!prev || prev.mode === "google") return;
+    if (!GOOGLE_CLIENT_ID || /YOUR_GOOGLE_CLIENT_ID/.test(GOOGLE_CLIENT_ID)) {
+      migrateMsgSet("Google mode isn't configured yet: add your OAuth Client ID to GOOGLE_CLIENT_ID in app.js (see README).", "err");
+      return;
+    }
+    if (!navigator.onLine) {
+      migrateMsgSet("📴 You're offline. Connect to the internet and try again.", "err");
+      return;
+    }
+    migrating = true;
+    btn.disabled = true;
+    const label = btn.textContent;
+    btn.textContent = "Copying…";
+    let signedIn = false;
+    try {
+      // 1) Sign in to Google first, while the tap still counts as a user gesture for the popup.
+      migrateMsgSet("Signing in to Google…", "");
+      await gAuth.signIn();
+      signedIn = true;
+
+      // 2) Push anything still queued on this device to the old Sheet, then read the old Sheet.
+      await flushQueue(false);
+      migrateMsgSet("Reading your Apps Script Sheet…", "");
+      let exp;
+      try {
+        exp = await api("exportAll", {}, 60000);
+      } catch (e) {
+        if (e && e.code === "bad_action") {
+          throw new ApiError("Your Apps Script deployment doesn't have the exportAll action yet. In Apps Script, replace Code.gs with the updated copy (budget-quest-app/Code.gs) and deploy a New version, then try again. Nothing was changed.", "old_code");
+        }
+        throw e;
+      }
+      if (!exp || typeof exp !== "object" || !exp.settings) {
+        throw new ApiError("Your Apps Script deployment sent an unexpected reply. Make sure it runs the updated Code.gs (budget-quest-app/Code.gs) and try again. Nothing was changed.", "old_code");
+      }
+
+      // 3) Find or create the Google-mode spreadsheet. cfg points at Google in memory only; the
+      //    saved Apps Script connection is restored untouched if anything fails below.
+      migrateMsgSet("Opening 'Budget Quest' in your Google Drive…", "");
+      cfg = { mode: "google", spreadsheetId: "", tz: "" };
+      const info = await googleBackend.openOrCreate_();
+      cfg.spreadsheetId = info.spreadsheetId;
+      cfg.tz = info.tz;
+      cfg.createdAt = Date.now();
+      await googleEnsureUpgrades_();
+
+      // 4) Settings: write the old Sheet's exact values over the target Settings grid (clearing any
+      //    rows below them, e.g. the seed items of a freshly created Sheet).
+      migrateMsgSet("Copying Settings…", "");
+      const grid = settingsGridFrom_(exp.settings);
+      const settingsNow = await readGrid_(SETTINGS_SHEET, 7);
+      const n = Math.max(grid.length, settingsNow.length, 5);
+      const vals = [];
+      for (let i = 0; i < n; i++) vals.push(toSheetRow_(padRow_(grid[i] || [], 7)));
+      await sheetUpdate_(`'${SETTINGS_SHEET}'!A1:G${n}`, vals, "USER_ENTERED");
+
+      // 5) Entries: append rows with their original Entry ID / Logged At / Old Payee. Rows whose
+      //    Entry ID is already in the target are skipped (safe to run again or resume).
+      migrateMsgSet("Copying entries…", "");
+      const meta = await sheetMeta_();
+      let sh = meta.sheets[SHEET_NAME];
+      if (!sh) sh = await ensureLogSheet_();
+      if ((sh.columnCount || 26) < 10) {
+        const add = 10 - (sh.columnCount || 26);
+        await sheetsBatchUpdate_([{ appendDimension: { sheetId: sh.sheetId, dimension: "COLUMNS", length: add } }]);
+        sh.columnCount = 10;
+      }
+      const allRows = await readGrid_(SHEET_NAME, 10);
+      const known = {};
+      const sigs = {}; // earlier copied rows that had no Entry ID of their own
+      if (!allRows.length || !String(allRows[0][0] || "").trim()) {
+        await sheetUpdate_(`'${SHEET_NAME}'!A1:J1`, [LOG_HEADERS], "RAW");
+      } else {
+        for (let i = 1; i < allRows.length; i++) {
+          const r = allRows[i];
+          if (!r || (!r[0] && !r[2] && !r[8])) continue;
+          const id = String(r[8] != null ? r[8] : "").trim();
+          if (id) known[id] = true;
+          if (id.indexOf("imp-") === 0) sigs[migrateSig_(cellDate_(r[0]), r[1], r[2], r[3], r[4], r[5])] = true;
+        }
+      }
+
+      const rows = Array.isArray(exp.rows) ? exp.rows : [];
+      const toWrite = [];
+      let already = 0, invalid = 0;
+      rows.forEach((r, idx) => {
+        if (!r) { invalid++; return; }
+        const date = String(r.date || "").slice(0, 10);
+        const category = String(r.category || "").trim();
+        const item = String(r.expenseItem || "").trim();
+        const amount = round2_(Number(r.amount) || 0);
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !category || !item || !(amount > 0)) { invalid++; return; }
+        const description = String(r.description != null ? r.description : "").trim();
+        const method = String(r.method || "").trim();
+        const id = migrateIdFor_(r, idx);
+        const sig = migrateSig_(date, category, item, description, method, amount);
+        if (known[id] || (id.indexOf("imp-") === 0 && sigs[sig])) { already++; return; }
+        known[id] = true;
+        const logged = String(r.loggedAt || "").trim();
+        toWrite.push([
+          date, category, item, description, method, amount,
+          String(r.oldPayee || "").trim(),
+          /^\d{4}-\d{2}-\d{2}( \d{2}:\d{2}(:\d{2})?)?$/.test(logged) ? logged : "",
+          id,
+          String(r.receiptFileId || "").trim()
+        ]);
+      });
+
+      const BATCH = 100;
+      for (let i = 0; i < toWrite.length; i += BATCH) {
+        const chunk = toWrite.slice(i, i + BATCH);
+        await sheetsAppend_(`'${SHEET_NAME}'!A1:J1`, chunk.map(toSheetRow_));
+        migrateMsgSet("Copying entries… " + Math.min(i + BATCH, toWrite.length) + " / " + toWrite.length, "");
+      }
+
+      // 6) Check the copy through the new backend, then save the Google connection and switch.
+      migrateMsgSet("Checking the copied Sheet…", "");
+      const data = await api("bootstrap", {}, 40000);
+      clearDashCache();
+      save(K.cfg, cfg);
+      applyBootstrap(data);
+      hideReauth();
+      startApp();
+      showTab("settings"); // stay on Settings so the copy summary is visible
+      const wrote = toWrite.length;
+      const entryWord = wrote === 1 ? "entry" : "entries";
+      const msg = (wrote
+        ? "Copied " + wrote + " " + entryWord + " and your Settings to Google Drive"
+        : "Everything from your Apps Script Sheet was already in Google Drive") +
+        (already ? " · " + already + " already there" : "") +
+        (invalid ? " · " + invalid + " skipped" : "") +
+        ". Your old Sheet was not changed.";
+      migrateMsgSet(msg, "ok");
+      toast("✅ " + (wrote
+        ? "Copied " + wrote + " " + entryWord + " to Google Drive"
+        : "Your Sheet was already copied to Google Drive") +
+        (already ? " · " + already + " already there" : ""), { ms: 8000 });
+    } catch (e) {
+      cfg = prev;
+      openingSheetId = "";
+      pendingSheetTz = "";
+      metaCache = null;
+      if (signedIn && !(prev && prev.mode === "google")) gAuth.clear();
+      let text = friendlyError(e);
+      if (e && e.code === "reauth" && /cancelled/i.test(e.message || "")) text = e.message;
+      migrateMsgSet("⚠️ " + text, "err");
+    } finally {
+      migrating = false;
+      btn.disabled = false;
+      btn.textContent = label;
+    }
+  }
+
+  function applyBootstrap(data) {
+    opts = data.options;
+    game = data.game;
+    save(K.opts, opts);
+    save(K.game, game);
+    renderGame();
+  }
+
+  function startApp(initialTab) {
+    $("setup").hidden = true;
+    $("app").hidden = false;
+    if (cfg && cfg.mode === "google") gAuth.ensureClient().catch(() => {}); // preload GIS so tap-driven sign-in/refresh stays inside the user gesture
+    if (!$("rowsContainer").children.length) resetForm();
+    renderPill();
+    renderPending();
+    renderGame();
+    applySeason();
+    if (!startApp.burst) { startApp.burst = true; setTimeout(seasonBurst, 500); } // once per page load
+    view.anchor = todayISO(); // open on the current month/week
+    const want = new URLSearchParams(location.search).get("tab");
+    const saved = tabMemory.get();
+    const initial = MAIN_TABS.indexOf(initialTab) >= 0 ? initialTab
+      : (TABS.indexOf(want) >= 0 ? want
+        : (MAIN_TABS.indexOf(saved) >= 0 ? saved : "log"));
+    showTab(initial);
+    refreshAll(false); // uses the cached form/game instantly; refreshes only if older than a few minutes
+    if (tab !== "dashboard") loadDashboard(); // prefetch, so the Dashboard tab is ready when you tap it
+  }
+
+  // ======================= tabs =======================
+  // sessionStorage survives a refresh/reload but not closing the app, so launching from the icon
+  // always lands on Log (the quick-logging screen).
+  const tabMemory = {
+    get() { try { return sessionStorage.getItem(K.tab); } catch (e) { return null; } },
+    set(v) { try { sessionStorage.setItem(K.tab, v); } catch (e) { /* ignore */ } }
+  };
+  function showTab(name) {
+    if (name === "items" && !itemsEd) name = "game"; // the editor only opens through openItemsEditor()
+    // Leaving Bills & items with unsaved changes takes a second tap (discard).
+    if (tab === "items" && name !== "items" && itemsEd && itemsDirty() && !itemsEd.leaving) {
+      if (!itemsEd.discardArmed) {
+        itemsEd.discardArmed = true;
+        itemsEd.msg = "You have unsaved changes. Tap again to discard them, or go back and Save first.";
+        itemsEd.msgKind = "warn";
+        renderItemsDock();
+        return;
+      }
+      itemsEd.leaving = true;
+    }
+    // Search, Settings and Bills & items are overlays on top of a main tab; remember where the back arrow goes.
+    const overlay = name === "search" || name === "settings" || name === "items";
+    const wasOverlay = tab === "search" || tab === "settings" || tab === "items";
+    if (overlay && tab !== name && !wasOverlay) prevTab = tab;
+    if (tab === "items" && name !== "items") itemsEd = null;
+    tab = name;
+    if (MAIN_TABS.indexOf(name) >= 0) tabMemory.set(name); // only main tabs: Settings/Search never become the restore target
+
+    document.body.dataset.tab = name;
+    document.querySelectorAll(".view").forEach(v => { v.hidden = v.id !== "view-" + name; });
+    if ($("logDock")) $("logDock").hidden = name !== "log";
+    document.querySelectorAll(".tabbar button").forEach(b => b.classList.toggle("active", b.dataset.tab === name));
+    $("searchBtn").classList.toggle("active", name === "search");
+    $("settingsBtn").classList.toggle("active", name === "settings");
+    window.scrollTo(0, 0);
+    if (name === "log") {
+      logNudgeReady = false;
+      logNudgeSince = Date.now();
+    }
+    if (MAIN_TABS.indexOf(name) >= 0) renderHints_();
+    if (name === "search") setTimeout(() => $("searchInput").focus(), 50);
+    if (name === "dashboard") loadDashboard();
+    if (name === "log") {
+      applySeason(); // plays the seasonal greeting if it was waiting for the Log tab
+      syncReceiptControls_();
+    }
+    if (name === "game") renderGame();
+    if (name === "settings") renderConnection();
+    if (name === "items") renderItemsEditor();
+  }
+

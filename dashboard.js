@@ -1,0 +1,638 @@
+"use strict";
+/*! Budget Quest · © 2026 Abe Luther · MIT License */
+// dashboard.js — period maths, Dashboard totals, categories, entries list, cash flow and monthly trends.
+  // ======================= dashboard =======================
+  const dash = { start: "", end: "", rows: [], ts: 0, stale: false, loaded: false, error: "", errorDetail: "" };
+  let currentRows = [];
+  let activeCat = "";
+  let entryScope = "today"; // "today" or "period" in the Entries card
+  let entryReceiptOnly = false; // only entries with a receipt photo
+  const dayState = {}; // user expand/collapse overrides per date for the Entries list
+  let customInputsFor = ""; // "cs|ce" currently written into the From/To inputs, so a late re-render can't overwrite a date being typed
+  let dashSeq = 0;
+  const rowIndex = {};
+
+  // ---------- period maths: plain YYYY-MM-DD strings, so a time zone can never shift a day ----------
+  const D = {
+    parse: x => new Date(Date.UTC(+x.slice(0, 4), +x.slice(5, 7) - 1, +x.slice(8, 10))),
+    iso: d => d.toISOString().slice(0, 10),
+    add(x, n) { const d = D.parse(x); d.setUTCDate(d.getUTCDate() + n); return D.iso(d); },
+    diff: (x, y) => Math.round((D.parse(y) - D.parse(x)) / 86400000),
+    monthStart: x => x.slice(0, 8) + "01",
+    monthEnd(x) { const d = D.parse(x); return D.iso(new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0))); },
+    addMonths(x, n) { const d = D.parse(x.slice(0, 8) + "01"); d.setUTCMonth(d.getUTCMonth() + n); return D.iso(d); },
+    weekStart(x) { return D.add(x, -((D.parse(x).getUTCDay() + 6) % 7)); }, // weeks run Monday to Sunday
+    min: (x, y) => (x < y ? x : y)
+  };
+  const fmtD = (x, o) => D.parse(x).toLocaleDateString("en-MY", Object.assign({ timeZone: "UTC" }, o));
+  const monthName = x => fmtD(x, { month: "long", year: "numeric" });
+  const monthShort = x => fmtD(x, { month: "short" });
+  function rangeText(x, y) {
+    const dm = z => fmtDMY(z);
+    if (x === y) return dm(x);
+    return x.slice(0, 7) === y.slice(0, 7) ? (+x.slice(8, 10)) + "–" + dm(y) : dm(x) + " – " + dm(y);
+  }
+  const fmtDelta = n => (n < 0 ? "−" : "+") + rm(Math.abs(n));
+  const fmtPct = p => (p < 0 ? "−" : "+") + Math.abs(p).toFixed(1) + "%";
+
+  // ---------- what the Dashboard is showing ----------
+  let view = Object.assign({ mode: "month", scope: "everyday", basis: "full", cs: "", ce: "" }, load(K.view, {}));
+  view.anchor = todayISO();
+  const saveView = () => save(K.view, { mode: view.mode, scope: view.scope, basis: view.basis, cs: view.cs, ce: view.ce });
+  const hasTypes = () => !!(opts && opts.types && Object.keys(opts.types).length);
+  const effScope = () => (hasTypes() ? view.scope : "all");
+  // Everyday spending = items whose Settings Type is Everyday (or that Settings doesn't know about).
+  const inScope = r => effScope() === "all" || [undefined, "Everyday"].indexOf((opts.types || {})[r.expenseItem]) !== -1;
+
+  // The period being shown, the one before it, and the single date window we fetch to cover both.
+  function computePeriods() {
+    const today = todayISO();
+    const customOk = view.mode === "custom" && view.cs && view.ce && view.cs <= view.ce;
+    const mode = view.mode === "custom" && !customOk ? "month" : view.mode;
+    let cur, prev;
+    if (mode === "week") {
+      const ws = D.weekStart(view.anchor);
+      cur = { start: ws, end: D.add(ws, 6) };
+      prev = { start: D.add(ws, -7), end: D.add(ws, -1) };
+    } else if (mode === "custom") {
+      const len = D.diff(view.cs, view.ce) + 1;
+      cur = { start: view.cs, end: view.ce };
+      prev = { start: D.add(view.cs, -len), end: D.add(view.cs, -1) };
+    } else {
+      const ms = D.monthStart(view.anchor), pms = D.addMonths(ms, -1);
+      cur = { start: ms, end: D.monthEnd(ms) };
+      prev = { start: pms, end: D.monthEnd(pms) };
+    }
+    const inProgress = mode !== "custom" && today >= cur.start && today <= cur.end;
+    const toDate = inProgress && view.basis === "todate";
+    let curEff = cur, prevEff = prev;
+    if (toDate) { // like for like: 1–15 Dec against 1–15 Nov, not against all of November
+      const n = D.diff(cur.start, today);
+      curEff = { start: cur.start, end: today };
+      prevEff = { start: prev.start, end: D.min(prev.end, D.add(prev.start, n)) };
+    }
+    const P = { mode: mode, cur: cur, prev: prev, curEff: curEff, prevEff: prevEff, inProgress: inProgress, toDate: toDate,
+      fetch: { start: prev.start, end: cur.end } };
+    if (mode === "month") {
+      P.title = monthName(cur.start);
+      P.vsShort = monthShort(prev.start);
+      P.prevName = monthName(prev.start);
+      P.fullLabel = "Full month";
+      P.curLegend = toDate ? rangeText(curEff.start, curEff.end) : fmtD(cur.start, { month: "short", year: "numeric" });
+      P.prevLegend = toDate ? rangeText(prevEff.start, prevEff.end) : fmtD(prev.start, { month: "short", year: "numeric" });
+      P.sub = toDate ? P.curLegend + " vs " + P.prevLegend : "vs " + rangeText(prev.start, prev.end);
+    } else {
+            P.title = rangeText(cur.start, cur.end);
+      P.vsShort = mode === "week" ? "last week" : "prev. period";
+      P.prevName = mode === "week" ? "the previous week" : "the previous period";
+      P.fullLabel = "Full week";
+      P.curLegend = rangeText(curEff.start, curEff.end);
+      P.prevLegend = rangeText(prevEff.start, prevEff.end);
+      P.sub = "vs " + P.prevLegend;
+    }
+    return P;
+  }
+
+  function canGoNext(P) {
+    const next = P.mode === "month" ? D.addMonths(P.cur.start, 1) : P.mode === "week" ? D.add(P.cur.start, 7) : D.add(P.cur.end, 1);
+    return next <= todayISO();
+  }
+
+  function shiftPeriod(dir) {
+    const P = computePeriods();
+    if (dir > 0 && !canGoNext(P)) return;
+    if (P.mode === "month") view.anchor = D.addMonths(P.cur.start, dir);
+    else if (P.mode === "week") view.anchor = D.add(P.cur.start, 7 * dir);
+    else { const n = (D.diff(P.cur.start, P.cur.end) + 1) * dir; view.cs = D.add(view.cs, n); view.ce = D.add(view.ce, n); saveView(); }
+    snapToToday();
+    loadDashboard();
+  }
+
+  // If the period we landed on contains today, anchor on today (so switching Month/Week lands on this week, not the 1st).
+  function snapToToday() {
+    if (view.mode === "custom") return;
+    const P2 = computePeriods(), t = todayISO();
+    if (t >= P2.cur.start && t <= P2.cur.end) view.anchor = t;
+  }
+
+  function setMode(mode) {
+    const P = computePeriods();
+    if (mode === "custom" && !(view.cs && view.ce && view.cs <= view.ce)) { view.cs = P.cur.start; view.ce = P.cur.end; }
+    if (mode !== "custom" && view.mode === "custom") view.anchor = view.cs || todayISO();
+    view.mode = mode;
+    snapToToday();
+    saveView();
+    loadDashboard();
+  }
+
+  function applyCustom() {
+    const x = $("startDate").value, y = $("endDate").value;
+    if (!x || !y || x > y) { toast("Pick a start date on or before the end date", { ms: 2500 }); return; }
+    view.cs = x; view.ce = y;
+    saveView();
+    loadDashboard();
+  }
+
+  // Mark cached ranges as out of date but keep showing them: no empty flash while the fresh copy loads.
+  function invalidateDashboard() {
+    const c = load(K.dash, {});
+    Object.keys(c).forEach(k => { c[k].dirty = true; });
+    save(K.dash, c);
+    trend.ts = 0; // the trend cache is stale too
+  }
+  // Entries the Sheet has accepted but the dashboard hasn't re-read yet, so they never blink out of the list.
+  let justSaved = [];
+
+  async function loadDashboard() {
+    if (trend.open && Date.now() - trend.ts > 60000) loadTrend();
+    const win = computePeriods().fetch, start = win.start, end = win.end;
+    if (!start || !end || start > end) return;
+    dash.start = start;
+    dash.end = end;
+    const cache = load(K.dash, {});
+    const key = start + "|" + end;
+    dash.error = "";
+    dash.errorDetail = "";
+    if (cache[key]) {
+      dash.rows = cache[key].rows;
+      dash.ts = cache[key].ts;
+      dash.stale = true;
+      dash.loaded = true;
+    } else {
+      dash.rows = [];
+      dash.ts = 0;
+      dash.stale = false;
+      dash.loaded = false;
+    }
+    renderDashboard();
+    const seq = ++dashSeq;
+    const startedAt = Date.now();
+    try {
+      const res = await api("getExpensesInRange", { start: start, end: end });
+      if (seq !== dashSeq) return;
+      justSaved = justSaved.filter(j => j.t >= startedAt); // the fresh read already includes anything saved earlier
+      dash.rows = res.rows || [];
+      dash.ts = Date.now();
+      dash.stale = false;
+      dash.loaded = true;
+      cache[key] = { rows: dash.rows, ts: dash.ts };
+      const keep = Object.keys(cache).sort((a, b) => cache[b].ts - cache[a].ts).slice(0, 8);
+      const pruned = {};
+      keep.forEach(k => { pruned[k] = cache[k]; });
+      save(K.dash, pruned);
+      renderDashboard();
+    } catch (e) {
+      if (seq !== dashSeq || handleAuth(e)) return;
+      dash.error = e.code === "network" && !navigator.onLine ? "You're offline." : "Couldn't reach your Sheet.";
+      dash.errorDetail = e.code === "network" ? "" : friendlyError(e);
+      renderDashboard();
+    }
+  }
+
+  let P = null; // the periods currently on screen (set by rebuildRows)
+  let prevRows = [];
+  function rebuildRows() {
+    P = computePeriods();
+    const lo = dash.start || P.fetch.start, hi = dash.end || P.fetch.end;
+    const inWin = d => d >= lo && d <= hi;
+    const pending = queue
+      .filter(q => !q.error && inWin(q.date))
+      .map(q => ({
+        row: null, pending: true, id: q.id, date: q.date, category: q.category, expenseItem: q.expenseItem,
+        description: descOf(q), method: q.method, amount: Number(q.amount), loggedAt: loggedAtWall_(q.loggedAt),
+        receipt: q.receiptFileId || ""
+      }));
+    const saved = justSaved.filter(j => inWin(j.r.date)).map(j => j.r);
+    const all = dash.rows.concat(saved, pending);
+    currentRows = all.filter(r => r.date >= P.curEff.start && r.date <= P.curEff.end);
+    prevRows = all.filter(r => r.date >= P.prevEff.start && r.date <= P.prevEff.end);
+    dash.rows.forEach(r => { rowIndex[r.row] = r; });
+  }
+
+  // Description for new rows; falls back to legacy queue/cache fields (remark, then payee).
+  function descOf(r) {
+    if (!r) return "";
+    if (r.description != null) return r.description;
+    return r.remark || r.payee || "";
+  }
+
+  function timeShort_(wall) {
+    const m = /^\d{4}-\d{2}-\d{2} (\d{2}):(\d{2})/.exec(wall || "");
+    if (!m) return "";
+    let h = +m[1];
+    const ap = h >= 12 ? "PM" : "AM";
+    h = h % 12 || 12;
+    return h + ":" + m[2] + " " + ap;
+  }
+
+  function loggedWhenShort_(wall, entryDate) {
+    const t = timeShort_(wall);
+    if (!t) return "";
+    const s = String(wall || "");
+    if (s.slice(0, 10) === entryDate) return t;
+    const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s);
+    if (!m) return t;
+    const sameYear = m[1] === String(entryDate || "").slice(0, 4);
+    return (+m[3]) + " " + MON_[+m[2] - 1] + (sameYear ? "" : " " + m[1]) + " " + t;
+  }
+
+  function txRowHtml(r, noDate) {
+    const desc = descOf(r);
+    const editable = !r.pending && r.row != null;
+    // Day-grouped entries read like a diary: save time before the item name (backdated entries show their logged date too).
+    const loggedTime = noDate && r.loggedAt ? loggedWhenShort_(r.loggedAt, r.date) : "";
+    const meta = (noDate ? "" : esc(fmtDMY(r.date)) + " • ") + (isTransfer(r) ? "↔ Transfer (not counted)" : isIncome(r) ? "💵 Income" : esc(r.category)) + (r.method ? " (" + esc(r.method) + ")" : "");
+    const hasReceipt = !!(receiptMode() && r.receipt);
+    const receiptBtn = hasReceipt ? ` <button type="button" class="receipt-pill" data-receipt="${esc(r.receipt)}" aria-label="View receipt" title="View receipt">📷</button>` : "";
+    return `
+      <div class="tx-item ${r.pending ? "is-pending" : ""} ${isTransfer(r) ? "is-transfer" : ""}${hasReceipt ? " has-receipt" : ""}"${editable ? ` data-edit="${Number(r.row)}" role="button" tabindex="0"` : ""}>
+        <div class="tx-main">
+          <div class="tx-title${loggedTime ? " has-time" : ""}">${loggedTime ? `<span class="tx-time">${esc(loggedTime)}</span> ` : ""}${esc(maskNo(r.expenseItem))}${receiptBtn}</div>
+          <div class="tx-meta">${meta}</div>
+          ${desc ? `<div class="tx-remark" title="${esc(maskNo(desc))}">"${esc(maskNo(desc))}"</div>` : ""}
+        </div>
+        <div class="tx-right">
+          <div class="tx-amt">${rm(r.amount)}</div>
+          ${r.pending ? '<span class="tag-pending">⏳ waiting to sync</span>'
+            : (editable ? '' : '<span class="tag-saved">✓ saved</span>')}
+        </div>
+        ${editable ? '<div class="chev" aria-hidden="true">›</div>' : ""}
+      </div>`;
+  }
+
+  // Transfers (moving your own money, e.g. a TnG top-up) are listed but never counted as spending.
+  const isTransfer = r => ((opts && opts.transfers) || []).indexOf(r.expenseItem) !== -1;
+  // Income (salary etc.) is listed and feeds Cash flow, but is never spending.
+  const isIncome = r => ((opts && opts.incomes) || []).indexOf(r.expenseItem) !== -1;
+  // Spending that counts: not a transfer, not income, and inside the chosen scope.
+  const counts = r => !isTransfer(r) && !isIncome(r) && inScope(r);
+  const sumOf = rows => rows.reduce((t, r) => t + r.amount, 0);
+
+  const SKELETON = '<div class="skel"><div class="sk sk-line w80"></div><div class="sk sk-line w55"></div>' +
+    '<div class="sk sk-block"></div><div class="sk sk-block"></div><div class="sk sk-block"></div></div>';
+
+  function renderChrome() {
+    document.querySelectorAll("#periodSeg button").forEach(b => b.classList.toggle("on", b.dataset.mode === P.mode));
+    $("periodTitle").textContent = P.title;
+    $("periodSub").textContent = P.sub;
+    $("customRange").hidden = P.mode !== "custom";
+    if (P.mode === "custom") {
+      const k = view.cs + "|" + view.ce;
+      if (k !== customInputsFor) { // only when the applied range changes; never mid-edit
+        customInputsFor = k;
+        setDateInput($("startDate"), view.cs);
+        setDateInput($("endDate"), view.ce);
+      }
+    } else {
+      customInputsFor = ""; // re-entering Custom refills the inputs from the applied range
+    }
+    $("scopeRow").hidden = !hasTypes();
+    document.querySelectorAll("#scopeRow .chip").forEach(c => c.classList.toggle("on", c.dataset.scope === view.scope));
+    $("basisRow").hidden = !P.inProgress;
+    $("basisFull").textContent = P.fullLabel;
+    document.querySelectorAll("#basisRow .chip").forEach(c => c.classList.toggle("on", c.dataset.basis === view.basis));
+    $("dashNext").disabled = !canGoNext(P);
+  }
+
+  function renderDashboard() {
+    rebuildRows();
+    renderChrome();
+    renderHints_();
+    const stale = $("staleNote"), pill = $("deltaPill"), excl = $("exclNote");
+
+    if (!dash.loaded) { // nothing real to show yet: dashes and one skeleton, never a fake RM 0.00
+      $("totalAmount").textContent = "---";
+      $("txCount").textContent = " ";
+      pill.hidden = true;
+      excl.hidden = true;
+      stale.hidden = true;
+      $("catCard").hidden = true;
+      $("cashCard").hidden = true;
+      $("entryInfo").textContent = "";
+      $("txList").innerHTML = dash.error
+        ? `<div class="err-block"><div class="err-title">${esc(dash.error)}</div>` +
+          `${dash.errorDetail ? `<div class="err-sub">${esc(dash.errorDetail)}</div>` : '<div class="err-sub"></div>'}` +
+          '<button type="button" class="btn primary" data-retry="1">Retry</button></div>'
+        : SKELETON;
+      return;
+    }
+
+    $("catCard").hidden = false;
+    const cur = currentRows.filter(counts), prv = prevRows.filter(counts);
+    const curTotal = sumOf(cur), prevTotal = sumOf(prv);
+    const nTransfer = currentRows.filter(isTransfer).length;
+    $("totalAmount").textContent = rm(curTotal);
+    $("txCount").textContent = cur.length + " transaction(s)" + (nTransfer ? " · " + nTransfer + " transfer(s) not counted" : "");
+
+    if (prevTotal > 0) {
+      const d = curTotal - prevTotal;
+      pill.hidden = false;
+      pill.className = "delta-pill" + (d < -0.005 ? " down" : d > 0.005 ? " up" : "");
+      pill.textContent = (d < -0.005 ? "↓ " : d > 0.005 ? "↑ " : "= ") + fmtDelta(d) + " (" + fmtPct(d / prevTotal * 100) + ") vs " + P.vsShort;
+    } else {
+      pill.hidden = true;
+    }
+
+    const skipped = currentRows.filter(r => !isTransfer(r) && !isIncome(r) && !inScope(r));
+    if (skipped.length) {
+      excl.hidden = false;
+      excl.innerHTML = "Excluded: bills &amp; periodic payments · " + esc(rm(sumOf(skipped))) + " (" + skipped.length + ")" +
+        ' <button type="button" class="link-btn" data-showall="1">Show all</button>';
+    } else if (!hasTypes() && opts) {
+      excl.hidden = false;
+      excl.textContent = "Tip: re-deploy the updated Code.gs to separate everyday spending from bills.";
+    } else {
+      excl.hidden = true;
+      excl.textContent = "";
+    }
+
+    if (dash.stale && dash.ts && (dash.error || offline() || Date.now() - dash.ts > 10 * 60 * 1000)) {
+      stale.hidden = false;
+      const lead = dash.error ? dash.error + " " : (offline() ? "📴 Offline · " : "Refreshing · ");
+      stale.innerHTML = esc(lead) + "Showing data saved " + esc(timeLabel(dash.ts)) +
+        (dash.error ? ' <button type="button" class="link-btn" data-retry="1">Retry</button>' : "");
+    } else {
+      stale.hidden = true;
+    }
+    renderCashFlow();
+    renderCategories();
+    renderEntries();
+  }
+
+
+  // ======================= Cash flow card + monthly trends =======================
+  const cashOf = rows => {
+    const real = rows.filter(r => !isTransfer(r));
+    return { inc: sumOf(real.filter(isIncome)), exp: sumOf(real.filter(r => !isIncome(r))) };
+  };
+  const signedRm = n => (n < 0 ? "−" : "+") + rmv(Math.abs(n));
+
+  function renderCashFlow() {
+    const card = $("cashCard"), body = $("cashBody");
+    if (!(opts && (opts.incomes || []).length)) { card.hidden = true; return; } // Settings has no Income item yet
+    card.hidden = false;
+    $("cashPeriod").textContent = P.title + (P.toDate ? " · so far" : "");
+    const { inc, exp } = cashOf(currentRows);
+    if (!inc && !exp) { body.innerHTML = '<div class="empty">Nothing logged in this period.</div>'; return; }
+    if (!inc) {
+      body.innerHTML = `<div class="cf-head">${esc(rmv(exp))} spent</div>` +
+        '<div class="cf-sub">No income logged in this period yet.</div>' +
+        '<button type="button" class="btn soft block cf-cta" data-act="log-income">Log your income</button>';
+      return;
+    }
+    const net = inc - exp, tot = inc + exp;
+    const ip = Math.round(inc / tot * 100), ep = 100 - ip;
+    const kept = net > 0 ? `Kept ${Math.round(net / inc * 100)}% of income` : "Spending is more than the income logged so far";
+    const netLine = net === 0 ? "" : ` · ${net > 0 ? "ahead" : "behind"} by <span class="cf-net">${esc(rmv(Math.abs(net)))}</span>`;
+    body.innerHTML =
+      `<div class="cf-head ${net >= 0 ? "pos" : "neg"}">${net > 0 ? "You're ahead" : net < 0 ? "You're behind" : "You're breaking even"}</div>` +
+      `<div class="cf-sub">${esc(kept)}${netLine}</div>` +
+      `<div class="cf-stats"><div class="cf-stat inc"><div class="cf-k">Income received</div><div class="cf-v">${esc(rmv(inc))}</div></div>` +
+      `<div class="cf-stat exp"><div class="cf-k">Expenses paid</div><div class="cf-v">${esc(rmv(exp))}</div></div></div>` +
+      `<div class="cf-bar" role="img" aria-label="Income ${ip}%, expenses ${ep}%"><i class="i" style="flex:${inc}"></i><i class="e" style="flex:${exp}"></i></div>` +
+      `<div class="cf-legend"><span>${ip}% income</span><span>${ep}% expenses</span></div>` +
+      '<div class="cf-note">Expenses include bills and periodic payments. Transfers are not counted.</div>';
+  }
+
+  // Last four calendar months, loaded on demand when the card is opened.
+  let trend = { rows: [], ts: 0, loading: false, error: "", open: false, sel: -1 };
+  async function loadTrend() {
+    const today = todayISO();
+    trend.loading = true;
+    trend.error = "";
+    renderTrend();
+    try {
+      const res = await api("getExpensesInRange", { start: D.addMonths(D.monthStart(today), -3), end: today });
+      trend.rows = res.rows || [];
+      trend.ts = Date.now();
+      trend.sel = -1;
+    } catch (e) {
+      if (handleAuth(e)) return;
+      trend.error = e.code === "network" && !navigator.onLine ? "You're offline." : "Couldn't load your trends.";
+    }
+    trend.loading = false;
+    renderTrend();
+  }
+
+  function niceMax(v) {
+    if (v <= 0) return 100;
+    const p = Math.pow(10, Math.floor(Math.log10(v))), f = v / p;
+    return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 5 ? 5 : 10) * p;
+  }
+  const kfmt = n => (n >= 1000 ? (n / 1000).toFixed(n % 1000 ? 1 : 0).replace(/\.0$/, "") + "k" : String(Math.round(n)));
+
+  function trendMonths() {
+    const today = todayISO(), cur = D.monthStart(today);
+    return [-3, -2, -1, 0].map(k => {
+      const start = D.addMonths(cur, k), end = D.monthEnd(start);
+      const rows = trend.rows.filter(r => r.date >= start && r.date <= end);
+      const c = cashOf(rows);
+      return { start: start, short: monthShort(start), name: fmtD(start, { month: "long" }), inc: c.inc, exp: c.exp, net: c.inc - c.exp, n: rows.length, partial: k === 0 };
+    });
+  }
+
+  function renderTrend() {
+    const box = $("trendBody");
+    if (!box) return;
+    if (trend.loading && !trend.ts) { box.innerHTML = SKELETON; return; }
+    if (trend.error) { box.innerHTML = `<div class="empty">${esc(trend.error)}</div>`; return; }
+    const ms = trendMonths();
+    if (ms.filter(m => m.n > 0).length < 2) {
+      box.innerHTML = '<div class="empty">Your trends appear after your second month of entries.</div>';
+      return;
+    }
+    const sel = trend.sel >= 0 ? trend.sel : ms.length - 1;
+    const W = 320, H = 170, L = 34, T = 8, PH = 118, gw = (W - L) / ms.length, bw = Math.min(26, gw * 0.34);
+    const max = niceMax(Math.max(...ms.map(m => Math.max(m.inc, m.exp))));
+    const y = v => T + PH - (v / max) * PH;
+    let g = [0, 0.5, 1].map(f => `<line class="tr-grid" x1="${L}" x2="${W}" y1="${y(max * f)}" y2="${y(max * f)}"/><text x="${L - 4}" y="${y(max * f) + 3}" text-anchor="end">${privacy ? "" : esc(kfmt(max * f))}</text>`).join("");
+    ms.forEach((m, i) => {
+      const cx = L + gw * i + gw / 2, p = m.partial ? " partial" : "";
+      g += `<g data-i="${i}">${i === sel ? `<rect class="tr-sel" x="${cx - gw / 2 + 2}" y="${T - 4}" width="${gw - 4}" height="${PH + 40}" rx="8"/>` : ""}` +
+        `<rect class="tr-inc${p}" x="${cx - bw - 1}" y="${y(m.inc)}" width="${bw}" height="${Math.max(0, T + PH - y(m.inc))}" rx="4"/>` +
+        `<rect class="tr-exp${p}" x="${cx + 1}" y="${y(m.exp)}" width="${bw}" height="${Math.max(0, T + PH - y(m.exp))}" rx="4"/>` +
+        `<text class="tr-mon" x="${cx}" y="${T + PH + 15}" text-anchor="middle">${esc(m.short)}${m.partial ? "*" : ""}</text>` +
+        `<text x="${cx}" y="${T + PH + 28}" text-anchor="middle">${m.n ? (privacy ? "•••" : esc(kfmt(Math.abs(m.net))) + (m.net < 0 ? " over" : " kept")) : "–"}</text></g>`;
+    });
+    const m = ms[sel];
+    const read = `${esc(m.name)}${m.partial ? " (so far)" : ""} · Income ${esc(rmv(m.inc))} · Spent ${esc(rmv(m.exp))} · ${m.net >= 0 ? "Kept " + esc(rmv(m.net)) : "Over by " + esc(rmv(-m.net))}`;
+
+    const done = ms.filter(x => !x.partial && x.n > 0), ins = [];
+    if (done.length >= 2) {
+      const a = done[done.length - 1], b = done[done.length - 2];
+      const di = a.inc - b.inc, de = a.exp - b.exp;
+      if (Math.abs(di) >= 0.5) ins.push(`Income ${di > 0 ? "up" : "down"} ${rmv(Math.abs(di))} in ${a.name} vs ${b.name}.`);
+      if (Math.abs(de) >= 0.5) ins.push(`Spending ${de > 0 ? "up" : "down"} ${rmv(Math.abs(de))} in ${a.name} vs ${b.name}.`);
+      ins.push(a.net >= 0 ? `You kept ${rmv(a.net)} in ${a.name} (${rmv(b.net)} in ${b.name}).` : `You spent ${rmv(-a.net)} more than you earned in ${a.name}.`);
+    }
+    box.innerHTML =
+      `<svg class="tr-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="Income and expenses for the last four months">${g}</svg>` +
+      '<div class="tr-legend"><span><i style="background:var(--inc)"></i>Income</span><span><i style="background:var(--exp)"></i>Expenses</span></div>' +
+      `<div class="tr-read">${read}</div>` +
+      (ins.length ? "<ul class=\"tr-ins\">" + ins.slice(0, 3).map(t => `<li>${esc(t)}</li>`).join("") + "</ul>" : "") +
+      (ms[ms.length - 1].n ? '<div class="cf-note">* This month so far. Complete months are used for the comparison above. Tap a month for its figures.</div>' : "");
+  }
+
+  function toggleTrend() {
+    trend.open = !trend.open;
+    $("trendCard").hidden = !trend.open;
+    const b = $("trendToggle");
+    b.textContent = trend.open ? "Hide trends ‹" : "Monthly trends ›";
+    b.setAttribute("aria-expanded", trend.open);
+    if (trend.open && (!trend.ts || Date.now() - trend.ts > 60000)) loadTrend(); else if (trend.open) renderTrend();
+  }
+
+  // Current vs previous period, per category. Top 5 + an "Other" row so the rows always add up to the total.
+  function renderCategories() {
+    const box = $("categoryBreakdown"), legend = $("cmpLegend"), insight = $("insight");
+    const cur = currentRows.filter(counts), prv = prevRows.filter(counts);
+    if (!cur.length && !prv.length) {
+      box.innerHTML = '<div class="empty">No spending logged in this period.</div>';
+      legend.innerHTML = "";
+      insight.hidden = true;
+      return;
+    }
+    const by = rows => rows.reduce((m, r) => { m[r.category] = (m[r.category] || 0) + r.amount; return m; }, {});
+    const cm = by(cur), pm = by(prv), hasPrev = prv.length > 0;
+    const items = Object.keys(Object.assign({}, cm, pm)).map(c => ({ c: c, cur: cm[c] || 0, prev: pm[c] || 0 }))
+      .sort((a, b) => b.cur - a.cur || b.prev - a.prev);
+    if (activeCat && !items.some(i => i.c === activeCat)) activeCat = "";
+    let rows = items.slice(0, 5), rest = items.slice(5);
+    if (activeCat && !rows.some(i => i.c === activeCat)) { // keep a filtered category visible
+      const x = rest.find(i => i.c === activeCat);
+      rows.push(x);
+      rest = rest.filter(i => i !== x);
+    }
+    if (rest.length) rows.push({ c: "Other", other: true, n: rest.length, cur: sumOf(rest.map(i => ({ amount: i.cur }))), prev: sumOf(rest.map(i => ({ amount: i.prev }))) });
+    const max = Math.max(1, ...rows.map(i => Math.max(i.cur, hasPrev ? i.prev : 0)));
+
+    legend.innerHTML = `<span><i class="l-cur"></i>${esc(P.curLegend)}</span>` + (hasPrev ? `<span><i class="l-prev"></i>${esc(P.prevLegend)}</span>` : "");
+    box.innerHTML = rows.map(i => {
+      const d = i.cur - i.prev;
+      let delta = "";
+      if (hasPrev) {
+        if (!i.prev && i.cur) delta = '<span class="cat-delta new">new</span>';
+        else if (Math.abs(d) < 0.005) delta = '<span class="cat-delta flat">no change</span>';
+        else delta = `<span class="cat-delta ${d < 0 ? "down" : "up"}">${fmtDelta(d)} (${fmtPct(d / i.prev * 100)})</span>`;
+      }
+      return `
+        <div class="cat-row${i.other ? " static" : ""}${i.c === activeCat ? " active" : ""}"${i.other ? "" : ` data-cat="${esc(i.c)}"`}>
+          <div class="cat-top"><span class="cat-name">${esc(i.other ? "Other (" + i.n + ")" : i.c)}</span>${delta}</div>
+          <div class="cmp-line cur"><div class="bar-bg cmp-track"><div class="cmp-bar cur" style="width:${(i.cur / max) * 100}%"></div></div><span class="cmp-amt">${rm(i.cur)}</span></div>
+          ${hasPrev ? `<div class="cmp-line prev"><div class="bar-bg cmp-track"><div class="cmp-bar prev" style="width:${(i.prev / max) * 100}%"></div></div><span class="cmp-amt">${rm(i.prev)}</span></div>` : ""}
+        </div>`;
+    }).join("");
+
+    // one-line takeaway
+    const curTotal = sumOf(cur), prevTotal = sumOf(prv), d = curTotal - prevTotal;
+    let text;
+    if (!hasPrev) text = "Nothing logged in " + P.prevName + " to compare with yet.";
+    else if (Math.abs(d) / prevTotal < 0.005) text = "Spending is about the same as " + P.prevName + ".";
+    else {
+      const driver = items.filter(i => (d < 0 ? i.cur - i.prev < 0 : i.cur - i.prev > 0))
+        .sort((a, b) => Math.abs(b.cur - b.prev) - Math.abs(a.cur - a.prev))[0];
+      text = "Spend is " + (d < 0 ? "down " : "up ") + rm(Math.abs(d)) + (P.toDate ? " so far" : "") +
+        (driver ? ", driven by " + (d < 0 ? "lower " : "higher ") + driver.c + " (" + fmtDelta(driver.cur - driver.prev) + ")." : ".");
+    }
+    insight.hidden = false;
+    insight.textContent = "💡 " + text;
+  }
+
+  function renderEntries() {
+    const listBox = $("txList"), info = $("entryInfo"), seg = $("entryScopeSeg"), receiptChip = $("entryReceiptFilter");
+    const base = currentRows.filter(r => isTransfer(r) || isIncome(r) || inScope(r)); // the list follows the chosen scope, like the total
+    const today = todayISO();
+    const includesToday = !!P && today >= P.curEff.start && today <= P.curEff.end;
+    const terms = $("entryFilter").value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    const receiptOnly = entryReceiptOnly && receiptMode();
+    const filtered = !!(activeCat || terms.length || receiptOnly);
+    if (receiptChip) {
+      receiptChip.hidden = !receiptMode();
+      receiptChip.classList.toggle("on", receiptOnly);
+      receiptChip.setAttribute("aria-pressed", receiptOnly ? "true" : "false");
+    }
+    // Searching or picking a category always looks across the whole selected period.
+    const scope = (filtered || !includesToday) ? "period" : entryScope;
+    if (!base.length) {
+      seg.hidden = true;
+      info.textContent = "";
+      listBox.innerHTML = '<div class="empty">No entries found in this period.</div>';
+      return;
+    }
+    const matching = base
+      .filter(r => !activeCat || r.category === activeCat)
+      .filter(r => !receiptOnly || !!r.receipt)
+      .filter(r => {
+        const hay = [r.date, r.category, r.expenseItem, descOf(r), r.method, r.amount.toFixed(2)].join(" | ").toLowerCase();
+        return terms.every(t => hay.indexOf(t) !== -1);
+      });
+    // Newest day first; within a day the newest logged entry first (Logged At desc, then Sheet row desc).
+    const entrySort_ = (a, b) => {
+      const dc = b.date.localeCompare(a.date);
+      if (dc) return dc;
+      const ta = a.loggedAt || "", tb = b.loggedAt || "";
+      if (ta && tb && ta !== tb) return tb.localeCompare(ta);
+      const ra = a.row == null ? Infinity : a.row;
+      const rb = b.row == null ? Infinity : b.row;
+      if (ra !== rb) return rb - ra;
+      if (ta !== tb) return ta ? -1 : 1;
+      return 0;
+    };
+    const list = (scope === "today" ? matching.filter(r => r.date === today) : matching).sort(entrySort_);
+    const sum = list.filter(r => !isTransfer(r) && !isIncome(r)).reduce((s, r) => s + r.amount, 0);
+
+    seg.hidden = !includesToday;
+    seg.querySelectorAll("button").forEach(b => {
+      b.classList.toggle("on", b.dataset.entryScope === scope);
+      b.disabled = filtered && b.dataset.entryScope === "today";
+    });
+
+    if (filtered) {
+      info.innerHTML = `Showing ${list.length} of ${base.length} in ${esc(P.title)} · ${rm(sum)}<a href="#" data-clear="1">Clear</a>`;
+    } else if (scope === "today") {
+      info.textContent = `${list.length} ${list.length === 1 ? "entry" : "entries"} today · ${rm(sum)}`;
+    } else {
+      info.textContent = `All ${list.length} ${list.length === 1 ? "entry" : "entries"} in ${P.title} · ${rm(sum)}`;
+    }
+
+    if (!list.length) {
+      if (scope === "today") {
+        listBox.innerHTML = `<div class="empty">No entries today yet.<div><button type="button" class="link-btn" data-show-period="1">Show all entries in ${esc(P.title)}</button></div></div>`;
+      } else {
+        listBox.innerHTML = '<div class="empty">No entries match this filter.</div>';
+      }
+      return;
+    }
+
+    // Group by date; newest day open, older days collapsed unless the user expands them or a filter is active.
+    const groups = [];
+    list.forEach(r => {
+      const g = groups[groups.length - 1];
+      if (g && g.date === r.date) g.rows.push(r);
+      else groups.push({ date: r.date, rows: [r] });
+    });
+    const yesterday = D.add(today, -1);
+    const dayLabel = d => d === today ? "Today" : d === yesterday ? "Yesterday"
+      : fmtD(d, { weekday: "short" }) + ", " + fmtDMY(d);
+    listBox.innerHTML = groups.map((g, idx) => {
+      const open = Object.prototype.hasOwnProperty.call(dayState, g.date) ? dayState[g.date] : (filtered || idx === 0);
+      const gSum = g.rows.filter(r => !isTransfer(r) && !isIncome(r)).reduce((s, r) => s + r.amount, 0);
+      return `
+        <section class="tx-day">
+          <button type="button" class="tx-day-head" data-day-toggle="${esc(g.date)}" aria-expanded="${open}">
+            <span class="tx-day-name">${esc(dayLabel(g.date))}</span>
+            <span class="tx-day-meta">${g.rows.length} ${g.rows.length === 1 ? "entry" : "entries"} · ${rm(gSum)}</span>
+            <span class="tx-day-chev" aria-hidden="true">▾</span>
+          </button>
+          <div class="tx-day-body"${open ? "" : " hidden"}>${g.rows.map(r => txRowHtml(r, true)).join("")}</div>
+        </section>`;
+    }).join("");
+  }
+
+  function clearEntryFilters() {
+    activeCat = "";
+    entryReceiptOnly = false;
+    $("entryFilter").value = "";
+    renderCategories();
+    renderEntries();
+  }

@@ -1,0 +1,824 @@
+"use strict";
+/*! Budget Quest · © 2026 Abe Luther · MIT License */
+// receipt.js — receipt photos (Drive upload) and on-device OCR receipt scanning.
+  // ======================= receipt images (Google mode, online-only) =======================
+  const receiptMode = () => currentMode() === "google";
+
+  function receiptFileName(date, amount, item, id) {
+    const safe = String(item || "receipt").replace(/[^a-z0-9]+/gi, "-").replace(/^-+|-+$/g, "").slice(0, 32) || "receipt";
+    const tail = String(id || "").replace(/[^a-z0-9]/gi, "").slice(-8) || Date.now().toString(36);
+    return (date || todayISO()) + "_" + Number(amount || 0).toFixed(2) + "_" + safe + "_" + tail + ".jpg";
+  }
+
+  // Shrinks a chosen photo to at most 1600px on the long edge and re-encodes it as JPEG (~150-400KB).
+  function compressReceiptImage(file) {
+    return new Promise((resolve, reject) => {
+      if (!file || (!/^image\//i.test(file.type || "") && !/\.(jpe?g|png|webp|heic|heif)$/i.test(file.name || ""))) {
+        reject(new Error("Please choose an image file."));
+        return;
+      }
+      const url = URL.createObjectURL(file);
+      const img = new Image();
+      img.onload = () => {
+        try {
+          const w = img.naturalWidth || img.width, h = img.naturalHeight || img.height;
+          if (!w || !h) throw new Error("That image is empty.");
+          const scale = Math.min(1, RECEIPT_MAX_EDGE / Math.max(w, h));
+          const cw = Math.max(1, Math.round(w * scale)), ch = Math.max(1, Math.round(h * scale));
+          const cv = document.createElement("canvas");
+          cv.width = cw; cv.height = ch;
+          const ctx = cv.getContext("2d");
+          ctx.fillStyle = "#fff";
+          ctx.fillRect(0, 0, cw, ch);
+          ctx.drawImage(img, 0, 0, cw, ch);
+          cv.toBlob(blob => {
+            URL.revokeObjectURL(url);
+            if (blob) resolve(blob);
+            else reject(new Error("Could not process that image."));
+          }, "image/jpeg", 0.75);
+        } catch (err) {
+          URL.revokeObjectURL(url);
+          reject(err);
+        }
+      };
+      img.onerror = () => {
+        URL.revokeObjectURL(url);
+        reject(new Error("Couldn't read that image. Try a JPEG or PNG photo."));
+      };
+      img.src = url;
+    });
+  }
+
+  function refreshCardReceipt_(card) {
+    const field = card && card.querySelector(".receipt-field");
+    if (!field) return;
+    const on = receiptMode();
+    field.hidden = !on;
+    if (!on) return;
+    const off = offline();
+    const busy = !!(card._receiptBusy || card._scanStatus);
+    const pickers = card.querySelectorAll("[data-receipt-pick]");
+    pickers.forEach(b => { b.disabled = off || busy; });
+    const note = card.querySelector(".receipt-note");
+    let msg = "";
+    if (off) msg = "Receipts need a connection.";
+    else if (card._receiptBusy) msg = "Preparing photo…";
+    else if (card._scanStatus) msg = card._scanStatus;
+    else if (card._receiptError) msg = card._receiptError;
+    note.hidden = !msg;
+    const txt = note.querySelector(".receipt-note-text");
+    if (txt) txt.textContent = msg; else note.textContent = msg;
+    const stop = note.querySelector(".receipt-stop-scan");
+    if (stop) stop.hidden = !(card._scanStatus && !off);
+  }
+
+  function syncReceiptControls_() {
+    pageCards().forEach(refreshCardReceipt_);
+  }
+
+  function clearCardReceipt(card) {
+    if (card._receipt && card._receipt.url) URL.revokeObjectURL(card._receipt.url);
+    delete card._receipt;
+    delete card._scanned;
+    card._receiptError = "";
+    card._receiptBusy = false;
+    card._scanStatus = "";
+    card._scanSeq = (card._scanSeq || 0) + 1;
+    const empty = card.querySelector(".receipt-empty"), prev = card.querySelector(".receipt-preview");
+    if (prev) { prev.hidden = true; const img = prev.querySelector(".receipt-thumb"); if (img) img.removeAttribute("src"); }
+    if (empty) empty.hidden = false;
+    refreshCardReceipt_(card);
+    if (typeof updateSaveLabel === "function") updateSaveLabel();
+  }
+
+  function attachCardReceiptBlob(card, blob) {
+    if (card._receipt && card._receipt.url) URL.revokeObjectURL(card._receipt.url);
+    const url = URL.createObjectURL(blob);
+    card._receipt = { blob: blob, url: url };
+    card.dataset.picked = "1";
+    const prev = card.querySelector(".receipt-preview"), empty = card.querySelector(".receipt-empty");
+    prev.querySelector(".receipt-thumb").src = url;
+    prev.hidden = false;
+    empty.hidden = true;
+  }
+
+  function setCardReceiptFile(card, file) {
+    if (!file) return;
+    if (!receiptMode()) return;
+    if (offline()) { card._receiptError = "Receipts need a connection."; refreshCardReceipt_(card); return; }
+    card._receiptBusy = true;
+    card._receiptError = "";
+    refreshCardReceipt_(card);
+    compressReceiptImage(file).then(blob => {
+      card._receiptBusy = false;
+      attachCardReceiptBlob(card, blob);
+      refreshCardReceipt_(card);
+    }).catch(err => {
+      card._receiptBusy = false;
+      card._receiptError = err && err.message ? err.message : "Couldn't read that image.";
+      refreshCardReceipt_(card);
+    });
+  }
+
+  // ======================= on-device receipt OCR (PP-OCRv4 via ONNX Runtime Web, in ocr/ppocr/) =======================
+  let ocrScriptPromise = null, ppOcrPromise = null, ppOcr = null;
+  let ocrChain = Promise.resolve();
+  let ocrPromptCtx = null; // { card, which } while the scan confirmation is open
+
+  function openOcrPrompt(card, which) {
+    if (!receiptMode() || !$("ocrPrompt")) return;
+    ocrPromptCtx = { card: card, which: which };
+    const used = !!load(K.ocrUsed, false);
+    $("ocrPromptTime").textContent = used
+      ? "Scanning can take up to 30 seconds on some phones. You can stop it and enter the details manually."
+      : "First scan downloads the OCR engine (~36 MB) and can take up to 30 seconds. Later scans are faster.";
+    $("ocrPrompt").hidden = false;
+    setTimeout(() => { try { $("ocrPromptScan").focus(); } catch (e) {} }, 40);
+  }
+
+  function closeOcrPrompt() {
+    ocrPromptCtx = null;
+    const m = $("ocrPrompt");
+    if (m) m.hidden = true;
+  }
+
+  function loadPpOcrScript() {
+    if (window.PPOCR) return Promise.resolve(window.PPOCR);
+    if (ocrScriptPromise) return ocrScriptPromise;
+    ocrScriptPromise = new Promise((resolve, reject) => {
+      const s = document.createElement("script");
+      s.src = new URL("ocr/ppocr/ppocr.bundle.js", location.href).href;
+      s.async = true;
+      s.onload = () => window.PPOCR ? resolve(window.PPOCR) : reject(new Error("OCR library unavailable."));
+      s.onerror = () => { ocrScriptPromise = null; reject(new Error("Couldn't load the OCR engine. Check your connection and try again.")); };
+      document.head.appendChild(s);
+    });
+    return ocrScriptPromise;
+  }
+
+  function getPpOcr() {
+    if (ppOcr) return Promise.resolve(ppOcr);
+    if (ppOcrPromise) return ppOcrPromise;
+    ppOcrPromise = (async () => {
+      const PP = await loadPpOcrScript();
+      const base = new URL("ocr/ppocr/", location.href).href;
+      const ort = PP.ort;
+      if (ort && ort.env && ort.env.wasm) {
+        ort.env.wasm.wasmPaths = base + "ort/";
+        ort.env.wasm.numThreads = 1;
+        ort.env.wasm.proxy = false;
+      }
+      const ocr = await PP.Ocr.create({
+        models: {
+          detectionPath: base + "models/ch_PP-OCRv4_det_infer.onnx",
+          recognitionPath: base + "models/ch_PP-OCRv4_rec_infer.onnx",
+          dictionaryPath: base + "ppocr_keys_v1.txt"
+        }
+      });
+      ppOcr = ocr;
+      return ocr;
+    })().catch(err => { ppOcrPromise = null; throw err; });
+    return ppOcrPromise;
+  }
+
+  // Runs PP-OCR detection + recognition on the compressed receipt image (on-device, in WASM).
+  // Returns the recognized lines joined with newlines; progress has coarse stages only.
+  function runReceiptOcr(blob, onProgress) {
+    const job = async () => {
+      const usedBefore = !!load(K.ocrUsed, false);
+      if (onProgress) onProgress(null, usedBefore ? "Preparing OCR engine…" : "Preparing OCR engine… first scan may take up to 30 seconds");
+      const ocr = await getPpOcr();
+      if (onProgress) onProgress(null, "Reading receipt… this can take up to 30 seconds");
+      await new Promise(r => setTimeout(r, 40)); // let the status note paint before the OCR work starts
+      const url = URL.createObjectURL(blob);
+      try {
+        const res = await ocr.detect(url);
+        const texts = ((res && res.texts) || []).map(t => ({
+          text: String((t && t.text) || "").replace(/\s+/g, " ").trim(),
+          conf: typeof (t && t.mean) === "number" ? t.mean : (typeof (t && t.score) === "number" ? t.score : 1)
+        })).filter(x => x.text);
+        return { text: texts.map(x => x.text).join("\n"), confs: texts.map(x => x.conf) };
+      } finally {
+        URL.revokeObjectURL(url);
+      }
+    };
+    const p = ocrChain.then(job, job);
+    ocrChain = p.catch(() => {});
+    return p;
+  }
+
+  // Parses OCR text into the Log fields. Pure + deterministic so it can be unit tested.
+  function parseMoneyToken(tok) {
+    let s = String(tok || "").replace(/\s/g, "").replace(/^(RM|MYR|RH|RN)/i, "");
+    s = s.toUpperCase().replace(/O/g, "0").replace(/[IL]/g, "1").replace(/S/g, "5").replace(/B/g, "8");
+    s = s.replace(/,(?=\d{3}(?:\D|$))/g, ""); // thousands separators
+    s = s.replace(/,/g, ".");
+    const parts = s.split(".");
+    if (parts.length > 2) s = parts.slice(0, -1).join("") + "." + parts[parts.length - 1];
+    const n = parseFloat(s);
+    return isFinite(n) ? Math.round(n * 100) / 100 : null;
+  }
+
+  function parseReceiptText(text, todayStr, confs) {
+    const raw = String(text || "");
+    const lines = raw.split(/\r?\n/).map(l => l.replace(/[|]/g, " ").replace(/\s+/g, " ").trim()).filter(Boolean);
+    // Tolerant of OCR noise: RH/RN for RM, O for 0, spaced decimals ("30. 70"), commas as decimals.
+    // "(?:^|[^A-Za-z0-9])" instead of a lookbehind, which Safari before 16.4 cannot parse (it would stop the whole app loading).
+    const moneyRe = /(?:^|[^A-Za-z0-9])(?:RM|MYR|RH|RN)?\s*(?=[0-9OolISB.,]*\d)((?:[0-9OolISB]{1,3}(?:,[0-9OolISB]{3})+|[0-9OolISB]{1,6})\s*[.,]\s*[0-9OolISB]{2})(?![\w/]|\.\d)/gi;
+    const amountsIn = line => {
+      const out = [];
+      let m;
+      moneyRe.lastIndex = 0;
+      while ((m = moneyRe.exec(line))) {
+        const v = parseMoneyToken(m[1]);
+        if (v != null && v > 0 && v < 1000000) out.push(v);
+      }
+      return out;
+    };
+    const excludedAmountLine = /(change|cash|tender|paid|rounding|tax|gst|sst|service\s*charge|discount|refund|saving|deposit|member|point)/i;
+    const excludedTotalLabel = /\b(?:sub\s*-?\s*total|total\s+(?:tax|gst|sst|qty|quantity|item|items|discount)|(?:tax|gst|sst)\s+total)\b/i;
+
+    const allEntries = [];
+    lines.forEach((line, i) => amountsIn(line).forEach(v => allEntries.push({ val: v, idx: i, line: line })));
+
+    // Never infer a payable amount by choosing the largest number on the receipt. Receipts contain
+    // item prices, subtotals, cash tendered and change; a wrong guess is worse than asking the user.
+    // Match explicit payable-total labels first, including common Malaysian and thermal-OCR variants.
+    const totalCands = [];
+    lines.forEach((line, i) => {
+      const norm = line.toUpperCase().replace(/[^A-Z0-9]+/g, " ").trim();
+      const compact = norm.replace(/\s/g, "");
+      if (excludedTotalLabel.test(norm) || excludedAmountLine.test(norm)) return;
+
+      const strong = /(?:GRANDT[O0]TAL|NETT?T?[O0]TAL|AMOUNTDUE|AMOUNTPAYABLE|BALANCEDUE|TOTALDUE|TOTALBAYAR|JUMLAH(?:BAYAR|PERLU)?)/.test(compact);
+      const weak = !strong && /(?:^|\s)TOTAL(?:\s|$)/.test(norm);
+      if (!strong && !weak) return;
+
+      // OCR sometimes places the label and right-aligned amount on adjacent text lines.
+      // Check the label line and at most the next two lines; do not scan the whole receipt.
+      let vals = amountsIn(line);
+      let distance = 0;
+      while (!vals.length && distance < 2 && i + distance + 1 < lines.length) {
+        distance++;
+        const next = lines[i + distance];
+        if (excludedAmountLine.test(next) || excludedTotalLabel.test(next)) break;
+        vals = amountsIn(next);
+      }
+      vals.forEach(v => totalCands.push({
+        val: v,
+        score: (strong ? 100 : 50) - distance * 5,
+        idx: i
+      }));
+    });
+
+    totalCands.sort((a, b) => b.score - a.score || b.idx - a.idx);
+    const amount = totalCands.length ? totalCands[0].val : null;
+
+    // Date: prefer dates not marked expiry/valid; accept ISO, D/M/Y (Malaysian default), and month names.
+    const today = todayStr || todayISO();
+    const todayMs = Date.UTC(+today.slice(0, 4), +today.slice(5, 7) - 1, +today.slice(8, 10));
+    const dateCands = [];
+    const mon = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12 };
+    const addDate = (y, mo, d, idx, line) => {
+      if (y < 2015 || y > 2100) return;
+      const dt = new Date(Date.UTC(y, mo - 1, d));
+      if (dt.getUTCFullYear() !== y || dt.getUTCMonth() + 1 !== mo || dt.getUTCDate() !== d) return;
+      if (dt.getTime() > todayMs + 86400000) return; // ignore expiry/future dates
+      const iso = y + "-" + String(mo).padStart(2, "0") + "-" + String(d).padStart(2, "0");
+      dateCands.push({ iso: iso, idx: idx, skipLine: /expir|valid|return|warranty|guarantee|promo|offer|until/i.test(line) });
+    };
+    lines.forEach((line, idx) => {
+      let m;
+      const reIso = /\b(20\d{2})[-\/.](\d{1,2})[-\/.](\d{1,2})\b/g;
+      while ((m = reIso.exec(line))) addDate(+m[1], +m[2], +m[3], idx, line);
+      const reDmy = /\b(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{2,4})\b/g;
+      while ((m = reDmy.exec(line))) {
+        let a = +m[1], b = +m[2], y = +m[3];
+        if (y < 100) y += 2000;
+        let d, mo;
+        if (a > 12 && b <= 12) { d = a; mo = b; }
+        else if (b > 12 && a <= 12) { mo = a; d = b; }
+        else { d = a; mo = b; } // Malaysian receipts are D/M/Y
+        addDate(y, mo, d, idx, line);
+      }
+      const reTxt = /\b(\d{1,2})\s*(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?,?\s*(20\d{2}|\d{2})\b/gi;
+      while ((m = reTxt.exec(line))) { let y = +m[3]; if (y < 100) y += 2000; addDate(y, mon[m[2].toLowerCase().slice(0, 3)], +m[1], idx, line); }
+      const reTxt2 = /\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s*(\d{1,2}),?\s*(20\d{2}|\d{2})\b/gi;
+      while ((m = reTxt2.exec(line))) { let y = +m[3]; if (y < 100) y += 2000; addDate(y, mon[m[1].toLowerCase().slice(0, 3)], +m[2], idx, line); }
+    });
+    const goodDates = dateCands.filter(c => !c.skipLine);
+    const date = (goodDates.length ? goodDates[0] : dateCands[0]) ? (goodDates[0] || dateCands[0]).iso : "";
+
+    // Merchant: first plausible text line near the top.
+    const skipMerchant = /(tax\s*invoice|invoice|receipt|resit|nota|bill|thank\s*you|welcome|cashier|server|table|order|date|time|tel|phone|fax|address|http|www\.|@|gst|sst|reg\.?\s*no|^\W*no\.?\s*\d|rm\s*\d|\d+[.,]\d{2}\b|\d{1,2}[\/\-.]\d{1,2}[\/\-.]\d{2,4}|total|jumlah|subtotal|cash|change)/i;
+    let merchant = "";
+    for (let li = 0; li < lines.slice(0, 10).length; li++) {
+      const line = lines[li];
+      if (confs && typeof confs[li] === "number" && confs[li] < 0.8) continue;
+      if (line.length < 2 || line.length > 70) continue;
+      if (skipMerchant.test(line)) continue;
+      const letters = (line.match(/[A-Za-z]/g) || []).length;
+      if (letters < 2) continue;
+      if (letters / line.replace(/\s/g, "").length < 0.55) continue;
+      // Keep numeric brand names such as "99 SPEED MART"; digits at the end still suggest a price/code.
+      if (/[A-Za-z][^A-Za-z]*\d/.test(line) && !/^\s*\d{1,3}\s+[A-Za-z]/.test(line)) continue;
+      const clean = line.replace(/^[^A-Za-z0-9]+|[^A-Za-z0-9).&'-]+$/g, "").trim();
+      if (clean.length >= 2) { merchant = clean.slice(0, 60); break; }
+    }
+
+    return { amount: amount, date: date, merchant: merchant, description: merchant };
+  }
+
+  function applyParsedReceipt(card, parsed) {
+    const filled = [];
+    const amtEl = card.querySelector(".f-amt");
+    if (parsed.amount != null && parsed.amount > 0 && !(parseFloat(amtEl.value) > 0)) {
+      const val = Number(parsed.amount).toFixed(2);
+      amtEl._amt = { mode: "lit", s: val };
+      amtEl.value = val;
+      amtEl.dataset.prev = val;
+      card.dataset.picked = "1";
+      filled.push("amount");
+    }
+    const dateEl = card.querySelector(".f-date");
+    if (parsed.date && (!dateEl.value || dateEl.value === todayISO())) {
+      dateEl.value = parsed.date;
+      dateEl.dispatchEvent(new Event("input", { bubbles: true }));
+      dateEl.dispatchEvent(new Event("change", { bubbles: true }));
+      card.dataset.picked = "1";
+      filled.push("date");
+    }
+    const descEl = card.querySelector(".f-desc"), noteBtn = card.querySelector(".note-toggle");
+    if (parsed.merchant && !descEl.value.trim()) {
+      descEl.value = parsed.merchant;
+      if (descEl.hidden) { descEl.hidden = false; noteBtn.hidden = true; }
+      card.dataset.picked = "1";
+      filled.push("description");
+    }
+    return filled;
+  }
+
+  function scanCardReceipt(card, file) {
+    if (!file || !receiptMode()) return;
+    if (offline()) { card._receiptError = "Receipts need a connection."; refreshCardReceipt_(card); return; }
+    const seq = card._scanSeq = (card._scanSeq || 0) + 1;
+    card._receiptBusy = true;
+    card._receiptError = "";
+    card._scanStatus = "";
+    refreshCardReceipt_(card);
+    compressReceiptImage(file).then(blob => {
+      if (card._scanSeq !== seq) return null;
+      attachCardReceiptBlob(card, blob);
+      card._receiptBusy = false;
+      card._scanStatus = "Preparing OCR engine…";
+      refreshCardReceipt_(card);
+      return runReceiptOcr(blob, (pct, status) => {
+        if (card._scanSeq !== seq) return;
+        if (status) { card._scanStatus = status; refreshCardReceipt_(card); }
+      });
+    }).then(res => {
+      if (!res || card._scanSeq !== seq) return;
+      card._scanStatus = "";
+      save(K.ocrUsed, true);
+      const parsed = parseReceiptText(res.text, null, res.confs);
+      const filled = applyParsedReceipt(card, parsed);
+      if (filled.length) card._scanned = true;
+      if (filled.length) card._receiptError = "Read from receipt: " + filled.join(", ") + " filled — check before saving.";
+      else if (parsed.amount == null && !parsed.date && !parsed.merchant) card._receiptError = "Couldn't read the receipt — enter the details manually.";
+      else card._receiptError = "Read the receipt, but those fields already have values.";
+      refreshCardReceipt_(card);
+      updateSaveLabel();
+    }).catch(err => {
+      if (card._scanSeq !== seq) return;
+      card._receiptBusy = false;
+      card._scanStatus = "";
+      card._receiptError = "Couldn't scan the receipt" + (err && err.message ? ": " + err.message : ". Enter the details manually.");
+      refreshCardReceipt_(card);
+    });
+  }
+
+  function addRow(defaultDate) {
+    if (!opts) return null;
+    const card = document.createElement("div");
+    card.className = "row-card";
+    card.innerHTML = `
+      <div class="row-head">
+        <div class="pager">
+          <button type="button" class="pg-btn pg-prev" aria-label="Previous entry">‹</button>
+          <span class="pg-count">1 / 1</span>
+          <button type="button" class="pg-btn pg-next" aria-label="Next entry">›</button>
+        </div>
+        <div class="row-tools">
+          <label class="date-chip"><span class="dc-text"></span><input type="date" class="f-date" aria-label="Date"></label>
+          <button type="button" class="del-btn" aria-label="Remove this entry" title="Remove this entry">🗑</button>
+        </div>
+      </div>
+      <div class="kind-seg" role="group" aria-label="Entry type"><button type="button" data-kind="expense" class="on" aria-pressed="true">Expense</button><button type="button" data-kind="income" aria-pressed="false">Income</button></div>
+      <div class="amt-box"><span class="amt-rm">RM</span><input type="text" inputmode="decimal" enterkeyhint="done" autocomplete="off" placeholder="0.00" class="f-amt" aria-label="Amount (RM)"></div>
+      <label class="cat-label">Category</label>
+      <div class="cat-grid"></div>
+      <input type="hidden" class="f-cat" value="">
+      <div class="items-field" hidden>
+        <label>Item</label>
+        <div class="chips items-chips"></div>
+        <input type="hidden" class="f-item" value="">
+      </div>
+      <div class="pay-field">
+        <label>Paid with <span class="hint">(remembers last used)</span></label>
+        <div class="chips f-chips"></div>
+        <input type="hidden" class="f-method" value="">
+      </div>
+      <div class="receipt-field" hidden>
+        <label>Receipt <span class="hint">(saved to your Google Drive)</span></label>
+        <input type="file" accept="image/*" capture="environment" class="f-receipt-scan" hidden>
+        <input type="file" accept="image/*" class="f-receipt-gallery" hidden>
+        <div class="receipt-empty">
+          <button type="button" class="btn soft block" data-receipt-pick="gallery">🧾 Add receipt</button>
+        </div>
+        <div class="receipt-preview" hidden>
+          <img class="receipt-thumb" alt="Receipt preview">
+          <div class="receipt-actions">
+            <button type="button" class="link-btn" data-receipt-pick="gallery">🔁 Replace</button>
+            <button type="button" class="link-btn danger receipt-remove">Remove</button>
+          </div>
+        </div>
+        <div class="receipt-note muted small" hidden><span class="receipt-note-text"></span><button type="button" class="link-btn receipt-stop-scan" hidden>Stop scanning</button></div>
+      </div>
+      <button type="button" class="note-toggle">＋ Add note (optional)</button>
+      <input type="text" placeholder="e.g. Nasi lemak &amp; kopi, DC fast charge" class="f-desc" hidden>`;
+
+    const dateInp = card.querySelector(".f-date");
+    const dateTxt = card.querySelector(".dc-text");
+    dateInp.value = defaultDate || todayISO();
+    dateTxt.textContent = dateLabel(dateInp.value);
+    const onDate = () => { dateTxt.textContent = dateLabel(dateInp.value); };
+    dateInp.addEventListener("input", onDate);
+    dateInp.addEventListener("change", onDate);
+
+    const desc = card.querySelector(".f-desc");
+    const noteBtn = card.querySelector(".note-toggle");
+    desc.addEventListener("blur", () => {
+      if (!desc.value.trim()) { desc.hidden = true; noteBtn.hidden = false; }
+    });
+
+    // Receipt picker (Google mode only; the field stays hidden in Apps Script mode).
+    const receiptScan = card.querySelector(".f-receipt-scan");
+    const receiptGallery = card.querySelector(".f-receipt-gallery");
+    const pickReceipt = which => {
+      if (offline()) { card._receiptError = "Receipts need a connection."; refreshCardReceipt_(card); return; }
+      if (card._receiptBusy || card._scanStatus) return;
+      openOcrPrompt(card, which);
+    };
+    card.querySelectorAll("[data-receipt-pick]").forEach(b => b.addEventListener("click", () => pickReceipt(b.dataset.receiptPick)));
+    card.querySelector(".receipt-remove").addEventListener("click", () => clearCardReceipt(card));
+    card.querySelector(".receipt-stop-scan").addEventListener("click", () => {
+      card._scanSeq = (card._scanSeq || 0) + 1;
+      card._receiptBusy = false;
+      card._scanStatus = "";
+      card._receiptError = "Scan stopped — enter the details manually.";
+      refreshCardReceipt_(card);
+    });
+    [receiptScan, receiptGallery].forEach(inp => inp.addEventListener("change", () => {
+      const file = inp.files && inp.files[0];
+      inp.value = "";
+      if (!file) return;
+      const action = card._nextReceiptAction || "scan";
+      card._nextReceiptAction = "";
+      if (action === "attach") setCardReceiptFile(card, file);
+      else scanCardReceipt(card, file);
+    }));
+    refreshCardReceipt_(card);
+
+    // Start blank except for the remembered defaults (category, payment method, today's date).
+    if (lastUsed.__cat && opts.categories.some(c => c.name === lastUsed.__cat) && !isIncomeCat(lastUsed.__cat)) {
+      card.querySelector(".f-cat").value = lastUsed.__cat;
+    }
+    setMethod(card, lastUsed.__method && opts.methods.indexOf(lastUsed.__method) !== -1 ? lastUsed.__method : (orderedMethods_()[0] || ""));
+    renderTiles(card);
+    renderItems(card);
+    card.querySelector(".kind-seg").hidden = !incomeCatName(); // nothing to switch to until Settings has an Income item
+
+    $("rowsContainer").appendChild(card);
+    return card;
+  }
+
+  function showPage(i) {
+    const ps = pageCards();
+    if (!ps.length) return;
+    pageIdx = Math.max(0, Math.min(ps.length - 1, i));
+    ps.forEach((c, n) => { c.hidden = n !== pageIdx; });
+    if (!$("logStatus").hidden) logMsg(""); // the banner was about another entry
+    refreshPager();
+    updateSaveLabel();
+    window.scrollTo(0, 0);
+  }
+
+  function refreshPager() {
+    const ps = pageCards();
+    ps.forEach((c, i) => {
+      c.querySelector(".pg-count").textContent = (i + 1) + " / " + ps.length;
+      c.querySelector(".pg-prev").disabled = i === 0;
+      c.querySelector(".pg-next").disabled = i === ps.length - 1;
+      c.querySelector(".del-btn").hidden = ps.length <= 1;
+    });
+  }
+
+  function addPage() {
+    const ps = pageCards();
+    const cur = ps[pageIdx];
+    const curD = cur ? readCard(cur) : null;
+    // A page without an amount isn't a saveable entry yet: don't stack another page on top of it.
+    if (curD && !(curD.amt > 0)) {
+      if (curD.blank) toast("This entry is still empty", { ms: 1500 });
+      else toast("Enter an amount before adding another", { ms: 1800 });
+      return;
+    }
+    // Never stack empty pages: if one is still untouched, go to it instead of adding another.
+    const blank = ps.findIndex(c => readCard(c).blank);
+    if (blank !== -1) {
+      showPage(blank);
+      return;
+    }
+    addRow(todayISO());
+    showPage(pageCards().length - 1);
+  }
+
+  function resetForm() {
+    pageCards().forEach(c => {
+      c._scanSeq = (c._scanSeq || 0) + 1; // ignore any OCR result that arrives after the form resets
+      if (c._receipt && c._receipt.url) URL.revokeObjectURL(c._receipt.url);
+    });
+    $("rowsContainer").innerHTML = "";
+    pageIdx = 0;
+    addRow(todayISO());
+    showPage(0);
+    logMsg("");
+  }
+
+  function readCard(card) {
+    const amtRaw = card.querySelector(".f-amt").value.trim();
+    const amt = parseFloat(amtRaw);
+    const description = card.querySelector(".f-desc").value.trim();
+    // A page counts as blank only when the user hasn't touched anything (remembered
+    // defaults and auto-picked single items don't make it non-blank).
+    const hasReceipt = !!(card._receipt && card._receipt.blob);
+    const blank = !amtRaw && !card.dataset.picked && !description && !hasReceipt;
+    return {
+      date: card.querySelector(".f-date").value,
+      category: card.querySelector(".f-cat").value,
+      expenseItem: card.querySelector(".f-item").value,
+      description: description,
+      method: card.querySelector(".f-method").value,
+      amt: amt > 0 ? amt : 0,
+      amount: amt > 0 ? amt.toFixed(2) : "",
+      receipt: hasReceipt ? card._receipt : null,
+      scanned: !!card._scanned,
+      blank: blank
+    };
+  }
+
+  function renderBatchBar() {
+    const bar = $("batchBar"), ps = pageCards();
+    if (ps.length < 2) { bar.hidden = true; bar.innerHTML = ""; return; }
+    let n = 0, sum = 0;
+    const pills = ps.map((c, i) => {
+      const d = readCard(c);
+      if (!d.blank) { n++; sum += d.amt; }
+      const cls = "bb-pill" + (i === pageIdx ? " on" : "") + (d.blank ? " empty" : "") + (c.classList.contains("invalid") ? " bad" : "");
+      return `<button type="button" class="${cls}" data-bb="${i}" aria-label="Entry ${i + 1}">` +
+        `<span class="bb-i">${i + 1} · ${d.blank ? "Empty" : esc(d.expenseItem || "No item yet")}</span>` +
+        `<span class="bb-a">${d.blank ? "—" : (d.amt > 0 ? rm(d.amt) : "RM —")}</span></button>`;
+    });
+    bar.hidden = false;
+    bar.innerHTML = pills.join("") + `<span class="bb-total">${n} ${n === 1 ? "entry" : "entries"} · ${rm(sum)}</span>`;
+  }
+
+  function updateSaveLabel() {
+    renderBatchBar();
+    if (saveLock) return;
+    const b = $("saveBtn");
+    if (!b) return;
+    const rows = pageCards().map(readCard).filter(d => !d.blank);
+    const sum = rows.reduce((s, d) => s + d.amt, 0);
+    // Save stays disabled until at least one entry has an amount above 0, so "Save · RM 0.00" never shows.
+    if (!(sum > 0)) {
+      b.disabled = true;
+      b.textContent = rows.length ? "Enter an amount" : "Save";
+      return;
+    }
+    b.disabled = false;
+    b.textContent = (rows.length === 1 ? "Save · " : "Save " + rows.length + " · ") + rm(sum);
+  }
+
+  // After the Bills & items editor saves: bring the Log form in line with the new options without
+  // clearing drafts (every page keeps what was typed) so removed items/methods don't stay selected.
+  function refreshLogForm() {
+    if (!opts) return;
+    const cats = opts.categories || [];
+    const catNames = cats.map(c => c.name);
+    const methods = opts.methods || [];
+    let lastChanged = false;
+    if (lastUsed.__cat && catNames.indexOf(lastUsed.__cat) === -1) { delete lastUsed.__cat; lastChanged = true; }
+    if (lastUsed.__pick && catNames.indexOf(lastUsed.__pick) === -1) { delete lastUsed.__pick; lastChanged = true; }
+    if (lastUsed.__method && methods.indexOf(lastUsed.__method) === -1) { delete lastUsed.__method; lastChanged = true; }
+    if (lastChanged) save(K.last, lastUsed);
+    pageCards().forEach(card => {
+      const catInp = card.querySelector(".f-cat");
+      const itemInp = card.querySelector(".f-item");
+      if (catInp.value && catNames.indexOf(catInp.value) === -1) {
+        catInp.value = "";
+        itemInp.value = "";
+      }
+      const cat = catInp.value ? cats.find(c => c.name === catInp.value) : null;
+      if (!cat) itemInp.value = "";
+      const m = card.querySelector(".f-method").value;
+      setMethod(card, methods.indexOf(m) !== -1 ? m : (methods[0] || ""));
+      renderTiles(card);
+      renderItems(card);
+    });
+    updateSaveLabel();
+  }
+
+  function missingPhrase(miss) {
+    const parts = [];
+    if (miss.date) parts.push("a date");
+    if (miss.category) parts.push("a category");
+    if (miss.item) parts.push("an item");
+    if (miss.amount) parts.push("an amount");
+    if (miss.method) parts.push("a payment method");
+    return parts.join(", ").replace(/, ([^,]*)$/, " and $1");
+  }
+
+  function missOf(d) {
+    const miss = {};
+    if (!d.date) miss.date = true;
+    if (!d.category) miss.category = true;
+    if (!d.expenseItem) miss.item = true;
+    if (!(d.amt > 0)) miss.amount = true;
+    if (!d.method) miss.method = true;
+    return miss;
+  }
+
+  // After a failed Save, keep the red markers honest while the user fixes things: they clear as each
+  // field is filled, and the banner shrinks and disappears on its own. Nothing is validated before Save.
+  function syncValidation() {
+    const flagged = pageCards().filter(c => c.dataset.flagged); // set by a failed Save (the chip handlers clear "invalid" themselves)
+    if (!flagged.length) return;
+    flagged.forEach(c => {
+      c.querySelectorAll(".field-missing").forEach(el => el.classList.remove("field-missing"));
+      const miss = missOf(readCard(c));
+      if (Object.keys(miss).length) markMissing(c, miss); else { c.classList.remove("invalid"); delete c.dataset.flagged; }
+    });
+    const still = pageCards().filter(c => c.dataset.flagged);
+    if (!still.length) { logMsg(""); return; }
+    if (!$("logStatus").hidden) {
+      const c = still[0];
+      logMsg(`Entry ${pageCards().indexOf(c) + 1} needs ${missingPhrase(missOf(readCard(c)))}.`, "err");
+    }
+  }
+
+  function markMissing(card, miss) {
+    card.classList.add("invalid");
+    card.dataset.flagged = "1";
+    if (miss.date) card.querySelector(".date-chip").classList.add("field-missing");
+    if (miss.category) card.querySelector(".cat-grid").classList.add("field-missing");
+    if (miss.item && !card.querySelector(".items-field").hidden) card.querySelector(".items-chips").classList.add("field-missing");
+    if (miss.amount) card.querySelector(".amt-box").classList.add("field-missing");
+    if (miss.method) card.querySelector(".f-chips").classList.add("field-missing");
+  }
+
+  function clearInvalid() {
+    pageCards().forEach(c => {
+      c.classList.remove("invalid");
+      delete c.dataset.flagged;
+      c.querySelectorAll(".field-missing").forEach(el => el.classList.remove("field-missing"));
+    });
+  }
+
+  function persistQueue() {
+    save(K.queue, queue);
+    renderPending();
+    renderPill();
+  }
+
+  async function submitRows() {
+    if (saveLock) return;
+    clearInvalid();
+    const rows = pageCards().map(card => ({ card: card, d: readCard(card) }));
+    // Blank extra pages are skipped; if every page is blank, point at the current one.
+    let targets = rows.filter(x => !x.d.blank);
+    if (!targets.length) {
+      const cur = rows[Math.min(pageIdx, rows.length - 1)];
+      targets = cur ? [cur] : [];
+    }
+    let firstBad = null;
+    targets.forEach(x => {
+      const miss = missOf(x.d);
+      if (Object.keys(miss).length) {
+        x.miss = miss;
+        markMissing(x.card, miss);
+        if (!firstBad) firstBad = x;
+      }
+    });
+    if (firstBad) {
+      const idx = rows.indexOf(firstBad);
+      showPage(idx);
+      window.scrollTo(0, 0);
+      logMsg(`Entry ${idx + 1} needs ${missingPhrase(firstBad.miss)}.`, "err");
+      return;
+    }
+    logMsg("");
+
+    const entries = targets.map(x => ({
+      id: uuid(),
+      loggedAt: new Date().toISOString(),
+      date: x.d.date,
+      category: x.d.category,
+      expenseItem: x.d.expenseItem,
+      description: x.d.description,
+      method: x.d.method,
+      amount: x.d.amount,
+      receiptFileId: "",
+      scanned: !!x.d.scanned
+    }));
+
+    // Receipts are online-only: upload the compressed photo first, then queue the entry with its Drive id.
+    const withPhotos = targets.map((x, i) => ({ x: x, e: entries[i] })).filter(o => o.x.d.receipt);
+    if (withPhotos.length) {
+      if (offline()) {
+        showPage(rows.indexOf(withPhotos[0].x));
+        window.scrollTo(0, 0);
+        logMsg("Receipt upload needs a connection. Reconnect, or remove the photo to save offline.", "err");
+        return;
+      }
+      if (saveLock) return;
+      const b = $("saveBtn");
+      saveLock = true;
+      b.disabled = true;
+      b.textContent = withPhotos.length > 1 ? "Uploading receipts…" : "Uploading receipt…";
+      logMsg("Uploading receipt photo" + (withPhotos.length > 1 ? "s" : "") + " to your Google Drive…", "");
+      const uploaded = [];
+      try {
+        for (let k = 0; k < withPhotos.length; k++) {
+          const o = withPhotos[k];
+          const fname = receiptFileName(o.e.date, o.e.amount, o.e.expenseItem, o.e.id);
+          const fileId = await driveUploadReceipt_(o.x.d.receipt.blob, fname, o.e.id);
+          uploaded.push(fileId);
+          o.e.receiptFileId = fileId;
+        }
+        logMsg("");
+        saveLock = false;
+      } catch (err) {
+        saveLock = false;
+        b.disabled = false;
+        updateSaveLabel();
+        for (const id of uploaded) await driveTrashReceipt_(id);
+        if (handleAuth(err)) {
+          logMsg("Google sign-in expired. Tap \"Sign in again\" above, then save again. Nothing was saved yet.", "err");
+          return;
+        }
+        const failed = withPhotos[Math.min(uploaded.length, withPhotos.length - 1)].x;
+        showPage(rows.indexOf(failed));
+        window.scrollTo(0, 0);
+        logMsg("Couldn't upload the receipt: " + (err && err.message ? err.message : friendlyError(err)) + " Nothing was saved. Try again or remove the photo.", "err");
+        return;
+      }
+    }
+
+    lockSave();
+    entries.forEach(e => {
+      lastUsed[e.expenseItem] = { method: e.method };
+      catCount[e.category] = (catCount[e.category] || 0) + 1;
+    });
+    const lastEntry = entries[entries.length - 1];
+    const lastExp = entries.filter(e => !isIncomeCat(e.category)).pop();
+    if (lastExp) lastUsed.__cat = lastExp.category;
+    lastUsed.__method = lastEntry.method;
+    save(K.last, lastUsed);
+    save(K.catCount, catCount);
+
+    // Everything goes through the queue: saved on the phone first, then synced.
+    queue = queue.concat(entries);
+    persistQueue();
+    resetForm();
+    if (tab === "dashboard") renderDashboard();
+
+    if (offline()) {
+      toast(`📴 Saved on your phone · ${queue.filter(q => !q.error).length} waiting to sync`, { ms: 4000 });
+    } else {
+      toast(`<div class="t-line">✅ Saved</div><div class="t-sub">Syncing to your Sheet…</div>`, { ms: 3000 }); // instant; XP replaces it when the server answers
+      if (navigator.vibrate) navigator.vibrate(15);
+    }
+    await flushQueue(false);
+  }
+
+  // Entries are already safe in the local queue once Save is pressed, so the lock only has to
+  // outlast a double tap; the sync pill shows the server round trip.
+  function lockSave() {
+    const b = $("saveBtn");
+    saveLock = true;
+    b.disabled = true;
+    b.textContent = "Saved ✓"; // matches the "Saved / Syncing…" toast; the pill shows the real sync state
+    setTimeout(() => { saveLock = false; b.disabled = false; updateSaveLabel(); }, 900);
+  }
+
