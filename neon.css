@@ -54,6 +54,7 @@
   --n-top: linear-gradient(180deg, rgba(236, 242, 255, 0.95) 0%, rgba(236, 242, 255, 0.72) 68%, rgba(236, 242, 255, 0));
   --n-tabbar: rgba(244, 247, 255, 0.92);
   --n-ink: #0d1740;
+  --n-faint-text: #4d5a94;
   --n-btn-primary: linear-gradient(120deg, #8b2cf5, #d946ef 55%, #ec4899);
   --n-hero-far: #b9c8f7;
   --n-hero-near: #5242b4;
@@ -125,6 +126,7 @@
     --n-top: linear-gradient(180deg, rgba(5, 10, 24, 0.94) 0%, rgba(5, 10, 24, 0.72) 68%, rgba(5, 10, 24, 0));
     --n-tabbar: rgba(7, 14, 30, 0.94);
     --n-ink: #e8f2ff;
+    --n-faint-text: #b9cdf0;
     --n-btn-primary: linear-gradient(120deg, #a21caf, #d946ef 45%, #ff4fd8);
     --n-hero-far: #1b2452;
     --n-hero-near: #131a3d;
@@ -199,6 +201,10 @@
 @keyframes nhBeacon { 0%, 100% { opacity: 0.2; } 45%, 55% { opacity: 1; } }
 @keyframes nhSignPulse { 0%, 100% { opacity: 0.35; } 45%, 60% { opacity: 0.95; } }
 :root[data-theme="neon"] main { position: relative; z-index: 1; padding-top: 138px; }
+/* Log leads with the form, so the skyline runs as a slim strip there and the amount field stays near the fold. */
+:root[data-theme="neon"] body[data-tab="log"] .neon-hero { height: 134px; }
+:root[data-theme="neon"] body[data-tab="log"] .neon-hero::after { height: 52px; }
+:root[data-theme="neon"] body[data-tab="log"] main { padding-top: 76px; }
 :root[data-theme="neon"] #app > .reauth,
 :root[data-theme="neon"] #app > .update-bar { position: relative; z-index: 2; }
 
@@ -313,7 +319,7 @@
   box-shadow: 0 0 0 2px var(--card), 0 0 10px var(--n-cyan);
 }
 :root[data-theme="neon"] .date-chip { background: var(--n-chip); color: var(--soft-text); border: 1px solid var(--n-line); }
-:root[data-theme="neon"] .note-toggle { border: 1px dashed var(--n-line-2); background: rgba(236, 72, 153, 0.04); color: var(--muted); }
+:root[data-theme="neon"] .note-toggle { border: 1px dashed var(--n-line-2); background: rgba(236, 72, 153, 0.05); color: var(--n-faint-text); }
 :root[data-theme="neon"] .pg-btn { background: var(--n-chip); color: var(--soft-text); border: 1px solid var(--n-line); }
 :root[data-theme="neon"] .del-btn { color: var(--muted); }
 :root[data-theme="neon"] .pg-count { color: var(--muted); }
@@ -504,6 +510,7 @@
   :root[data-theme="neon"] .bill-row { border-color: var(--border); }
   :root[data-theme="neon"] .bill-amt { color: #e8f2ff; }
   :root[data-theme="neon"] .card-title { color: #dff1ff; }
+  :root[data-theme="neon"] .note-toggle { color: #cfe2ff; border-color: rgba(255, 79, 216, 0.55); background: rgba(255, 79, 216, 0.08); }
 }
 
 @media (prefers-reduced-motion: reduce) {

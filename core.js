@@ -1,7 +1,7 @@
 "use strict";
 /*! Budget Quest · © 2026 Abe Luther · MIT License */
 // core.js — constants, helpers, shared state, backend interface, toast and privacy toggle.
-  const APP_VERSION = "1.41.4"; // shown in Settings and the "Check for update" toast; keep in step with sw.js VERSION
+  const APP_VERSION = "1.41.5"; // shown in Settings and the "Check for update" toast; keep in step with sw.js VERSION
   // Public OAuth Client ID for Google mode (safe to ship in client-side code — there is NO client secret).
   // Read from config.js (gitignored, see config.example.js) so the real client id is not in the repo;
   // falls back to the placeholder, which keeps Google mode disabled with a friendly message.
@@ -286,12 +286,34 @@
       b.setAttribute("aria-pressed", on ? "true" : "false");
     });
   }
+  // Keep the phone's status bar strip in step with the theme: Neon uses its own light/dark header colour
+  // (seasonal colours only recolor the Classic theme), and updates live when the system switches mode.
+  function isDarkScheme_() {
+    return !!(window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches);
+  }
+  function syncThemeColor_() {
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (!meta) return;
+    let color;
+    if (themePref_() === "neon") {
+      color = isDarkScheme_() ? "#050a18" : "#e9edff";
+    } else {
+      let seasonMeta = "";
+      try {
+        if (typeof activeSeason === "function") {
+          const s = activeSeason();
+          if (s) seasonMeta = (typeof seasonLook === "function" ? seasonLook(s).meta : s.meta) || "";
+        }
+      } catch (e) { /* ignore */ }
+      color = seasonMeta || "#1b4332";
+    }
+    meta.setAttribute("content", color);
+  }
   function applyTheme_() {
     const t = themePref_();
     if (t === "neon") document.documentElement.dataset.theme = "neon";
     else document.documentElement.removeAttribute("data-theme");
-    const meta = document.querySelector('meta[name="theme-color"]');
-    if (meta && typeof activeSeason === "function" && !activeSeason()) meta.setAttribute("content", t === "neon" ? "#07101f" : "#1b4332");
+    syncThemeColor_();
     renderThemeRow_();
   }
   function setTheme_(t) {

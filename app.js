@@ -223,6 +223,12 @@
       window.visualViewport.addEventListener("resize", syncRenameViewport_);
       window.visualViewport.addEventListener("scroll", syncRenameViewport_);
     }
+    if (window.matchMedia) {
+      try {
+        const darkMq = window.matchMedia("(prefers-color-scheme: dark)");
+        if (darkMq.addEventListener) darkMq.addEventListener("change", syncThemeColor_);
+      } catch (e) { /* ignore */ }
+    }
     $("catSheetList").addEventListener("click", e => {
       const b = e.target.closest(".sheet-cat");
       if (!b || !sheetCard) return;

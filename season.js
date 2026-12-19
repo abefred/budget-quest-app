@@ -267,8 +267,7 @@
     const lk = s ? seasonLook(s) : null;
     if (s) root.dataset.season = s.id; else root.removeAttribute("data-season");
     if (lk && lk.phase) root.dataset.phase = lk.phase; else root.removeAttribute("data-phase");
-    const meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.setAttribute("content", s ? lk.meta : (document.documentElement.dataset.theme === "neon" ? "#07101f" : "#1b4332"));
+    syncThemeColor_();
     const ico = $("seasonIco");
     if (ico) { ico.hidden = !s; ico.textContent = s ? lk.icon : ""; }
     const box = $("seasonMsg");
