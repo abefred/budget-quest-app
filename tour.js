@@ -50,7 +50,7 @@
       const el = document.querySelector(sel);
       return el ? el.closest(".card") || el : null;
     };
-    return [
+    const steps = [
       {
         title: "Welcome to Budget Quest 👋",
         text: "A quick tour of the app — tap Next to move along, or Skip anytime."
@@ -62,12 +62,18 @@
       {
         tab: "log", target: ".row-card .cat-grid", title: "Category & item",
         text: "Pick a category tile, then the item underneath — like EV Charging under Transport."
-      },
-      {
-        tab: "log", optional: true, target: ["#receiptBtn:not([hidden])"],
+      }
+    ];
+    // The camera in the dock only exists in Google mode; there it always gets a step of its own.
+    const canScan = typeof receiptMode === "function" && receiptMode();
+    if (canScan) {
+      steps.push({
+        tab: "log", target: ["#receiptBtn:not([hidden])", "#logDock .toolbar"],
         title: "Scan a receipt",
-        text: "Tap the camera to read a photo or PDF on this device — it fills in the amount, date, shop, payment and category for you."
-      },
+        text: "Tap the camera to read a photo or PDF — it fills in the amount, date, shop and category for you."
+      });
+    }
+    steps.push(
       {
         tab: "dashboard", target: ".dash-head", title: "Dashboard",
         text: "Switch between Week, Month and Custom to see your spending total and how it compares. This fills in as you log."
@@ -78,7 +84,7 @@
         text: "Income vs expenses and spending by category — these fill in as you log. Monthly trends charts the last four months."
       },
       {
-        tab: "dashboard", target: ["#entryFilter"], title: "Entries",
+        tab: "dashboard", target: [".entry-search"], title: "Entries",
         text: "Search or filter this period's entries, or tap 🧾 to show only those with receipts. Entries appear here as you log them; tap one to edit."
       },
       {
@@ -90,14 +96,11 @@
         text: "Tick off this month's bills here — clearing them on time earns extra XP. You can edit or add bills in Bills & items."
       },
       {
-        tab: "settings", target: cardOf("#settingsItemsBtn"), title: "Settings",
-        text: "Edit bills, items, income and payment methods here — Log, Dashboard and Progress all follow these. Connection options and themes are further down."
-      },
-      {
         title: "You're all set 🎉",
         text: "Start logging — tap Done to jump back in. You can replay this tour from Settings → App tour whenever you like."
       }
-    ];
+    );
+    return steps;
   }
 
   function ensureTourDom_() {
