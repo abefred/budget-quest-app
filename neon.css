@@ -228,16 +228,31 @@
 :root[data-theme="neon"] .loadbar::after { background: linear-gradient(90deg, var(--n-cyan), var(--n-pink)); }
 
 /* ---------- cards & panels ---------- */
+/* HUD panels: chamfered corners with a 1px cyan→violet→pink rim. The card paints the rim gradient,
+   the ::before fills the inside 1px in, and clip-path cuts the top-left and bottom-right corners. */
 :root[data-theme="neon"] .card,
 :root[data-theme="neon"] .row-card,
 :root[data-theme="neon"] .setup-card {
-  background: var(--n-panel) padding-box, var(--n-edge) border-box;
-  border: 1px solid transparent;
-  border-radius: 16px;
-  box-shadow: 0 10px 26px rgba(8, 15, 40, 0.16), 0 0 24px var(--n-glow);
+  --cut: 16px;
   position: relative;
+  background: var(--n-edge);
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  clip-path: polygon(var(--cut) 0, 100% 0, 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, 0 100%, 0 var(--cut));
+  filter: drop-shadow(0 10px 20px rgba(8, 15, 40, 0.18)) drop-shadow(0 0 10px var(--n-glow));
 }
-:root[data-theme="neon"] .row-card.invalid { border-color: var(--danger); box-shadow: 0 0 0 1px var(--danger), 0 0 18px rgba(244, 63, 94, 0.3); }
+:root[data-theme="neon"] .card::before,
+:root[data-theme="neon"] .row-card::before,
+:root[data-theme="neon"] .setup-card::before {
+  content: ""; position: absolute; inset: 1px; z-index: -1; pointer-events: none;
+  background: var(--n-panel);
+  clip-path: polygon(calc(var(--cut) - 1px) 0, 100% 0, 100% calc(100% - var(--cut) + 1px), calc(100% - var(--cut) + 1px) 100%, 0 100%, 0 calc(var(--cut) - 1px));
+}
+:root[data-theme="neon"] .row-card.invalid {
+  background: var(--danger);
+  filter: drop-shadow(0 0 12px rgba(244, 63, 94, 0.55)) drop-shadow(0 8px 16px rgba(0, 0, 0, 0.3));
+}
 :root[data-theme="neon"] .card-title { color: var(--n-ink); letter-spacing: 0.05em; text-transform: uppercase; }
 :root[data-theme="neon"] .card-title-row .link-btn,
 :root[data-theme="neon"] .see-all { color: var(--n-pink-text); }
@@ -324,6 +339,29 @@
 }
 :root[data-theme="neon"] .date-chip { background: var(--n-chip); color: var(--soft-text); border: 1px solid var(--n-line); }
 :root[data-theme="neon"] .note-toggle { border: 1px dashed var(--n-line-2); background: rgba(236, 72, 153, 0.05); color: var(--n-faint-text); }
+
+/* ---------- compact Log rhythm (closer to the HUD mockup) ---------- */
+:root[data-theme="neon"] .row-card { padding: 11px 12px 12px; }
+:root[data-theme="neon"] .row-head { margin-bottom: 4px; }
+:root[data-theme="neon"] .date-chip { padding: 6px 12px; font-size: 13px; }
+:root[data-theme="neon"] .kind-seg { margin-bottom: 9px; gap: 8px; }
+:root[data-theme="neon"] .kind-seg button { padding: 8px 0; font-size: 13.5px; }
+:root[data-theme="neon"] .amt-box { margin-bottom: 10px; padding: 5px 8px 5px 12px; }
+:root[data-theme="neon"] .amt-rm { font-size: 14px; }
+:root[data-theme="neon"] .row-card .amt-box input.f-amt { font-size: 34px; }
+:root[data-theme="neon"] .amt-calc { width: 34px; height: 34px; border-radius: 9px; }
+:root[data-theme="neon"] .cat-grid { gap: 7px; margin-bottom: 10px; }
+:root[data-theme="neon"] .cat-tile { min-height: 56px; padding: 6px 4px; gap: 3px; border-radius: 11px; }
+:root[data-theme="neon"] .cat-tile .ci { font-size: 20px; }
+:root[data-theme="neon"] .cat-tile .cl { font-size: 11.5px; }
+:root[data-theme="neon"] .items-field { margin-bottom: 10px; }
+:root[data-theme="neon"] .items-chips { gap: 6px; }
+:root[data-theme="neon"] .items-chips .chip,
+:root[data-theme="neon"] .f-chips .chip { padding: 6px 10px; font-size: 13px; }
+:root[data-theme="neon"] .f-chips { gap: 7px; }
+:root[data-theme="neon"] .f-chips .chip { min-height: 40px; }
+:root[data-theme="neon"] .note-toggle { margin-bottom: 10px; padding: 9px 11px; font-size: 14px; }
+:root[data-theme="neon"] .pay-field { margin-bottom: 6px; }
 :root[data-theme="neon"] .pg-btn { background: var(--n-chip); color: var(--soft-text); border: 1px solid var(--n-line); }
 :root[data-theme="neon"] .del-btn { color: var(--muted); }
 :root[data-theme="neon"] .pg-count { color: var(--muted); }
@@ -504,7 +542,7 @@
   :root[data-theme="neon"] .card,
   :root[data-theme="neon"] .row-card,
   :root[data-theme="neon"] .setup-card {
-    box-shadow: 0 12px 30px rgba(0, 0, 0, 0.5), 0 0 26px rgba(34, 211, 238, 0.16), 0 0 18px rgba(255, 79, 216, 0.1);
+    filter: drop-shadow(0 12px 26px rgba(0, 0, 0, 0.55)) drop-shadow(0 0 12px rgba(34, 211, 238, 0.22)) drop-shadow(0 0 8px rgba(255, 79, 216, 0.12));
   }
   :root[data-theme="neon"] .dash-head .hero-total {
     background: linear-gradient(120deg, #67e8f9, #c4b5fd 50%, #ff8ce6);
