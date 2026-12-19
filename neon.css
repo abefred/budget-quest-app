@@ -246,7 +246,7 @@
 :root[data-theme="neon"] .row-card::before,
 :root[data-theme="neon"] .setup-card::before {
   content: ""; position: absolute; inset: 1px; z-index: -1; pointer-events: none;
-  background: var(--n-panel);
+  background: var(--n-card-fill, var(--n-panel));
   clip-path: polygon(calc(var(--cut) - 1px) 0, 100% 0, 100% calc(100% - var(--cut) + 1px), calc(100% - var(--cut) + 1px) 100%, 0 100%, 0 calc(var(--cut) - 1px));
 }
 :root[data-theme="neon"] .row-card.invalid {
@@ -362,6 +362,55 @@
 :root[data-theme="neon"] .f-chips .chip { min-height: 40px; }
 :root[data-theme="neon"] .note-toggle { margin-bottom: 10px; padding: 9px 11px; font-size: 14px; }
 :root[data-theme="neon"] .pay-field { margin-bottom: 6px; }
+
+/* ---------- interaction motion: press squish, select pop, save glow, error shake ---------- */
+:root[data-theme="neon"] .btn,
+:root[data-theme="neon"] .chip,
+:root[data-theme="neon"] .cat-tile,
+:root[data-theme="neon"] .kind-seg button,
+:root[data-theme="neon"] .date-chip,
+:root[data-theme="neon"] .icon-btn,
+:root[data-theme="neon"] .amt-calc,
+:root[data-theme="neon"] .pg-btn,
+:root[data-theme="neon"] .seg button {
+  transition: transform 0.12s ease, box-shadow 0.18s ease, border-color 0.18s ease, background-color 0.18s ease, color 0.18s ease;
+}
+:root[data-theme="neon"] .btn:active,
+:root[data-theme="neon"] .chip:active,
+:root[data-theme="neon"] .cat-tile:active,
+:root[data-theme="neon"] .kind-seg button:active,
+:root[data-theme="neon"] .date-chip:active,
+:root[data-theme="neon"] .icon-btn:active,
+:root[data-theme="neon"] .amt-calc:active,
+:root[data-theme="neon"] .pg-btn:active,
+:root[data-theme="neon"] .seg button:active { transform: scale(0.95); }
+:root[data-theme="neon"] .fx-pop { animation: bqPop 0.24s cubic-bezier(0.22, 1, 0.36, 1); }
+@keyframes bqPop { 0% { transform: scale(0.94); } 60% { transform: scale(1.045); } 100% { transform: scale(1); } }
+:root[data-theme="neon"] .row-card.fx-err { animation: bqShake 0.34s ease; }
+@keyframes bqShake {
+  0%, 100% { transform: translateX(0); }
+  15% { transform: translateX(-5px); } 30% { transform: translateX(4px); }
+  45% { transform: translateX(-3px); } 60% { transform: translateX(2px); } 75% { transform: translateX(-1px); }
+}
+:root[data-theme="neon"] .row-card.fx-err .field-missing { animation: bqFieldFlash 0.5s ease; }
+@keyframes bqFieldFlash {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(244, 63, 94, 0); }
+  40% { box-shadow: 0 0 0 4px rgba(244, 63, 94, 0.28), 0 0 16px rgba(244, 63, 94, 0.45); }
+}
+:root[data-theme="neon"] .btn.fx-err-btn { animation: bqBtnErr 0.42s ease; }
+@keyframes bqBtnErr {
+  0%, 100% { transform: translateX(0); box-shadow: 0 0 0 0 rgba(244, 63, 94, 0); }
+  20% { transform: translateX(-3px); box-shadow: 0 0 0 4px rgba(244, 63, 94, 0.25), 0 0 16px rgba(244, 63, 94, 0.45); }
+  40% { transform: translateX(3px); } 60% { transform: translateX(-2px); } 80% { transform: translateX(1px); }
+}
+:root[data-theme="neon"] #saveBtn.fx-ok { opacity: 1; animation: bqSaveOk 0.52s ease; }
+@keyframes bqSaveOk {
+  0% { transform: scale(1); box-shadow: 0 0 0 0 rgba(52, 211, 153, 0.65); }
+  35% { transform: scale(1.045); box-shadow: 0 0 0 7px rgba(52, 211, 153, 0.26), 0 0 24px rgba(52, 211, 153, 0.7); }
+  100% { transform: scale(1); box-shadow: 0 0 16px var(--n-glow-pink), 0 4px 14px rgba(0, 0, 0, 0.24); }
+}
+:root[data-theme="neon"] .row-card.fx-enter { animation: bqCardIn 0.4s cubic-bezier(0.22, 1, 0.36, 1); }
+@keyframes bqCardIn { from { opacity: 0.55; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
 :root[data-theme="neon"] .pg-btn { background: var(--n-chip); color: var(--soft-text); border: 1px solid var(--n-line); }
 :root[data-theme="neon"] .del-btn { color: var(--muted); }
 :root[data-theme="neon"] .pg-count { color: var(--muted); }
@@ -479,9 +528,9 @@
 
 /* ---------- progress ---------- */
 :root[data-theme="neon"] .game-card {
-  background: linear-gradient(135deg, #1b1650, #3b1d7a 45%, #0e4f66);
-  border: 1px solid var(--n-line); color: #fff;
-  box-shadow: 0 0 24px rgba(124, 92, 255, 0.35), 0 12px 28px rgba(0, 0, 0, 0.3);
+  /* Fill only: the chamfered HUD rim and glow come from the shared card frame. */
+  --n-card-fill: linear-gradient(135deg, #1b1650, #3b1d7a 45%, #0e4f66);
+  color: #fff;
 }
 :root[data-theme="neon"] .game-card .lvl-title,
 :root[data-theme="neon"] .game-card .lvl-sub { color: #fff; }
@@ -560,12 +609,10 @@
   :root[data-theme="neon"] .cmp-track { background: rgba(56, 98, 170, 0.3); box-shadow: inset 0 0 6px rgba(0, 0, 0, 0.35); }
   :root[data-theme="neon"] .bar-fill:not(.bill-fill) { background: linear-gradient(90deg, #22d3ee, #a78bfa); box-shadow: 0 0 10px rgba(34, 211, 238, 0.5); }
   :root[data-theme="neon"] .game-card {
-    border: 1px solid transparent;
-    background:
+    --n-card-fill:
       radial-gradient(420px 200px at 100% 0%, rgba(255, 79, 216, 0.26), transparent 70%),
-      linear-gradient(135deg, #1b1650, #3b1d7a 45%, #0e4f66) padding-box,
-      linear-gradient(135deg, #22d3ee, #8b5cf6 50%, #ff4fd8) border-box;
-    box-shadow: 0 0 30px rgba(139, 92, 246, 0.42), 0 12px 28px rgba(0, 0, 0, 0.45);
+      linear-gradient(135deg, #1b1650, #3b1d7a 45%, #0e4f66);
+    filter: drop-shadow(0 12px 26px rgba(0, 0, 0, 0.55)) drop-shadow(0 0 14px rgba(139, 92, 246, 0.4));
   }
   :root[data-theme="neon"] .chest {
     background: linear-gradient(120deg, rgba(245, 158, 11, 0.22), rgba(251, 191, 36, 0.1));
@@ -585,4 +632,19 @@
 @media (prefers-reduced-motion: reduce) {
   :root[data-theme="neon"] * { scroll-behavior: auto; }
   :root[data-theme="neon"] .neon-hero * { animation: none !important; }
+  :root[data-theme="neon"] .fx-pop,
+  :root[data-theme="neon"] .fx-ok,
+  :root[data-theme="neon"] .fx-err,
+  :root[data-theme="neon"] .fx-err-btn,
+  :root[data-theme="neon"] .fx-enter,
+  :root[data-theme="neon"] .row-card.fx-err .field-missing { animation: none !important; }
+  :root[data-theme="neon"] .btn:active,
+  :root[data-theme="neon"] .chip:active,
+  :root[data-theme="neon"] .cat-tile:active,
+  :root[data-theme="neon"] .kind-seg button:active,
+  :root[data-theme="neon"] .date-chip:active,
+  :root[data-theme="neon"] .icon-btn:active,
+  :root[data-theme="neon"] .amt-calc:active,
+  :root[data-theme="neon"] .pg-btn:active,
+  :root[data-theme="neon"] .seg button:active { transform: none !important; }
 }

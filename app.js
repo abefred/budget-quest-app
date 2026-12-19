@@ -126,14 +126,18 @@
       if (!card) return;
 
       const kindBtn = e.target.closest(".kind-seg button");
-      if (kindBtn) { setKind(card, kindBtn.dataset.kind); return; }
+      if (kindBtn) { setKind(card, kindBtn.dataset.kind); fxClass_(kindBtn, "fx-pop", 240); return; }
 
       if (e.target.closest("[data-calc-open]")) { openCalc(card); return; }
 
       const tile = e.target.closest(".cat-tile");
       if (tile) {
         if (tile.dataset.more) openMoreSheet(card);
-        else if (tile.dataset.cat) { card._catTouched = true; card._itemTouched = true; chooseCategory(card, tile.dataset.cat, false); }
+        else if (tile.dataset.cat) {
+          card._catTouched = true; card._itemTouched = true;
+          chooseCategory(card, tile.dataset.cat, false);
+          fxClass_(card.querySelector(".cat-tile.on"), "fx-pop", 250);
+        }
         return;
       }
 
@@ -154,6 +158,7 @@
         card.classList.remove("invalid");
         prefillFromLast(card);
         updateSaveLabel();
+        fxClass_(ichip, "fx-pop", 240);
         return;
       }
 
@@ -163,6 +168,7 @@
         setMethod(card, mchip.dataset.m);
         card.querySelector(".f-chips").classList.remove("field-missing");
         card.classList.remove("invalid");
+        fxClass_(card.querySelector(".f-chips .chip.on"), "fx-pop", 240);
         return;
       }
 
@@ -240,6 +246,8 @@
       card._itemTouched = true;
       closeCatSheet();
       chooseCategory(card, b.dataset.cat, true);
+      fxClass_(card.querySelector(".cat-tile.on"), "fx-pop", 250);
+      fxClass_(card.querySelector(".cat-tile.more.on"), "fx-pop", 250);
     });
 
     $("pendingList").addEventListener("click", e => {
@@ -259,7 +267,7 @@
       const x = $("startDate").value, y = $("endDate").value;
       if (x && y && x <= y && (x !== view.cs || y !== view.ce)) applyCustom();
     }));
-    $("periodSeg").addEventListener("click", e => { const b = e.target.closest("[data-mode]"); if (b) setMode(b.dataset.mode); });
+    $("periodSeg").addEventListener("click", e => { const b = e.target.closest("[data-mode]"); if (b) { setMode(b.dataset.mode); fxClass_(b, "fx-pop", 240); } });
     $("dashPrev").addEventListener("click", () => shiftPeriod(-1));
     $("dashNext").addEventListener("click", () => shiftPeriod(1));
     $("applyBtn").addEventListener("click", applyCustom);

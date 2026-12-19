@@ -1,7 +1,7 @@
 "use strict";
 /*! Budget Quest · © 2026 Abe Luther · MIT License */
 // core.js — constants, helpers, shared state, backend interface, toast and privacy toggle.
-  const APP_VERSION = "1.43.0"; // shown in Settings and the "Check for update" toast; keep in step with sw.js VERSION
+  const APP_VERSION = "1.44.0"; // shown in Settings and the "Check for update" toast; keep in step with sw.js VERSION
   // Public OAuth Client ID for Google mode (safe to ship in client-side code — there is NO client secret).
   // Read from config.js (gitignored, see config.example.js) so the real client id is not in the repo;
   // falls back to the placeholder, which keeps Google mode disabled with a friendly message.
@@ -37,6 +37,17 @@
     const tail = m[1].replace(/^[\s\-–—:*•xX]+/, "").trim();
     if (!/\d/.test(tail)) return s;
     return "•• " + tail.replace(/\s*\/\s*/g, " / ");
+  }
+
+  // Re-trigger a one-shot CSS animation class on an element and clean it up afterwards.
+  function fxClass_(el, cls, ms) {
+    if (!el || !el.classList) return;
+    el.classList.remove(cls);
+    void el.offsetWidth; // restart the animation
+    el.classList.add(cls);
+    const key = "_fx_" + cls;
+    clearTimeout(el[key]);
+    el[key] = setTimeout(() => el.classList.remove(cls), ms || 450);
   }
 
   function load(key, fallback) {

@@ -1087,6 +1087,8 @@
       const idx = rows.indexOf(firstBad);
       showPage(idx);
       window.scrollTo(0, 0);
+      targets.forEach(x => { if (x.miss) fxClass_(x.card, "fx-err", 420); });
+      fxClass_($("saveBtn"), "fx-err-btn", 430);
       logMsg(`Entry ${idx + 1} needs ${missingPhrase(firstBad.miss)}.`, "err");
       return;
     }
@@ -1111,6 +1113,8 @@
       if (offline()) {
         showPage(rows.indexOf(withPhotos[0].x));
         window.scrollTo(0, 0);
+        fxClass_(withPhotos[0].x.card, "fx-err", 420);
+        fxClass_($("saveBtn"), "fx-err-btn", 430);
         logMsg("Receipt upload needs a connection. Reconnect, or remove the receipt to save offline.", "err");
         return;
       }
@@ -1137,12 +1141,15 @@
         updateSaveLabel();
         for (const id of uploaded) await driveTrashReceipt_(id);
         if (handleAuth(err)) {
+          fxClass_($("saveBtn"), "fx-err-btn", 430);
           logMsg("Google sign-in expired. Tap \"Sign in again\" above, then save again. Nothing was saved yet.", "err");
           return;
         }
         const failed = withPhotos[Math.min(uploaded.length, withPhotos.length - 1)].x;
         showPage(rows.indexOf(failed));
         window.scrollTo(0, 0);
+        fxClass_(failed.card, "fx-err", 420);
+        fxClass_($("saveBtn"), "fx-err-btn", 430);
         logMsg("Couldn't upload the receipt: " + (err && err.message ? err.message : friendlyError(err)) + " Nothing was saved. Try again or remove the receipt.", "err");
         return;
       }
@@ -1164,6 +1171,8 @@
     queue = queue.concat(entries);
     persistQueue();
     resetForm();
+    fxClass_($("saveBtn"), "fx-ok", 540);
+    fxClass_(pageCards()[0], "fx-enter", 420);
     if (tab === "dashboard") renderDashboard();
 
     if (offline()) {
