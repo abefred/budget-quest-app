@@ -1,13 +1,14 @@
 "use strict";
 /*! Budget Quest · © 2026 Abe Luther · MIT License */
-// receipt.js — receipt photos (Drive upload) and on-device OCR receipt scanning.
+// receipt.js — receipt photos/PDFs (Drive upload) and on-device OCR receipt scanning.
   // ======================= receipt images (Google mode, online-only) =======================
   const receiptMode = () => currentMode() === "google";
 
-  function receiptFileName(date, amount, item, id) {
+  function receiptFileName(date, amount, item, id, blob) {
     const safe = String(item || "receipt").replace(/[^a-z0-9]+/gi, "-").replace(/^-+|-+$/g, "").slice(0, 32) || "receipt";
     const tail = String(id || "").replace(/[^a-z0-9]/gi, "").slice(-8) || Date.now().toString(36);
-    return (date || todayISO()) + "_" + Number(amount || 0).toFixed(2) + "_" + safe + "_" + tail + ".jpg";
+    const ext = blob && /pdf/i.test(blob.type || "") ? ".pdf" : ".jpg";
+    return (date || todayISO()) + "_" + Number(amount || 0).toFixed(2) + "_" + safe + "_" + tail + ext;
   }
 
   // Shrinks a chosen photo to at most 1600px on the long edge and re-encodes it as JPEG (~150-400KB).
@@ -67,14 +68,14 @@
     btn.classList.toggle("has-error", isErr);
     const badge = $("receiptBadge");
     if (badge) { badge.hidden = !(has || busy); badge.textContent = busy ? "…" : "✓"; }
-    const label = busy ? (card._scanStatus || "Preparing photo…")
+    const label = busy ? (card._scanStatus || "Preparing receipt…")
       : has ? "Receipt attached — view, replace or remove"
       : off ? "Receipts need a connection" : "Add receipt";
     btn.setAttribute("aria-label", label);
     btn.title = label;
     if (st && txt) {
       let msg = "";
-      if (busy) msg = card._scanStatus || "Preparing photo…";
+      if (busy) msg = card._scanStatus || "Preparing receipt…";
       else if (card._receiptError) msg = card._receiptError;
       else if (off && !has) msg = "Receipts need a connection.";
       st.hidden = !msg;
@@ -145,7 +146,7 @@
   function closeReceiptSheet() { $("receiptSheet").hidden = true; receiptSheetCard = null; }
   function receiptView() {
     const c = receiptSheetCard; closeReceiptSheet();
-    if (c && c._receipt && c._receipt.url) openReceiptViewer(null, c._receipt.url);
+    if (c && c._receipt && c._receipt.url) openReceiptViewer(null, c._receipt.url, c._receipt.blob);
   }
   function receiptReplace() {
     const c = receiptSheetCard; closeReceiptSheet();
@@ -167,13 +168,13 @@
     card._receiptBusy = true;
     card._receiptError = "";
     refreshCardReceipt_(card);
-    compressReceiptImage(file).then(blob => {
+    prepareReceiptBlob_(file).then(blob => {
       card._receiptBusy = false;
       attachCardReceiptBlob(card, blob);
       refreshCardReceipt_(card);
     }).catch(err => {
       card._receiptBusy = false;
-      card._receiptError = err && err.message ? err.message : "Couldn't read that image.";
+      card._receiptError = err && err.message ? err.message : "Couldn't read that file.";
       refreshCardReceipt_(card);
     });
   }
@@ -189,7 +190,7 @@
     const used = !!load(K.ocrUsed, false);
     $("ocrPromptTime").textContent = used
       ? "Scanning can take up to 30 seconds on some phones. You can stop it and enter the details manually."
-      : "First scan downloads the OCR engine (~36 MB) and can take up to 30 seconds. Later scans are faster.";
+      : "First scan downloads the on-device reader (up to ~40 MB) and can take up to 30 seconds. Later scans are faster.";
     $("ocrPrompt").hidden = false;
     setTimeout(() => { try { $("ocrPromptScan").focus(); } catch (e) {} }, 40);
   }
@@ -587,13 +588,13 @@
     card._receiptError = "";
     card._scanStatus = "";
     refreshCardReceipt_(card);
-    compressReceiptImage(file).then(blob => {
+    prepareReceiptBlob_(file).then(blob => {
       if (card._scanSeq !== seq) return null;
       attachCardReceiptBlob(card, blob);
       card._receiptBusy = false;
-      card._scanStatus = "Preparing OCR engine…";
+      card._scanStatus = isPdfBlob_(blob) ? "Reading PDF…" : "Preparing OCR engine…";
       refreshCardReceipt_(card);
-      return runReceiptOcr(blob, (pct, status) => {
+      return scanReceiptBlob_(blob, (pct, status) => {
         if (card._scanSeq !== seq) return;
         if (status) { card._scanStatus = status; refreshCardReceipt_(card); }
       });
@@ -653,7 +654,7 @@
         <input type="hidden" class="f-method" value="">
       </div>
       <input type="file" accept="image/*" capture="environment" class="f-receipt-scan" hidden>
-      <input type="file" accept="image/*" class="f-receipt-gallery" hidden>`;
+      <input type="file" accept="image/*,application/pdf" class="f-receipt-gallery" hidden>`;
 
     const dateInp = card.querySelector(".f-date");
     const dateTxt = card.querySelector(".dc-text");
@@ -939,13 +940,13 @@
       scanned: !!x.d.scanned
     }));
 
-    // Receipts are online-only: upload the compressed photo first, then queue the entry with its Drive id.
+    // Receipts are online-only: upload the compressed photo or PDF first, then queue the entry with its Drive id.
     const withPhotos = targets.map((x, i) => ({ x: x, e: entries[i] })).filter(o => o.x.d.receipt);
     if (withPhotos.length) {
       if (offline()) {
         showPage(rows.indexOf(withPhotos[0].x));
         window.scrollTo(0, 0);
-        logMsg("Receipt upload needs a connection. Reconnect, or remove the photo to save offline.", "err");
+        logMsg("Receipt upload needs a connection. Reconnect, or remove the receipt to save offline.", "err");
         return;
       }
       if (saveLock) return;
@@ -953,12 +954,12 @@
       saveLock = true;
       b.disabled = true;
       b.textContent = withPhotos.length > 1 ? "Uploading receipts…" : "Uploading receipt…";
-      logMsg("Uploading receipt photo" + (withPhotos.length > 1 ? "s" : "") + " to your Google Drive…", "");
+      logMsg("Uploading receipt" + (withPhotos.length > 1 ? "s" : "") + " to your Google Drive…", "");
       const uploaded = [];
       try {
         for (let k = 0; k < withPhotos.length; k++) {
           const o = withPhotos[k];
-          const fname = receiptFileName(o.e.date, o.e.amount, o.e.expenseItem, o.e.id);
+          const fname = receiptFileName(o.e.date, o.e.amount, o.e.expenseItem, o.e.id, o.x.d.receipt.blob);
           const fileId = await driveUploadReceipt_(o.x.d.receipt.blob, fname, o.e.id);
           uploaded.push(fileId);
           o.e.receiptFileId = fileId;
@@ -977,7 +978,7 @@
         const failed = withPhotos[Math.min(uploaded.length, withPhotos.length - 1)].x;
         showPage(rows.indexOf(failed));
         window.scrollTo(0, 0);
-        logMsg("Couldn't upload the receipt: " + (err && err.message ? err.message : friendlyError(err)) + " Nothing was saved. Try again or remove the photo.", "err");
+        logMsg("Couldn't upload the receipt: " + (err && err.message ? err.message : friendlyError(err)) + " Nothing was saved. Try again or remove the receipt.", "err");
         return;
       }
     }

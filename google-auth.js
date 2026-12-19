@@ -376,7 +376,7 @@
     return receiptsFolderId;
   }
 
-  // Uploads a compressed receipt JPEG to the receipts folder and returns its Drive file id.
+  // Uploads a receipt file (compressed JPEG or original PDF) to the receipts folder and returns its Drive file id.
   async function driveUploadReceipt_(blob, filename, entryId) {
     const folderId = await driveEnsureReceiptFolder_();
     const meta = await googleRequest(`${DRIVE_API}/files?fields=id,name`, {
@@ -391,7 +391,7 @@
     return meta.id;
   }
 
-  // Fetches a receipt image with the user's OAuth token (used for previews/viewer).
+  // Fetches a receipt file (image or PDF) with the user's OAuth token (used for previews/viewer).
   async function driveGetReceiptBlob_(fileId) {
     if (!fileId) throw new ApiError("No receipt attached.", "not_found");
     let token;
@@ -401,8 +401,8 @@
       res = await fetch(`${DRIVE_API}/files/${encodeURIComponent(fileId)}?alt=media`, { headers: { Authorization: "Bearer " + token } });
     } catch (e) { throw new ApiError("Network error", "network"); }
     if (res.status === 401) { gAuth.clear(); throw new ApiError("Google sign-in expired.", "reauth", 401); }
-    if (res.status === 404) throw new ApiError("Receipt image not found in Drive.", "not_found", 404);
-    if (!res.ok) throw new ApiError("Couldn't load the receipt image.", "server", res.status);
+    if (res.status === 404) throw new ApiError("Receipt not found in Drive.", "not_found", 404);
+    if (!res.ok) throw new ApiError("Couldn't load the receipt.", "server", res.status);
     return await res.blob();
   }
 

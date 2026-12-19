@@ -1,6 +1,6 @@
 // Budget Quest service worker: opens instantly and works offline.
 // Bump VERSION whenever you change any file in SHELL so phones pick up the update.
-const VERSION = "bq-v1.34.5";
+const VERSION = "bq-v1.35.0";
 const SHELL = [
   "./",
   "index.html",
@@ -14,6 +14,7 @@ const SHELL = [
   "items.js",
   "log-form.js",
   "receipt.js",
+  "pdf-receipt.js",
   "sync.js",
   "dashboard.js",
   "hints.js",

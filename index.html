@@ -376,7 +376,7 @@
         <div class="f"><label for="e-method">Payment Method</label><select id="e-method"></select></div>
         <div class="f receipt-field" id="e-receiptField" hidden>
           <label>Receipt</label>
-          <input type="file" id="e-receiptInput" accept="image/*" hidden>
+          <input type="file" id="e-receiptInput" accept="image/*,application/pdf" hidden>
           <div class="receipt-empty" id="e-receiptEmpty">
             <button type="button" class="btn soft block" id="e-receiptGalleryBtn">🧾 Add receipt</button>
           </div>
@@ -403,12 +403,12 @@
     <div class="modal" id="ocrPrompt" hidden role="dialog" aria-modal="true" aria-labelledby="ocrPromptTitle">
       <div class="modal-box ocr-prompt-box">
         <h3 id="ocrPromptTitle">Scan receipt with OCR?</h3>
-        <p>Budget Quest will read the receipt on this device and try to fill in the amount, date and shop. You can check and edit everything before saving.</p>
-        <p class="ocr-prompt-privacy">🔒 The photo stays private — it only goes to your Google Drive, never to a server.</p>
-        <p class="muted small" id="ocrPromptTime">First scan downloads the OCR engine (~36 MB) and can take up to 30 seconds. Later scans are faster.</p>
+        <p>Choose a receipt photo or a PDF. Budget Quest will read it on this device and try to fill in the amount, date, shop and payment method. You can check and edit everything before saving.</p>
+        <p class="ocr-prompt-privacy">🔒 The receipt stays private — a photo or PDF only goes to your Google Drive, never to a server.</p>
+        <p class="muted small" id="ocrPromptTime">First scan downloads the on-device reader (up to ~40 MB) and can take up to 30 seconds. Later scans are faster.</p>
         <div class="modal-actions">
           <button id="ocrPromptScan" type="button" class="btn primary">Scan now</button>
-          <button id="ocrPromptAttach" type="button" class="btn soft">Add photo (no scan)</button>
+          <button id="ocrPromptAttach" type="button" class="btn soft">Add file (no scan)</button>
         </div>
         <button id="ocrPromptCancel" type="button" class="link-btn ocr-prompt-cancel">Cancel</button>
       </div>
@@ -574,6 +574,7 @@
   <script src="items.js"></script>
   <script src="log-form.js"></script>
   <script src="receipt.js"></script>
+  <script src="pdf-receipt.js"></script>
   <script src="sync.js"></script>
   <script src="dashboard.js"></script>
   <script src="hints.js"></script>

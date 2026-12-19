@@ -37,7 +37,7 @@
 
   // ======================= edit / delete =======================
   let editing = null, delArmed = false;
-  let editReceipt = null; // { currentId, blob, url, previewUrl, removed, loading, preparing, error, seq }
+  let editReceipt = null; // { currentId, blob, url, previewUrl, previewBlob, previewImg, removed, loading, preparing, error, seq }
   const viewerReceipt = { url: "", seq: 0 };
 
   function renderEditReceipt() {
@@ -48,19 +48,20 @@
     field.hidden = false;
     const er = editReceipt;
     const has = !!(er.blob || (er.currentId && !er.removed));
-    const src = er.blob ? er.url : (!er.removed && er.currentId ? er.previewUrl : "");
+    const src = er.previewImg || "";
     $("e-receiptEmpty").hidden = has;
     $("e-receiptPreview").hidden = !has;
     const img = $("e-receiptImg");
     if (has && src) { img.src = src; img.hidden = false; } else { img.removeAttribute("src"); img.hidden = true; }
-    $("e-receiptView").hidden = !src;
+    const canView = has && (!!er.blob || !!er.previewBlob || !!(er.currentId && !er.removed));
+    $("e-receiptView").hidden = !canView;
     $("e-receiptGalleryBtn2").hidden = !has;
     $("e-receiptRemove").hidden = !has;
     $("e-receiptGalleryBtn").disabled = offline();
     $("e-receiptGalleryBtn2").disabled = offline();
     let note = "";
     if (offline()) note = "Receipts need a connection.";
-    else if (er.preparing) note = "Preparing photo…";
+    else if (er.preparing) note = "Preparing receipt…";
     else if (er.loading) note = "Loading receipt…";
     else if (er.error) note = er.error;
     const n = $("e-receiptNote");
@@ -69,22 +70,37 @@
 
   function loadEditReceiptPreview(id) {
     if (!editReceipt || !id || editReceipt.currentId !== id) { renderEditReceipt(); return; }
-    const seq = ++editReceipt.seq;
-    if (offline()) { editReceipt.loading = false; renderEditReceipt(); return; }
-    editReceipt.loading = true;
-    editReceipt.error = "";
+    const er = editReceipt;
+    const seq = ++er.seq;
+    if (offline()) { er.loading = false; renderEditReceipt(); return; }
+    er.loading = true;
+    er.error = "";
     renderEditReceipt();
     driveGetReceiptBlob_(id).then(blob => {
-      if (!editReceipt || editReceipt.seq !== seq) return;
-      if (editReceipt.previewUrl) URL.revokeObjectURL(editReceipt.previewUrl);
-      editReceipt.previewUrl = URL.createObjectURL(blob);
-      editReceipt.loading = false;
-      renderEditReceipt();
+      if (editReceipt !== er || er.seq !== seq) return;
+      if (er.previewUrl) { URL.revokeObjectURL(er.previewUrl); er.previewUrl = ""; }
+      er.previewBlob = blob;
+      return isPdfBlobAsync_(blob).then(isPdf => {
+        if (editReceipt !== er || er.seq !== seq) return;
+        if (!isPdf) {
+          er.previewUrl = URL.createObjectURL(blob);
+          er.previewImg = er.previewUrl;
+          er.loading = false;
+          renderEditReceipt();
+          return;
+        }
+        return pdfFirstPageDataUrl_(blob, 900, 0.8).then(src => {
+          if (editReceipt !== er || er.seq !== seq) return;
+          er.previewImg = src;
+          er.loading = false;
+          renderEditReceipt();
+        });
+      });
     }).catch(err => {
-      if (!editReceipt || editReceipt.seq !== seq) return;
-      editReceipt.loading = false;
+      if (editReceipt !== er || er.seq !== seq) return;
+      er.loading = false;
       if (handleAuth(err)) showReauth();
-      editReceipt.error = (err && err.message) || "Couldn't load receipt preview.";
+      er.error = (err && err.message) || "Couldn't load receipt preview.";
       renderEditReceipt();
     });
   }
@@ -92,46 +108,84 @@
   function setEditReceiptFile(file) {
     if (!file || !editReceipt || !receiptMode()) return;
     if (offline()) { editReceipt.error = "Receipts need a connection."; renderEditReceipt(); return; }
-    editReceipt.preparing = true;
-    editReceipt.error = "";
+    const er = editReceipt;
+    er.preparing = true;
+    er.error = "";
+    const seq = ++er.seq;
     renderEditReceipt();
-    compressReceiptImage(file).then(blob => {
-      if (!editReceipt) return;
-      if (editReceipt.blob && editReceipt.url) URL.revokeObjectURL(editReceipt.url);
-      if (editReceipt.previewUrl) { URL.revokeObjectURL(editReceipt.previewUrl); editReceipt.previewUrl = ""; }
-      editReceipt.blob = blob;
-      editReceipt.url = URL.createObjectURL(blob);
-      editReceipt.removed = false;
-      editReceipt.preparing = false;
-      editReceipt.loading = false;
-      editReceipt.error = "";
-      editReceipt.seq++;
-      renderEditReceipt();
+    prepareReceiptBlob_(file).then(blob => {
+      if (editReceipt !== er || er.seq !== seq) return;
+      return isPdfBlobAsync_(blob).then(isPdf => {
+        if (editReceipt !== er || er.seq !== seq) return;
+        if (er.blob && er.url) URL.revokeObjectURL(er.url);
+        if (er.previewUrl) { URL.revokeObjectURL(er.previewUrl); er.previewUrl = ""; }
+        er.blob = blob;
+        er.url = URL.createObjectURL(blob);
+        er.previewBlob = null;
+        er.removed = false;
+        er.error = "";
+        if (!isPdf) {
+          er.previewImg = er.url;
+          er.preparing = false;
+          er.loading = false;
+          renderEditReceipt();
+          return;
+        }
+        er.previewImg = "";
+        er.loading = true;
+        return pdfFirstPageDataUrl_(blob, 900, 0.8).then(src => {
+          if (editReceipt !== er || er.seq !== seq) return;
+          er.previewImg = src;
+          er.preparing = false;
+          er.loading = false;
+          renderEditReceipt();
+        });
+      });
     }).catch(err => {
-      if (!editReceipt) return;
-      editReceipt.preparing = false;
-      editReceipt.error = (err && err.message) || "Couldn't read that image.";
+      if (editReceipt !== er || er.seq !== seq) return;
+      er.preparing = false;
+      er.loading = false;
+      er.error = (err && err.message) || "Couldn't read that file.";
       renderEditReceipt();
     });
   }
 
-  function openReceiptViewer(fileId, localUrl) {
+  function openReceiptViewer(fileId, localUrl, localBlob) {
     const modal = $("receiptViewer"), body = $("receiptViewerBody");
     modal.hidden = false;
     const seq = ++viewerReceipt.seq;
     if (viewerReceipt.url) { URL.revokeObjectURL(viewerReceipt.url); viewerReceipt.url = ""; }
     body.innerHTML = "";
     const showImg = src => { const img = document.createElement("img"); img.src = src; img.alt = "Receipt"; body.appendChild(img); };
+    const showBlob = blob => {
+      isPdfBlobAsync_(blob).then(isPdf => {
+        if (seq !== viewerReceipt.seq || modal.hidden) return;
+        if (!isPdf) {
+          const url = URL.createObjectURL(blob);
+          viewerReceipt.url = url;
+          body.innerHTML = "";
+          showImg(url);
+          return;
+        }
+        body.innerHTML = '<div class="empty">Loading receipt…</div>';
+        return pdfFirstPageDataUrl_(blob, 1600, 0.85).then(src => {
+          if (seq !== viewerReceipt.seq || modal.hidden) return;
+          body.innerHTML = "";
+          showImg(src);
+        });
+      }).catch(err => {
+        if (seq !== viewerReceipt.seq || modal.hidden) return;
+        body.innerHTML = '<div class="empty">' + esc((err && err.message) || "Couldn't preview that PDF.") + "</div>";
+      });
+    };
+    if (localBlob) { showBlob(localBlob); return; }
     if (localUrl) { showImg(localUrl); return; }
     if (!receiptMode()) { body.innerHTML = '<div class="empty">Receipts are available in Google mode.</div>'; return; }
     if (offline()) { body.innerHTML = '<div class="empty">📴 Viewing a receipt needs a connection.</div>'; return; }
     body.innerHTML = '<div class="empty">Loading receipt…</div>';
     driveGetReceiptBlob_(fileId).then(blob => {
       if (seq !== viewerReceipt.seq || modal.hidden) return;
-      const url = URL.createObjectURL(blob);
-      viewerReceipt.url = url;
-      body.innerHTML = "";
-      showImg(url);
+      showBlob(blob);
     }).catch(err => {
       if (seq !== viewerReceipt.seq) return;
       if (handleAuth(err)) showReauth();
@@ -210,7 +264,7 @@
       if (editReceipt.url) URL.revokeObjectURL(editReceipt.url);
       if (editReceipt.previewUrl) URL.revokeObjectURL(editReceipt.previewUrl);
     }
-    editReceipt = receiptMode() ? { currentId: r.receipt || "", blob: null, url: "", previewUrl: "", removed: false, loading: false, preparing: false, error: "", seq: 0 } : null;
+    editReceipt = receiptMode() ? { currentId: r.receipt || "", blob: null, url: "", previewUrl: "", previewBlob: null, previewImg: "", removed: false, loading: false, preparing: false, error: "", seq: 0 } : null;
     renderEditReceipt();
     if (editReceipt && r.receipt) loadEditReceiptPreview(r.receipt);
     editMsg("");
@@ -282,14 +336,14 @@
       editMsg("Please fill in the date, category, item and a positive amount.");
       return;
     }
-    if (er && er.preparing) { editMsg("Please wait for the photo to finish preparing."); return; }
+    if (er && er.preparing) { editMsg("Please wait for the receipt to finish preparing."); return; }
     let newReceiptId = undefined;
     if (er && er.blob) {
       if (offline()) { editMsg("Receipt upload needs a connection."); return; }
       if ($("saveEditBtn").disabled) return;
       editBusy(true);
       editMsg("Uploading receipt…");
-      const fname = receiptFileName(updated.date, updated.amount, updated.expenseItem, target.id || ("row" + target.row));
+      const fname = receiptFileName(updated.date, updated.amount, updated.expenseItem, target.id || ("row" + target.row), er.blob);
       try {
         newReceiptId = await driveUploadReceipt_(er.blob, fname, target.id || ("row" + target.row));
       } catch (e) {

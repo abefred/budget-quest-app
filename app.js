@@ -357,7 +357,7 @@
     const pickEditReceipt = which => {
       if (!editReceipt) return;
       if (offline()) { editReceipt.error = "Receipts need a connection."; renderEditReceipt(); return; }
-      const inp = $("e-receiptInput"); // no capture attribute: the phone offers camera, photo library and files in one sheet
+      const inp = $("e-receiptInput"); // no capture attribute: the phone offers camera, photo library and PDF files in one sheet
       inp.value = "";
       inp.click();
     };
@@ -372,15 +372,15 @@
       if (!editReceipt) return;
       if (editReceipt.blob && editReceipt.url) URL.revokeObjectURL(editReceipt.url);
       if (editReceipt.previewUrl) URL.revokeObjectURL(editReceipt.previewUrl);
-      editReceipt.blob = null; editReceipt.url = ""; editReceipt.previewUrl = "";
+      editReceipt.blob = null; editReceipt.url = ""; editReceipt.previewUrl = ""; editReceipt.previewBlob = null; editReceipt.previewImg = "";
       editReceipt.removed = true; editReceipt.loading = false; editReceipt.preparing = false; editReceipt.error = "";
       editReceipt.seq++;
       renderEditReceipt();
     });
     $("e-receiptView").addEventListener("click", () => {
       if (!editReceipt) return;
-      if (editReceipt.blob) openReceiptViewer(null, editReceipt.url);
-      else if (editReceipt.previewUrl) openReceiptViewer(null, editReceipt.previewUrl);
+      if (editReceipt.blob) openReceiptViewer(null, editReceipt.url, editReceipt.blob);
+      else if (editReceipt.previewBlob) openReceiptViewer(null, editReceipt.previewUrl, editReceipt.previewBlob);
       else if (editReceipt.currentId) openReceiptViewer(editReceipt.currentId);
     });
     $("receiptViewerClose").addEventListener("click", closeReceiptViewer);
