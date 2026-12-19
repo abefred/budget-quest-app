@@ -349,6 +349,9 @@ html.reorder-drag body { cursor: grabbing; }
 .bill-meta { font-size: 12px; color: var(--muted); margin-top: 2px; }
 .bill-amt { font-weight: 700; white-space: nowrap; }
 .bill-overdue .bill-name { color: var(--danger); }
+.bill-mark { display: inline-block; margin-left: 4px; }
+.bill-late .bill-meta { color: #b45309; }
+.bill-pending .bill-name, .bill-pending .bill-amt { opacity: 0.75; }
 .chest { margin-top: 10px; padding: 10px 12px; border-radius: 8px; font-size: 13px; background: var(--warn-soft); color: var(--warn-soft-text); }
 .chest.got { background: var(--ok-soft); color: var(--ok-soft-text); }
 .plan-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; text-align: center; }

@@ -273,7 +273,7 @@
     { id: "streak7",     icon: "🔥", name: "7-Day Streak",      desc: "Log 7 days in a row" },
     { id: "streak30",    icon: "🏆", name: "30-Day Streak",     desc: "Log 30 days in a row" },
     { id: "same_day_10", icon: "⚡", name: "Same-Day Logger",   desc: "Log 10 expenses on the day they happen" },
-    { id: "responsible", icon: "🛡️", name: "Responsible Adult", desc: "Log every monthly bill in one month" }
+    { id: "responsible", icon: "🗓️", name: "Responsible Adult", desc: "Log every monthly bill in one month" }
   ];
 
   // Starter Settings for a NEW Google sheet. Generic on purpose: no personal data lives in this public file.
@@ -3228,10 +3228,10 @@
     "Housing": "🏠",
     "Utilities": "💡",
     "Credit Cards": "💳",
-    "Property Tax": "🧾",
-    "Vehicle": "🔧",
-    "Lifestyle": "🛍️",
-    "Bills & Utilities": "🧾",
+    "Property Tax": "🏛️",
+    "Vehicle": "🛞",
+    "Lifestyle": "✨",
+    "Bills & Utilities": "🔌",
     "Groceries": "🛒",
     "Shopping": "🛍️",
     "Entertainment": "🎬",
@@ -3240,15 +3240,31 @@
     "Insurance": "🛡️",
     "Subscriptions": "📱",
     "Personal Care": "💇",
-    "Gifts & Donations": "🎁",
+    "Gifts & Donations": "🎀",
     "Savings & Investments": "💰",
     "Misc": "📦",
     "Miscellaneous": "📦",
     "Other": "📦",
-    "Health": "💪",
+    "Health": "🩺",
     "Transfers": "🔁",
     "Income": "💵"
   };
+
+  // Each bill gets its own emoji from its name (falls back to its category icon); status is shown separately.
+  const BILL_EMOJI = [
+    [/road.?tax|roadtax/i, "🚗"],
+    [/assessment|quit.?rent|cukai|property tax|\btax\b/i, "🏛️"], // before rent/car so "Quit Rent" and "Road Tax" resolve as intended
+    [/\brent\b|mortgage|housing|sewa/i, "🏠"], [/loan|financing|pinjaman|ptptn|hire.?purchase/i, "🏦"],
+    [/credit.?card|visa|mastercard|amex/i, "💳"], [/phone|mobile|postpaid|prepaid|internet|wifi|broadband|unifi|maxis|celcom|\bdigi\b|umobile/i, "📱"],
+    [/electric|tnb|sesb|power/i, "💡"], [/water|air selangor|syabas/i, "💧"], [/insurance|takaful|prudential|\baia\b|allianz/i, "🛡️"],
+    [/road.?tax|roadtax|\bcar\b|vehicle|toll|touch.?n.?go|parking|petrol/i, "🚗"],
+    [/netflix|astro|disney|spotify|youtube|stream|subscription/i, "📺"], [/gym|fitness|yoga/i, "💪"],
+    [/school|tuition|fees|education|college|\buni\b/i, "🎓"], [/maid|helper|nanny|childcare/i, "🧹"]
+  ];
+  function billEmoji(item, category) {
+    const hit = BILL_EMOJI.find(x => x[0].test(String(item || "")));
+    return hit ? hit[1] : catIcon(category);
+  }
 
   function catIcon(name) {
     const n = String(name || "").trim();
@@ -5807,7 +5823,7 @@
     const billsBar = $("billsBar"), billsEmpty = $("billsEmpty"), chest = $("chestNote");
     const unsetHtml = (b.unset || []).map(i => `
           <div class="bill-row">
-            <div><div class="bill-name">⬜ ${esc(maskNo(i.item))}</div><div class="bill-meta">${esc(i.category)} · not tracked yet</div></div>
+            <div><div class="bill-name">${billEmoji(i.item, i.category)} ${esc(maskNo(i.item))}</div><div class="bill-meta">${esc(i.category)} · not tracked yet</div></div>
             <button type="button" class="btn small" data-setbill="1">Set amount</button>
           </div>`).join("");
     if (!b.total) {
@@ -5826,16 +5842,20 @@
       fill.style.width = (b.cleared / b.total) * 100 + "%";
       fill.className = "bar-fill bill-fill" + (b.cleared === b.total ? " done" : "");
 
-      const icon = { paid: "✅", late: "🕒", overdue: "🔴", "due-soon": "🟡", pending: "⬜" };
+      // Status sits on the right with a distinct shape (not just a colour); the bill's own emoji leads the row.
+      const mark = {
+        paid: ["✅", "Logged"], late: ["✅", "Logged late"], overdue: ["⚠️", "Overdue"],
+        "due-soon": ["⏳", "Due soon"], pending: ["▫️", "Not logged yet"]
+      };
       $("billsList").innerHTML = b.items.map(i => {
         let meta = i.category + (i.dueDay ? " · due " + i.dueDay + "th" : "");
         if (i.status === "late") meta += " · logged late";
         if (i.status === "overdue") meta += " · overdue";
         if (i.status === "due-soon") meta += " · due soon";
         return `
-          <div class="bill-row ${i.status === "overdue" ? "bill-overdue" : ""}">
-            <div><div class="bill-name">${icon[i.status]} ${esc(maskNo(i.item))}</div><div class="bill-meta">${esc(meta)}</div></div>
-            <div class="bill-amt">${i.paid > 0 ? rm(i.paid) : "~" + rm(i.budget)}</div>
+          <div class="bill-row bill-${i.status}">
+            <div><div class="bill-name">${billEmoji(i.item, i.category)} ${esc(maskNo(i.item))}</div><div class="bill-meta">${esc(meta)}</div></div>
+            <div class="bill-amt">${i.paid > 0 ? rmv(i.paid) : "~" + rmv(i.budget)} <span class="bill-mark" role="img" aria-label="${mark[i.status][1]}" title="${mark[i.status][1]}">${mark[i.status][0]}</span></div>
           </div>`;
       }).join("") + unsetHtml;
 
