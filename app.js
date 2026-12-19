@@ -142,6 +142,7 @@
 
       const mchip = e.target.closest(".chip[data-m]");
       if (mchip) {
+        card._methodTouched = true;
         setMethod(card, mchip.dataset.m);
         card.querySelector(".f-chips").classList.remove("field-missing");
         card.classList.remove("invalid");

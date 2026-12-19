@@ -265,6 +265,149 @@
     return p;
   }
 
+  // PP-OCR's Chinese dictionary has no space token, so words and numbers often come back glued:
+  // "RM30.70", "Date19/12/202615:01:56", "CardNo". Restore the boundaries the parser relies on.
+  function tidyOcrLine(line) {
+    return String(line || "")
+      .replace(/[|]/g, " ")
+      .replace(/([A-Za-z])(\d)/g, "$1 $2")
+      .replace(/(\d)([A-Za-z])/g, "$1 $2")
+      .replace(/(\d{1,2}[\/\-.]\d{1,2}[\/\-.]\d{2,4})(\d{1,2}:\d{2})/g, "$1 $2")
+      .replace(/\s+/g, " ")
+      .trim();
+  }
+
+  // Recognises the payment clue printed on a receipt (card terminal lines, e-wallet names, cash tendered).
+  // Returns a small hint; matching it to the user's configured payment method names happens in
+  // matchReceiptPaymentMethod, because those names are free text set in Bills & items.
+  function detectReceiptPayment(lines) {
+    const up = (lines || []).map(l => String(l || "").toUpperCase());
+    const all = up.join("\n");
+    const cardEvidence = all.search(/\bCARD\s*\(|\(\s*(?:VISA|MASTER\s*CARD|MASTERCARD|AMEX|AMERICAN\s*EXPRESS|UNIONPAY|JCB|DINERS|DEBIT|CREDIT)\s*\)|\b(?:CREDIT|DEBIT)\s*CARD\b|\bCARD\s*(?:TYPE|NO|NUM|NUMBER|PAN|#)\b|\b(?:APP(?:LICATION)?\s*CODE|TRACE\s*(?:NO|NUM|NUMBER)|TERMINAL\s*ID|AUTH(?:ORISATION|ORIZATION)?\s*(?:CODE|NO)|POS\s*REF(?:ERENCE)?\s*ID)\b/) !== -1;
+    const brandMatch = all.match(/\b(VISA|MASTER\s*CARD|MASTERCARD|AMEX|AMERICAN\s*EXPRESS|UNIONPAY|JCB|DINERS)\b/);
+    if (cardEvidence || brandMatch) {
+      let brand = "";
+      if (brandMatch) {
+        const b = brandMatch[1].replace(/\s+/g, "");
+        brand = b === "MASTERCARD" ? "mastercard" : (b === "AMEX" || b === "AMERICANEXPRESS") ? "amex" : b.toLowerCase();
+      }
+      let last4 = "", prefix = "";
+      const cardNoRe = /\bCARD\s*(?:(?:NO|NUM|NUMBER|PAN)\b|#)\s*[:#-]?\s*([0-9X*•][0-9X*•\s-]{3,})/;
+      for (const line of up) {
+        const m = line.match(cardNoRe);
+        if (m) {
+          const raw = m[1].trim();
+          const digits = raw.replace(/\D/g, "");
+          const maskedChars = /[X*•]/.test(raw);
+          const tailZeros = (digits.match(/0+$/) || [""])[0].length;
+          if (digits.length >= 4) {
+            if (!maskedChars && tailZeros >= 4) {
+              // Masked/truncated card number ("4599140000000"): keep the visible BIN, not the zero padding.
+              prefix = digits.replace(/0+$/, "").slice(0, 6);
+            } else {
+              last4 = digits.slice(-4);
+            }
+          }
+          break;
+        }
+      }
+      // Some Malaysian terminals print the card's trailing digits in a separate "App Code" line
+      // (e.g. Card No 4599140000000 + App Code 727 for a card ending 0727).
+      const appCodeMatch = all.match(/\bAPP(?:\s*CODE|CODE)?\s*[:#-]?\s*(\d{2,6})\b/);
+      const credit = /\bCREDIT\b/.test(all);
+      const debit = /\bDEBIT\b/.test(all);
+      return {
+        kind: "card", brand: brand, last4: last4, prefix: prefix,
+        appCode: appCodeMatch ? appCodeMatch[1] : "",
+        credit: credit, debit: debit
+      };
+    }
+    const wallets = [
+      [/TOUCH\s*'?\s*N\s*GO|\bTNG\b/, "tng"],
+      [/GRAB\s*PAY/, "grabpay"],
+      [/\bBOOST\b/, "boost"],
+      [/SHOPEE\s*PAY/, "shopeepay"],
+      [/APPLE\s*PAY/, "apple pay"],
+      [/GOOGLE\s*PAY/, "google pay"],
+      [/SAMSUNG\s*PAY/, "samsung pay"],
+      [/ALIPAY/, "alipay"],
+      [/WECHAT\s*PAY/, "wechat pay"],
+      [/\bBIGPAY\b/, "bigpay"],
+      [/\bLAZADA\s*WALLET\b/, "lazada wallet"]
+    ];
+    for (const w of wallets) {
+      if (w[0].test(all)) return { kind: "wallet", brand: w[1] };
+    }
+    if (/\b(?:FPX|DUITNOW|ONLINE\s*BANKING|BANK\s*TRANSFER|IBG|INSTANT\s*TRANSFER|MAYBANK2U|CIMB\s*CLICKS|RHB\s*NOW)\b/.test(all)) {
+      return { kind: "online" };
+    }
+    const cash = up.some(line => {
+      if (!/\bCASH\b/.test(line) || /\bCASH\s*(?:RECEIPT|BILL|INVOICE|SALE|IER)\b/.test(line)) return false;
+      return /\d/.test(line) || /\b(?:PAID|PAYMENT|TENDER|TENDERED|CHANGE)\b/.test(line) || /^\s*CASH\s*$/.test(line);
+    });
+    if (cash) return { kind: "cash" };
+    return null;
+  }
+
+  // Maps a receipt payment hint onto the user's configured payment method names.
+  function matchReceiptPaymentMethod(hint, methods) {
+    const list = (methods || []).map(m => String(m || "").trim()).filter(Boolean);
+    if (!hint || !list.length) return "";
+    const low = m => m.toLowerCase();
+    if (hint.kind === "card") {
+      const cards = list.filter(m => /card|credit|debit|visa|master\s*card|mastercard|amex|american\s*express|unionpay|jcb|diners/.test(low(m)));
+      if (!cards.length) return "";
+      if (hint.last4) {
+        const byLast4 = cards.find(m => low(m).indexOf(hint.last4) !== -1);
+        if (byLast4) return byLast4;
+      }
+      if (hint.appCode) {
+        const ac = String(hint.appCode);
+        const byAppCode = cards.find(m => (low(m).match(/\d+/g) || []).some(g => g === ac || g.endsWith(ac) || (g.length >= 3 && ac.endsWith(g))));
+        if (byAppCode) return byAppCode;
+      }
+      if (hint.prefix) {
+        const byPrefix = cards.find(m => low(m).indexOf(hint.prefix) !== -1);
+        if (byPrefix) return byPrefix;
+      }
+      if (hint.brand) {
+        const b = hint.brand.replace(/\s+/g, "");
+        const byBrand = cards.find(m => low(m).replace(/\s+/g, "").indexOf(b) !== -1);
+        if (byBrand) return byBrand;
+      }
+      if (hint.debit && !hint.credit) {
+        const d = cards.find(m => /debit/.test(low(m)));
+        if (d) return d;
+      }
+      if (hint.credit) {
+        const c = cards.find(m => /credit/.test(low(m)));
+        if (c) return c;
+      }
+      return cards.find(m => /credit/.test(low(m))) || cards.find(m => /debit/.test(low(m))) || cards[0];
+    }
+    if (hint.kind === "wallet") {
+      const alias = {
+        tng: /tng|touch\s*'?\s*n\s*go/,
+        grabpay: /grab/,
+        boost: /boost/,
+        shopeepay: /shopee/,
+        "apple pay": /apple/,
+        "google pay": /google/,
+        "samsung pay": /samsung/,
+        alipay: /alipay/,
+        "wechat pay": /wechat|weixin/,
+        bigpay: /bigpay/,
+        "lazada wallet": /lazada/
+      };
+      const re = alias[hint.brand];
+      if (re) { const m = list.find(x => re.test(low(x))); if (m) return m; }
+      return list.find(x => /wallet|tng|grab|boost|shopee|apple\s*pay|google\s*pay|alipay|wechat/i.test(low(x))) || "";
+    }
+    if (hint.kind === "online") return list.find(x => /online|bank|fpx|duitnow|transfer|giro/i.test(low(x))) || "";
+    if (hint.kind === "cash") return list.find(x => /cash|tunai/i.test(low(x))) || "";
+    return "";
+  }
+
   // Parses OCR text into the Log fields. Pure + deterministic so it can be unit tested.
   function parseMoneyToken(tok) {
     let s = String(tok || "").replace(/\s/g, "").replace(/^(RM|MYR|RH|RN)/i, "");
@@ -279,7 +422,7 @@
 
   function parseReceiptText(text, todayStr, confs) {
     const raw = String(text || "");
-    const lines = raw.split(/\r?\n/).map(l => l.replace(/[|]/g, " ").replace(/\s+/g, " ").trim()).filter(Boolean);
+    const lines = raw.split(/\r?\n/).map(tidyOcrLine).filter(Boolean);
     // Tolerant of OCR noise: RH/RN for RM, O for 0, spaced decimals ("30. 70"), commas as decimals.
     // "(?:^|[^A-Za-z0-9])" instead of a lookbehind, which Safari before 16.4 cannot parse (it would stop the whole app loading).
     const moneyRe = /(?:^|[^A-Za-z0-9])(?:RM|MYR|RH|RN)?\s*(?=[0-9OolISB.,]*\d)((?:[0-9OolISB]{1,3}(?:,[0-9OolISB]{3})+|[0-9OolISB]{1,6})\s*[.,]\s*[0-9OolISB]{2})(?![\w/]|\.\d)/gi;
@@ -368,23 +511,32 @@
     const date = (goodDates.length ? goodDates[0] : dateCands[0]) ? (goodDates[0] || dateCands[0]).iso : "";
 
     // Merchant: first plausible text line near the top.
-    const skipMerchant = /(tax\s*invoice|invoice|receipt|resit|nota|bill|thank\s*you|welcome|cashier|server|table|order|date|time|tel|phone|fax|address|http|www\.|@|gst|sst|reg\.?\s*no|^\W*no\.?\s*\d|rm\s*\d|\d+[.,]\d{2}\b|\d{1,2}[\/\-.]\d{1,2}[\/\-.]\d{2,4}|total|jumlah|subtotal|cash|change)/i;
+    const skipMerchant = /(tax\s*invoice|invoice|inv\s*(?:no|num|number|#)|receipt|resit|nota|bill|thank\s*you|welcome|cashier|server|table|order|date|time|tel|phone|fax|address|http|www\.|@|gst|sst|reg\.?\s*no|^\W*no\.?\s*\d|rm\s*\d|\d+[.,]\d{2}\b|\d{1,2}[\/\-.]\d{1,2}[\/\-.]\d{2,4}|total|jumlah|subtotal|cash|change)/i;
+    const headerWords = ["item", "items", "qty", "quantity", "price", "unit", "description", "desc", "amount", "total", "rm"];
+    const isColumnHeader = line => {
+      const words = line.toLowerCase().split(/[^a-z]+/).filter(Boolean);
+      return words.length >= 2 && words.every(w => headerWords.indexOf(w) !== -1);
+    };
     let merchant = "";
     for (let li = 0; li < lines.slice(0, 10).length; li++) {
       const line = lines[li];
       if (confs && typeof confs[li] === "number" && confs[li] < 0.8) continue;
       if (line.length < 2 || line.length > 70) continue;
-      if (skipMerchant.test(line)) continue;
-      const letters = (line.match(/[A-Za-z]/g) || []).length;
+      if (skipMerchant.test(line) || isColumnHeader(line)) continue;
+      // A company registration number often trails the merchant name ("ECO-SHOP MARKETING 200601014304").
+      let cand = line;
+      if (/\s+\d{6,}\s*$/.test(cand) && (cand.match(/[A-Za-z]/g) || []).length >= 4) cand = cand.replace(/\s+\d{6,}\s*$/, "").trim();
+      if (!cand) continue;
+      const letters = (cand.match(/[A-Za-z]/g) || []).length;
       if (letters < 2) continue;
-      if (letters / line.replace(/\s/g, "").length < 0.55) continue;
+      if (letters / cand.replace(/\s/g, "").length < 0.55) continue;
       // Keep numeric brand names such as "99 SPEED MART"; digits at the end still suggest a price/code.
-      if (/[A-Za-z][^A-Za-z]*\d/.test(line) && !/^\s*\d{1,3}\s+[A-Za-z]/.test(line)) continue;
-      const clean = line.replace(/^[^A-Za-z0-9]+|[^A-Za-z0-9).&'-]+$/g, "").trim();
+      if (/[A-Za-z][^A-Za-z]*\d/.test(cand) && !/^\s*\d{1,3}\s+[A-Za-z]/.test(cand)) continue;
+      const clean = cand.replace(/^[^A-Za-z0-9]+|[^A-Za-z0-9).&'-]+$/g, "").trim();
       if (clean.length >= 2) { merchant = clean.slice(0, 60); break; }
     }
 
-    return { amount: amount, date: date, merchant: merchant, description: merchant };
+    return { amount: amount, date: date, merchant: merchant, description: merchant, payment: detectReceiptPayment(lines) };
   }
 
   function applyParsedReceipt(card, parsed) {
@@ -412,6 +564,17 @@
       if (descEl.hidden) { descEl.hidden = false; noteBtn.hidden = true; }
       card.dataset.picked = "1";
       filled.push("description");
+    }
+    // "Paid with" is prefilled with the last-used/default method, so a receipt card line replaces it
+    // unless the user picked a method themselves on this card.
+    const methodEl = card.querySelector(".f-method");
+    if (parsed.payment && methodEl && !card._methodTouched) {
+      const matched = matchReceiptPaymentMethod(parsed.payment, (opts && opts.methods) || []);
+      if (matched && methodEl.value !== matched) {
+        setMethod(card, matched);
+        card.dataset.picked = "1";
+        filled.push("payment method");
+      }
     }
     return filled;
   }
