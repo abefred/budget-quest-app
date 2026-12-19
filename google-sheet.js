@@ -392,9 +392,10 @@
       });
     }
 
-    // Data quality: blank descriptions on larger entries (RM 100+) in the last 7 days, and items no
-    // longer in Settings this month. Small entries are fine without a note.
-    const weekStart = shiftDayStr_(todayStr, -6);
+    // Data quality: blank descriptions on larger entries (RM 100+) this week (Monday to Sunday, like the
+    // Dashboard's Week view), and items no longer in Settings this month. Small entries are fine without a note.
+    const todayDow = (new Date(Date.UTC(y, m - 1, +todayStr.slice(8, 10))).getUTCDay() + 6) % 7; // Mon = 0
+    const weekStart = shiftDayStr_(todayStr, -todayDow);
     const noDesc = rows.filter(r => r.date >= weekStart && r.date <= todayStr && (Number(r.amount) || 0) >= 100 && !String(r.description || "").trim());
     if (noDesc.length) {
       const n = noDesc.length;

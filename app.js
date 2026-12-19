@@ -764,7 +764,21 @@
     return { url: url, key: key };
   }
 
+  // Derived game/hints cached by a previous app version can carry old hint wording or rules. Drop the
+  // cached game on the first launch after an update so it is recomputed straight away (the boot refresh
+  // then fetches a fresh copy because `game` is empty).
+  function migrateAppVersion_() {
+    const KEY = "bq.appver";
+    let prev = "";
+    try { prev = localStorage.getItem(KEY) || ""; } catch (e) {}
+    if (prev === APP_VERSION || !navigator.onLine) return; // offline: keep the cached game and retry on the next launch
+    try { localStorage.removeItem(K.game); } catch (e) {}
+    game = null;
+    try { localStorage.setItem(KEY, APP_VERSION); } catch (e) {}
+  }
+
   function boot() {
+    migrateAppVersion_();
     wire();
     registerSW();
     const pair = readPairingLink();
