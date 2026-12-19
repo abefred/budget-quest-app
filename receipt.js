@@ -634,11 +634,14 @@
     // Save stays disabled until at least one entry has an amount above 0, so "Save · RM 0.00" never shows.
     if (!(sum > 0)) {
       b.disabled = true;
+      b.classList.remove("save-long");
       b.textContent = rows.length ? "Enter an amount" : "Save";
       return;
     }
+    const label = (rows.length === 1 ? "Save · " : "Save " + rows.length + " · ") + rm(sum);
     b.disabled = false;
-    b.textContent = "💾 " + (rows.length === 1 ? "Save · " : "Save " + rows.length + " · ") + rm(sum);
+    b.textContent = "💾 " + label;
+    b.classList.toggle("save-long", label.length > 14); // shrink long totals so the centred camera button leaves room
   }
 
   // After the Bills & items editor saves: bring the Log form in line with the new options without
@@ -849,6 +852,7 @@
     const b = $("saveBtn");
     saveLock = true;
     b.disabled = true;
+    b.classList.remove("save-long");
     b.textContent = "Saved ✓"; // matches the "Saved / Syncing…" toast; the pill shows the real sync state
     setTimeout(() => { saveLock = false; b.disabled = false; updateSaveLabel(); }, 900);
   }
