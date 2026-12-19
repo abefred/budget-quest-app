@@ -430,7 +430,7 @@
       suppressClickUntil = Date.now() + 400;
       if (commit) {
         if (st.moved) commitReorder_(st);
-        else openPickActionsFromHit_(st); // held still and released -> rename menu
+        else openRenameFromHit_(st); // held still and released -> rename sheet
       }
     }
   }
@@ -517,7 +517,7 @@
     document.addEventListener("contextmenu", e => {
       if (reorderState) { e.preventDefault(); return; }
       const hit = reorderHit_(e.target);
-      if (hit) { e.preventDefault(); openPickActionsFromHit_(hit); }
+      if (hit) { e.preventDefault(); openRenameFromHit_(hit); }
     }, false);
     document.addEventListener("click", e => {
       if (Date.now() < suppressClickUntil) { e.preventDefault(); e.stopPropagation(); }
@@ -529,10 +529,10 @@
     });
   }
 
-  // ---- hold-and-release action sheet + rename (items, categories, payment methods) ----
-  let pickActionTarget = null, renameState = null;
+  // ---- hold-and-release rename sheet (items, categories, payment methods) ----
+  let renameState = null;
 
-  function openPickActionsFromHit_(hit) {
+  function openRenameFromHit_(hit) {
     if (!hit || !hit.el) return;
     const kind = hit.kind === "items" ? "item" : hit.kind === "methods" ? "method" : "category";
     const name = hit.kind === "items" ? hit.el.dataset.item : hit.kind === "methods" ? hit.el.dataset.m : hit.el.dataset.cat;
@@ -546,19 +546,24 @@
       const card = hit.el.closest(".row-card");
       category = card ? card.querySelector(".f-cat").value : "";
     }
-    pickActionTarget = { kind: kind, name: name, category: category };
-    $("pickSheetTitle").textContent = name;
-    $("pickRenameBtn").innerHTML = `<span class="ci">✏️</span><span>Rename ${kind}…</span>`;
-    $("pickSheet").hidden = false;
+    openRenameModal({ kind: kind, name: name, category: category });
   }
 
-  function closePickSheet() {
-    $("pickSheet").hidden = true;
-    pickActionTarget = null;
+  // The bottom sheet has a text input, so lift it above the software keyboard (iOS keeps fixed elements
+  // under the keyboard unless offset by hand).
+  function syncRenameViewport_() {
+    const modal = $("renameModal");
+    if (!modal) return;
+    if (modal.hidden) { modal.style.paddingBottom = ""; return; }
+    const vv = window.visualViewport;
+    if (!vv) return;
+    const kb = Math.max(0, window.innerHeight - vv.height - vv.offsetTop);
+    modal.style.paddingBottom = kb > 0 ? Math.round(kb) + "px" : "";
   }
 
   function closeRenameModal() {
     $("renameModal").hidden = true;
+    $("renameModal").style.paddingBottom = "";
     renameState = null;
   }
 
@@ -567,6 +572,18 @@
     if (offline()) { toast("📴 Renaming needs a connection", { ms: 3000 }); return; }
     renameState = { target: target, snapshot: null, usage: {}, warned: false, busy: false };
     $("renameTitle").textContent = target.kind === "category" ? "Rename category" : target.kind === "item" ? "Rename item" : "Rename payment method";
+    let ctx = "";
+    if (target.kind === "item") {
+      const type = (opts && opts.types && opts.types[target.name]) || "";
+      ctx = [target.category, type].filter(Boolean).join(" · ");
+    } else if (target.kind === "category") {
+      const c = ((opts && opts.categories) || []).find(x => x.name === target.name);
+      const n = c && c.items ? c.items.length : 0;
+      ctx = "Category" + (n ? " · " + n + (n === 1 ? " item" : " items") : "");
+    } else {
+      ctx = "Payment method";
+    }
+    $("renameContext").textContent = ctx;
     $("renameInput").value = target.name;
     $("renameNote").hidden = false;
     $("renameNote").textContent = target.kind === "category"
@@ -578,6 +595,7 @@
     $("renameMsg").hidden = true; $("renameMsg").textContent = "";
     $("renameSave").disabled = false; $("renameSave").textContent = "Rename";
     $("renameModal").hidden = false;
+    syncRenameViewport_();
     setTimeout(() => { try { $("renameInput").focus(); $("renameInput").select(); } catch (e) {} }, 50);
   }
 

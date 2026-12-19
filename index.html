@@ -497,19 +497,6 @@
       </div>
     </div>
 
-    <!-- Long-press action sheet (Log pickers) -->
-    <div class="modal sheet-back" id="pickSheet" hidden>
-      <div class="sheet" role="dialog" aria-modal="true" aria-label="Item actions">
-        <div class="sheet-head">
-          <h3 id="pickSheetTitle"></h3>
-          <button type="button" class="icon-btn plain" id="pickSheetClose" aria-label="Close">✕</button>
-        </div>
-        <div class="sheet-actions">
-          <button type="button" class="sheet-cat" id="pickRenameBtn"><span class="ci">✏️</span><span>Rename…</span></button>
-        </div>
-      </div>
-    </div>
-
     <!-- Receipt actions (Log dock camera button, when a receipt is attached) -->
     <div class="modal sheet-back" id="receiptSheet" hidden>
       <div class="sheet" role="dialog" aria-modal="true" aria-label="Receipt">
@@ -557,15 +544,21 @@
       </div>
     </div>
 
-    <!-- Rename modal -->
-    <div class="modal" id="renameModal" hidden>
-      <div class="modal-box">
-        <h3 id="renameTitle">Rename</h3>
+    <!-- Hold-and-release rename sheet (Log pickers: items, categories, payment methods) -->
+    <div class="modal sheet-back" id="renameModal" hidden>
+      <div class="sheet rename-sheet" role="dialog" aria-modal="true" aria-labelledby="renameTitle">
+        <div class="sheet-head">
+          <div class="rename-head">
+            <h3 id="renameTitle">Rename</h3>
+            <div class="muted small" id="renameContext"></div>
+          </div>
+          <button type="button" class="icon-btn plain" id="renameClose" aria-label="Close">✕</button>
+        </div>
         <div class="f"><label for="renameInput">New name</label><input type="text" id="renameInput" maxlength="80" autocomplete="off" autocapitalize="words" enterkeyhint="done"></div>
-        <div class="muted small" id="renameNote" hidden></div>
+        <div class="muted small rename-note" id="renameNote" hidden></div>
         <div class="msg warn" id="renameWarn" hidden></div>
         <div class="msg err" id="renameMsg" hidden></div>
-        <div class="modal-actions">
+        <div class="modal-actions rename-actions">
           <button type="button" class="btn soft" id="renameCancel">Cancel</button>
           <button type="button" class="btn primary" id="renameSave">Rename</button>
         </div>

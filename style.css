@@ -498,6 +498,16 @@ body[data-tab="log"] .toast { bottom: calc(var(--tabh) + 120px + env(safe-area-i
 .sheet-cat:disabled { opacity: 0.5; cursor: not-allowed; }
 .sheet-actions { display: flex; flex-direction: column; gap: 8px; }
 
+/* ---------- rename sheet (Log hold-and-release) ---------- */
+.rename-sheet .sheet-head { align-items: flex-start; }
+.rename-head { min-width: 0; }
+.rename-head h3 { margin: 0; overflow-wrap: anywhere; }
+.rename-sheet .sheet-head .icon-btn { flex: none; margin-left: 10px; }
+#renameContext { margin-top: 2px; }
+.rename-sheet .f { margin-top: 12px; }
+.rename-note { margin: -4px 0 4px; }
+.rename-actions { margin-top: 12px; }
+
 /* ---------- bills & items editor ---------- */
 #view-items { padding-bottom: 110px; }
 .item-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; padding: 10px 4px; margin: 0; background: none; border: none; border-bottom: 1px solid var(--border); color: var(--text); font: inherit; text-align: left; cursor: pointer; }

@@ -210,13 +210,7 @@
       if (sheetCard) openMoreSheet(sheetCard);
       toast("↺ Category order reset", { ms: 2000 });
     });
-    $("pickSheetClose").addEventListener("click", closePickSheet);
-    $("pickSheet").addEventListener("click", e => { if (e.target.id === "pickSheet") closePickSheet(); });
-    $("pickRenameBtn").addEventListener("click", () => {
-      const target = pickActionTarget;
-      closePickSheet();
-      if (target) openRenameModal(target);
-    });
+    $("renameClose").addEventListener("click", closeRenameModal);
     $("renameCancel").addEventListener("click", closeRenameModal);
     $("renameSave").addEventListener("click", renameSave);
     $("renameInput").addEventListener("input", renameResetWarn);
@@ -225,6 +219,10 @@
       if (e.key === "Escape") closeRenameModal();
       else if (e.key === "Enter" && e.target.id === "renameInput") { e.preventDefault(); renameSave(); }
     });
+    if (window.visualViewport) {
+      window.visualViewport.addEventListener("resize", syncRenameViewport_);
+      window.visualViewport.addEventListener("scroll", syncRenameViewport_);
+    }
     $("catSheetList").addEventListener("click", e => {
       const b = e.target.closest(".sheet-cat");
       if (!b || !sheetCard) return;
