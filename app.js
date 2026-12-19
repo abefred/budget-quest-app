@@ -4327,7 +4327,8 @@
     const raw = String(text || "");
     const lines = raw.split(/\r?\n/).map(l => l.replace(/[|]/g, " ").replace(/\s+/g, " ").trim()).filter(Boolean);
     // Tolerant of OCR noise: RH/RN for RM, O for 0, spaced decimals ("30. 70"), commas as decimals.
-    const moneyRe = /(?<![A-Za-z0-9])(?:RM|MYR|RH|RN)?\s*(?=[0-9OolISB.,]*\d)((?:[0-9OolISB]{1,3}(?:,[0-9OolISB]{3})+|[0-9OolISB]{1,6})\s*[.,]\s*[0-9OolISB]{2})(?![\w/]|\.\d)/gi;
+    // "(?:^|[^A-Za-z0-9])" instead of a lookbehind, which Safari before 16.4 cannot parse (it would stop the whole app loading).
+    const moneyRe = /(?:^|[^A-Za-z0-9])(?:RM|MYR|RH|RN)?\s*(?=[0-9OolISB.,]*\d)((?:[0-9OolISB]{1,3}(?:,[0-9OolISB]{3})+|[0-9OolISB]{1,6})\s*[.,]\s*[0-9OolISB]{2})(?![\w/]|\.\d)/gi;
     const amountsIn = line => {
       const out = [];
       let m;

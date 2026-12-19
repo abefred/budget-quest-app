@@ -206,7 +206,10 @@
         <div class="card">
           <div class="card-title card-title-row">
             <span>Bills cleared · <span id="billsMonth"></span></span>
-            <button id="editBillsBtn" type="button" class="link-btn">Edit</button>
+            <div class="bills-actions">
+              <button type="button" class="link-btn privacy-toggle" data-privacy-toggle="1" aria-pressed="true">🙈 Show amounts</button>
+              <button id="editBillsBtn" type="button" class="link-btn">Edit</button>
+            </div>
           </div>
           <div class="muted small" id="billsCount">Loading...</div>
           <div id="billsBar">
