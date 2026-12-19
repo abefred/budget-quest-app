@@ -828,6 +828,92 @@
     try { el.setSelectionRange(out.length, out.length); } catch (err) { /* caret stays where the browser put it */ }
   }
 
+  // ---- calculator sheet (Log amount) ----
+  // A small four-function calculator opened from the amount screen. "Use amount" writes the
+  // rounded result straight into that entry's amount field.
+  let calcCard = null, calcState = { cur: "0", acc: null, op: null, fresh: true, err: false };
+  const CALC_OP = { add: "+", sub: "−", mul: "×", div: "÷" };
+  function calcReset() { calcState = { cur: "0", acc: null, op: null, fresh: true, err: false }; }
+  function calcFmt(n) { return String(Math.round(n * 100) / 100); }
+  function calcDo(a, b, op) {
+    if (op === "add") return a + b;
+    if (op === "sub") return a - b;
+    if (op === "mul") return a * b;
+    return b === 0 ? NaN : a / b;
+  }
+  function calcShow() {
+    const st = calcState;
+    $("calcDisplay").textContent = st.err ? "Error" : st.cur;
+    $("calcExpr").textContent = st.acc != null && st.op ? calcFmt(st.acc) + " " + CALC_OP[st.op] : "\u00a0";
+    const v = parseFloat(st.cur);
+    $("calcUseBtn").disabled = st.err || !(v > 0 && isFinite(v));
+  }
+  function openCalc(card) {
+    calcCard = card;
+    const v = parseFloat(card.querySelector(".f-amt").value);
+    calcReset();
+    if (v > 0 && isFinite(v)) { calcState.cur = String(v); calcState.fresh = true; }
+    $("calcModal").hidden = false;
+    calcShow();
+    try { $("calcModal").querySelector(".modal-box").focus(); } catch (e) {}
+  }
+  function closeCalc() { $("calcModal").hidden = true; calcCard = null; }
+  function calcPress(key) {
+    const st = calcState;
+    if (key === "clear") { calcReset(); calcShow(); return; }
+    if (key === "back") {
+      if (st.err) { calcReset(); calcShow(); return; }
+      if (st.fresh) return;
+      st.cur = st.cur.length > 1 ? st.cur.slice(0, -1) : "0";
+      calcShow();
+      return;
+    }
+    if (key === "eq") {
+      if (st.op == null || st.err) return;
+      const r = calcDo(st.acc, parseFloat(st.cur) || 0, st.op);
+      if (!isFinite(r)) { st.err = true; st.acc = null; st.op = null; st.fresh = true; calcShow(); return; }
+      st.cur = calcFmt(r); st.acc = null; st.op = null; st.fresh = true;
+      calcShow();
+      return;
+    }
+    if (CALC_OP[key]) {
+      if (st.err) return;
+      if (st.op != null && !st.fresh) {
+        const r = calcDo(st.acc, parseFloat(st.cur) || 0, st.op);
+        if (!isFinite(r)) { st.err = true; st.acc = null; st.op = null; st.fresh = true; calcShow(); return; }
+        st.cur = calcFmt(r);
+        st.acc = r;
+      } else {
+        st.acc = parseFloat(st.cur) || 0;
+      }
+      st.op = key;
+      st.fresh = true;
+      calcShow();
+      return;
+    }
+    // digit or "."
+    if (st.err) calcReset();
+    const s2 = calcState;
+    if (s2.fresh) { s2.cur = key === "." ? "0." : key; s2.fresh = false; }
+    else if (key === ".") { if (s2.cur.indexOf(".") === -1) s2.cur += "."; }
+    else if (s2.cur === "0") s2.cur = key;
+    else if (s2.cur.replace(/[^\d]/g, "").length < 10) s2.cur += key;
+    calcShow();
+  }
+  function calcUse() {
+    if (!calcCard) return;
+    const v = parseFloat(calcState.cur);
+    if (calcState.err || !(v > 0 && isFinite(v))) return;
+    const card = calcCard, inp = card.querySelector(".f-amt"), out = v.toFixed(2);
+    inp.value = out;
+    inp._amt = { mode: "lit", s: out };
+    inp.dataset.prev = out;
+    card.querySelector(".amt-box").classList.remove("field-missing");
+    card.classList.remove("invalid");
+    closeCalc();
+    updateSaveLabel();
+  }
+
   // Keep the field being typed in visible above the software keyboard and the sticky Save dock.
   function keepFieldVisible() {
     const el = document.activeElement;
@@ -859,7 +945,7 @@
     if (kind === "income") catInp.value = inc;
     else catInp.value = lastUsed.__cat && opts.categories.some(c => c.name === lastUsed.__cat) && !isIncomeCat(lastUsed.__cat) ? lastUsed.__cat : "";
     card.querySelector(".cat-grid").hidden = kind === "income";
-    card.querySelector(".cat-label").hidden = kind === "income";
+    card.querySelector(".cat-head").hidden = kind === "income";
     card.querySelector(".pay-field label").firstChild.textContent = kind === "income" ? "Received via " : "Paid with ";
     renderTiles(card);
     renderItems(card);

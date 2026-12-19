@@ -413,9 +413,10 @@
           <button type="button" class="del-btn" aria-label="Remove this entry" title="Remove this entry">🗑</button>
         </div>
       </div>
-      <div class="kind-seg" role="group" aria-label="Entry type"><button type="button" data-kind="expense" class="on" aria-pressed="true">Expense</button><button type="button" data-kind="income" aria-pressed="false">Income</button></div>
-      <div class="amt-box"><span class="amt-rm">RM</span><input type="text" inputmode="decimal" enterkeyhint="done" autocomplete="off" placeholder="0.00" class="f-amt" aria-label="Amount (RM)"></div>
-      <label class="cat-label">Category</label>
+      <div class="kind-seg" role="group" aria-label="Entry type"><button type="button" data-kind="expense" class="on" aria-pressed="true"><span class="ki" aria-hidden="true">💸</span>Expense</button><button type="button" data-kind="income" aria-pressed="false"><span class="ki" aria-hidden="true">💵</span>Income</button></div>
+      <label class="amt-label">Amount</label>
+      <div class="amt-box"><span class="amt-rm">RM</span><input type="text" inputmode="decimal" enterkeyhint="done" autocomplete="off" placeholder="0.00" class="f-amt" aria-label="Amount (RM)"><button type="button" class="amt-calc" data-calc-open="1" aria-label="Open calculator" title="Calculator"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><rect x="4" y="2.5" width="16" height="19" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/><rect x="7.5" y="5.5" width="9" height="3.5" rx="1" fill="currentColor"/><circle cx="8.6" cy="13" r="1.15" fill="currentColor"/><circle cx="12" cy="13" r="1.15" fill="currentColor"/><circle cx="15.4" cy="13" r="1.15" fill="currentColor"/><circle cx="8.6" cy="17" r="1.15" fill="currentColor"/><circle cx="12" cy="17" r="1.15" fill="currentColor"/><circle cx="15.4" cy="17" r="1.15" fill="currentColor"/></svg></button></div>
+      <div class="cat-head"><label class="cat-label">Category</label><button type="button" class="link-btn see-all" data-seeall="1">See all ›</button></div>
       <div class="cat-grid"></div>
       <input type="hidden" class="f-cat" value="">
       <div class="items-field" hidden>
@@ -429,11 +430,11 @@
         <input type="hidden" class="f-method" value="">
       </div>
       <div class="receipt-field" hidden>
-        <label>Receipt <span class="hint">(saved to your Google Drive)</span></label>
+        <label>Receipt <span class="hint">(optional · saved to your Google Drive)</span></label>
         <input type="file" accept="image/*" capture="environment" class="f-receipt-scan" hidden>
         <input type="file" accept="image/*" class="f-receipt-gallery" hidden>
         <div class="receipt-empty">
-          <button type="button" class="btn soft block" data-receipt-pick="gallery">🧾 Add receipt</button>
+          <button type="button" class="receipt-add" data-receipt-pick="gallery"><span aria-hidden="true">📷</span> Add receipt</button>
         </div>
         <div class="receipt-preview" hidden>
           <img class="receipt-thumb" alt="Receipt preview">
@@ -607,7 +608,7 @@
       return;
     }
     b.disabled = false;
-    b.textContent = (rows.length === 1 ? "Save · " : "Save " + rows.length + " · ") + rm(sum);
+    b.textContent = "💾 " + (rows.length === 1 ? "Save · " : "Save " + rows.length + " · ") + rm(sum);
   }
 
   // After the Bills & items editor saves: bring the Log form in line with the new options without

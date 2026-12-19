@@ -27,6 +27,8 @@ input.money { font-variant-numeric: tabular-nums; }
   --shadow: 0 8px 24px rgba(0, 0, 0, 0.25);
   --inc: #1f9d63;
   --exp: #c8795a;
+  --seg-exp: #b04a3d; /* active Expense/Income segment fills (white text passes contrast) */
+  --seg-inc: #1d7a4d;
   --tabh: 58px; /* tab bar height; the Log dock and toast are positioned from it */
 }
 
@@ -123,9 +125,10 @@ main { max-width: 720px; margin: 0 auto; padding: 12px 12px calc(96px + env(safe
   padding: 8px 0 7px; font-size: 11px; font-weight: 700; cursor: pointer;
   display: flex; flex-direction: column; align-items: center; gap: 2px;
 }
-.tabbar button { min-height: var(--tabh); }
+.tabbar button { position: relative; min-height: var(--tabh); }
 .tabbar button span { font-size: 20px; }
 .tabbar button.active { color: var(--head); }
+.tabbar button.active::before { content: ""; position: absolute; top: 0; left: 50%; transform: translateX(-50%); width: 34px; height: 3px; border-radius: 0 0 3px 3px; background: var(--accent); }
 
 .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 14px; margin-bottom: 14px; }
 .card-title { font-size: 13px; font-weight: 800; color: var(--text); margin-bottom: 8px; }
@@ -204,15 +207,24 @@ input:focus, select:focus { outline: 2px solid var(--accent); outline-offset: 0;
 .date-chip { position: relative; display: inline-block; width: auto; margin: 0; padding: 7px 14px; border-radius: 999px; background: var(--soft); color: var(--soft-text); font-size: 14px; font-weight: 700; cursor: pointer; }
 .date-chip.wide { display: block; width: 100%; box-sizing: border-box; border-radius: 10px; padding: 12px 14px; text-align: left; font-weight: 600; font-size: 16px; }
 .date-chip input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; padding: 0; border: 0; cursor: pointer; }
-.amt-box { display: flex; align-items: baseline; justify-content: center; gap: 8px; padding: 6px 0 12px; border-radius: 8px; }
-.amt-rm { font-size: 16px; font-weight: 700; color: var(--muted); }
-.row-card .amt-box input.f-amt { width: 60%; max-width: 240px; border: none; border-bottom: 2px solid var(--border); border-radius: 0; background: transparent; text-align: left; font-size: 36px; font-weight: 800; padding: 0 0 2px; color: var(--text); }
-.row-card .amt-box input.f-amt:focus { outline: none; border-bottom-color: var(--accent); }
+.amt-label { display: block; margin: 0 0 6px; font-size: 13px; font-weight: 700; color: var(--text); }
+.amt-box { display: flex; align-items: center; gap: 10px; margin: 0 0 12px; padding: 7px 10px 7px 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--field); transition: border-color 0.15s ease, box-shadow 0.15s ease; }
+.amt-box:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px var(--soft); }
+.amt-rm { flex: none; font-size: 15px; font-weight: 700; color: var(--muted); }
+.row-card .amt-box input.f-amt { flex: 1; width: auto; min-width: 0; max-width: none; border: none; border-radius: 0; background: transparent; text-align: right; font-size: 38px; font-weight: 800; font-variant-numeric: tabular-nums; letter-spacing: -0.5px; line-height: 1.15; padding: 0; color: var(--text); caret-color: var(--accent); }
+.row-card .amt-box input.f-amt:focus { outline: none; border: none; }
+.row-card .amt-box input.f-amt::placeholder { color: var(--muted); opacity: 0.5; }
+.amt-calc { flex: none; width: 38px; height: 38px; display: flex; align-items: center; justify-content: center; border: none; border-radius: 10px; background: var(--soft); color: var(--soft-text); cursor: pointer; padding: 0; }
+.amt-calc:active { opacity: 0.72; }
+.cat-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 2px 0 6px; }
+.cat-head .cat-label { margin: 0; }
+.see-all { padding: 2px 0; font-size: 12.5px; font-weight: 700; color: var(--muted); }
 .cat-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-bottom: 12px; }
-.cat-tile { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-height: 66px; padding: 8px 4px; border: 1px solid var(--border); border-radius: 12px; background: var(--field); color: var(--text); font: inherit; cursor: pointer; min-width: 0; }
+.cat-tile { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-height: 66px; padding: 8px 4px; border: 1px solid var(--border); border-radius: 12px; background: var(--field); color: var(--text); font: inherit; cursor: pointer; min-width: 0; }
 .cat-tile .ci { font-size: 22px; line-height: 1; }
 .cat-tile .cl { font-size: 12px; font-weight: 700; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.cat-tile.on { border-color: var(--sel); background: var(--sel-soft); color: var(--sel-text); box-shadow: inset 0 0 0 1px var(--sel); }
+.cat-tile.on { border-color: var(--sel); background: var(--sel-soft); color: var(--sel-text); box-shadow: inset 0 0 0 2px var(--sel); }
+.cat-tile.on::after { content: "✓"; position: absolute; top: -6px; right: -6px; width: 19px; height: 19px; border-radius: 50%; background: var(--sel); color: var(--card); font-size: 11px; font-weight: 800; line-height: 19px; text-align: center; box-shadow: 0 0 0 2px var(--card); }
 .items-field, .pay-field { margin-bottom: 12px; }
 .items-field label, .pay-field label { margin: 0 0 6px; }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; border-radius: 12px; }
@@ -235,6 +247,9 @@ html.reorder-drag body { cursor: grabbing; }
 .receipt-field label { margin: 0 0 6px; }
 .receipt-empty { display: flex; flex-wrap: wrap; gap: 8px; }
 .receipt-empty .btn { padding: 8px 12px; font-size: 13.5px; width: auto; flex: 1 1 auto; }
+.receipt-add { width: 100%; display: flex; align-items: center; justify-content: center; gap: 8px; padding: 12px; border: 1px dashed var(--border); border-radius: 10px; background: transparent; color: var(--muted); font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; touch-action: manipulation; }
+.receipt-add:active { background: var(--soft); }
+.receipt-add:disabled { opacity: 0.55; cursor: not-allowed; }
 .receipt-preview { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .receipt-thumb { width: 72px; height: 72px; object-fit: cover; border-radius: 10px; border: 1px solid var(--border); background: var(--field); }
 .receipt-actions { display: flex; flex-wrap: wrap; gap: 2px 10px; align-items: center; }
@@ -249,7 +264,7 @@ html.reorder-drag body { cursor: grabbing; }
 .tx-item[data-edit] .receipt-pill { cursor: pointer; }
 .note-toggle { width: 100%; background: transparent; border: 1px dashed var(--border); border-radius: 10px; padding: 11px 12px; font: inherit; font-size: 14.5px; font-weight: 600; color: var(--muted); text-align: left; cursor: pointer; }
 .row-card .f-desc { margin-top: 0; }
-.amt-box.field-missing input.f-amt { border-bottom-color: var(--danger); }
+.amt-box.field-missing { border-color: var(--danger); box-shadow: 0 0 0 3px var(--danger-soft); }
 .cat-grid.field-missing, .items-chips.field-missing, .f-chips.field-missing { outline: 2px solid var(--danger); outline-offset: 3px; }
 .date-chip.field-missing { outline: 2px solid var(--danger); outline-offset: 2px; }
 
@@ -542,10 +557,13 @@ code { background: var(--soft); padding: 1px 5px; border-radius: 4px; font-size:
 .insight { margin-top: 12px; padding: 10px 12px; border-radius: 10px; background: var(--soft); color: var(--soft-text); font-size: 13.5px; line-height: 1.4; }
 
 /* ---- Expense / Income switch on the Log card ---- */
-.kind-seg { display: grid; grid-template-columns: 1fr 1fr; background: var(--soft); border-radius: 12px; padding: 3px; gap: 3px; margin: 0 0 10px; }
+.kind-seg { display: grid; grid-template-columns: 1fr 1fr; background: var(--soft); border-radius: 12px; padding: 3px; gap: 3px; margin: 0 0 12px; }
 .kind-seg[hidden] { display: none; }
-.kind-seg button { border: none; background: transparent; color: var(--soft-text); font: inherit; font-size: 14px; font-weight: 700; padding: 8px 0; border-radius: 10px; cursor: pointer; touch-action: manipulation; }
-.kind-seg button.on { background: var(--card); color: var(--head); box-shadow: 0 1px 3px rgba(0,0,0,0.18); }
+.kind-seg button { display: flex; align-items: center; justify-content: center; gap: 6px; border: none; background: transparent; color: var(--soft-text); font: inherit; font-size: 14px; font-weight: 800; padding: 10px 0; border-radius: 9px; cursor: pointer; touch-action: manipulation; }
+.kind-seg button .ki { font-size: 15px; line-height: 1; }
+.kind-seg button.on { color: #fff; box-shadow: 0 1px 3px rgba(0,0,0,0.22); }
+.kind-seg button[data-kind="expense"].on { background: var(--seg-exp); }
+.kind-seg button[data-kind="income"].on { background: var(--seg-inc); }
 
 /* ---- Cash flow card ---- */
 .cf-head { font-size: 20px; font-weight: 800; line-height: 1.2; margin: 2px 0 2px; }
@@ -726,7 +744,27 @@ details.adv .conn-actions { margin-top: 8px; }
 .signout-card { text-align: center; }
 .signout-card .btn { width: 100%; margin-bottom: 8px; }
 .f-chips { flex-wrap: wrap; overflow: visible; display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; padding: 0; margin: 0; }
-.f-chips .chip { white-space: normal; text-align: left; display: flex; align-items: center; min-height: 44px; }
+.f-chips .chip { white-space: normal; text-align: left; display: flex; align-items: center; min-height: 44px; gap: 6px; }
+.f-chips .chip .chip-ico { margin-right: 0; }
 @media (min-width: 420px) { .f-chips { grid-template-columns: repeat(3, 1fr); } }
+
+/* ---- selected-state checkmarks on Log pickers ---- */
+.f-chips .chip.on::after, .sheet-cat.on::after { content: "✓"; flex: none; margin-left: auto; width: 18px; height: 18px; border-radius: 50%; background: var(--sel); color: var(--card); font-size: 11px; font-weight: 800; line-height: 18px; text-align: center; }
+.items-chips .chip.on::after { content: "✓"; display: inline-block; margin-left: 6px; width: 17px; height: 17px; border-radius: 50%; background: var(--sel); color: var(--card); font-size: 11px; font-weight: 800; line-height: 17px; text-align: center; vertical-align: -3px; }
+
+/* ---- Log dock actions ---- */
+.log-dock .toolbar .btn { border-radius: 12px; padding: 13px 12px; font-size: 15px; }
+.log-dock #saveBtn:not(:disabled) { box-shadow: 0 3px 10px rgba(0,0,0,0.18); }
+
+/* ---- calculator modal (Log amount) ---- */
+.calc-box { max-width: 340px; outline: none; }
+.calc-expr { min-height: 16px; margin-bottom: 2px; text-align: right; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.calc-display { margin-bottom: 12px; padding: 8px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--field); text-align: right; font-size: 34px; font-weight: 800; color: var(--text); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.calc-keys { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.ck { min-height: 48px; border: 1px solid var(--border); border-radius: 12px; background: var(--field); color: var(--text); font: inherit; font-size: 19px; font-weight: 700; cursor: pointer; touch-action: manipulation; }
+.ck:active { background: var(--soft); }
+.ck.fn, .ck.op { background: var(--soft); color: var(--soft-text); }
+.ck.eq { grid-row: span 2; background: var(--primary); color: var(--primary-text); border-color: transparent; }
+.ck.zero { grid-column: span 2; }
 
 .toast-undo { margin-left: 12px; padding: 4px 12px; border: 1px solid rgba(255,255,255,0.6); border-radius: 999px; background: transparent; color: inherit; font: inherit; font-weight: 700; cursor: pointer; }

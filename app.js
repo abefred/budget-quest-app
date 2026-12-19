@@ -112,6 +112,9 @@
       const kindBtn = e.target.closest(".kind-seg button");
       if (kindBtn) { setKind(card, kindBtn.dataset.kind); return; }
 
+      if (e.target.closest("[data-calc-open]")) { openCalc(card); return; }
+      if (e.target.closest("[data-seeall]")) { openMoreSheet(card); return; }
+
       const tile = e.target.closest(".cat-tile");
       if (tile) {
         if (tile.dataset.more) openMoreSheet(card);
@@ -164,6 +167,15 @@
         showPage(Math.min(idx, pageCards().length - 1));
         return;
       }
+    });
+
+    $("calcKeys").addEventListener("click", e => { const b = e.target.closest("[data-calc]"); if (b) calcPress(b.dataset.calc); });
+    $("calcCancelBtn").addEventListener("click", closeCalc);
+    $("calcUseBtn").addEventListener("click", calcUse);
+    $("calcModal").addEventListener("click", e => { if (e.target.id === "calcModal") closeCalc(); });
+    $("calcModal").addEventListener("keydown", e => {
+      if (e.key === "Escape") closeCalc();
+      else if (e.key === "Enter" && !e.target.closest("button")) { e.preventDefault(); calcUse(); }
     });
 
     $("catSheetClose").addEventListener("click", closeCatSheet);

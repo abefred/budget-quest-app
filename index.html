@@ -495,6 +495,38 @@
       </div>
     </div>
 
+    <!-- Calculator (Log amount) -->
+    <div class="modal" id="calcModal" hidden>
+      <div class="modal-box calc-box" role="dialog" aria-modal="true" aria-label="Calculator" tabindex="-1">
+        <div class="calc-expr" id="calcExpr">&nbsp;</div>
+        <div class="calc-display" id="calcDisplay" aria-live="polite">0</div>
+        <div class="calc-keys" id="calcKeys">
+          <button type="button" class="ck fn" data-calc="clear">C</button>
+          <button type="button" class="ck fn" data-calc="back" aria-label="Backspace">⌫</button>
+          <button type="button" class="ck op" data-calc="div" aria-label="Divide">÷</button>
+          <button type="button" class="ck op" data-calc="mul" aria-label="Multiply">×</button>
+          <button type="button" class="ck" data-calc="7">7</button>
+          <button type="button" class="ck" data-calc="8">8</button>
+          <button type="button" class="ck" data-calc="9">9</button>
+          <button type="button" class="ck op" data-calc="sub" aria-label="Subtract">−</button>
+          <button type="button" class="ck" data-calc="4">4</button>
+          <button type="button" class="ck" data-calc="5">5</button>
+          <button type="button" class="ck" data-calc="6">6</button>
+          <button type="button" class="ck op" data-calc="add" aria-label="Add">+</button>
+          <button type="button" class="ck" data-calc="1">1</button>
+          <button type="button" class="ck" data-calc="2">2</button>
+          <button type="button" class="ck" data-calc="3">3</button>
+          <button type="button" class="ck eq" data-calc="eq" aria-label="Equals">=</button>
+          <button type="button" class="ck zero" data-calc="0">0</button>
+          <button type="button" class="ck" data-calc=".">.</button>
+        </div>
+        <div class="modal-actions">
+          <button type="button" class="btn soft" id="calcCancelBtn">Cancel</button>
+          <button type="button" class="btn primary" id="calcUseBtn">Use amount</button>
+        </div>
+      </div>
+    </div>
+
     <!-- Rename modal -->
     <div class="modal" id="renameModal" hidden>
       <div class="modal-box">
