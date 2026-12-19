@@ -205,10 +205,7 @@
 @keyframes nhBeacon { 0%, 100% { opacity: 0.2; } 45%, 55% { opacity: 1; } }
 @keyframes nhSignPulse { 0%, 100% { opacity: 0.35; } 45%, 60% { opacity: 0.95; } }
 :root[data-theme="neon"] main { position: relative; z-index: 1; padding-top: 138px; }
-/* Log leads with the form, so the skyline runs as a slim strip there and the amount field stays near the fold. */
-:root[data-theme="neon"] body[data-tab="log"] .neon-hero { height: 134px; }
-:root[data-theme="neon"] body[data-tab="log"] main { padding-top: 76px; }
-:root[data-theme="neon"] #view-log { position: relative; }
+:root[data-theme="neon"] #view-log { position: relative; } /* anchor for the floating quote tip */
 :root[data-theme="neon"] #app > .reauth,
 :root[data-theme="neon"] #app > .update-bar { position: relative; z-index: 2; }
 
