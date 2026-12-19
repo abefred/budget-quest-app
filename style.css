@@ -169,6 +169,8 @@ input:focus, select:focus { outline: 2px solid var(--accent); outline-offset: 0;
 .msg.log-hint { margin: 0 0 8px; padding: 8px 11px; border-radius: 8px; border: 1px solid var(--border); border-left: 3px solid var(--accent); background: var(--row); color: var(--text); font-size: 13px; line-height: 1.4; }
 .log-hint.hint-in { animation: hint-in 0.28s ease-out; }
 @keyframes hint-in { 0% { opacity: 0; transform: translateY(-6px); } 100% { opacity: 1; transform: translateY(0); } }
+.log-hint.hint-out { animation: hint-out 0.25s ease-in forwards; }
+@keyframes hint-out { 0% { opacity: 1; transform: translateY(0); } 100% { opacity: 0; transform: translateY(-6px); } }
 .log-hint-line { display: flex; gap: 6px; align-items: flex-start; }
 .log-hint-line::before { content: "💡"; flex: none; font-size: 12px; line-height: 1.5; }
 .log-hint-line + .log-hint-line { margin-top: 5px; padding-top: 5px; border-top: 1px solid var(--border); }
@@ -682,7 +684,7 @@ code { background: var(--soft); padding: 1px 5px; border-radius: 4px; font-size:
 @media (prefers-reduced-motion: reduce) {
   .season-ico, .fx-p, .season-msg.typing #seasonMsgText::after { animation: none !important; }
   .season-msg.season-anim { transition: none !important; }
-  .log-hint.hint-in { animation: none !important; }
+  .log-hint.hint-in, .log-hint.hint-out { animation: none !important; }
   .fx { display: none; }
 }
 

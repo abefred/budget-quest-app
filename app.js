@@ -2277,7 +2277,9 @@
         show = load(K.seasonX, "") !== todayISO() + s.id;
       }
       const key = s ? s.id + "|" + todayISO() + "|" + text : "";
-      const onLog = document.body.dataset.tab === "log" && box.offsetParent !== null && !document.hidden;
+      // Check the view, not the box: the box starts hidden, so its own offsetParent is null.
+      const view = box.closest(".view");
+      const onLog = document.body.dataset.tab === "log" && !!view && !view.hidden && !document.hidden;
       if (!show) {
         seasonMsgPlayed = "";
         stopSeasonMsgAnim_(true);
@@ -5850,8 +5852,9 @@
   // idle for a while, so they don't push the form down while someone is actively logging.
   // Setup/sync/auth blockers still show straight away.
   const NUDGES = ["first_log", "keep_streak", "quiet_day", "desc_blank"];
-  const LOG_NUDGE_IDLE_MS = 25000;
+  const LOG_NUDGE_IDLE_MS = 25000, LOG_NUDGE_SHOW_MS = 8000;
   let logNudgeTimer = 0, logNudgeSince = 0, logNudgeReady = false, logNudgePending = false;
+  let logNudgeHideTimer = 0, logNudgeHiddenKey = "";
 
   function armLogNudge_() {
     if (logNudgeTimer) { clearTimeout(logNudgeTimer); logNudgeTimer = 0; }
@@ -5867,8 +5870,29 @@
   function noteLogIdleActivity() {
     if (tab !== "log") return;
     logNudgeSince = Date.now();
-    logNudgeReady = false; // activity ends the idle window; a reminder already shown stays via its "shown today" record
+    logNudgeReady = false; // activity ends the idle window; a reminder on screen keeps its own hide timer
     if (logNudgePending) armLogNudge_();
+  }
+  // Once a Log reminder has had its few seconds, fade it out and leave it tucked away for this
+  // session (until its state or the day changes).
+  function scheduleLogNudgeHide_(el, key) {
+    if (logNudgeHideTimer) return;
+    logNudgeHideTimer = setTimeout(() => {
+      logNudgeHideTimer = 0;
+      if (el.hidden || el.dataset.hintKey !== key) return;
+      logNudgeHiddenKey = key;
+      logNudgeReady = false;
+      logNudgeSince = Date.now();
+      el.classList.remove("hint-in");
+      el.classList.add("hint-out");
+      setTimeout(() => {
+        if (!el.classList.contains("hint-out")) return;
+        el.hidden = true;
+        el.innerHTML = "";
+        el.classList.remove("hint-out");
+        delete el.dataset.hintKey;
+      }, 260);
+    }, LOG_NUDGE_SHOW_MS);
   }
 
   // Show the single top-ranked hint per view, with a shared per-hint cooldown that resets when the
@@ -5899,14 +5923,24 @@
         active.push({ h: h, cd: cd });
       });
       const show = active.slice(0, 1); // one banner at a time
-      if (v.tab === "log" && show.length) {
-        const h = show[0].h, hstate = h.state || "", st = seen[h.id];
-        const shownToday = !!(st && st.state === hstate && st.shownOn === today);
-        if (NUDGES.indexOf(h.id) !== -1 && (h.severity || 9) >= 3 && !shownToday && !logNudgeReady) {
+      const top = show.length ? show[0].h : null;
+      const topKey = top ? top.id + "|" + (top.state || "") + "|" + today : "";
+      const topIsNudge = !!top && NUDGES.indexOf(top.id) !== -1 && (top.severity || 9) >= 3;
+      if (v.tab === "log" && topIsNudge) {
+        const currentlyShown = !el.hidden && el.dataset.hintKey === topKey;
+        if (logNudgeHiddenKey === topKey) {
+          el.hidden = true;
+          el.innerHTML = "";
+          el.classList.remove("hint-in", "hint-out");
+          delete el.dataset.hintKey;
+          return;
+        }
+        if (!currentlyShown && !logNudgeReady) {
           pendingLog = true;
           if (!logNudgeSince) logNudgeSince = Date.now();
           el.hidden = true;
           el.innerHTML = "";
+          delete el.dataset.hintKey;
           return;
         }
       }
@@ -5925,11 +5959,16 @@
       const wasHidden = el.hidden;
       el.hidden = !show.length;
       el.innerHTML = show.map(item => '<div class="log-hint-line">' + esc(hintText_(item.h)) + '</div>').join("");
+      if (v.tab === "log") {
+        if (show.length) el.dataset.hintKey = topKey;
+        else delete el.dataset.hintKey;
+      }
       if (visible && show.length && wasHidden && v.tab === "log") {
         el.classList.remove("hint-in");
         void el.offsetWidth;
         el.classList.add("hint-in");
       }
+      if (visible && topIsNudge && v.tab === "log") scheduleLogNudgeHide_(el, topKey);
     });
     logNudgePending = pendingLog;
     if (pendingLog && !logNudgeReady && tab === "log" && !document.hidden) {
