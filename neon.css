@@ -172,6 +172,32 @@
 .neon-hero .nh-person { fill: var(--n-hero-person); stroke: var(--n-hero-person); }
 .neon-hero .nh-rim { fill: none; stroke: var(--n-cyan); stroke-width: 1.3; stroke-linecap: round; opacity: 0.8; }
 .neon-hero .nh-roof-line { fill: none; stroke: var(--n-cyan); stroke-width: 1; opacity: 0.45; }
+/* ---------- hero ambient motion: living skyline, pulsing moon, flickering windows ---------- */
+.neon-hero .nh-star circle:nth-child(2n) { animation: nhTwinkle 4.8s ease-in-out infinite alternate; }
+.neon-hero .nh-star circle:nth-child(3n) { animation-duration: 3.6s; animation-delay: -1.6s; }
+.neon-hero .nh-moon-glow { animation: nhGlowPulse 6.5s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+.neon-hero .nh-moon-wave { fill: none; stroke: var(--n-pink); stroke-width: 1.1; opacity: 0; transform-box: fill-box; transform-origin: center; animation: nhWave 7.5s ease-out infinite; }
+.neon-hero .nh-wave-2 { stroke: var(--n-cyan); animation-delay: 3.75s; }
+.neon-hero .nh-orbit { fill: none; stroke: var(--n-cyan); stroke-width: 1; stroke-dasharray: 2.5 9; opacity: 0.32; transform-box: fill-box; transform-origin: center; animation: nhOrbit 42s linear infinite; }
+.neon-hero .nh-moon-ring { animation: nhRingPulse 6.5s ease-in-out infinite; }
+.neon-hero .nh-flick { animation: nhFlicker var(--t, 9s) linear var(--d, 0s) infinite; }
+.neon-hero .nh-breathe { animation: nhBreathe var(--t, 4.5s) ease-in-out var(--d, 0s) infinite alternate; }
+.neon-hero .nh-beacon { fill: #ff4fd8; filter: drop-shadow(0 0 3px #ff4fd8); animation: nhBeacon 2.8s ease-in-out infinite; }
+.neon-hero .nh-sign { fill: var(--n-cyan); filter: drop-shadow(0 0 3px var(--n-cyan)); animation: nhSignPulse 5.5s ease-in-out infinite; }
+.neon-hero .nh-sign2 { fill: var(--n-pink); filter: drop-shadow(0 0 3px var(--n-pink)); animation-duration: 4.2s; animation-delay: -2.1s; }
+@keyframes nhTwinkle { from { opacity: 0.25; } to { opacity: 0.95; } }
+@keyframes nhGlowPulse { 0%, 100% { opacity: 0.2; transform: scale(1); } 50% { opacity: 0.42; transform: scale(1.12); } }
+@keyframes nhWave { 0% { opacity: 0.5; transform: scale(1); } 70% { opacity: 0.12; } 100% { opacity: 0; transform: scale(1.85); } }
+@keyframes nhOrbit { to { transform: rotate(360deg); } }
+@keyframes nhRingPulse { 0%, 100% { opacity: 0.38; } 50% { opacity: 0.72; } }
+@keyframes nhFlicker {
+  0%, 40%, 100% { opacity: 0.88; }
+  41% { opacity: 0.25; } 42% { opacity: 0.88; } 44% { opacity: 0.18; } 45.5% { opacity: 0.88; }
+  78% { opacity: 0.88; } 79% { opacity: 0.35; } 80.5% { opacity: 0.88; }
+}
+@keyframes nhBreathe { from { opacity: 0.3; } to { opacity: 0.95; } }
+@keyframes nhBeacon { 0%, 100% { opacity: 0.2; } 45%, 55% { opacity: 1; } }
+@keyframes nhSignPulse { 0%, 100% { opacity: 0.35; } 45%, 60% { opacity: 0.95; } }
 :root[data-theme="neon"] main { position: relative; z-index: 1; padding-top: 138px; }
 :root[data-theme="neon"] #app > .reauth,
 :root[data-theme="neon"] #app > .update-bar { position: relative; z-index: 2; }
@@ -482,4 +508,5 @@
 
 @media (prefers-reduced-motion: reduce) {
   :root[data-theme="neon"] * { scroll-behavior: auto; }
+  :root[data-theme="neon"] .neon-hero * { animation: none !important; }
 }
