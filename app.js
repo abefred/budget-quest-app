@@ -44,6 +44,15 @@
     $("signOutBtn").addEventListener("click", signOutGoogle);
     $("switchModeBtn").addEventListener("click", switchMode);
     $("migrateBtn").addEventListener("click", migrateFromApps);
+    const tourStartBtn = $("tourStartBtn");
+    if (tourStartBtn) tourStartBtn.addEventListener("click", () => { tourStart_(); });
+    const tourStartupBtn = $("tourStartupBtn");
+    if (tourStartupBtn) tourStartupBtn.addEventListener("click", () => {
+      const st = tourReadState_();
+      st.startup = !st.startup;
+      tourWriteState_(st);
+      renderTourSettings_();
+    });
 
     document.querySelectorAll(".tabbar button").forEach(b => b.addEventListener("click", () => {
       showTab(b.dataset.tab);

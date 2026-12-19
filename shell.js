@@ -412,6 +412,7 @@
     showTab(initial);
     refreshAll(false); // uses the cached form/game instantly; refreshes only if older than a few minutes
     if (tab !== "dashboard") loadDashboard(); // prefetch, so the Dashboard tab is ready when you tap it
+    setTimeout(() => { try { if (typeof tourMaybeAutoStart_ === "function") tourMaybeAutoStart_(); } catch (e) { /* ignore */ } }, 700);
   }
 
   // ======================= tabs =======================

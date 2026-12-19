@@ -116,6 +116,7 @@
       const mbox = $("migrateMsg");
       if (mbox) mbox.hidden = true;
     }
+    if (typeof renderTourSettings_ === "function") renderTourSettings_();
   }
 
   // Plain-language connection check (offline / not signed in / token expired / sheet missing / quota).

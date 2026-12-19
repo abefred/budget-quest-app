@@ -301,6 +301,14 @@
             <button type="button" class="chip" data-season="christmas">🎄 Christmas</button>
           </div>
         </details>
+        <div class="card" id="tourCard">
+          <div class="card-title">App tour</div>
+          <div class="muted small">A quick walkthrough of Log, Dashboard, Progress and Settings. You can skip it anytime and replay it here whenever you like.</div>
+          <div class="conn-actions">
+            <button id="tourStartBtn" type="button" class="btn soft">▶ Play app tour</button>
+            <button id="tourStartupBtn" type="button" class="chip" aria-pressed="false">Show on startup</button>
+          </div>
+        </div>
         <div class="card signout-card">
           <button id="signOutBtn" type="button" class="btn danger-soft" hidden>Sign out</button>
           <button id="disconnectBtn" type="button" class="btn danger-soft">Sign out</button>
@@ -581,6 +589,7 @@
   <script src="hints.js"></script>
   <script src="game.js"></script>
   <script src="entries.js"></script>
+  <script src="tour.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
