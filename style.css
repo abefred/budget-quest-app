@@ -134,9 +134,9 @@ main { max-width: 720px; margin: 0 auto; padding: 12px 12px calc(96px + env(safe
 .cash-head { align-items: flex-start; }
 .cash-head .card-title { margin-bottom: 0; }
 .cash-period { display: block; margin: 2px 0 0; font-size: 12px; }
-.cash-actions { display: flex; flex-direction: column; align-items: flex-end; gap: 0; }
-.cash-actions .link-btn { margin: -4px -6px 0 0; padding: 2px 6px; }
-.privacy-toggle { color: var(--muted); font-size: 12px; font-weight: 700; padding: 2px 0; }
+.cash-actions { display: flex; align-items: center; gap: 2px; }
+.cash-actions .link-btn { margin: -4px 0 0 0; padding: 2px 6px; }
+.privacy-toggle { color: var(--muted); font-size: 17px; line-height: 1; padding: 4px 6px; }
 .bills-actions { display: flex; align-items: center; gap: 10px; flex: none; }
 .bills-actions .link-btn { margin: 0; padding: 4px 2px; }
 .bills-empty { margin-top: 10px; }
@@ -507,6 +507,10 @@ code { background: var(--soft); padding: 1px 5px; border-radius: 4px; font-size:
 .period-nav .icon-btn { width: 40px; height: 40px; font-size: 22px; flex: 0 0 auto; }
 .period-nav .icon-btn:disabled { opacity: 0.3; cursor: default; }
 .dash-head .date-controls { margin: 8px 0 4px; }
+.opt-rows { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 10px; }
+.opt-rows:not(:has(.opt-row:not([hidden]))) { display: none; }
+.opt-rows .opt-row { margin: 0; flex-wrap: nowrap; gap: 4px; }
+.opt-rows .chip { padding: 5px 11px; font-size: 13px; }
 .opt-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 .opt-row .chip.on { font-weight: 800; }
 .total-row { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 12px; margin-top: 10px; }
@@ -557,8 +561,12 @@ code { background: var(--soft); padding: 1px 5px; border-radius: 4px; font-size:
 .cf-bar i { display: block; border-radius: 999px; min-width: 6px; }
 .cf-bar .i { background: var(--inc); }
 .cf-bar .e { background: var(--exp); }
-.cf-legend { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); margin-top: 6px; }
-.cf-note { font-size: 12px; color: var(--muted); margin-top: 8px; }
+.cf-info { margin-top: 10px; font-size: 12px; color: var(--muted); }
+.cf-info summary { cursor: pointer; list-style: none; display: inline-block; }
+.cf-info summary::-webkit-details-marker { display: none; }
+.cf-info summary::before { content: "ⓘ "; }
+.cf-info div { margin-top: 4px; }
+.cleared-toggle { display: block; margin: 4px 0 0; padding: 8px 0; color: var(--accent); font-size: 13px; }
 .cf-cta { margin-top: 10px; }
 
 /* ---- Monthly trends ---- */

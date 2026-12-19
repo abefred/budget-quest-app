@@ -2,6 +2,9 @@
 /*! Budget Quest · © 2026 Abe Luther · MIT License */
 // game.js — Progress tab: level, XP, streak, bills checklist and badges.
   // ======================= game =======================
+  let showCleared = false; // Progress: whether the already-logged bills are expanded
+  function toggleCleared() { showCleared = !showCleared; renderGame(); }
+
   function renderGame() {
     renderConnection();
     renderHints_();
@@ -44,17 +47,22 @@
         paid: ["✅", "Logged"], late: ["✅", "Logged late"], overdue: ["⚠️", "Overdue"],
         "due-soon": ["⏳", "Due soon"], pending: ["▫️", "Not logged yet"]
       };
-      $("billsList").innerHTML = b.items.map(i => {
+      const isDone = i => i.status === "paid" || i.status === "late";
+      const billRow = i => {
         let meta = i.category + (i.dueDay ? " · due " + i.dueDay + "th" : "");
         if (i.status === "late") meta += " · logged late";
         if (i.status === "overdue") meta += " · overdue";
         if (i.status === "due-soon") meta += " · due soon";
         return `
           <div class="bill-row bill-${i.status}">
-            <div><div class="bill-name">${billEmoji(i.item, i.category)} ${esc(maskNo(i.item))}</div><div class="bill-meta">${esc(meta)}</div></div>
+            <div><div class="bill-name">${esc(maskNo(i.item))}</div><div class="bill-meta">${esc(meta)}</div></div>
             <div class="bill-amt">${i.paid > 0 ? rmv(i.paid) : "~" + rmv(i.budget)} <span class="bill-mark" role="img" aria-label="${mark[i.status][1]}" title="${mark[i.status][1]}">${mark[i.status][0]}</span></div>
           </div>`;
-      }).join("") + unsetHtml;
+      };
+      const open = b.items.filter(i => !isDone(i)), done = b.items.filter(isDone);
+      $("billsList").innerHTML = open.map(billRow).join("") + unsetHtml +
+        (done.length ? `<button type="button" class="link-btn cleared-toggle" data-togglecleared="1" aria-expanded="${showCleared}">${showCleared ? "Hide" : "Show"} ${done.length} logged ${showCleared ? "▴" : "▾"}</button>` +
+          (showCleared ? done.map(billRow).join("") : "") : "");
 
       chest.hidden = false;
       chest.className = "chest" + (b.chestEarned ? " got" : "");

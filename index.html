@@ -130,14 +130,6 @@
             <div><label for="endDate">To</label><label class="date-chip wide"><span class="dc-text"></span><input type="date" id="endDate"></label></div>
             <button id="applyBtn" type="button" class="btn primary" hidden>Apply</button>
           </div>
-          <div class="opt-row" id="scopeRow" hidden>
-            <button type="button" class="chip" data-scope="everyday">Everyday spending</button>
-            <button type="button" class="chip" data-scope="all">All spending</button>
-          </div>
-          <div class="opt-row" id="basisRow" hidden>
-            <button type="button" class="chip" data-basis="todate">To date</button>
-            <button type="button" class="chip" data-basis="full" id="basisFull">Full month</button>
-          </div>
           <div class="total-row">
             <div class="hero-total" id="totalAmount">---</div>
             <div class="delta-pill" id="deltaPill" hidden></div>
@@ -145,6 +137,16 @@
           <div class="muted small" id="txCount">&nbsp;</div>
           <div class="excl" id="exclNote" hidden></div>
           <div class="stale" id="staleNote" hidden></div>
+          <div class="opt-rows">
+            <div class="opt-row" id="scopeRow" role="group" aria-label="What to count" hidden>
+              <button type="button" class="chip" data-scope="everyday" title="Everyday spending" aria-label="Everyday spending">Everyday</button>
+              <button type="button" class="chip" data-scope="all" title="All spending, including bills and periodic payments" aria-label="All spending">All</button>
+            </div>
+            <div class="opt-row" id="basisRow" role="group" aria-label="How much of the period" hidden>
+              <button type="button" class="chip" data-basis="todate">To date</button>
+              <button type="button" class="chip" data-basis="full" id="basisFull">Full month</button>
+            </div>
+          </div>
         </div>
 
         <div class="card" id="cashCard" hidden>
@@ -155,7 +157,7 @@
             </div>
             <div class="cash-actions">
               <button type="button" class="link-btn" id="trendToggle" aria-expanded="false">Monthly trends ›</button>
-              <button type="button" class="link-btn privacy-toggle" data-privacy-toggle="1" aria-pressed="true">🙈 Show amounts</button>
+              <button type="button" class="link-btn privacy-toggle" data-privacy-toggle="1" aria-pressed="true" aria-label="Show money amounts" title="Show money amounts">🙈</button>
             </div>
           </div>
           <div id="cashBody"></div>
@@ -207,7 +209,7 @@
           <div class="card-title card-title-row">
             <span>Bills cleared · <span id="billsMonth"></span></span>
             <div class="bills-actions">
-              <button type="button" class="link-btn privacy-toggle" data-privacy-toggle="1" aria-pressed="true">🙈 Show amounts</button>
+              <button type="button" class="link-btn privacy-toggle" data-privacy-toggle="1" aria-pressed="true" aria-label="Show money amounts" title="Show money amounts">🙈</button>
               <button id="editBillsBtn" type="button" class="link-btn">Edit</button>
             </div>
           </div>
@@ -226,7 +228,7 @@
         <div class="card" id="planCard" hidden>
           <div class="card-title-row">
             <div class="card-title">Monthly plan</div>
-            <button type="button" class="link-btn privacy-toggle" data-privacy-toggle="1" aria-pressed="true">🙈 Show amounts</button>
+            <button type="button" class="link-btn privacy-toggle" data-privacy-toggle="1" aria-pressed="true" aria-label="Show money amounts" title="Show money amounts">🙈</button>
           </div>
           <div class="plan-grid" id="planGrid"></div>
         </div>

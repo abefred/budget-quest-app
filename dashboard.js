@@ -383,15 +383,14 @@
     const net = inc - exp, tot = inc + exp;
     const ip = Math.round(inc / tot * 100), ep = 100 - ip;
     const kept = net > 0 ? `Kept ${Math.round(net / inc * 100)}% of income` : "Spending is more than the income logged so far";
-    const netLine = net === 0 ? "" : ` · ${net > 0 ? "ahead" : "behind"} by <span class="cf-net">${esc(rmv(Math.abs(net)))}</span>`;
+    const byLine = net === 0 ? "" : ` by <span class="cf-net">${esc(rmv(Math.abs(net)))}</span>`;
     body.innerHTML =
-      `<div class="cf-head ${net >= 0 ? "pos" : "neg"}">${net > 0 ? "You're ahead" : net < 0 ? "You're behind" : "You're breaking even"}</div>` +
-      `<div class="cf-sub">${esc(kept)}${netLine}</div>` +
+      `<div class="cf-head ${net >= 0 ? "pos" : "neg"}">${net > 0 ? "You're ahead" : net < 0 ? "You're behind" : "You're breaking even"}${byLine}</div>` +
+      `<div class="cf-sub">${esc(kept)}</div>` +
       `<div class="cf-stats"><div class="cf-stat inc"><div class="cf-k">Income received</div><div class="cf-v">${esc(rmv(inc))}</div></div>` +
       `<div class="cf-stat exp"><div class="cf-k">Expenses paid</div><div class="cf-v">${esc(rmv(exp))}</div></div></div>` +
-      `<div class="cf-bar" role="img" aria-label="Income ${ip}%, expenses ${ep}%"><i class="i" style="flex:${inc}"></i><i class="e" style="flex:${exp}"></i></div>` +
-      `<div class="cf-legend"><span>${ip}% income</span><span>${ep}% expenses</span></div>` +
-      '<div class="cf-note">Expenses include bills and periodic payments. Transfers are not counted.</div>';
+      `<div class="cf-bar" role="img" aria-label="Income ${ip}% of the total, expenses ${ep}%"><i class="i" style="flex:${inc}"></i><i class="e" style="flex:${exp}"></i></div>` +
+      '<details class="cf-info"><summary>What\'s counted?</summary><div>Expenses include bills and periodic payments. Transfers are not counted.</div></details>';
   }
 
   // Last four calendar months, loaded on demand when the card is opened.
@@ -506,7 +505,7 @@
     if (rest.length) rows.push({ c: "Other", other: true, n: rest.length, cur: sumOf(rest.map(i => ({ amount: i.cur }))), prev: sumOf(rest.map(i => ({ amount: i.prev }))) });
     const max = Math.max(1, ...rows.map(i => Math.max(i.cur, hasPrev ? i.prev : 0)));
 
-    legend.innerHTML = `<span><i class="l-cur"></i>${esc(P.curLegend)}</span>` + (hasPrev ? `<span><i class="l-prev"></i>${esc(P.prevLegend)}</span>` : "");
+    legend.innerHTML = hasPrev ? `<span><i class="l-cur"></i>${esc(P.curLegend)}</span><span><i class="l-prev"></i>${esc(P.prevLegend)}</span>` : ""; // a legend only helps when there are two series
     box.innerHTML = rows.map(i => {
       const d = i.cur - i.prev;
       let delta = "";
@@ -526,7 +525,7 @@
     // one-line takeaway
     const curTotal = sumOf(cur), prevTotal = sumOf(prv), d = curTotal - prevTotal;
     let text;
-    if (!hasPrev) text = "Nothing logged in " + P.prevName + " to compare with yet.";
+    if (!hasPrev) { insight.hidden = true; return; } // nothing to compare with: no takeaway line
     else if (Math.abs(d) / prevTotal < 0.005) text = "Spending is about the same as " + P.prevName + ".";
     else {
       const driver = items.filter(i => (d < 0 ? i.cur - i.prev < 0 : i.cur - i.prev > 0))

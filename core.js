@@ -255,7 +255,7 @@
   function applyPrivacy() {
     const label = privacy ? "Show money amounts" : "Hide money amounts";
     document.querySelectorAll("[data-privacy-toggle]").forEach(b => {
-      b.textContent = privacy ? "🙈 Show amounts" : "👁️ Hide amounts";
+      b.textContent = privacy ? "🙈" : "👁️";
       b.setAttribute("aria-pressed", privacy ? "true" : "false");
       b.setAttribute("aria-label", label);
       b.title = label;

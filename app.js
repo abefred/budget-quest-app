@@ -389,7 +389,10 @@
     });
 
     // Bills & items editor (opened from Progress and from Settings)
-    $("billsList").addEventListener("click", e => { if (e.target.closest("[data-setbill]")) openItemsEditor("game", false); });
+    $("billsList").addEventListener("click", e => {
+      if (e.target.closest("[data-togglecleared]")) { toggleCleared(); return; }
+      if (e.target.closest("[data-setbill]")) openItemsEditor("game", false);
+    });
     $("editBillsBtn").addEventListener("click", () => openItemsEditor("game", false));
     $("addBillsBtn").addEventListener("click", () => openItemsEditor("game", true));
     $("settingsItemsBtn").addEventListener("click", () => openItemsEditor("settings", false));
