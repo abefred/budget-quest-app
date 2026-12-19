@@ -71,8 +71,19 @@
       curEff = { start: cur.start, end: today };
       prevEff = { start: prev.start, end: D.min(prev.end, D.add(prev.start, n)) };
     }
+    // Cash flow (income vs expenses) is always a monthly picture, even when the Dashboard is on Week
+    // or Custom: the month containing the period being looked at. Month mode keeps To date behaviour.
+    let cfRef = view.anchor || today;
+    if (mode === "custom") cfRef = (today >= view.cs && today <= view.ce) ? today : view.ce;
+    const cfMonth = D.monthStart(cfRef);
+    const cfToDate = mode === "month" && toDate;
+    const cf = cfToDate ? { start: curEff.start, end: curEff.end } : { start: cfMonth, end: D.monthEnd(cfMonth) };
+    // Widen the fetch window so the cash-flow month is loaded even in week/custom views.
+    const fetchStart = D.min(prev.start, cf.start);
+    const fetchEnd = cur.end > cf.end ? cur.end : cf.end;
     const P = { mode: mode, cur: cur, prev: prev, curEff: curEff, prevEff: prevEff, inProgress: inProgress, toDate: toDate,
-      fetch: { start: prev.start, end: cur.end } };
+      cf: cf, cfLabel: monthName(cfMonth) + (cfToDate ? " · so far" : ""),
+      fetch: { start: fetchStart, end: fetchEnd } };
     if (mode === "month") {
       P.title = monthName(cur.start);
       P.vsShort = monthShort(prev.start);
@@ -199,6 +210,7 @@
 
   let P = null; // the periods currently on screen (set by rebuildRows)
   let prevRows = [];
+  let cfRows = []; // rows in the cash-flow month (P.cf)
   function rebuildRows() {
     P = computePeriods();
     const lo = dash.start || P.fetch.start, hi = dash.end || P.fetch.end;
@@ -214,6 +226,7 @@
     const all = dash.rows.concat(saved, pending);
     currentRows = all.filter(r => r.date >= P.curEff.start && r.date <= P.curEff.end);
     prevRows = all.filter(r => r.date >= P.prevEff.start && r.date <= P.prevEff.end);
+    cfRows = all.filter(r => r.date >= P.cf.start && r.date <= P.cf.end);
     dash.rows.forEach(r => { rowIndex[r.row] = r; });
   }
 
@@ -388,12 +401,12 @@
     const card = $("cashCard"), body = $("cashBody");
     if (!(opts && (opts.incomes || []).length)) { card.hidden = true; return; } // Settings has no Income item yet
     card.hidden = false;
-    $("cashPeriod").textContent = P.title + (P.toDate ? " · so far" : "");
-    const { inc, exp } = cashOf(currentRows);
-    if (!inc && !exp) { body.innerHTML = '<div class="empty">Nothing logged in this period.</div>'; return; }
+    $("cashPeriod").textContent = P.cfLabel;
+    const { inc, exp } = cashOf(cfRows);
+    if (!inc && !exp) { body.innerHTML = '<div class="empty">Nothing logged this month yet.</div>'; return; }
     if (!inc) {
       body.innerHTML = `<div class="cf-head">${esc(rmv(exp))} spent</div>` +
-        '<div class="cf-sub">No income logged in this period yet.</div>' +
+        '<div class="cf-sub">No income logged this month yet.</div>' +
         '<button type="button" class="btn soft block cf-cta" data-act="log-income">Log your income</button>';
       return;
     }

@@ -392,14 +392,15 @@
       });
     }
 
-    // Data quality: blank descriptions in the last 7 days, and items no longer in Settings this month.
+    // Data quality: blank descriptions on larger entries (RM 100+) in the last 7 days, and items no
+    // longer in Settings this month. Small entries are fine without a note.
     const weekStart = shiftDayStr_(todayStr, -6);
-    const noDesc = rows.filter(r => r.date >= weekStart && r.date <= todayStr && !String(r.description || "").trim());
+    const noDesc = rows.filter(r => r.date >= weekStart && r.date <= todayStr && (Number(r.amount) || 0) >= 100 && !String(r.description || "").trim());
     if (noDesc.length) {
       const n = noDesc.length;
       hints.push({
         id: "desc_blank", severity: 4, state: String(n),
-        text: n + (n === 1 ? " entry this week has" : " entries this week have") + " no description—worth tagging before month-end."
+        text: n + (n === 1 ? " entry over RM 100 this week has" : " entries over RM 100 this week have") + " no description—worth tagging before month-end."
       });
     }
     const unmapped = rows.filter(r => r.date >= curStart && r.date <= todayStr && r.item && !itemMap[r.item]);
