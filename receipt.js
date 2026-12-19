@@ -409,6 +409,60 @@
     return "";
   }
 
+  // Infers a category/item from the receipt text by matching the user's configured names.
+  // Every significant word in a configured name must appear somewhere in the receipt (with simple
+  // stemming so "Charging" matches "Charge"), so "EV Charging" matches "Charge Station / Charging
+  // Fee / EV Connection". Items are tried first; the matched item's category wins.
+  function matchReceiptCategory_(text, options) {
+    const cats = (options && options.categories) || [];
+    if (!cats.length) return { category: "", item: "" };
+    const norm = s => String(s || "").toLowerCase();
+    const stop = { and: 1, or: 1, the: 1, of: 1, for: 1, to: 1, in: 1, on: 1, a: 1, an: 1, other: 1, others: 1, misc: 1, miscellaneous: 1, general: 1, bills: 1, bill: 1, payments: 1, payment: 1 };
+    const stem = w => String(w || "").replace(/(ing|ed|es|s)$/, "").replace(/e$/, "");
+    const hayWords = norm(text).replace(/[^a-z0-9]+/g, " ").trim().split(" ").filter(Boolean);
+    const hayStems = hayWords.map(stem);
+    const haySet = {};
+    hayStems.forEach(w => { haySet[w] = true; });
+    const hayPhrase = " " + hayWords.join(" ") + " ";
+    const wordsOf = name => norm(name).replace(/[^a-z0-9]+/g, " ").trim().split(" ").filter(w => w && !stop[w]);
+    const hasWord = w => {
+      const sw = stem(w);
+      if (haySet[sw]) return true;
+      if (sw.length < 4) return false;
+      return hayStems.some(h => h.length >= 4 && (h.indexOf(sw) === 0 || sw.indexOf(h) === 0));
+    };
+    const scoreName = name => {
+      const ws = wordsOf(name);
+      if (!ws.length) return 0;
+      let score = 0;
+      for (const w of ws) {
+        if (w.length < 2 || !hasWord(w)) return 0;
+        score += w.length >= 4 ? 2 : 1;
+      }
+      const phrase = wordsOf(name).join(" ");
+      if (phrase && hayPhrase.indexOf(" " + phrase + " ") !== -1) score += 4;
+      return score;
+    };
+    const incomes = (options.incomes || []);
+    const transferCat = c => /^transfers?$/i.test(String(c.name || "").trim());
+    const incomeCat = c => !!(c.items && c.items.length && c.items.every(i => incomes.indexOf(i) !== -1));
+    let best = null;
+    cats.forEach(c => {
+      if (transferCat(c) || incomeCat(c)) return;
+      (c.items || []).forEach(item => {
+        const sc = scoreName(item);
+        if (sc > 0 && (!best || sc > best.score)) best = { score: sc, category: c.name, item: item };
+      });
+    });
+    if (best) return { category: best.category, item: best.item };
+    cats.forEach(c => {
+      if (transferCat(c) || incomeCat(c)) return;
+      const sc = scoreName(c.name);
+      if (sc > 0 && (!best || sc > best.score)) best = { score: sc, category: c.name, item: "" };
+    });
+    return best ? { category: best.category, item: best.item } : { category: "", item: "" };
+  }
+
   // Parses OCR text into the Log fields. Pure + deterministic so it can be unit tested.
   function parseMoneyToken(tok) {
     let s = String(tok || "").replace(/\s/g, "").replace(/^(RM|MYR|RH|RN)/i, "");
@@ -511,12 +565,25 @@
     const goodDates = dateCands.filter(c => !c.skipLine);
     const date = (goodDates.length ? goodDates[0] : dateCands[0]) ? (goodDates[0] || dateCands[0]).iso : "";
 
-    // Merchant: first plausible text line near the top.
-    const skipMerchant = /(tax\s*invoice|invoice|inv\s*(?:no|num|number|#)|receipt|resit|nota|bill|thank\s*you|welcome|cashier|server|table|order|date|time|tel|phone|fax|address|http|www\.|@|gst|sst|reg\.?\s*no|^\W*no\.?\s*\d|rm\s*\d|\d+[.,]\d{2}\b|\d{1,2}[\/\-.]\d{1,2}[\/\-.]\d{2,4}|total|jumlah|subtotal|cash|change)/i;
+    // Merchant: skip customer/contact blocks in invoices and e-receipts, then prefer an explicit
+    // "Powered by / Operated by" legal company name, otherwise the first plausible line near the top.
+    const skipMerchant = /(tax\s*invoice|invoice|inv\s*(?:no|num|number|#)|receipt|resit|nota|bill|thank\s*you|welcome|cashier|server|table|order|date|time|tel|phone|fax|address|location|e-?mail|contact|mobile|serial|operator|session|http|www\.|@|gst|sst|reg\.?\s*no|^\W*no\.?\s*\d|rm\s*\d|\d+[.,]\d{2}\b|\d{1,2}[\/\-.]\d{1,2}[\/\-.]\d{2,4}|total|jumlah|subtotal|cash|change)/i;
     const headerWords = ["item", "items", "qty", "quantity", "price", "unit", "description", "desc", "amount", "total", "rm"];
     const isColumnHeader = line => {
       const words = line.toLowerCase().split(/[^a-z]+/).filter(Boolean);
       return words.length >= 2 && words.every(w => headerWords.indexOf(w) !== -1);
+    };
+    const legalSuffix = /\b(?:Sdn\.?\s*Bhd\.?|Bhd\.?|Berhad|Pte\.?\s*Ltd\.?|Ltd\.?|Limited|LLP|LLC|Inc\.?|Corp\.?)\b/i;
+    const cleanMerchant = s => String(s || "").replace(/^[^A-Za-z0-9]+|[^A-Za-z0-9).&'-]+$/g, "").replace(/\s+/g, " ").trim();
+    const plausibleMerchant = (s, maxLen) => {
+      const raw = String(s || "").trim();
+      if (!raw || raw.length < 2 || raw.length > (maxLen || 70)) return "";
+      const letters = (raw.match(/[A-Za-z]/g) || []).length;
+      if (letters < 2) return "";
+      if (letters / raw.replace(/\s/g, "").length < 0.55) return "";
+      if (/[A-Za-z][^A-Za-z]*\d/.test(raw) && !/^\s*\d{1,3}\s+[A-Za-z]/.test(raw)) return "";
+      const clean = cleanMerchant(raw);
+      return clean.length >= 2 ? clean.slice(0, 60) : "";
     };
     let merchant = "";
     for (let li = 0; li < lines.slice(0, 10).length; li++) {
@@ -524,6 +591,12 @@
       if (confs && typeof confs[li] === "number" && confs[li] < 0.8) continue;
       if (line.length < 2 || line.length > 70) continue;
       if (skipMerchant.test(line) || isColumnHeader(line)) continue;
+      // Customer name blocks: a line right under "Invoice ..." or one immediately followed by Email/Contact.
+      const prevLine = li > 0 ? lines[li - 1] : "";
+      const nextLine = li + 1 < lines.length ? lines[li + 1] : "";
+      const businessish = /(?:sdn|bhd|berhad|ltd|inc|llc|mart|store|shop|restaurant|cafe|enterprise|trading|station|charging)/i.test(line);
+      if (!businessish && /(?:invoice|receipt|customer|bill\s*to|name|account|member|reference)\b/i.test(prevLine)) continue;
+      if (!businessish && /^(?:e-?mail|contact|whatsapp)\s*:/i.test(nextLine)) continue;
       // A company registration number often trails the merchant name ("ECO-SHOP MARKETING 200601014304").
       let cand = line;
       if (/\s+\d{6,}\s*$/.test(cand) && (cand.match(/[A-Za-z]/g) || []).length >= 4) cand = cand.replace(/\s+\d{6,}\s*$/, "").trim();
@@ -533,8 +606,27 @@
       if (letters / cand.replace(/\s/g, "").length < 0.55) continue;
       // Keep numeric brand names such as "99 SPEED MART"; digits at the end still suggest a price/code.
       if (/[A-Za-z][^A-Za-z]*\d/.test(cand) && !/^\s*\d{1,3}\s+[A-Za-z]/.test(cand)) continue;
-      const clean = cand.replace(/^[^A-Za-z0-9]+|[^A-Za-z0-9).&'-]+$/g, "").trim();
+      const clean = cleanMerchant(cand);
       if (clean.length >= 2) { merchant = clean.slice(0, 60); break; }
+    }
+    // "Powered by EV Connection Sdn Bhd" / "Operated by ...": use it when it names a real company.
+    let powered = "";
+    for (let li = 0; li < lines.length && !powered; li++) {
+      const m = lines[li].match(/^(?:powered|operated|issued|billed|serviced|sold|provided)\s+by\s*:?\s*(.*)$/i);
+      if (!m) continue;
+      const same = m[1] && m[1].trim() ? plausibleMerchant(m[1], 70) : "";
+      const next = !same && li + 1 < lines.length ? plausibleMerchant(lines[li + 1], 70) : "";
+      const cand = same || next;
+      if (cand) powered = cand;
+    }
+    if (powered && (legalSuffix.test(powered) || !merchant)) merchant = powered;
+    if (!merchant) {
+      // Fallback for e-receipts whose company name appears at the footer near the end of the page.
+      for (let li = 0; li < lines.length && !merchant; li++) {
+        if (!legalSuffix.test(lines[li]) || /\d/.test(lines[li])) continue;
+        const c = plausibleMerchant(lines[li], 70);
+        if (c && c.length >= 4) merchant = c;
+      }
     }
 
     return { amount: amount, date: date, merchant: merchant, description: merchant, payment: detectReceiptPayment(lines) };
@@ -565,6 +657,37 @@
       if (descEl.hidden) { descEl.hidden = false; noteBtn.hidden = true; }
       card.dataset.picked = "1";
       filled.push("description");
+    }
+    // Category/item inferred from the receipt text (e.g. EV charging -> "EV Charging"), unless the
+    // user already picked a category/item themselves on this card.
+    const cats = (opts && opts.categories) || [];
+    if (parsed.category && !card._catTouched) {
+      const catObj = cats.find(c => c.name === parsed.category);
+      if (catObj) {
+        const catEl = card.querySelector(".f-cat");
+        const changedCat = catEl.value !== parsed.category;
+        if (changedCat) {
+          if (typeof chooseCategory === "function") chooseCategory(card, parsed.category, false);
+          else catEl.value = parsed.category;
+          card.dataset.picked = "1";
+          filled.push("category");
+        }
+        const matchedItem = parsed.item && (catObj.items || []).indexOf(parsed.item) !== -1 ? parsed.item : "";
+        if (matchedItem && !card._itemTouched) {
+          const itemEl = card.querySelector(".f-item");
+          if (itemEl && itemEl.value !== matchedItem) {
+            itemEl.value = matchedItem;
+            card.querySelectorAll(".items-chips .chip[data-item]").forEach(x => {
+              const on = x.dataset.item === matchedItem;
+              x.classList.toggle("on", on);
+              x.setAttribute("aria-pressed", on);
+            });
+            if (typeof prefillFromLast === "function") prefillFromLast(card);
+            card.dataset.picked = "1";
+            filled.push("item");
+          }
+        }
+      }
     }
     // "Paid with" is prefilled with the last-used/default method, so a receipt card line replaces it
     // unless the user picked a method themselves on this card.
@@ -602,7 +725,7 @@
       if (!res || card._scanSeq !== seq) return;
       card._scanStatus = "";
       save(K.ocrUsed, true);
-      const parsed = parseReceiptText(res.text, null, res.confs);
+      const parsed = Object.assign(parseReceiptText(res.text, null, res.confs), matchReceiptCategory_(res.text, opts));
       const filled = applyParsedReceipt(card, parsed);
       if (filled.length) card._scanned = true;
       if (filled.length) card._receiptError = "Read from receipt: " + filled.join(", ") + " filled — check before saving.";

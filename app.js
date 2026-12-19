@@ -118,7 +118,7 @@
       const tile = e.target.closest(".cat-tile");
       if (tile) {
         if (tile.dataset.more) openMoreSheet(card);
-        else if (tile.dataset.cat) chooseCategory(card, tile.dataset.cat, false);
+        else if (tile.dataset.cat) { card._catTouched = true; card._itemTouched = true; chooseCategory(card, tile.dataset.cat, false); }
         return;
       }
 
@@ -127,6 +127,8 @@
       const ichip = e.target.closest(".chip[data-item]");
       if (ichip) {
         card.dataset.picked = "1";
+        card._catTouched = true;
+        card._itemTouched = true;
         card.querySelector(".f-item").value = ichip.dataset.item;
         card.querySelectorAll(".items-chips .chip").forEach(x => {
           const on = x === ichip;
@@ -216,6 +218,8 @@
       const b = e.target.closest(".sheet-cat");
       if (!b || !sheetCard) return;
       const card = sheetCard;
+      card._catTouched = true;
+      card._itemTouched = true;
       closeCatSheet();
       chooseCategory(card, b.dataset.cat, true);
     });
