@@ -58,7 +58,10 @@
     $("toast").addEventListener("click", () => $("toast").classList.remove("show"));
 
     $("addRowBtn").addEventListener("click", addPage);
-    $("saveBtn").addEventListener("click", submitRows);
+    $("saveBtn").addEventListener("click", () => {
+      if ($("saveBtn").dataset.focusAmount === "1") { focusCardAmount_(); return; }
+      submitRows();
+    });
 
     $("batchBar").addEventListener("click", e => {
       const b = e.target.closest("[data-bb]");
