@@ -244,7 +244,7 @@
     const meta = [noDate ? "" : esc(fmtDMY(r.date)),
       isTransfer(r) ? "↔ Transfer (not counted)" : isIncome(r) ? "💵 Income" : esc(r.category), r.method ? esc(r.method) : ""].filter(Boolean).join(" · ");
     const hasReceipt = !!(receiptMode() && r.receipt);
-    const receiptBtn = hasReceipt ? ` <button type="button" class="receipt-pill" data-receipt="${esc(r.receipt)}" aria-label="View receipt" title="View receipt">📷</button>` : "";
+    const receiptBtn = hasReceipt ? ` <button type="button" class="receipt-pill" data-receipt="${esc(r.receipt)}" aria-label="View receipt" title="View receipt">🧾</button>` : "";
     return `
       <div class="tx-item ${r.pending ? "is-pending" : ""} ${isTransfer(r) ? "is-transfer" : ""}${hasReceipt ? " has-receipt" : ""}"${editable ? ` data-edit="${Number(r.row)}" role="button" tabindex="0"` : ""}>
         <div class="tx-main">
