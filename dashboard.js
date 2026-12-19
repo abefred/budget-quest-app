@@ -118,12 +118,13 @@
 
   function setMode(mode) {
     const P = computePeriods();
+    const changed = mode !== view.mode;
     if (mode === "custom" && !(view.cs && view.ce && view.cs <= view.ce)) { view.cs = P.cur.start; view.ce = P.cur.end; }
     if (mode !== "custom" && view.mode === "custom") view.anchor = view.cs || todayISO();
     view.mode = mode;
     snapToToday();
     saveView();
-    requestDashMotion_();
+    if (changed) requestDashMotion_();
     loadDashboard();
   }
 
@@ -370,7 +371,7 @@
     }
 
     renderDashStale_();
-    renderCashFlow();
+    renderCashFlow(animate);
     renderCategories(animate);
     renderEntries();
   }
@@ -383,7 +384,7 @@
   };
   const signedRm = n => (n < 0 ? "−" : "+") + rmv(Math.abs(n));
 
-  function renderCashFlow() {
+  function renderCashFlow(animate) {
     const card = $("cashCard"), body = $("cashBody");
     if (!(opts && (opts.incomes || []).length)) { card.hidden = true; return; } // Settings has no Income item yet
     card.hidden = false;
@@ -405,7 +406,7 @@
       `<div class="cf-sub">${esc(kept)}</div>` +
       `<div class="cf-stats"><div class="cf-stat inc"><div class="cf-k">Income received</div><div class="cf-v">${esc(rmv(inc))}</div></div>` +
       `<div class="cf-stat exp"><div class="cf-k">Expenses paid</div><div class="cf-v">${esc(rmv(exp))}</div></div></div>` +
-      `<div class="cf-bar" role="img" aria-label="Income ${ip}% of the total, expenses ${ep}%"><i class="i" style="flex:${inc}"></i><i class="e" style="flex:${exp}"></i></div>` +
+      `<div class="cf-bar${animate ? " cf-anim" : ""}" role="img" aria-label="Income ${ip}% of the total, expenses ${ep}%"><i class="i" style="flex:${inc}"></i><i class="e" style="flex:${exp}"></i></div>` +
       '<details class="cf-info"><summary>What\'s counted?</summary><div>Expenses include bills and periodic payments. Transfers are not counted.</div></details>';
   }
 

@@ -245,9 +245,9 @@
     $("dashPrev").addEventListener("click", () => shiftPeriod(-1));
     $("dashNext").addEventListener("click", () => shiftPeriod(1));
     $("applyBtn").addEventListener("click", applyCustom);
-    $("scopeRow").addEventListener("click", e => { const b = e.target.closest("[data-scope]"); if (b) { view.scope = b.dataset.scope; saveView(); requestDashMotion_(); renderDashboard(); } });
-    $("basisRow").addEventListener("click", e => { const b = e.target.closest("[data-basis]"); if (b) { view.basis = b.dataset.basis; saveView(); requestDashMotion_(); renderDashboard(); } });
-    $("exclNote").addEventListener("click", e => { if (e.target.closest("[data-showall]")) { view.scope = "all"; saveView(); requestDashMotion_(); renderDashboard(); } });
+    $("scopeRow").addEventListener("click", e => { const b = e.target.closest("[data-scope]"); if (b) { view.scope = b.dataset.scope; saveView(); renderDashboard(); } });
+    $("basisRow").addEventListener("click", e => { const b = e.target.closest("[data-basis]"); if (b) { view.basis = b.dataset.basis; saveView(); renderDashboard(); } });
+    $("exclNote").addEventListener("click", e => { if (e.target.closest("[data-showall]")) { view.scope = "all"; saveView(); renderDashboard(); } });
     $("categoryBreakdown").addEventListener("click", e => {
       const row = e.target.closest(".cat-row");
       if (!row) return;

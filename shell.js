@@ -434,6 +434,7 @@
       }
       itemsEd.leaving = true;
     }
+    const fromTab = tab;
     // Search, Settings and Bills & items are overlays on top of a main tab; remember where the back arrow goes.
     const overlay = name === "search" || name === "settings" || name === "items";
     const wasOverlay = tab === "search" || tab === "settings" || tab === "items";
@@ -455,7 +456,10 @@
     }
     if (MAIN_TABS.indexOf(name) >= 0) renderHints_();
     if (name === "search") setTimeout(() => $("searchInput").focus(), 50);
-    if (name === "dashboard") { requestDashMotion_(); loadDashboard(); }
+    if (name === "dashboard") {
+      if (fromTab !== "dashboard") requestDashMotion_();
+      loadDashboard();
+    }
     if (name === "log") {
       applySeason(); // plays the seasonal greeting if it was waiting for the Log tab
       syncReceiptControls_();

@@ -581,7 +581,9 @@ code { background: var(--soft); padding: 1px 5px; border-radius: 4px; font-size:
 .cf-stat .cf-v { font-size: 15px; font-weight: 800; margin-top: 2px; }
 .cf-stat.inc .cf-k::before { content: "↗ "; color: var(--inc); font-weight: 800; }
 .cf-stat.exp .cf-k::before { content: "↘ "; color: var(--exp); font-weight: 800; }
-.cf-bar { display: flex; gap: 4px; height: 12px; }
+.cf-bar { display: flex; gap: 4px; height: 12px; transform-origin: left center; }
+.cf-bar.cf-anim { animation: cf-grow 0.55s cubic-bezier(0.22, 1, 0.36, 1) both; }
+@keyframes cf-grow { from { transform: scaleX(0); } to { transform: scaleX(1); } }
 .cf-bar i { display: block; border-radius: 999px; min-width: 6px; }
 .cf-bar .i { background: var(--inc); }
 .cf-bar .e { background: var(--exp); }
@@ -721,7 +723,7 @@ code { background: var(--soft); padding: 1px 5px; border-radius: 4px; font-size:
   .season-ico, .fx-p, .season-msg.typing #seasonMsgText::after { animation: none !important; }
   .season-msg.season-anim { transition: none !important; }
   .log-hint.hint-in, .log-hint.hint-out { animation: none !important; }
-  .cat-row.cmp-anim .cmp-bar, .tr-svg.tr-anim .tr-inc, .tr-svg.tr-anim .tr-exp, .tr-svg .tr-sel { animation: none !important; }
+  .cat-row.cmp-anim .cmp-bar, .cf-bar.cf-anim, .tr-svg.tr-anim .tr-inc, .tr-svg.tr-anim .tr-exp, .tr-svg .tr-sel { animation: none !important; }
   .fx { display: none; }
 }
 
