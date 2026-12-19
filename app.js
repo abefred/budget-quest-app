@@ -505,6 +505,11 @@
       else if (e.key === "Enter" && e.target.tagName === "INPUT") { e.preventDefault(); quickItemSave(); }
     });
 
+    const themeRow = $("themeRow");
+    if (themeRow) themeRow.addEventListener("click", e => {
+      const b = e.target.closest("[data-theme-choice]");
+      if (b) setTheme_(b.dataset.themeChoice);
+    });
     $("disconnectBtn").addEventListener("click", disconnect);
     $("installBtn").addEventListener("click", async () => {
       if (!installEvent) return;
@@ -776,6 +781,7 @@
   }
 
   function boot() {
+    applyTheme_();
     migrateAppVersion_();
     wire();
     registerSW();
