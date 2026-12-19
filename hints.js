@@ -52,14 +52,35 @@
   // Hints shown per main tab: Log gets everything (including sync), Dashboard gets the
   // numbers-related hints, and Progress gets the bills/game nudges. The empty-checklist blocker
   // is skipped on Progress because that view already has its own empty state and Add button.
-  // Celebration hints stay on Progress so they don't push the Log form down; Log keeps actionable hints.
-  const LOG_HIDE_HINTS = ["receipt_trail", "bills_done", "bills_clean_sweep", "early_bird"];
-  const QUOTE_HINTS = ["reorder_tip"]; // in the Neon theme these show as a poster-style quote card
+  // Celebration hints and streak nudges live on Progress/Dashboard, not Log, so the form stays clear;
+  // Log keeps actionable hints (sync blockers, due bills, data quality, the one-time rename tip).
+  const LOG_HIDE_HINTS = ["receipt_trail", "bills_done", "bills_clean_sweep", "early_bird", "first_log", "keep_streak", "quiet_day"];
+  const QUOTE_HINTS = ["reorder_tip"]; // in the Neon theme these show as a poster-style quote over the skyline
+  const QUOTE_TEXT = { reorder_tip: "Hold & release to rename · drag to reorder." };
+  const HINT_MAX_SHOWS = 2;      // non-blocker hints show at most twice...
+  const HINT_MUTE_DAYS = 60;     // ...then stay quiet for this long, regardless of state changes
+  const HINT_DISMISS_DAYS = 60;  // tapping × hides a hint for this long
   const HINT_VIEWS = [
     { tab: "log", el: "logHint", ids: null, exclude: LOG_HIDE_HINTS },
-    { tab: "dashboard", el: "dashHint", ids: ["pace_drift", "category_spike", "desc_blank", "unmapped_items"] },
+    { tab: "dashboard", el: "dashHint", ids: ["pace_drift", "category_spike", "desc_blank", "unmapped_items", "keep_streak", "quiet_day", "first_log"] },
     { tab: "game", el: "progressHint", ids: ["due_window", "keep_streak", "quiet_day", "first_log", "bills_done", "bills_clean_sweep", "early_bird", "receipt_trail"] }
   ];
+
+  // Sync/auth blockers (severity 1-2) and bill-due reminders are never capped or dismissed long-term.
+  const hintNoCap_ = h => !h || (h.severity || 9) <= 2 || h.id === "due_window";
+  function hintDismissBtn_(h) {
+    if (!h || (h.severity || 9) <= 2) return "";
+    const days = h.id === "due_window" ? 1 : HINT_DISMISS_DAYS;
+    return '<button type="button" class="hint-x" aria-label="Dismiss tip" data-hint="' + esc(h.id) + '" data-days="' + days + '">×</button>';
+  }
+  function dismissHint_(id, days) {
+    if (!id) return;
+    const seen = load(K.hints, {});
+    const today = todayISO();
+    seen[id] = Object.assign({}, seen[id] || {}, { dismissedUntil: shiftDayStr_(today, days || HINT_DISMISS_DAYS) });
+    save(K.hints, seen);
+    renderHints_();
+  }
 
   // Soft reminders ("Log something today to keep your streak") wait on Log until the user has been
   // idle for a while, so they don't push the form down while someone is actively logging.
@@ -132,7 +153,11 @@
         const st = seen[h.id];
         const cd = h.cooldown != null ? h.cooldown : (h.severity <= 2 ? 0 : (h.severity === 3 ? 7 : 5));
         const state = h.state || "";
-        if (st && st.state === state && today < st.until && st.shownOn !== today) return;
+        if (st) {
+          if (st.dismissedUntil && today < st.dismissedUntil) return;
+          if (st.state === state && today < st.until && st.shownOn !== today) return;
+          if (!hintNoCap_(h) && st.count >= HINT_MAX_SHOWS && st.muteUntil && today < st.muteUntil && st.shownOn !== today) return;
+        }
         active.push({ h: h, cd: cd });
       });
       const show = active.slice(0, 1); // one banner at a time
@@ -166,7 +191,23 @@
           const until = shiftDayStr_(today, item.cd);
           const prev = seen[h.id];
           if (!prev || prev.shownOn !== today || prev.state !== state || prev.until !== until) {
-            seen[h.id] = { state: state, shownOn: today, until: until };
+            const sameDay = !!prev && prev.shownOn === today;
+            const cycleOver = !!prev && prev.muteUntil && today >= prev.muteUntil;
+            let count = prev ? (prev.count || 0) : 0;
+            let muteUntil = (prev && prev.muteUntil) || "";
+            if (sameDay) {
+              // already counted today
+            } else if (cycleOver) {
+              count = 1; muteUntil = "";
+            } else {
+              count = count + 1;
+              if (count >= HINT_MAX_SHOWS && !hintNoCap_(h)) muteUntil = shiftDayStr_(today, HINT_MUTE_DAYS);
+            }
+            seen[h.id] = {
+              state: state, shownOn: today, until: until, count: count,
+              muteUntil: muteUntil,
+              dismissedUntil: (prev && prev.dismissedUntil) || ""
+            };
             dirty = true;
           }
         });
@@ -174,11 +215,12 @@
       const wasHidden = el.hidden;
       el.hidden = !show.length;
       if (quote) {
+        const qText = QUOTE_TEXT[top.id] || hintText_(top).replace(/^Tip:\s*/i, "");
         el.innerHTML = '<span class="quote-mark" aria-hidden="true">“</span>' +
-          '<div class="log-hint-line quote-text">' + esc(hintText_(top).replace(/^Tip:\s*/i, "")) + '</div>' +
-          '<div class="quote-by">— Budget Quest</div>';
+          '<div class="log-hint-line quote-text">' + esc(qText) + '</div>' +
+          '<div class="quote-by">— Budget Quest</div>' + hintDismissBtn_(top);
       } else {
-        el.innerHTML = show.map(item => '<div class="log-hint-line">' + esc(hintText_(item.h)) + '</div>').join("");
+        el.innerHTML = show.map(item => '<div class="log-hint-line">' + esc(hintText_(item.h)) + hintDismissBtn_(item.h) + '</div>').join("");
       }
       if (v.tab === "log") {
         if (show.length) el.dataset.hintKey = topKey;

@@ -65,6 +65,10 @@
     $("settingsBackBtn").addEventListener("click", () => showTab(prevTab || "log"));
     $("refreshBtn").addEventListener("click", () => { toast("Refreshing…", { ms: 1200 }); refreshAll(true); });
     $("toast").addEventListener("click", () => $("toast").classList.remove("show"));
+    document.addEventListener("click", e => {
+      const hx = e.target.closest && e.target.closest(".hint-x");
+      if (hx) { e.preventDefault(); dismissHint_(hx.dataset.hint, Number(hx.dataset.days) || 60); }
+    });
 
     $("addRowBtn").addEventListener("click", addPage);
     $("saveBtn").addEventListener("click", () => {

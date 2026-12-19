@@ -189,6 +189,8 @@ input:focus, select:focus { outline: 2px solid var(--accent); outline-offset: 0;
 @keyframes hint-out { 0% { opacity: 1; transform: translateY(0); } 100% { opacity: 0; transform: translateY(-6px); } }
 .log-hint-line { display: flex; gap: 6px; align-items: flex-start; }
 .log-hint-line::before { content: "💡"; flex: none; font-size: 12px; line-height: 1.5; }
+.hint-x { flex: none; margin: -3px -4px -3px auto; border: none; background: transparent; color: inherit; font: inherit; font-size: 17px; line-height: 1; padding: 4px 6px; border-radius: 999px; opacity: 0.65; cursor: pointer; }
+.hint-x:hover, .hint-x:active { opacity: 1; }
 .log-hint-line + .log-hint-line { margin-top: 5px; padding-top: 5px; border-top: 1px solid var(--border); }
 .msg ul { margin: 6px 0 0; padding-left: 18px; }
 .msg li { margin-top: 4px; }
