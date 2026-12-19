@@ -515,12 +515,18 @@
       installEvent = null;
       renderConnection();
     });
+    $("updateReloadBtn").addEventListener("click", applyUpdate_);
     $("updateBtn").addEventListener("click", async () => {
       if (!("serviceWorker" in navigator)) { toast("Updates are automatic in this browser."); return; }
       try {
         const reg = await navigator.serviceWorker.getRegistration();
-        if (reg) await reg.update();
-        toast("✅ You're on the latest version (v" + APP_VERSION + ")", { ms: 3000 });
+        if (!reg) { toast("Updates are automatic in this browser."); return; }
+        await reg.update();
+        if (reg.waiting || reg.installing) {
+          toast("✨ A new version is ready — tap Refresh at the top of the screen.", { ms: 3500 });
+        } else {
+          toast("✅ You're on the latest version (v" + APP_VERSION + ")", { ms: 3000 });
+        }
       } catch (e) { toast("Couldn't check for updates right now."); }
     });
 
@@ -681,6 +687,37 @@
   }
 
   // ======================= service worker =======================
+  // A new service worker installs but waits instead of taking over silently, so the user gets a
+  // "new version is ready" bar and nothing they were typing is lost. Tapping Refresh tells the waiting
+  // worker to take over; the controllerchange handler then reloads the page once.
+  let swReg = null;
+  let swWaiting = null;
+  // Safe to swap in a waiting update while the app is in the background: nothing open or typed would be lost.
+  function canAutoUpdate_() {
+    if (document.querySelector(".modal:not([hidden]), .tour-root")) return false;
+    try {
+      return typeof pageCards === "function" && pageCards().every(c => readCard(c).blank);
+    } catch (e) { return false; }
+  }
+  function showUpdateBar_(worker) {
+    swWaiting = worker;
+    const bar = $("updateBar");
+    if (bar) bar.hidden = false;
+    // Already hidden (user switched away while the download finished): apply it now so they come back to the new version.
+    if (document.visibilityState === "hidden" && swWaiting && canAutoUpdate_()) applyUpdate_();
+  }
+  function applyUpdate_() {
+    if (!swWaiting) { location.reload(); return; }
+    const btn = $("updateReloadBtn");
+    if (btn) { btn.disabled = true; btn.textContent = "Refreshing…"; }
+    // Fallback in case controllerchange never fires for this waiting worker.
+    setTimeout(() => location.reload(), 3000);
+    swWaiting.postMessage({ type: "SKIP_WAITING" });
+  }
+  function checkForUpdate_() {
+    if (!swReg || document.visibilityState !== "visible") return;
+    swReg.update().catch(() => {});
+  }
   function registerSW() {
     if (!("serviceWorker" in navigator)) return;
     const hadController = !!navigator.serviceWorker.controller;
@@ -690,7 +727,31 @@
       reloaded = true;
       location.reload();
     });
-    navigator.serviceWorker.register("sw.js").catch(() => {});
+    navigator.serviceWorker.register("sw.js").then(reg => {
+      swReg = reg;
+      const watch = w => {
+        if (!w) return;
+        const check = () => {
+          // "installed" while an older worker is still in control means the update is ready and waiting.
+          if (w.state === "installed" && navigator.serviceWorker.controller) showUpdateBar_(w);
+        };
+        w.addEventListener("statechange", check);
+        check();
+      };
+      if (reg.waiting) showUpdateBar_(reg.waiting);
+      watch(reg.installing);
+      reg.addEventListener("updatefound", () => watch(reg.installing));
+      // Check for a new sw.js whenever the app is reopened or brought back to the foreground, plus a
+      // slow timer, so an installed app left open for days still learns about updates. When the user
+      // leaves the app with an update waiting and no entry in progress, apply it in the background so
+      // they come back to the new version without having to tap Refresh.
+      document.addEventListener("visibilitychange", () => {
+        if (document.visibilityState === "visible") checkForUpdate_();
+        else if (swWaiting && canAutoUpdate_()) applyUpdate_();
+      });
+      window.addEventListener("online", checkForUpdate_);
+      setInterval(checkForUpdate_, 30 * 60 * 1000);
+    }).catch(() => {});
   }
 
   // ======================= boot =======================

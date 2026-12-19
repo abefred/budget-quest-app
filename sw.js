@@ -1,6 +1,6 @@
 // Budget Quest service worker: opens instantly and works offline.
 // Bump VERSION whenever you change any file in SHELL so phones pick up the update.
-const VERSION = "bq-v1.39.0";
+const VERSION = "bq-v1.40.0";
 const SHELL = [
   "./",
   "index.html",
@@ -30,12 +30,17 @@ const SHELL = [
   "icons/apple-touch-icon.png"
 ];
 
+// An update installs but waits here instead of taking over silently: the page shows a
+// "new version is ready" bar and posts SKIP_WAITING only when the user taps Refresh.
 self.addEventListener("install", event => {
   event.waitUntil(
     caches.open(VERSION)
       .then(cache => Promise.all(SHELL.map(u => cache.add(new Request(u, { cache: "reload" })))))
-      .then(() => self.skipWaiting())
   );
+});
+
+self.addEventListener("message", event => {
+  if (event.data && event.data.type === "SKIP_WAITING") self.skipWaiting();
 });
 
 self.addEventListener("activate", event => {
