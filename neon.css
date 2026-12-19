@@ -324,7 +324,7 @@
 :root[data-theme="neon"] .del-btn { color: var(--muted); }
 :root[data-theme="neon"] .pg-count { color: var(--muted); }
 :root[data-theme="neon"] .receipt-status { background: rgba(34, 211, 238, 0.08); border-color: var(--n-line); border-left-color: var(--n-cyan); }
-:root[data-theme="neon"] .row-head { border-bottom: 1px solid var(--border); padding-bottom: 8px; margin-bottom: 10px; }
+/* No divider under the date row: with one entry the pager is hidden, so a line under "Today" reads as a big empty strip. */
 
 /* ---------- hints, seasonal message, reward toast ---------- */
 :root[data-theme="neon"] .msg.log-hint,
