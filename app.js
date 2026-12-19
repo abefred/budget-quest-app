@@ -27,6 +27,17 @@
     if (/wallet|e-?wallet|tng|touch\s*'?n\s*go|grab|shopeepay|boost|paypal|alipay|wechat|apple\s*pay|google\s*pay/.test(s)) return "👛";
     return "🏷️";
   }
+  // Display-only shortening for card methods: "Credit Card 0727" -> "•• 0727", and
+  // "Credit Card 6644 / 2815" -> "•• 6644 / 2815", so two cards don't both read as "Credit Card".
+  // Anything else (including a plain "Credit Card" or a card with a bank name) is shown as typed.
+  function methodLabel(name) {
+    const s = String(name || "").trim();
+    const m = s.match(/^(?:credit|debit)\s*card[\s\-–—:]*([\d*•xX/ .–—-]+)$/i);
+    if (!m) return s;
+    const tail = m[1].replace(/^[\s\-–—:*•xX]+/, "").trim();
+    if (!/\d/.test(tail)) return s;
+    return "•• " + tail.replace(/\s*\/\s*/g, " / ");
+  }
 
   function load(key, fallback) {
     try { const v = localStorage.getItem(key); return v ? JSON.parse(v) : fallback; } catch (e) { return fallback; }
@@ -2173,6 +2184,81 @@
     return Object.assign({ icon: s.icon, fx: s.fx, meta: s.meta, phase: "" }, o || {});
   }
 
+  // The seasonal greeting plays a short typing-test intro: the box grows to its final height while
+  // empty, types the message out, holds it for a few seconds, then collapses away again so the
+  // Log form gets the space back. Plays once per page load (and again if the theme/day changes).
+  const SEASON_TYPE_HOLD_MS = 4000;
+  let seasonMsgPlayed = "";
+  let seasonAnim = null; // { timers: [] } while the intro is running
+
+  function stopSeasonMsgAnim_(hide) {
+    if (seasonAnim) { seasonAnim.timers.forEach(t => clearTimeout(t)); seasonAnim = null; }
+    const box = $("seasonMsg");
+    if (!box) return;
+    box.classList.remove("season-anim", "typing");
+    box.style.height = ""; box.style.paddingTop = ""; box.style.paddingBottom = "";
+    box.style.marginBottom = ""; box.style.opacity = "";
+    if (hide) box.hidden = true;
+  }
+
+  function startSeasonMsgAnim_(box, text) {
+    stopSeasonMsgAnim_(false);
+    box.hidden = false;
+    const typed = $("seasonMsgText"), sr = $("seasonMsgSr");
+    if (sr) sr.textContent = text; // full message for screen readers; the typed copy is aria-hidden
+    const timers = [];
+    seasonAnim = { timers: timers };
+    const later = (fn, ms) => { const id = setTimeout(fn, ms); timers.push(id); return id; };
+    const units = ("Segmenter" in Intl)
+      ? Array.from(new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(text), x => x.segment)
+      : Array.from(text);
+
+    if (reducedMotion()) { // no grow/type animation: show the whole message, then tuck it away
+      typed.textContent = text;
+      later(() => { stopSeasonMsgAnim_(true); typed.textContent = ""; }, 6000);
+      return;
+    }
+
+    // Measure the complete message at its final width so the empty box can grow straight to that size.
+    typed.textContent = text;
+    box.classList.remove("season-anim", "typing");
+    box.style.height = ""; box.style.paddingTop = ""; box.style.paddingBottom = "";
+    box.style.marginBottom = ""; box.style.opacity = "";
+    const cs = getComputedStyle(box);
+    const padT = cs.paddingTop, padB = cs.paddingBottom, mb = cs.marginBottom;
+    const fullH = box.offsetHeight;
+    typed.textContent = "";
+    box.classList.add("season-anim", "typing");
+    box.style.height = "0px";
+    box.style.paddingTop = "0px"; box.style.paddingBottom = "0px";
+    box.style.marginBottom = "0px"; box.style.opacity = "0";
+    void box.offsetHeight; // commit the collapsed state so the transition runs from it
+    box.style.height = fullH + "px";
+    box.style.paddingTop = padT; box.style.paddingBottom = padB;
+    box.style.marginBottom = mb; box.style.opacity = "1";
+
+    const perChar = Math.max(14, Math.min(28, 2600 / Math.max(1, units.length)));
+    function typeNext(n) {
+      if (!seasonAnim) return;
+      if (n >= units.length) {
+        box.classList.remove("typing");
+        later(() => {
+          if (!seasonAnim) return;
+          box.style.height = box.offsetHeight + "px";
+          void box.offsetHeight; // commit the open height before collapsing
+          box.style.height = "0px";
+          box.style.paddingTop = "0px"; box.style.paddingBottom = "0px";
+          box.style.marginBottom = "0px"; box.style.opacity = "0";
+          later(() => { stopSeasonMsgAnim_(true); typed.textContent = ""; }, 300);
+        }, SEASON_TYPE_HOLD_MS);
+        return;
+      }
+      typed.textContent = units.slice(0, n + 1).join("");
+      later(() => typeNext(n + 1), perChar);
+    }
+    later(() => typeNext(0), 300); // start once the box has finished growing
+  }
+
   function applySeason() {
     const s = activeSeason(), root = document.documentElement;
     const lk = s ? seasonLook(s) : null;
@@ -2184,13 +2270,25 @@
     if (ico) { ico.hidden = !s; ico.textContent = s ? lk.icon : ""; }
     const box = $("seasonMsg");
     if (box) {
-      let show = false;
+      let show = false, text = "";
       if (s) {
         const list = s.msgs(seasonCtx(todayISO()));
-        $("seasonMsgText").textContent = list[dayNum_(todayISO()) % list.length];
+        text = list[dayNum_(todayISO()) % list.length];
         show = load(K.seasonX, "") !== todayISO() + s.id;
       }
-      box.hidden = !show;
+      const key = s ? s.id + "|" + todayISO() + "|" + text : "";
+      const onLog = document.body.dataset.tab === "log" && box.offsetParent !== null && !document.hidden;
+      if (!show) {
+        seasonMsgPlayed = "";
+        stopSeasonMsgAnim_(true);
+        $("seasonMsgText").textContent = "";
+        const sr = $("seasonMsgSr");
+        if (sr) sr.textContent = "";
+      } else if (onLog && seasonMsgPlayed !== key) {
+        seasonMsgPlayed = key;
+        startSeasonMsgAnim_(box, text);
+      }
+      // If Log isn't on screen yet, showTab("log") calls applySeason() again to play it then.
     }
     renderSeasonRow();
   }
@@ -2701,10 +2799,17 @@
     $("searchBtn").classList.toggle("active", name === "search");
     $("settingsBtn").classList.toggle("active", name === "settings");
     window.scrollTo(0, 0);
+    if (name === "log") {
+      logNudgeReady = false;
+      logNudgeSince = Date.now();
+    }
     if (MAIN_TABS.indexOf(name) >= 0) renderHints_();
     if (name === "search") setTimeout(() => $("searchInput").focus(), 50);
     if (name === "dashboard") loadDashboard();
-    if (name === "log") syncReceiptControls_();
+    if (name === "log") {
+      applySeason(); // plays the seasonal greeting if it was waiting for the Log tab
+      syncReceiptControls_();
+    }
     if (name === "game") renderGame();
     if (name === "settings") renderConnection();
     if (name === "items") renderItemsEditor();
@@ -3345,9 +3450,11 @@
   function setMethod(card, method) {
     card.querySelector(".f-method").value = method;
     const box = card.querySelector(".f-chips");
-    box.innerHTML = orderedMethods_().map(m =>
-      `<button type="button" class="chip${m === method ? " on" : ""}" data-m="${esc(m)}" aria-pressed="${m === method}"><span class="chip-ico" aria-hidden="true">${methodIcon(m)}</span>${esc(m)}</button>`
-    ).join("");
+    box.innerHTML = orderedMethods_().map(m => {
+      const label = methodLabel(m);
+      const short = label !== m;
+      return `<button type="button" class="chip${m === method ? " on" : ""}" data-m="${esc(m)}" aria-pressed="${m === method}" title="${esc(m)}"${short ? ` aria-label="${esc(m)}"` : ""}><span class="chip-ico" aria-hidden="true">${methodIcon(m)}</span>${esc(label)}</button>`;
+    }).join("");
     // Keep the selected method visible when the single-row chip list scrolls horizontally.
     const on = box.querySelector(".chip.on");
     if (on && box.clientWidth && box.scrollWidth > box.clientWidth + 4) {
@@ -5739,6 +5846,31 @@
     { tab: "game", el: "progressHint", ids: ["due_window", "keep_streak", "quiet_day", "first_log", "bills_done", "bills_clean_sweep", "early_bird", "receipt_trail"] }
   ];
 
+  // Soft reminders ("Log something today to keep your streak") wait on Log until the user has been
+  // idle for a while, so they don't push the form down while someone is actively logging.
+  // Setup/sync/auth blockers still show straight away.
+  const NUDGES = ["first_log", "keep_streak", "quiet_day", "desc_blank"];
+  const LOG_NUDGE_IDLE_MS = 25000;
+  let logNudgeTimer = 0, logNudgeSince = 0, logNudgeReady = false, logNudgePending = false;
+
+  function armLogNudge_() {
+    if (logNudgeTimer) { clearTimeout(logNudgeTimer); logNudgeTimer = 0; }
+    if (!logNudgePending || logNudgeReady || tab !== "log" || document.hidden) return;
+    const wait = Math.max(0, logNudgeSince + LOG_NUDGE_IDLE_MS - Date.now());
+    logNudgeTimer = setTimeout(() => {
+      logNudgeTimer = 0;
+      if (!logNudgePending || logNudgeReady || tab !== "log" || document.hidden) return;
+      logNudgeReady = true;
+      renderHints_();
+    }, wait);
+  }
+  function noteLogIdleActivity() {
+    if (tab !== "log") return;
+    logNudgeSince = Date.now();
+    logNudgeReady = false; // activity ends the idle window; a reminder already shown stays via its "shown today" record
+    if (logNudgePending) armLogNudge_();
+  }
+
   // Show the single top-ranked hint per view, with a shared per-hint cooldown that resets when the
   // underlying state changes. Setup/sync blockers (severity 1-2) stay visible until resolved.
   function renderHints_() {
@@ -5748,7 +5880,7 @@
     if (sh) base.push(sh);
     const today = todayISO();
     const seen = load(K.hints, {});
-    let dirty = false;
+    let dirty = false, pendingLog = false;
     HINT_VIEWS.forEach(v => {
       const el = $(v.el);
       if (!el) return;
@@ -5756,7 +5888,6 @@
       const visible = tab === v.tab && !(view && view.hidden);
       const reauthUp = !!($("reauthBar") && !$("reauthBar").hidden);
       const settingUp = base.some(h => h && h.id === "setup_bills"); // still setting up: no streak/tagging nudges
-      const NUDGES = ["first_log", "keep_streak", "quiet_day", "desc_blank"];
       const list = reauthUp ? [] : base.filter(h => h && h.id && h.text && (!v.ids || v.ids.indexOf(h.id) !== -1) && !(settingUp && NUDGES.indexOf(h.id) !== -1));
       list.sort((a, b) => (a.severity || 9) - (b.severity || 9));
       const active = [];
@@ -5768,6 +5899,17 @@
         active.push({ h: h, cd: cd });
       });
       const show = active.slice(0, 1); // one banner at a time
+      if (v.tab === "log" && show.length) {
+        const h = show[0].h, hstate = h.state || "", st = seen[h.id];
+        const shownToday = !!(st && st.state === hstate && st.shownOn === today);
+        if (NUDGES.indexOf(h.id) !== -1 && (h.severity || 9) >= 3 && !shownToday && !logNudgeReady) {
+          pendingLog = true;
+          if (!logNudgeSince) logNudgeSince = Date.now();
+          el.hidden = true;
+          el.innerHTML = "";
+          return;
+        }
+      }
       if (visible) {
         show.forEach(item => {
           const h = item.h;
@@ -5780,9 +5922,21 @@
           }
         });
       }
+      const wasHidden = el.hidden;
       el.hidden = !show.length;
       el.innerHTML = show.map(item => '<div class="log-hint-line">' + esc(hintText_(item.h)) + '</div>').join("");
+      if (visible && show.length && wasHidden && v.tab === "log") {
+        el.classList.remove("hint-in");
+        void el.offsetWidth;
+        el.classList.add("hint-in");
+      }
     });
+    logNudgePending = pendingLog;
+    if (pendingLog && !logNudgeReady && tab === "log" && !document.hidden) {
+      if (!logNudgeTimer) armLogNudge_();
+    } else if (logNudgeTimer) {
+      clearTimeout(logNudgeTimer); logNudgeTimer = 0;
+    }
     if (dirty) save(K.hints, seen);
   }
 
@@ -6197,7 +6351,7 @@
     $("e-desc").value = descOf(r);
     fillSelect($("e-cat"), orderedCategories_().map(c => c.name), r.category);
     fillItems(r.category, r.expenseItem);
-    fillSelect($("e-method"), orderedMethods_(), r.method, true, methodIcon);
+    fillSelect($("e-method"), orderedMethods_(), r.method, true, v => methodIcon(v) + " " + methodLabel(v));
     if (editReceipt) {
       if (editReceipt.url) URL.revokeObjectURL(editReceipt.url);
       if (editReceipt.previewUrl) URL.revokeObjectURL(editReceipt.previewUrl);
@@ -6648,9 +6802,24 @@
     $("seasonMsgX").addEventListener("click", () => {
       const s = activeSeason();
       if (s) save(K.seasonX, todayISO() + s.id);
-      $("seasonMsg").hidden = true;
+      stopSeasonMsgAnim_(true);
+      $("seasonMsgText").textContent = "";
+      const sr = $("seasonMsgSr");
+      if (sr) sr.textContent = "";
     });
-    document.addEventListener("visibilitychange", () => { if (!document.hidden) applySeason(); }); // app left open over midnight
+    // Counts as activity for the idle-gated Log reminders.
+    ["pointerdown", "keydown", "input", "scroll"].forEach(ev => document.addEventListener(ev, noteLogIdleActivity, { capture: true, passive: true }));
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) {
+        if (logNudgeTimer) { clearTimeout(logNudgeTimer); logNudgeTimer = 0; }
+        return;
+      }
+      applySeason(); // app left open over midnight
+      if (tab === "log" && logNudgePending && !logNudgeReady) {
+        if (Date.now() - logNudgeSince >= LOG_NUDGE_IDLE_MS) { logNudgeReady = true; renderHints_(); }
+        else armLogNudge_();
+      }
+    });
     applySeason();
     $("trendToggle").addEventListener("click", toggleTrend);
     $("trendBody").addEventListener("click", e => {
