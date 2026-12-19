@@ -963,8 +963,6 @@
     if (kind === "income") catInp.value = inc;
     else catInp.value = lastUsed.__cat && opts.categories.some(c => c.name === lastUsed.__cat) && !isIncomeCat(lastUsed.__cat) ? lastUsed.__cat : "";
     card.querySelector(".cat-grid").hidden = kind === "income";
-    card.querySelector(".cat-head").hidden = kind === "income";
-    card.querySelector(".pay-field label").firstChild.textContent = kind === "income" ? "Received via " : "Paid with ";
     renderTiles(card);
     renderItems(card);
     updateSaveLabel();

@@ -222,7 +222,6 @@ input:focus, select:focus { outline: 2px solid var(--accent); outline-offset: 0;
 .date-chip { position: relative; display: inline-block; width: auto; margin: 0; padding: 7px 14px; border-radius: 999px; background: var(--soft); color: var(--soft-text); font-size: 14px; font-weight: 700; cursor: pointer; }
 .date-chip.wide { display: block; width: 100%; box-sizing: border-box; border-radius: 10px; padding: 12px 14px; text-align: left; font-weight: 600; font-size: 16px; }
 .date-chip input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; padding: 0; border: 0; cursor: pointer; }
-.amt-label { display: block; margin: 0 0 6px; font-size: 13px; font-weight: 700; color: var(--text); }
 .amt-box { display: flex; align-items: center; gap: 10px; margin: 0 0 12px; padding: 7px 10px 7px 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--field); transition: border-color 0.15s ease, box-shadow 0.15s ease; }
 .amt-box:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px var(--soft); }
 .amt-rm { flex: none; font-size: 15px; font-weight: 700; color: var(--muted); }
@@ -231,17 +230,13 @@ input:focus, select:focus { outline: 2px solid var(--accent); outline-offset: 0;
 .row-card .amt-box input.f-amt::placeholder { color: var(--muted); opacity: 0.5; }
 .amt-calc { flex: none; width: 38px; height: 38px; display: flex; align-items: center; justify-content: center; border: none; border-radius: 10px; background: var(--soft); color: var(--soft-text); cursor: pointer; padding: 0; }
 .amt-calc:active { opacity: 0.72; }
-.cat-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 2px 0 6px; }
-.cat-head .cat-label { margin: 0; }
-.see-all { padding: 2px 0; font-size: 12.5px; font-weight: 700; color: var(--muted); }
-.cat-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-bottom: 12px; }
+.cat-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-bottom: 14px; }
 .cat-tile { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-height: 66px; padding: 8px 4px; border: 1px solid var(--border); border-radius: 12px; background: var(--field); color: var(--text); font: inherit; cursor: pointer; min-width: 0; }
 .cat-tile .ci { font-size: 22px; line-height: 1; }
 .cat-tile .cl { font-size: 12px; font-weight: 700; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cat-tile.on { border-color: var(--sel); background: var(--sel-soft); color: var(--sel-text); box-shadow: inset 0 0 0 2px var(--sel); }
 .cat-tile.on::after { content: "✓"; position: absolute; top: -6px; right: -6px; width: 19px; height: 19px; border-radius: 50%; background: var(--sel); color: var(--card); font-size: 11px; font-weight: 800; line-height: 19px; text-align: center; box-shadow: 0 0 0 2px var(--card); }
 .items-field, .pay-field { margin-bottom: 12px; }
-.items-field label, .pay-field label { margin: 0 0 6px; }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; border-radius: 12px; }
 .chip { border: 1px solid var(--border); background: var(--field); color: var(--text); border-radius: 999px; padding: 7px 11px; font-size: 13.5px; font-weight: 600; cursor: pointer; }
 .chip.on { background: var(--sel-soft); border-color: var(--sel); color: var(--sel-text); }

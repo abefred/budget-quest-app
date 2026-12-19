@@ -129,7 +129,6 @@
       if (kindBtn) { setKind(card, kindBtn.dataset.kind); return; }
 
       if (e.target.closest("[data-calc-open]")) { openCalc(card); return; }
-      if (e.target.closest("[data-seeall]")) { openMoreSheet(card); return; }
 
       const tile = e.target.closest(".cat-tile");
       if (tile) {

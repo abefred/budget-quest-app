@@ -759,13 +759,10 @@
         </div>
       </div>
       <div class="kind-seg" role="group" aria-label="Entry type"><button type="button" data-kind="expense" class="on" aria-pressed="true"><span class="ki" aria-hidden="true">💸</span>Expense</button><button type="button" data-kind="income" aria-pressed="false"><span class="ki" aria-hidden="true">💵</span>Income</button></div>
-      <label class="amt-label">Amount</label>
       <div class="amt-box"><span class="amt-rm">RM</span><input type="text" inputmode="decimal" enterkeyhint="done" autocomplete="off" placeholder="0.00" class="f-amt" aria-label="Amount (RM)"><button type="button" class="amt-calc" data-calc-open="1" aria-label="Open calculator" title="Calculator"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><rect x="4" y="2.5" width="16" height="19" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/><rect x="7.5" y="5.5" width="9" height="3.5" rx="1" fill="currentColor"/><circle cx="8.6" cy="13" r="1.15" fill="currentColor"/><circle cx="12" cy="13" r="1.15" fill="currentColor"/><circle cx="15.4" cy="13" r="1.15" fill="currentColor"/><circle cx="8.6" cy="17" r="1.15" fill="currentColor"/><circle cx="12" cy="17" r="1.15" fill="currentColor"/><circle cx="15.4" cy="17" r="1.15" fill="currentColor"/></svg></button></div>
-      <div class="cat-head"><label class="cat-label">Category</label><button type="button" class="link-btn see-all" data-seeall="1">See all ›</button></div>
       <div class="cat-grid"></div>
       <input type="hidden" class="f-cat" value="">
       <div class="items-field" hidden>
-        <label>Item</label>
         <div class="chips items-chips"></div>
         <input type="hidden" class="f-item" value="">
       </div>
@@ -775,7 +772,6 @@
         <button type="button" class="desc-clear" aria-label="Clear description" title="Clear description" hidden>×</button>
       </div>
       <div class="pay-field">
-        <label>Paid with <span class="hint">(remembers last used)</span></label>
         <div class="chips f-chips"></div>
         <input type="hidden" class="f-method" value="">
       </div>
