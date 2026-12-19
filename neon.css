@@ -332,6 +332,33 @@
   background: rgba(34, 211, 238, 0.08); border: 1px solid var(--n-line); border-left: 3px solid var(--n-cyan);
   color: var(--text); border-radius: 10px; box-shadow: 0 0 14px rgba(34, 211, 238, 0.12);
 }
+/* The "hold and drag" tip reads like a neon poster quote instead of an alert bar. */
+:root[data-theme="neon"] .log-hint.hint-quote {
+  position: relative; padding: 16px 18px 12px; border-radius: 14px;
+  border: 1px solid var(--n-line-2); border-left-width: 1px;
+  background:
+    radial-gradient(320px 140px at 0% 0%, rgba(255, 79, 216, 0.16), transparent 70%),
+    radial-gradient(320px 140px at 100% 100%, rgba(34, 211, 238, 0.12), transparent 70%),
+    var(--n-panel);
+  box-shadow: 0 10px 26px rgba(8, 15, 40, 0.16), 0 0 22px var(--n-glow-pink);
+  overflow: hidden;
+}
+:root[data-theme="neon"] .log-hint.hint-quote .quote-mark {
+  display: block; height: 26px; margin-left: -2px;
+  font-family: Georgia, "Times New Roman", serif; font-size: 60px; line-height: 0.62; font-weight: 700;
+  background: linear-gradient(120deg, var(--n-cyan), var(--n-pink));
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+  opacity: 0.9; text-align: left;
+}
+:root[data-theme="neon"] .log-hint.hint-quote .log-hint-line::before { content: none; }
+:root[data-theme="neon"] .log-hint.hint-quote .quote-text {
+  display: block; font-family: Georgia, "Times New Roman", serif; font-style: italic;
+  font-size: 15.5px; line-height: 1.48; color: var(--text); text-align: center; padding: 2px 4px 0;
+}
+:root[data-theme="neon"] .log-hint.hint-quote .quote-by {
+  margin-top: 8px; font-size: 10.5px; font-weight: 800; letter-spacing: 0.14em; text-transform: uppercase;
+  color: var(--n-pink-text); text-align: right;
+}
 :root[data-theme="neon"] .season-msg {
   background: linear-gradient(120deg, rgba(124, 92, 255, 0.2), rgba(236, 72, 153, 0.16));
   color: var(--text); border: 1px solid var(--n-line-2); border-radius: 12px;

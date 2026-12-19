@@ -54,6 +54,7 @@
   // is skipped on Progress because that view already has its own empty state and Add button.
   // Celebration hints stay on Progress so they don't push the Log form down; Log keeps actionable hints.
   const LOG_HIDE_HINTS = ["receipt_trail", "bills_done", "bills_clean_sweep", "early_bird"];
+  const QUOTE_HINTS = ["reorder_tip"]; // in the Neon theme these show as a poster-style quote card
   const HINT_VIEWS = [
     { tab: "log", el: "logHint", ids: null, exclude: LOG_HIDE_HINTS },
     { tab: "dashboard", el: "dashHint", ids: ["pace_drift", "category_spike", "desc_blank", "unmapped_items"] },
@@ -137,6 +138,8 @@
       const show = active.slice(0, 1); // one banner at a time
       const top = show.length ? show[0].h : null;
       const topKey = top ? top.id + "|" + (top.state || "") + "|" + today : "";
+      const quote = !!(top && v.tab === "log" && QUOTE_HINTS.indexOf(top.id) !== -1 && document.documentElement.dataset.theme === "neon");
+      if (v.tab === "log") el.classList.toggle("hint-quote", quote);
       const topIsNudge = !!top && NUDGES.indexOf(top.id) !== -1 && (top.severity || 9) >= 3;
       if (v.tab === "log" && topIsNudge) {
         const currentlyShown = !el.hidden && el.dataset.hintKey === topKey;
@@ -170,7 +173,13 @@
       }
       const wasHidden = el.hidden;
       el.hidden = !show.length;
-      el.innerHTML = show.map(item => '<div class="log-hint-line">' + esc(hintText_(item.h)) + '</div>').join("");
+      if (quote) {
+        el.innerHTML = '<span class="quote-mark" aria-hidden="true">“</span>' +
+          '<div class="log-hint-line quote-text">' + esc(hintText_(top).replace(/^Tip:\s*/i, "")) + '</div>' +
+          '<div class="quote-by">— Budget Quest</div>';
+      } else {
+        el.innerHTML = show.map(item => '<div class="log-hint-line">' + esc(hintText_(item.h)) + '</div>').join("");
+      }
       if (v.tab === "log") {
         if (show.length) el.dataset.hintKey = topKey;
         else delete el.dataset.hintKey;
