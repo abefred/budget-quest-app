@@ -511,6 +511,15 @@
       dock.style.opacity = away ? "1" : "0";
       dock.style.transform = away ? "translate3d(0,0,0)" : "translate3d(0,14px,0)";
     }
+    // The gear only spins while its page is sliding: a full clockwise turn as Settings opens,
+    // and the same turn in reverse as it closes. It resets to 0deg at the end so it stops with the slide.
+    const gear = (from === "settings" || name === "settings") ? document.querySelector("#settingsBtn .gear-ico") : null;
+    const gearTurn = from === "settings" ? -360 : 360;
+    if (gear) {
+      gear.style.transition = "none";
+      gear.style.transform = "rotate(0deg)";
+      gear.style.willChange = "transform";
+    }
     void views.offsetWidth; // commit start positions so the transition runs from them
     overlayNavAnimating = true;
     const ease = "cubic-bezier(0.22, 0.61, 0.36, 1)";
@@ -518,6 +527,10 @@
     oldV.style.transition = tf;
     newV.style.transition = tf;
     if (dock && (fromIsLog || toIsLog)) dock.style.transition = tf;
+    if (gear) {
+      gear.style.transition = `transform ${dur}ms ${ease}`;
+      gear.style.transform = `rotate(${gearTurn}deg)`;
+    }
     if (opening) {
       oldV.style.transform = "translate3d(-24px,0,0)";
       oldV.style.opacity = "0";
@@ -538,6 +551,13 @@
         el.style.willChange = ""; el.style.position = ""; el.style.zIndex = "";
       };
       reset(oldV); reset(newV); reset(dock);
+      if (gear) {
+        gear.style.transition = "none";
+        gear.style.transform = "";
+        gear.style.willChange = "";
+        void gear.offsetWidth; // flush the reset so it doesn't animate back
+        gear.style.transition = "";
+      }
       newV.classList.remove("swipe-drag");
       overlayNavAnimating = false;
       const ae = document.activeElement;
