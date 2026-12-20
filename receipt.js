@@ -324,7 +324,8 @@
       };
     }
     const wallets = [
-      [/TOUCH\s*'?\s*N\s*GO|\bTNG\b/, "tng"],
+      // "TnGo" is how KFC and other POS systems print Touch 'n Go, so allow the trailing O.
+      [/TOUCH\s*'?\s*N\s*GO|\bTNGO?\b|\bTNG\s*E-?\s*WALLET\b/, "tng"],
       [/GRAB\s*PAY/, "grabpay"],
       [/\bBOOST\b/, "boost"],
       [/SHOPEE\s*PAY/, "shopeepay"],
@@ -419,7 +420,11 @@
     const norm = s => String(s || "").toLowerCase();
     const stop = { and: 1, or: 1, the: 1, of: 1, for: 1, to: 1, in: 1, on: 1, a: 1, an: 1, other: 1, others: 1, misc: 1, miscellaneous: 1, general: 1, bills: 1, bill: 1, payments: 1, payment: 1 };
     const stem = w => String(w || "").replace(/(ing|ed|es|s)$/, "").replace(/e$/, "");
-    const hayWords = norm(text).replace(/[^a-z0-9]+/g, " ").trim().split(" ").filter(Boolean);
+    // Tax / registration lines describe the tax, not what was bought. "Service Tax @6%" (or "SVC TAX ID")
+    // used to stem-match an item called "Servicing", so a KFC meal was filed under Vehicle > Servicing.
+    const taxLine = /\b(?:service|svc)\s*(?:tax|charge)\b|\b(?:sst|gst|vat)\b|\btax\s*(?:id|no|reg|invoice)\b|\bsales\s*tax\b|\bregistration\b|\breg\.?\s*no\b/i;
+    const cleanText = String(text || "").split(/\r?\n/).filter(l => !taxLine.test(l)).join("\n");
+    const hayWords = norm(cleanText).replace(/[^a-z0-9]+/g, " ").trim().split(" ").filter(Boolean);
     const hayStems = hayWords.map(stem);
     const haySet = {};
     hayStems.forEach(w => { haySet[w] = true; });
@@ -460,7 +465,18 @@
       const sc = scoreName(c.name);
       if (sc > 0 && (!best || sc > best.score)) best = { score: sc, category: c.name, item: "" };
     });
-    return best ? { category: best.category, item: best.item } : { category: "", item: "" };
+    if (best) return { category: best.category, item: best.item };
+    // Nothing in the receipt names one of the user's categories, which is normal for food (a KFC receipt
+    // never says "Food"). Fall back to well-known eating-out signals and pick the user's food category.
+    const foodSignal = /\b(?:kfc|mcdonald'?s?|mcd|domino'?s?|pizza\s*hut|starbucks|subway|burger\s*king|texas\s*chicken|marrybrown|secret\s*recipe|old\s*town|tealive|zus\s*coffee|kopitiam|mamak|restoran|restaurant|cafe|bakery|dine[\s-]*in|eat[\s-]*in|take[\s-]*away|takeaway|drive[\s-]*thru|nasi|mee|roti|teh|kopi)\b/i;
+    if (foodSignal.test(cleanText)) {
+      const food = cats.find(c => !transferCat(c) && !incomeCat(c) && /\b(?:food|dining|meals?|eat(?:ing)?)\b/i.test(c.name));
+      if (food) {
+        const eatOut = (food.items || []).find(i => /dining|eat(?:ing)?\s*out|restaurant|meal|takeaway|fast\s*food/i.test(i));
+        return { category: food.name, item: eatOut || "" };
+      }
+    }
+    return { category: "", item: "" };
   }
 
   // Parses OCR text into the Log fields. Pure + deterministic so it can be unit tested.
@@ -567,6 +583,9 @@
 
     // Merchant: skip customer/contact blocks in invoices and e-receipts, then prefer an explicit
     // "Powered by / Operated by" legal company name, otherwise the first plausible line near the top.
+    // The "please proceed to the pick-up counter" style instruction lines print before the store name on
+    // fast-food slips. Matched without word boundaries because OCR often drops the spaces between words.
+    const instructionLine = /please|proceed|pick-?\s*up|counter|displayed|your\s*order|enjoy|collect/i;
     const skipMerchant = /(tax\s*invoice|invoice|inv\s*(?:no|num|number|#)|receipt|resit|nota|bill|thank\s*you|welcome|cashier|server|table|order|date|time|tel|phone|fax|address|location|e-?mail|contact|mobile|serial|operator|session|http|www\.|@|gst|sst|reg\.?\s*no|^\W*no\.?\s*\d|rm\s*\d|\d+[.,]\d{2}\b|\d{1,2}[\/\-.]\d{1,2}[\/\-.]\d{2,4}|total|jumlah|subtotal|cash|change)/i;
     const headerWords = ["item", "items", "qty", "quantity", "price", "unit", "description", "desc", "amount", "total", "rm"];
     const isColumnHeader = line => {
@@ -590,7 +609,7 @@
       const line = lines[li];
       if (confs && typeof confs[li] === "number" && confs[li] < 0.8) continue;
       if (line.length < 2 || line.length > 70) continue;
-      if (skipMerchant.test(line) || isColumnHeader(line)) continue;
+      if (skipMerchant.test(line) || instructionLine.test(line) || isColumnHeader(line)) continue;
       // Customer name blocks: a line right under "Invoice ..." or one immediately followed by Email/Contact.
       const prevLine = li > 0 ? lines[li - 1] : "";
       const nextLine = li + 1 < lines.length ? lines[li + 1] : "";
@@ -605,7 +624,9 @@
       if (letters < 2) continue;
       if (letters / cand.replace(/\s/g, "").length < 0.55) continue;
       // Keep numeric brand names such as "99 SPEED MART"; digits at the end still suggest a price/code.
-      if (/[A-Za-z][^A-Za-z]*\d/.test(cand) && !/^\s*\d{1,3}\s+[A-Za-z]/.test(cand)) continue;
+      // A short trailing branch number ("KFC Cyberjaya 2") is part of the name, so ignore it for this test.
+      const candNoBranch = cand.replace(/([A-Za-z]{3,})\s+\d{1,2}$/, "$1");
+      if (/[A-Za-z][^A-Za-z]*\d/.test(candNoBranch) && !/^\s*\d{1,3}\s+[A-Za-z]/.test(candNoBranch)) continue;
       const clean = cleanMerchant(cand);
       if (clean.length >= 2) { merchant = clean.slice(0, 60); break; }
     }
