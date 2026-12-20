@@ -181,6 +181,7 @@
 .neon-hero .nh-deep { fill: var(--n-hero-deep); }
 .neon-hero .nh-win { fill: var(--n-hero-win); opacity: 0.85; }
 .neon-hero .nh-win2 { fill: var(--n-hero-win2); opacity: 0.95; }
+.neon-hero .nh-cat-tail-swish { transform-origin: 0 0; animation: nhCatTail 11s ease-in-out infinite; }
 .neon-hero .nh-cloud { fill: var(--n-hero-cloud); }
 .neon-hero .nh-cloud2 { fill: var(--n-hero-cloud2); }
 .neon-hero .nh-ledge { fill: var(--n-hero-deep); }
@@ -211,6 +212,15 @@
 @keyframes nhBreathe { from { opacity: 0.3; } to { opacity: 0.95; } }
 @keyframes nhBeacon { 0%, 100% { opacity: 0.2; } 45%, 55% { opacity: 1; } }
 @keyframes nhSignPulse { 0%, 100% { opacity: 0.35; } 45%, 60% { opacity: 0.95; } }
+/* The rooftop cat rests most of the cycle, then gives its tail a few gentle swishes. */
+@keyframes nhCatTail {
+  0%, 66%, 100% { transform: rotate(0deg); }
+  72% { transform: rotate(-5deg); }
+  78% { transform: rotate(4deg); }
+  84% { transform: rotate(-3deg); }
+  90% { transform: rotate(2deg); }
+  96% { transform: rotate(0deg); }
+}
 /* 138px clears the skyline hero. Any banner above main (reauth / update) pushes main down by its
    own height, so subtract it to keep the first card in the same spot instead of leaving a big gap. */
 :root[data-theme="neon"] main { position: relative; z-index: 1; padding-top: max(12px, calc(138px - var(--top-banner-h, 0px))); }
