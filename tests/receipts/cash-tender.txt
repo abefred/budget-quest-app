@@ -1,0 +1,5 @@
+Kopitiam
+Kopi O 2.50
+CASH 10.00
+CHANGE 7.50
+TOTAL 2.50

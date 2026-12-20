@@ -272,6 +272,15 @@ npm install          # installs playwright (uses your installed Chrome/Edge, or 
 npm test             # node run-tests.js
 ```
 
+Receipt OCR parser fixtures live in this repo and run directly in Node (no browser needed):
+
+```
+node tests/receipt-parse.test.cjs
+```
+
+Each fixture is raw OCR text in `tests/receipts/*.txt` with expected fields in `tests/receipt-parse.test.cjs`;
+to add a new receipt edge case, save its OCR text as a fixture and add an entry to the `CASES` list.
+
 What it covers: first-run creation of the Sheet (exact tabs/headers/seed rows), reconnect without duplicates
 (saved id and Drive lookup), add/edit/delete, duplicate id not inserted twice after a lost append response,
 stale update/delete refused with `STALE_MSG` and rolled back, token expiry with offline queue flushing after
