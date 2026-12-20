@@ -28,7 +28,7 @@ check("config defaults match the arcade plan", () => {
   assert.equal(C.grantIntervalMs, 10 * 60 * 1000);
   assert.equal(C.maxCoins, 2000);
   assert.deepEqual(C.stakes, [10, 25, 50, 100]);
-  assert.equal(C.raceDurationMs, 30000);
+  assert.equal(C.raceDurationMs, 20000);
   assert.equal(C.historySize, 5);
   assert.equal(C.horses.length, 5);
   assert.equal(C.horses.reduce((s, h) => s + h.weight, 0), 100);

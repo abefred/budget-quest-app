@@ -10,7 +10,7 @@
     maxCoins: 2000,
     stakes: [10, 25, 50, 100],
     rtp: 0.94, // expected return: 94% of staked coins paid back over time
-    raceDurationMs: 30000,
+    raceDurationMs: 20000,
     historySize: 5,
     horses: [
       { id: "mochi", name: "Mochi", weight: 32, color: "#22d3ee" },
