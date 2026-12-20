@@ -494,7 +494,7 @@ html.reorder-drag body { cursor: grabbing; }
 .derby-track {
   position: relative; height: 210px; max-width: 560px; margin: 0 auto 12px; border: 1px solid var(--border); border-radius: 14px;
   overflow: hidden; isolation: isolate;
-  background: linear-gradient(180deg, #35b660 0, #2da355 40px, #c99a5b 40px, #c99a5b 178px, #2da355 178px, #23924a 100%);
+  background: linear-gradient(180deg, #35b660 0, #2da355 40px, #d8b17d 40px, #d8b17d 178px, #2da355 178px, #23924a 100%);
 }
 .derby-layer { position: absolute; left: 0; right: 0; pointer-events: none; will-change: background-position; }
 .derby-far {
@@ -515,18 +515,24 @@ html.reorder-drag body { cursor: grabbing; }
 }
 .derby-runner { position: absolute; left: 0; top: 46px; width: 48px; height: 28px; z-index: 10; pointer-events: none; will-change: transform; transform-origin: center; }
 .derby-animal { position: absolute; inset: 0; pointer-events: none; }
-.derby-animal-svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.3)); animation-delay: var(--d, 0s); transform-origin: center bottom; }
+.derby-animal-svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; filter: drop-shadow(0 0 1.3px rgba(20, 12, 4, 0.65)) drop-shadow(0 1px 1px rgba(0, 0, 0, 0.35)); animation-delay: var(--d, 0s); transform-origin: center bottom; }
 .derby-animal-svg .derby-legs path { fill: none; stroke: var(--c, #64748b); stroke-width: 2.4; stroke-linecap: round; }
-.derby-runner[data-species="tortoise"] .derby-legs path { stroke-width: 3; }
+.derby-animal-svg .derby-legs path.derby-sock { stroke: var(--c2, #ffffff); }
+.derby-runner[data-species="tortoise"] .derby-legs path { stroke-width: 3; stroke: var(--c2, #9aa651); }
 .derby-animal-svg .derby-body, .derby-animal-svg .derby-neck, .derby-animal-svg .derby-ear { fill: var(--c, #64748b); }
-.derby-animal-svg .derby-tail path { fill: var(--c, #64748b); opacity: 0.85; }
+.derby-animal-svg .derby-accent { fill: var(--c2, #ffffff); }
+.derby-animal-svg .derby-detail { fill: var(--c3, #333333); }
+.derby-animal-svg .derby-tail path { fill: var(--c3, #3d2414); opacity: 0.95; }
 .derby-animal-svg .derby-tail-line { fill: none; stroke: var(--c, #64748b); stroke-width: 2.2; stroke-linecap: round; }
+.derby-animal-svg .derby-dog-ear { fill: var(--c3, #3f4c5c); opacity: 0.9; }
+.derby-animal-svg .derby-stripe { fill: none; stroke: var(--c3, #b9651a); stroke-width: 1.3; stroke-linecap: round; }
 .derby-animal-svg .derby-snake-body { fill: none; stroke: var(--c, #64748b); stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; }
+.derby-animal-svg .derby-snake-bands { fill: none; stroke: var(--c2, #d9e88a); stroke-width: 2.2; stroke-linecap: round; stroke-dasharray: 0.1 5.4; opacity: 0.92; }
 .derby-animal-svg .derby-snake-legs { display: none; }
-.derby-animal-svg .derby-shell-lines { fill: none; stroke: rgba(0, 0, 0, 0.35); stroke-width: 0.9; stroke-linecap: round; }
-.derby-animal-svg .derby-whisker { fill: none; stroke: rgba(0, 0, 0, 0.45); stroke-width: 0.5; stroke-linecap: round; }
+.derby-animal-svg .derby-shell-lines { fill: none; stroke: var(--c3, #3b4418); stroke-width: 1.1; stroke-linecap: round; }
+.derby-animal-svg .derby-whisker { fill: none; stroke: rgba(70, 35, 10, 0.6); stroke-width: 0.55; stroke-linecap: round; }
 .derby-animal-svg .derby-tongue { fill: none; stroke: #e11d48; stroke-width: 0.7; stroke-linecap: round; }
-.derby-animal-svg .derby-eye, .derby-animal-svg .derby-nose { fill: #111827; }
+.derby-animal-svg .derby-eye, .derby-animal-svg .derby-nose { fill: #17120d; }
 .derby-animal-svg .derby-jockey-head { fill: #f6d7b0; stroke: #5b4636; stroke-width: 0.4; }
 .derby-animal-svg .derby-jockey-cap { fill: #1e293b; }
 .derby-animal-svg .derby-jockey { fill: #f8fafc; stroke: #334155; stroke-width: 0.5; }
@@ -568,7 +574,7 @@ html.reorder-drag body { cursor: grabbing; }
 .derby-order { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); z-index: 35; display: flex; align-items: center; gap: 4px; padding: 7px 10px; border-radius: 12px; background: rgba(10, 15, 26, 0.84); box-shadow: 0 6px 18px rgba(0, 0, 0, 0.4), 0 0 0 1px rgba(255, 255, 255, 0.12); pointer-events: none; white-space: nowrap; }
 .derby-order:empty { display: none; }
 .derby-order-lab { font-size: 9px; font-weight: 900; letter-spacing: 0.12em; color: #fde047; margin-right: 2px; text-shadow: 0 1px 1px rgba(0, 0, 0, 0.5); }
-.derby-ord { width: 26px; height: 26px; border-radius: 7px; display: inline-flex; align-items: center; justify-content: center; background: var(--c, #64748b); color: #fff; font-size: 14px; font-weight: 900; text-shadow: 0 1px 1px rgba(0, 0, 0, 0.45); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.25); }
+.derby-ord { width: 26px; height: 26px; border-radius: 7px; display: inline-flex; align-items: center; justify-content: center; background: var(--c, #64748b); color: var(--ink, #fff); font-size: 14px; font-weight: 900; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.14); }
 .derby-ord.first { box-shadow: 0 0 0 2px #fde047, inset 0 0 0 1px rgba(255, 255, 255, 0.35); }
 .derby-ord.gone { width: 22px; height: 22px; font-size: 12px; opacity: 0.55; text-decoration: line-through; }
 .derby-ord-boom { font-size: 16px; line-height: 1; filter: drop-shadow(0 0 4px rgba(251, 146, 60, 0.9)); }
@@ -599,7 +605,7 @@ html.reorder-drag body { cursor: grabbing; }
 .derby-board { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 3px; margin-bottom: 6px; }
 .derby-corner, .derby-blank { height: 34px; }
 .derby-blank { visibility: hidden; }
-.derby-hdr { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0; height: 34px; border-radius: 7px; background: var(--c, var(--accent)); color: #fff; font-size: 11px; font-weight: 900; line-height: 1; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.4); font-variant-numeric: tabular-nums; transition: transform 0.12s ease, box-shadow 0.15s ease; }
+.derby-hdr { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0; height: 34px; border-radius: 7px; background: var(--c, var(--accent)); color: var(--ink, #fff); font-size: 11px; font-weight: 900; line-height: 1; font-variant-numeric: tabular-nums; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.12); transition: transform 0.12s ease, box-shadow 0.15s ease; }
 .derby-hdr-ico { font-size: 12.5px; line-height: 1.05; filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.25)); }
 .derby-hdr-num { font-size: 10.5px; line-height: 1; }
 .derby-hdr.on { transform: translateY(-1px); box-shadow: 0 0 0 2px var(--field), 0 0 0 4px var(--c, var(--accent)); }

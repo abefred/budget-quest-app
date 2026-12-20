@@ -38,9 +38,14 @@ check("config defaults match the mixed-species accident plan", () => {
   const species = H.map(h => h.species).sort();
   assert.deepEqual(species, ["cat", "dog", "horse", "rabbit", "snake", "tortoise"]);
   for (const h of H) {
-    assert.ok(h.id && h.name && h.speciesName && h.icon && /^#[0-9a-f]{6}$/i.test(h.color));
+    assert.ok(h.id && h.name && h.speciesName && h.icon);
+    assert.ok(/^#[0-9a-f]{6}$/i.test(h.color) && /^#[0-9a-f]{6}$/i.test(h.accent) && /^#[0-9a-f]{6}$/i.test(h.detail));
     assert.ok(h.weight >= 0);
   }
+  // Natural coats: pale rabbits/cats get dark header ink, darker coats get white ink.
+  assert.equal(derby.derbyInkFor_(byId("biscuit").color), "#172033");
+  assert.equal(derby.derbyInkFor_(byId("noodle").color), "#172033");
+  for (const id of ["mochi", "pepper", "midnight", "boba"]) assert.equal(derby.derbyInkFor_(byId(id).color), "#ffffff");
   // Heavier (faster) animals are listed first, and the tortoise can never win on speed alone.
   for (let i = 1; i < H.length; i++) assert.ok(H[i - 1].weight >= H[i].weight);
   assert.equal(byId("boba").weight, 0);

@@ -17,13 +17,14 @@
     // Mixed-species lineup, fastest to slowest by base weight. Numbers on the board are the
     // 1-based positions in this list. The tortoise has weight 0: it always loses unless an
     // accident happens (its jet event, etc.).
+    // color = main natural coat/shell color, accent = light markings, detail = dark markings.
     horses: [
-      { id: "mochi", name: "Mochi", species: "horse", speciesName: "Horse", icon: "🐎", weight: 32, color: "#22d3ee" },
-      { id: "pepper", name: "Pepper", species: "dog", speciesName: "Dog", icon: "🐕", weight: 25, color: "#ff4fd8" },
-      { id: "biscuit", name: "Biscuit", species: "rabbit", speciesName: "Rabbit", icon: "🐇", weight: 21, color: "#fbbf24" },
-      { id: "noodle", name: "Noodle", species: "cat", speciesName: "Cat", icon: "🐈", weight: 14, color: "#a78bfa" },
-      { id: "midnight", name: "Midnight", species: "snake", speciesName: "Snake", icon: "🐍", weight: 8, color: "#34d399" },
-      { id: "boba", name: "Boba", species: "tortoise", speciesName: "Tortoise", icon: "🐢", weight: 0, color: "#f97316" }
+      { id: "mochi", name: "Mochi", species: "horse", speciesName: "Horse", icon: "🐎", weight: 32, color: "#9b5228", accent: "#f5efe6", detail: "#3d2414" },
+      { id: "pepper", name: "Pepper", species: "dog", speciesName: "Dog", icon: "🐕", weight: 25, color: "#5b738c", accent: "#f1f5f9", detail: "#3f4c5c" },
+      { id: "biscuit", name: "Biscuit", species: "rabbit", speciesName: "Rabbit", icon: "🐇", weight: 21, color: "#f1eadf", accent: "#f0a3b4", detail: "#d8cbb8" },
+      { id: "noodle", name: "Noodle", species: "cat", speciesName: "Cat", icon: "🐈", weight: 14, color: "#e18a2e", accent: "#fbe7c6", detail: "#b9651a" },
+      { id: "midnight", name: "Midnight", species: "snake", speciesName: "Snake", icon: "🐍", weight: 8, color: "#1e8050", accent: "#d9e88a", detail: "#145c38" },
+      { id: "boba", name: "Boba", species: "tortoise", speciesName: "Tortoise", icon: "🐢", weight: 0, color: "#68742c", accent: "#9aa651", detail: "#3b4418" }
     ]
   };
   // Accidents are independent events. Their odds are baked into the pair payouts below.
@@ -40,6 +41,19 @@
   const DERBY_KEY = "bq.derby";
 
   // ======================= pure helpers (also used by tests) =======================
+  function derbyRelLum_(hex) {
+    const m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(String(hex || ""));
+    if (!m) return 0;
+    const f = v => {
+      const c = parseInt(v, 16) / 255;
+      return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+    };
+    return 0.2126 * f(m[1]) + 0.7152 * f(m[2]) + 0.0722 * f(m[3]);
+  }
+  // Readable text colour on a runner's color chip (dark ink on pale coats, white on dark).
+  function derbyInkFor_(hex) {
+    return derbyRelLum_(hex) > 0.179 ? "#172033" : "#ffffff";
+  }
   function derbyHorseNum_(horses, horse) {
     return horses.indexOf(horse) + 1;
   }
@@ -265,12 +279,14 @@
     if (species === "dog") {
       art =
         '<path class="derby-tail-line" d="M8.5 10.5 C5.5 8 4 5.5 3.2 3.5"/>' +
-        '<g class="derby-legs derby-legs-back"><path d="M12 14.5 L9 22"/><path d="M16 15.5 L16.5 23"/></g>' +
-        '<g class="derby-legs derby-legs-front"><path d="M22 14.5 L25 22"/><path d="M25 13.5 L30 20"/></g>' +
+        '<g class="derby-legs derby-legs-back"><path d="M12 14.5 L9 22"/><path class="derby-sock" d="M10.2 19.4 L9 22"/><path d="M16 15.5 L16.5 23"/><path class="derby-sock" d="M16.3 20.5 L16.5 23"/></g>' +
+        '<g class="derby-legs derby-legs-front"><path d="M22 14.5 L25 22"/><path class="derby-sock" d="M24 19.6 L25 22"/><path d="M25 13.5 L30 20"/><path class="derby-sock" d="M28.5 18 L30 20"/></g>' +
         '<ellipse class="derby-body" cx="16.5" cy="12.5" rx="9.5" ry="5"/>' +
+        '<ellipse class="derby-accent" cx="22.8" cy="14.4" rx="2.4" ry="3"/>' +
         '<circle class="derby-body" cx="28.5" cy="9" r="4.2"/>' +
-        '<ellipse class="derby-body" cx="32.5" cy="10.6" rx="3.2" ry="2.1"/>' +
-        '<path class="derby-body derby-dog-ear" d="M25.6 6.4 C24 7.6 23.8 10.4 24.8 12 C26.5 11 27 8.6 26.8 6.4 Z" opacity=".72"/>' +
+        '<ellipse class="derby-accent" cx="29" cy="11.3" rx="3.2" ry="2.2"/>' +
+        '<ellipse class="derby-accent" cx="32.5" cy="10.6" rx="3.2" ry="2.1"/>' +
+        '<path class="derby-body derby-dog-ear" d="M25.6 6.4 C24 7.6 23.8 10.4 24.8 12 C26.5 11 27 8.6 26.8 6.4 Z"/>' +
         '<circle class="derby-eye" cx="30" cy="8.4" r="0.8"/>' +
         '<circle class="derby-nose" cx="35.2" cy="10.4" r="1.1"/>' +
         derbyJockeySvg_(0, 0);
@@ -284,19 +300,29 @@
         '<circle class="derby-body" cx="26.5" cy="9" r="4"/>' +
         '<path class="derby-body" d="M24.2 6.6 C23.2 3 23.6 0.4 25.2 0.2 C26.8 1.2 26.8 4.2 26.6 6.8 Z"/>' +
         '<path class="derby-body" d="M27.6 6.2 C28 3 29.2 0.9 30.7 1 C31.5 2.4 30.4 5 29.4 7 Z"/>' +
+        '<path class="derby-accent" d="M24.9 6.2 C24.3 3.4 24.6 1.4 25.3 1.2 C26.1 2 26.1 4.2 26 6.4 Z"/>' +
+        '<path class="derby-accent" d="M28.3 6 C28.6 3.6 29.4 1.8 30.2 1.9 C30.7 2.8 30 4.7 29.2 6.4 Z"/>' +
+        '<circle class="derby-accent" cx="30.2" cy="9.8" r="0.9"/>' +
         '<circle class="derby-eye" cx="28.1" cy="8.4" r="0.8"/>' +
-        '<circle class="derby-nose" cx="30.3" cy="9.8" r="0.7"/>' +
         derbyJockeySvg_(0, 0);
     } else if (species === "cat") {
       art =
         '<path class="derby-tail-line" d="M8 11 C3.5 10.5 2 6 4 3.2"/>' +
-        '<g class="derby-legs derby-legs-back"><path d="M12 14.5 L9 22"/><path d="M16 15.5 L16.5 23"/></g>' +
-        '<g class="derby-legs derby-legs-front"><path d="M22 14.5 L26 22"/><path d="M25 13.5 L31 20"/></g>' +
+        '<path class="derby-stripe" d="M3.4 7.2 L5.3 6.6 M3.2 4.8 L5 5.4"/>' +
+        '<g class="derby-legs derby-legs-back"><path d="M12 14.5 L9 22"/><path class="derby-sock" d="M10.2 19.4 L9 22"/><path d="M16 15.5 L16.5 23"/><path class="derby-sock" d="M16.3 20.5 L16.5 23"/></g>' +
+        '<g class="derby-legs derby-legs-front"><path d="M22 14.5 L26 22"/><path class="derby-sock" d="M25 19 L26 22"/><path d="M25 13.5 L31 20"/><path class="derby-sock" d="M29.2 18 L31 20"/></g>' +
         '<ellipse class="derby-body" cx="16.5" cy="12.5" rx="9" ry="4.8"/>' +
+        '<ellipse class="derby-accent" cx="22.4" cy="14.2" rx="2" ry="2.4"/>' +
+        '<path class="derby-stripe" d="M11.5 8.8 C11 10.2 11 11.6 11.6 13 M15.2 8 C14.7 9.8 14.7 11.6 15.3 13.4 M19 8.4 C18.6 10 18.6 11.4 19.1 13"/>' +
         '<circle class="derby-body" cx="27.5" cy="8.8" r="4"/>' +
         '<path class="derby-body" d="M24.2 6.4 L23.8 2 L27 4.6 Z"/>' +
         '<path class="derby-body" d="M28.6 4.6 L31.4 2.4 L31.2 6.6 Z"/>' +
-        '<circle class="derby-eye" cx="29.2" cy="8.4" r="0.8"/>' +
+        '<path class="derby-accent" d="M25 5.8 L24.7 3.4 L26.4 5 Z"/>' +
+        '<path class="derby-accent" d="M29 5 L30.8 3.6 L30.7 6.2 Z"/>' +
+        '<ellipse class="derby-accent" cx="29.8" cy="10.6" rx="2.2" ry="1.6"/>' +
+        '<path class="derby-stripe" d="M26.8 5.4 L27 6.8 M28.6 5 L28.9 6.4"/>' +
+        '<circle class="derby-nose" cx="30.8" cy="10.2" r="0.6"/>' +
+        '<circle class="derby-eye" cx="29.1" cy="8.3" r="0.8"/>' +
         '<path class="derby-whisker" d="M31.5 10 L36 9 M31.5 10.8 L36 11.8"/>' +
         derbyJockeySvg_(0, 0);
     } else if (species === "snake") {
@@ -304,7 +330,9 @@
         '<g class="derby-snake-legs derby-legs derby-legs-back"><path d="M12 16 L9 22"/><path d="M16 16.5 L16.5 22.5"/></g>' +
         '<g class="derby-snake-legs derby-legs derby-legs-front"><path d="M23 15.5 L27 22"/><path d="M27 14.5 L32 20.5"/></g>' +
         '<path class="derby-snake-body" d="M2.5 19 C5 12 9 22 13 16.5 C17 11 21 21 25 15.5 C28 11.5 31 15 34 12.5"/>' +
+        '<path class="derby-snake-bands" d="M2.5 19 C5 12 9 22 13 16.5 C17 11 21 21 25 15.5 C28 11.5 31 15 34 12.5"/>' +
         '<ellipse class="derby-body" cx="33.8" cy="11" rx="3.4" ry="2.5"/>' +
+        '<ellipse class="derby-accent" cx="33.8" cy="12.1" rx="2.4" ry="1.1"/>' +
         '<path class="derby-tongue" d="M36.8 10.6 L38.8 10 M36.8 10.6 L38.8 11.5"/>' +
         '<circle class="derby-eye" cx="34.2" cy="10" r="0.7"/>' +
         derbyJockeySvg_(0.5, 3.5);
@@ -312,22 +340,24 @@
       art =
         '<g class="derby-legs derby-legs-back"><path d="M11 18.6 L10 22.4"/><path d="M16 18.8 L16.8 22.6"/></g>' +
         '<g class="derby-legs derby-legs-front"><path d="M27 18.4 L27.8 22.4"/><path d="M31.5 17.8 L33 21.6"/></g>' +
-        '<path class="derby-body" d="M5 15.5 L1.8 17 L6 17.2 Z"/>' +
+        '<path class="derby-accent" d="M5 15.5 L1.8 17 L6 17.2 Z"/>' +
         '<path class="derby-body" d="M6 16.5 C6 10.5 12 7 20 7 C28 7 34 10.5 34 16.5 Z"/>' +
-        '<rect class="derby-body derby-shell-rim" x="4.5" y="16" width="31" height="3.2" rx="1.6" opacity=".85"/>' +
+        '<rect class="derby-accent derby-shell-rim" x="4.5" y="16" width="31" height="3.2" rx="1.6" opacity=".95"/>' +
         '<path class="derby-shell-lines" d="M12 10 C14 12 14.5 14 13.5 16.4 M20 7.4 C20 11 20 13.5 20 16.4 M28 10 C26 12 25.5 14 26.5 16.4 M8 13 C12 11.5 16 12.5 20 12.5 C24 12.5 28 11.5 32 13.5"/>' +
-        '<path class="derby-body" d="M33.5 13.4 C34.8 11.6 37.8 11.6 38.6 13.6 C39.2 15.6 37.4 17.4 35.2 17.2 L33.2 16.8 Z"/>' +
+        '<path class="derby-accent" d="M33.5 13.4 C34.8 11.6 37.8 11.6 38.6 13.6 C39.2 15.6 37.4 17.4 35.2 17.2 L33.2 16.8 Z"/>' +
         '<circle class="derby-eye" cx="36.2" cy="13.4" r="0.7"/>' +
         derbyJockeySvg_(0, -0.5);
     } else {
       // horse (default)
       art =
-        '<g class="derby-tail"><path d="M8 10 C4 8 2 11 1 17 C4 15 7 14 10 13 Z"/></g>' +
-        '<g class="derby-legs derby-legs-back"><path d="M12 14 L8 22"/><path d="M16 15 L17 23"/></g>' +
-        '<g class="derby-legs derby-legs-front"><path d="M22 14 L27 22"/><path d="M25 13 L32 20"/></g>' +
+        '<g class="derby-tail"><path d="M8 10 C4 8 2 11 1 17 C3.5 14.8 6 13.8 9 13 Z"/></g>' +
+        '<g class="derby-legs derby-legs-back"><path d="M12 14 L8 22"/><path class="derby-sock" d="M10 18.4 L8 22"/><path d="M16 15 L17 23"/><path class="derby-sock" d="M16.6 19.8 L17 23"/></g>' +
+        '<g class="derby-legs derby-legs-front"><path d="M22 14 L27 22"/><path class="derby-sock" d="M25 18 L27 22"/><path d="M25 13 L32 20"/><path class="derby-sock" d="M29.4 17 L32 20"/></g>' +
         '<ellipse class="derby-body" cx="16" cy="12" rx="9" ry="5"/>' +
         '<path class="derby-body" d="M21 11 L26 6 L30 4 L34 6 L33 8.5 L29 8 L25 15 Z"/>' +
+        '<path class="derby-detail" d="M25.2 5 C23.5 6 22 8.2 21 11.2 L23.4 11 C24.2 8.8 25.4 7 27.2 6 Z"/>' +
         '<path class="derby-body" d="M27.5 5 L28 1.6 L30.2 4.6 Z"/>' +
+        '<path class="derby-accent" d="M30.4 4.7 L33.2 6 L32.6 8.1 L30.5 7.2 Z"/>' +
         '<circle class="derby-eye" cx="31.2" cy="6.2" r="0.75"/>' +
         derbyJockeySvg_(0, 0);
     }
@@ -341,7 +371,7 @@
     const n = horses.length;
     const hdr = num => {
       const h = horses[num - 1];
-      return `<span class="derby-hdr" data-hdr="${num}" style="--c:${esc(h.color)}" title="${esc(h.name)} · ${esc(h.speciesName)}">` +
+      return `<span class="derby-hdr" data-hdr="${num}" style="--c:${esc(h.color)};--ink:${esc(derbyInkFor_(h.color))}" title="${esc(h.name)} · ${esc(h.speciesName)}">` +
         `<span class="derby-hdr-ico" aria-hidden="true">${esc(h.icon || "")}</span><span class="derby-hdr-num">${num}</span></span>`;
     };
     let html = '<span class="derby-corner" aria-hidden="true"></span>';
@@ -354,7 +384,7 @@
           const key = i + "-" + j;
           const odds = derbyPairOdds_(horses, a, b);
           const txt = derbyOddsText_(odds);
-          html += `<button type="button" class="derby-cell" data-pick="${key}" style="--c:${esc(a.color)}" aria-pressed="false"` +
+          html += `<button type="button" class="derby-cell" data-pick="${key}" aria-pressed="false"` +
             ` aria-label="${esc(a.name)} the ${esc(a.speciesName)} and ${esc(b.name)} the ${esc(b.speciesName)}, returns ${txt.replace("×", " times")}"` +
             ` title="${esc(a.name)} ${esc(a.icon || "")} + ${esc(b.name)} ${esc(b.icon || "")} — returns ${txt}">${txt}</button>`;
         } else {
@@ -520,11 +550,11 @@
     if (!derbyResult || !derbyResult.order) { el.innerHTML = ""; return; }
     let html = '<span class="derby-order-lab">FINISH</span>' + derbyResult.order.map((n, i) => {
       const h = DERBY_CONFIG.horses[n - 1];
-      return `<span class="derby-ord${i === 0 ? " first" : ""}" style="--c:${esc(h.color)}">${n}</span>`;
+      return `<span class="derby-ord${i === 0 ? " first" : ""}" style="--c:${esc(h.color)};--ink:${esc(derbyInkFor_(h.color))}">${n}</span>`;
     }).join("");
     if (derbyResult.exploded) {
       const h = DERBY_CONFIG.horses[derbyResult.exploded - 1];
-      html += `<span class="derby-ord-boom" aria-hidden="true">💥</span><span class="derby-ord gone" style="--c:${esc(h.color)}">${derbyResult.exploded}</span>`;
+      html += `<span class="derby-ord-boom" aria-hidden="true">💥</span><span class="derby-ord gone" style="--c:${esc(h.color)};--ink:${esc(derbyInkFor_(h.color))}">${derbyResult.exploded}</span>`;
     }
     el.innerHTML = html;
   }
@@ -540,7 +570,7 @@
       `<span class="derby-stall" style="top:${46 + i * 20}px;left:${i * 5}px"></span>`
     ).join("");
     const runners = cfg.horses.map((h, i) =>
-      `<span class="derby-runner" data-runner="${esc(h.id)}" data-species="${esc(h.species)}" style="--c:${esc(h.color)};--d:${(i * -0.06).toFixed(2)}s;top:${46 + i * 20}px;z-index:${10 + i}">` +
+      `<span class="derby-runner" data-runner="${esc(h.id)}" data-species="${esc(h.species)}" style="--c:${esc(h.color)};--c2:${esc(h.accent || "#ffffff")};--c3:${esc(h.detail || "#333333")};--d:${(i * -0.06).toFixed(2)}s;top:${46 + i * 20}px;z-index:${10 + i}">` +
       `<span class="derby-animal">${h.species === "tortoise" ? '<span class="derby-jet" aria-hidden="true"></span>' : ''}${derbyAnimalSvg_(h.species)}</span>` +
       `<span class="derby-num">${i + 1}</span></span>`
     ).join("");
@@ -846,7 +876,8 @@
 
   if (typeof module !== "undefined" && module.exports) {
     module.exports = {
-      DERBY_CONFIG, DERBY_EVENTS, derbyPairProb_, derbyPairOdds_, derbyPairPayout_, derbyPairKey_, derbyPairByKey_,
+      DERBY_CONFIG, DERBY_EVENTS, derbyInkFor_, derbyRelLum_,
+      derbyPairProb_, derbyPairOdds_, derbyPairPayout_, derbyPairKey_, derbyPairByKey_,
       derbyEventWeights_, derbyScenarios_, derbyScenario_, derbyTop2Prob_,
       derbyFinishOrder_, derbyApplyGrant_, derbySettle_
     };
