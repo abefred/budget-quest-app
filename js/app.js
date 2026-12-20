@@ -435,22 +435,16 @@
     });
     $("receiptViewerClose").addEventListener("click", closeReceiptViewer);
     $("receiptViewer").addEventListener("click", e => { if (e.target.id === "receiptViewer") closeReceiptViewer(); });
-    $("ocrPromptScan").addEventListener("click", () => {
-      const ctx = ocrPromptCtx;
+    const pickOcrInput = (ctx, selector, action) => {
       closeOcrPrompt();
       if (!ctx || !ctx.card) return;
-      ctx.card._nextReceiptAction = "scan";
-      const inp = ctx.card.querySelector(ctx.which === "scan" ? ".f-receipt-scan" : ".f-receipt-gallery");
+      ctx.card._nextReceiptAction = action;
+      const inp = ctx.card.querySelector(selector);
       if (inp) { inp.value = ""; inp.click(); }
-    });
-    $("ocrPromptAttach").addEventListener("click", () => {
-      const ctx = ocrPromptCtx;
-      closeOcrPrompt();
-      if (!ctx || !ctx.card) return;
-      ctx.card._nextReceiptAction = "attach";
-      const inp = ctx.card.querySelector(ctx.which === "scan" ? ".f-receipt-scan" : ".f-receipt-gallery");
-      if (inp) { inp.value = ""; inp.click(); }
-    });
+    };
+    $("ocrPromptScan").addEventListener("click", () => pickOcrInput(ocrPromptCtx, ".f-receipt-scan", "scan")); // direct camera, no chooser
+    $("ocrPromptPick").addEventListener("click", () => pickOcrInput(ocrPromptCtx, ".f-receipt-gallery", "scan"));
+    $("ocrPromptAttach").addEventListener("click", () => pickOcrInput(ocrPromptCtx, ".f-receipt-gallery", "attach"));
     $("ocrPromptCancel").addEventListener("click", closeOcrPrompt);
     $("ocrPrompt").addEventListener("click", e => { if (e.target.id === "ocrPrompt") closeOcrPrompt(); });
     document.addEventListener("keydown", e => {
