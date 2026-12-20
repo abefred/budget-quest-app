@@ -101,6 +101,10 @@ h3 { margin: 0 0 12px; color: var(--head); }
 .icon-btn { position: relative; display: flex; align-items: center; justify-content: center; padding: 0; line-height: 1; background: rgba(255,255,255,0.16); color: #fff; border: none; border-radius: 999px; width: 38px; height: 38px; font-size: 18px; cursor: pointer; }
 .icon-btn svg { width: 19px; height: 19px; display: block; }
 .gear-ico { display: inline-block; line-height: 1; transform-origin: 50% 50%; }
+.settings-title { display: flex; align-items: center; gap: 8px; }
+.settings-gear { display: inline-block; font-size: 17px; line-height: 1; transform-origin: 50% 50%; animation: settingsGearTurn 10s linear infinite; }
+@keyframes settingsGearTurn { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .settings-gear { animation: none; } }
 .icon-btn::after { content: ""; position: absolute; inset: -6px; } /* bigger tap area than the visible circle */
 .icon-btn.plain { background: var(--soft); color: var(--soft-text); }
 .search-head { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }
