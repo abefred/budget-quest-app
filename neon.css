@@ -183,18 +183,12 @@
 .neon-hero .nh-deep { fill: var(--n-hero-deep); }
 .neon-hero .nh-win { fill: var(--n-hero-win); opacity: 0.85; }
 .neon-hero .nh-win2 { fill: var(--n-hero-win2); opacity: 0.95; }
-.neon-hero .nh-cat-body { fill: var(--n-hero-cat); stroke: var(--n-hero-cat); stroke-width: 1.5; stroke-linejoin: round; }
-.neon-hero .nh-cat-tail { fill: none; stroke: var(--n-hero-cat); stroke-width: 5.7; stroke-linecap: round; }
-.neon-hero .nh-cat-rim { fill: none; stroke: url(#nhCatRim); stroke-width: 0.95; stroke-linecap: round; stroke-linejoin: round; filter: url(#nhCatGlow); }
-.neon-hero .nh-cat-contour { fill: none; stroke: var(--n-purple); stroke-width: 0.55; opacity: 0.65; stroke-linecap: round; }
-.neon-hero .nh-cat-paw { fill: var(--n-hero-cat); stroke-width: 0.65; }
-.neon-hero .nh-paw-pink { stroke: var(--n-pink); }
-.neon-hero .nh-paw-cyan { stroke: var(--n-cyan); }
-.neon-hero .nh-cat-whisk { fill: none; stroke-width: 0.6; stroke-linecap: round; opacity: 0.9; }
-.neon-hero .nh-whisk-pink { stroke: var(--n-pink); }
-.neon-hero .nh-whisk-cyan { stroke: var(--n-cyan); }
-.neon-hero .nh-cat-eye { fill: var(--n-pink); filter: url(#nhCatGlow); }
-.neon-hero .nh-tail { transform-box: view-box; transform-origin: 321.3px 136.8px; animation: nhTail 11s ease-in-out infinite; }
+.neon-hero .nh-cat-body { fill: var(--n-hero-cat); stroke: url(#nhCatRim); stroke-width: 1.15; stroke-linejoin: round; stroke-linecap: round; }
+.neon-hero .nh-cat-tail { fill: var(--n-hero-cat); stroke: url(#nhCatRim); stroke-width: 0.95; stroke-linejoin: round; stroke-linecap: round; filter: url(#nhCatGlow); }
+.neon-hero .nh-cat-ears { fill: none; stroke: url(#nhCatRim); stroke-width: 0.6; stroke-linecap: round; opacity: 0.9; }
+.neon-hero .nh-cat-contour { fill: none; stroke: var(--n-purple); stroke-width: 0.55; opacity: 0.55; stroke-linecap: round; }
+.neon-hero .nh-cat-paw { fill: var(--n-hero-cat); stroke: url(#nhCatRim); stroke-width: 0.8; stroke-linejoin: round; }
+.neon-hero .nh-tail { transform-box: view-box; transform-origin: 322.5px 137.3px; animation: nhTail 11s ease-in-out infinite; }
 .neon-hero .nh-cloud { fill: var(--n-hero-cloud); }
 .neon-hero .nh-cloud2 { fill: var(--n-hero-cloud2); }
 .neon-hero .nh-ledge { fill: var(--n-hero-deep); }
