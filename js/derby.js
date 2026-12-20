@@ -14,6 +14,9 @@
     rtp: 0.94, // expected return: 94% of staked coins paid back over time
     raceDurationMs: 20000,
     historySize: 5,
+    // Pacing windows as a fraction of the race: calm opening, hazard window (with a telegraph
+    // before any accident), wind-down, then a clean final sprint.
+    phases: { quietUntil: 0.28, hazardUntil: 0.72, sprintStart: 0.85, telegraphMs: 600 },
     // Mixed-species lineup, fastest to slowest by base weight. Numbers on the board are the
     // 1-based positions in this list. The tortoise has weight 0: it always loses unless an
     // accident happens (its jet event, etc.).
@@ -48,6 +51,13 @@
   const DERBY_KEY = "bq.derby";
 
   // ======================= pure helpers (also used by tests) =======================
+  function derbyPhaseAt_(p) {
+    const ph = DERBY_CONFIG.phases;
+    if (p < ph.quietUntil) return "quiet";
+    if (p < ph.hazardUntil) return "hazard";
+    if (p < ph.sprintStart) return "winddown";
+    return "sprint";
+  }
   function derbyRelLum_(hex) {
     const m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(String(hex || ""));
     if (!m) return 0;
@@ -470,11 +480,26 @@
     set("derbyRailBot", 1.05);
     set("derbyNear", 1.5);
   }
+  function derbyUpdateHazards_(camP, G) {
+    const track = $("derbyTrack");
+    if (!track) return;
+    track.querySelectorAll(".derby-hazard").forEach(el => {
+      const hp = Number(el.dataset.hp) || 0;
+      const x = G.startX + (hp - camP) * G.D;
+      if (x < -50 || x > G.W + 50) { el.style.visibility = "hidden"; return; }
+      el.style.visibility = "visible";
+      el.style.transform = "translate(" + x.toFixed(1) + "px,0px)";
+    });
+  }
   function derbyRenderFrame_(t, G) {
     if (!derbyRace) return;
     G = G || derbyGeometry_();
     const duration = DERBY_CONFIG.raceDurationMs;
     const camP = Math.max(0, Math.min(1, t / duration));
+    const lead = (DERBY_CONFIG.phases && DERBY_CONFIG.phases.telegraphMs) || 600;
+    const trackEl = $("derbyTrack");
+    if (trackEl) trackEl.classList.toggle("sprint", derbyPhaseAt_(camP) === "sprint");
+    derbyUpdateHazards_(camP, G);
     const post = $("derbyPost");
     if (post) post.style.transform = "translateX(" + (G.startX + 38 + (1 - camP) * G.D).toFixed(1) + "px)";
     const gate = $("derbyGate");
@@ -491,11 +516,13 @@
       const el = r.el;
       if (!el) return;
       const art = r.art || (r.art = el.querySelector(".derby-animal"));
-      if (r.jet && t >= r.finish * r.jetAt) el.classList.add("jet-on");
-      if (r.legs && t >= r.finish * r.legsAt) el.classList.add("legs-on");
+      if (r.eventAt > 0) el.classList.toggle("telegraph", t >= r.eventAt - lead && t < r.eventAt);
+      if (r.jet && t >= r.eventAt) el.classList.add("jet-on");
+      if (r.legs && t >= r.eventAt) el.classList.add("legs-on");
+      if (r.chase && t >= r.eventAt) el.classList.add("chase-on");
 
       if (r.exploded) {
-        if (t < r.explodeAt) {
+        if (t < r.eventAt) {
           const rawU = Math.max(0, Math.min(1, t / r.time));
           const wob = 12 * Math.sin(rawU * Math.PI * 2 * r.freq + r.phase) * Math.sin(rawU * Math.PI);
           const x = Math.max(16, G.startX + (rawU * 0.9 - camP) * G.D + wob);
@@ -504,7 +531,7 @@
           return;
         }
         if (r.bx == null) r.bx = r.lastX != null ? r.lastX : G.startX;
-        const dt = (t - r.explodeAt) / 1000;
+        const dt = (t - r.eventAt) / 1000;
         const bx = r.bx + r.boostX * dt;
         const by = -(160 + r.boostY) * dt + 260 * dt * dt;
         const rot = r.spin * dt;
@@ -522,7 +549,7 @@
       }
 
       if (r.fight) {
-        if (t < r.fightAt) {
+        if (t < r.eventAt) {
           const rawU = Math.max(0, Math.min(1, t / r.time));
           const wob = 14 * Math.sin(rawU * Math.PI * 2 * r.freq + r.phase) * Math.sin(rawU * Math.PI);
           const x = Math.max(16, G.startX + (rawU - camP) * G.D + wob);
@@ -533,12 +560,12 @@
         if (derbyRace.fightMeetX == null) {
           const xs = derbyRace.runners.filter(q => q.fight).map(q => q.lastX != null ? q.lastX : G.startX);
           derbyRace.fightMeetX = xs.length ? xs.reduce((s, v) => s + v, 0) / xs.length : G.startX;
-          derbyRace.fightCamP0 = Math.min(1, r.fightAt / duration);
+          derbyRace.fightCamP0 = Math.min(1, r.eventAt / duration);
         }
         el.classList.add("fighting");
         const isDog = r.horse.species === "dog";
         if (isDog && art && art.style.transform !== "scaleX(-1)") art.style.transform = "scaleX(-1)";
-        const dt = Math.max(0, t - r.fightAt);
+        const dt = Math.max(0, t - r.eventAt);
         const k = Math.min(1, dt / 320);
         const camDrift = (camP - derbyRace.fightCamP0) * G.D;
         const fromX = r.lastX != null ? r.lastX : G.startX;
@@ -561,7 +588,7 @@
       }
 
       if (r.buck) {
-        if (t < r.buckAt) {
+        if (t < r.eventAt) {
           const rawU = Math.max(0, Math.min(1, t / r.time));
           const wob = 14 * Math.sin(rawU * Math.PI * 2 * r.freq + r.phase) * Math.sin(rawU * Math.PI);
           const x = Math.max(16, G.startX + (rawU - camP) * G.D + wob);
@@ -574,11 +601,11 @@
           el.classList.add("buck-on");
           if (art && art.style.transform !== "scaleX(-1)") art.style.transform = "scaleX(-1)";
           derbyRace.rider = {
-            at: r.buckAt, x: r.bx + 20, y: 46 + r.laneIdx * 20 + 10,
+            at: r.eventAt, x: r.bx + 20, y: 46 + r.laneIdx * 20 + 10,
             vx: r.flyVx, vy: r.flyVy, spin: r.flySpin
           };
         }
-        const dt = Math.max(0, t - r.buckAt) / 1000;
+        const dt = Math.max(0, t - r.eventAt) / 1000;
         const x = r.bx - 215 * dt;
         el.style.transform = "translate(" + x.toFixed(1) + "px,0px)";
         if (x < -60) el.style.visibility = "hidden";
@@ -661,11 +688,11 @@
     if (!derbyInited) return;
     derbyHideWin_();
     const track = $("derbyTrack");
-    if (track) track.classList.remove("racing");
+    if (track) track.classList.remove("racing", "sprint");
     const G = derbyGeometry_();
     if (track) {
       track.querySelectorAll(".derby-runner").forEach(el => {
-        el.classList.remove("jet-on", "legs-on", "chase-on", "fighting", "buck-on");
+        el.classList.remove("jet-on", "legs-on", "chase-on", "fighting", "buck-on", "telegraph");
         el.style.opacity = "";
         el.style.visibility = "";
         el.style.transform = "translate(" + G.startX + "px,0px)";
@@ -673,6 +700,9 @@
         if (art) art.style.transform = "";
       });
     }
+    derbyUpdateHazards_(0, G);
+    const photo = $("derbyPhoto");
+    if (photo) photo.hidden = true;
     const boom = $("derbyBoom");
     if (boom) { boom.style.display = "none"; boom.style.opacity = "0"; }
     const rider = $("derbyRider");
@@ -690,6 +720,8 @@
   function derbyRenderOrder_() {
     const el = $("derbyOrder");
     if (!el) return;
+    const photo = $("derbyPhoto");
+    if (photo) photo.hidden = !(derbyResult && derbyResult.photo);
     if (!derbyResult || !derbyResult.order) { el.innerHTML = ""; return; }
     let html = '<span class="derby-order-lab">FINISH</span>' + derbyResult.order.map((n, i) => {
       const h = DERBY_CONFIG.horses[n - 1];
@@ -717,21 +749,29 @@
     const runners = cfg.horses.map((h, i) =>
       `<span class="derby-runner" data-runner="${esc(h.id)}" data-species="${esc(h.species)}" style="--c:${esc(h.color)};--c2:${esc(h.accent || "#ffffff")};--c3:${esc(h.detail || "#333333")};--d:${(i * -0.06).toFixed(2)}s;top:${46 + i * 20}px;z-index:${10 + i}">` +
       `<span class="derby-animal">${h.species === "tortoise" ? '<span class="derby-jet" aria-hidden="true"></span>' : ''}${derbyAnimalSvg_(h.species)}</span>` +
-      `<span class="derby-num">${i + 1}</span></span>`
+      `<span class="derby-num">${i + 1}</span><span class="derby-warn" aria-hidden="true">!</span></span>`
     ).join("");
+    const hazards = `<span class="derby-hazard hz-cone" data-hp="0.36"></span>` +
+      `<span class="derby-hazard hz-puddle" data-hp="0.50"></span>` +
+      `<span class="derby-hazard hz-cone" data-hp="0.64"></span>`;
     track.innerHTML = `
-      <div class="derby-layer derby-far" id="derbyFar"></div>
-      <div class="derby-layer derby-dirt" id="derbyDirt"></div>
-      <div class="derby-layer derby-rail derby-rail-top" id="derbyRailTop"></div>
-      <div class="derby-layer derby-rail derby-rail-bot" id="derbyRailBot"></div>
-      <div class="derby-layer derby-near" id="derbyNear"></div>
-      <div class="derby-gate" id="derbyGate">${gateStalls}</div>
-      <div class="derby-post" id="derbyPost"></div>
-      ${runners}
-      <span class="derby-flyer" id="derbyRider" aria-hidden="true"><svg viewBox="0 0 16 18" aria-hidden="true"><circle cx="8" cy="5" r="3.4" fill="#f6d7b0" stroke="#5b4636" stroke-width=".6"/><path d="M4.6 4.2 C5.2 1 10.8 1 11.4 4.2 Z" fill="#1e293b"/><path d="M3.4 15.4 C4 10.4 12 10.4 12.6 15.4 Z" fill="#f8fafc" stroke="#334155" stroke-width=".7"/></svg></span>
-      <span class="derby-brawl" id="derbyBrawl" aria-hidden="true">💢</span>
-      <span class="derby-boom" id="derbyBoom" aria-hidden="true"></span>
-      <div class="derby-order" id="derbyOrder"></div>`;
+      <div class="derby-world" id="derbyWorld">
+        <div class="derby-layer derby-far" id="derbyFar"></div>
+        <div class="derby-layer derby-dirt" id="derbyDirt"></div>
+        <div class="derby-layer derby-rail derby-rail-top" id="derbyRailTop"></div>
+        <div class="derby-layer derby-rail derby-rail-bot" id="derbyRailBot"></div>
+        <div class="derby-layer derby-near" id="derbyNear"></div>
+        <div class="derby-gate" id="derbyGate">${gateStalls}</div>
+        <div class="derby-post" id="derbyPost"></div>
+        ${hazards}
+        ${runners}
+        <span class="derby-flyer" id="derbyRider" aria-hidden="true"><svg viewBox="0 0 16 18" aria-hidden="true"><circle cx="8" cy="5" r="3.4" fill="#f6d7b0" stroke="#5b4636" stroke-width=".6"/><path d="M4.6 4.2 C5.2 1 10.8 1 11.4 4.2 Z" fill="#1e293b"/><path d="M3.4 15.4 C4 10.4 12 10.4 12.6 15.4 Z" fill="#f8fafc" stroke="#334155" stroke-width=".7"/></svg></span>
+        <span class="derby-brawl" id="derbyBrawl" aria-hidden="true">💢</span>
+        <span class="derby-boom" id="derbyBoom" aria-hidden="true"></span>
+        <div class="derby-order" id="derbyOrder"></div>
+      </div>
+      <div class="derby-speed" aria-hidden="true"></div>
+      <div class="derby-photo" id="derbyPhoto" hidden>📸 Photo finish!</div>`;
     derbyBuildBoard_();
     $("derbyStakes").innerHTML = cfg.stakes.map(s =>
       `<button type="button" class="chip derby-stake" data-stake="${s}">${s}</button>`
@@ -927,10 +967,14 @@
     const fullOrder = derbyFinishOrder_(cfg.horses, Math.random, scenario.weights);
     const dnfSet = new Set(scenario.dnf || []);
     const finishers = fullOrder.filter(h => !dnfSet.has(cfg.horses.indexOf(h)));
+    const gaps = [0, 90, 400, 680, 950, 1220];
     const finishTimes = {};
     finishers.forEach((h, place) => {
-      finishTimes[h.id] = duration + (place === 0 ? 0 : place * (200 + Math.random() * 70));
+      const base = gaps[Math.min(place, gaps.length - 1)];
+      finishTimes[h.id] = duration + base + (place === 0 ? 0 : Math.random() * (place === 1 ? 140 : 70));
     });
+    const topGapMs = finishers.length > 1 ? finishTimes[finishers[1].id] - duration : Infinity;
+    const photoFinish = topGapMs <= 160;
     const maxFinish = finishers.reduce((m, h) => Math.max(m, finishTimes[h.id]), duration);
     const track = $("derbyTrack");
     const G = derbyGeometry_();
@@ -939,8 +983,11 @@
     const catIdx = derbySpeciesIdx_(cfg.horses, "cat");
     const explodedHorse = scenario.type === "explosion" ? cfg.horses[scenario.explodedNum - 1] : null;
     const buckHorse = scenario.buck && horseIdx >= 0 ? cfg.horses[horseIdx] : null;
-    const fightAt = scenario.fight ? duration * (0.3 + Math.random() * 0.18) : 0;
-    const buckAt = buckHorse ? duration * (0.3 + Math.random() * 0.2) : 0;
+    const ph = cfg.phases;
+    const lead = ph.telegraphMs || 600;
+    const minAt = duration * ph.quietUntil + lead;
+    const maxAt = Math.max(minAt, duration * ph.hazardUntil - 600);
+    const accidentAt = scenario.type === "clean" ? 0 : minAt + Math.random() * (maxAt - minAt);
     const runners = cfg.horses.map(h => {
       const el = track ? track.querySelector('.derby-runner[data-runner="' + h.id + '"]') : null;
       const art = el ? el.querySelector(".derby-animal") : null;
@@ -957,23 +1004,22 @@
       const legs = scenario.legs && isSnake && !isDNF;
       const chaseDog = scenario.chase && isDog && !isDNF;
       const chaseRabbit = scenario.chase && isRabbit && !isDNF;
-      if (el) el.classList.remove("jet-on", "legs-on", "chase-on", "fighting", "buck-on");
+      const involved = isExp || isBuck || isFight || jet || legs || chaseDog || chaseRabbit;
+      if (el) el.classList.remove("jet-on", "legs-on", "chase-on", "fighting", "buck-on", "telegraph");
       if (art) art.style.transform = "";
-      if (el && (chaseDog || chaseRabbit)) el.classList.add("chase-on");
       return {
         horse: h, laneIdx: idx, el: el, art: art,
         finish: isDNF ? 0 : finishTimes[h.id],
         exploded: isExp,
-        explodeAt: isExp ? duration * (0.32 + Math.random() * 0.3) : 0,
+        eventAt: involved ? accidentAt : 0,
         time: isExp ? duration * (0.85 + Math.random() * 0.15) : (isBuck || isFight ? duration : 0),
-        fight: isFight, fightAt: fightAt,
-        buck: isBuck, buckAt: buckAt,
+        fight: isFight,
+        buck: isBuck,
         flyVx: -30 - Math.random() * 40,
         flyVy: -(170 + Math.random() * 60),
         flySpin: (Math.random() < 0.5 ? -1 : 1) * (420 + Math.random() * 280),
         warp: jet ? 2.2 : (legs ? 1.8 : 0),
-        jet: jet, legs: legs, chaseDog: chaseDog, chaseRabbit: chaseRabbit,
-        jetAt: 0.28, legsAt: 0.3,
+        jet: jet, legs: legs, chase: chaseDog || chaseRabbit, chaseDog: chaseDog, chaseRabbit: chaseRabbit,
         phase: Math.random() * Math.PI * 2,
         freq: 3.2 + Math.random() * 2.6,
         boostX: 20 + Math.random() * 80,
@@ -984,14 +1030,14 @@
     });
     derbyRace = {
       runners: runners, maxFinish: maxFinish, scenario: scenario,
-      explodedHorse: explodedHorse, fightMeetX: null, fightCamP0: 0, rider: null
+      explodedHorse: explodedHorse, fightMeetX: null, fightCamP0: 0, rider: null, photoFinish: photoFinish
     };
     if (track) {
       track.querySelectorAll(".derby-runner").forEach(el => {
         el.style.opacity = "";
         el.style.visibility = "";
       });
-      track.classList.remove("racing");
+      track.classList.remove("racing", "sprint");
       void track.offsetWidth;
       track.classList.add("racing");
     }
@@ -1028,6 +1074,7 @@
         top2: res.top2,
         order: finishers.map(h => derbyHorseNum_(cfg.horses, h)),
         dnf: dnfList,
+        photo: photoFinish,
         first: first, second: second, stake: stake, payout: res.payout, net: res.net,
         celebrated: false,
         message: prefix +
@@ -1060,7 +1107,7 @@
 
   if (typeof module !== "undefined" && module.exports) {
     module.exports = {
-      DERBY_CONFIG, DERBY_EVENTS, DERBY_ACCIDENT_TYPES, derbyInkFor_, derbyRelLum_,
+      DERBY_CONFIG, DERBY_EVENTS, DERBY_ACCIDENT_TYPES, derbyPhaseAt_, derbyInkFor_, derbyRelLum_,
       derbyPairProb_, derbyPairOdds_, derbyPairPayout_, derbyPairKey_, derbyPairByKey_,
       derbyBuildScenario_, derbyScenarios_, derbyScenario_, derbyTop2Prob_,
       derbyFinishOrder_, derbyApplyGrant_, derbySettle_

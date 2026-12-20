@@ -52,6 +52,21 @@ check("config defaults match the mixed-species accident plan", () => {
   for (const id of ["mochi", "pepper", "biscuit", "noodle", "midnight"]) assert.ok(byId(id).weight > 0);
 });
 
+check("race phases: calm opening, hazard window with telegraph, wind-down, final sprint", () => {
+  const ph = C.phases;
+  assert.ok(ph.quietUntil > 0 && ph.quietUntil < ph.hazardUntil);
+  assert.ok(ph.hazardUntil < ph.sprintStart && ph.sprintStart < 1);
+  assert.ok(ph.telegraphMs > 0);
+  assert.equal(derby.derbyPhaseAt_(0), "quiet");
+  assert.equal(derby.derbyPhaseAt_(ph.quietUntil - 0.001), "quiet");
+  assert.equal(derby.derbyPhaseAt_(ph.quietUntil), "hazard");
+  assert.equal(derby.derbyPhaseAt_(ph.hazardUntil - 0.001), "hazard");
+  assert.equal(derby.derbyPhaseAt_(ph.hazardUntil), "winddown");
+  assert.equal(derby.derbyPhaseAt_(ph.sprintStart - 0.001), "winddown");
+  assert.equal(derby.derbyPhaseAt_(ph.sprintStart), "sprint");
+  assert.equal(derby.derbyPhaseAt_(1), "sprint");
+});
+
 check("accident config and scenario probabilities are sane (70% clean / 30% one accident)", () => {
   assert.equal(E.cleanChance, 0.70);
   assert.deepEqual(derby.DERBY_ACCIDENT_TYPES, ["jet", "legs", "chase", "explosion", "buck", "fight"]);
