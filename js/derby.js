@@ -14,6 +14,9 @@
     rtp: 0.94, // expected return: 94% of staked coins paid back over time
     raceDurationMs: 20000,
     historySize: 5,
+    // Per-race form: each runner's base speed weight is multiplied by 1 ± formSwing, so the
+    // odds board genuinely changes every race.
+    formSwing: 0.18,
     // Pacing windows as a fraction of the race: calm opening, hazard window (with a telegraph
     // before any accident), wind-down, then a clean final sprint.
     phases: { quietUntil: 0.28, hazardUntil: 0.72, sprintStart: 0.85, telegraphMs: 600 },
@@ -91,12 +94,24 @@
   function derbySpeciesIdx_(horses, species) {
     return horses.findIndex(h => h.species === species);
   }
+  // Roll this race's form multipliers: 1 ± formSwing for runners with base speed, 1 for the tortoise.
+  function derbyRollForm_(horses, rand) {
+    const r = typeof rand === "function" ? rand : Math.random;
+    const sw = Number(DERBY_CONFIG.formSwing) > 0 ? Number(DERBY_CONFIG.formSwing) : 0;
+    return horses.map(h => h.weight > 0 ? (1 - sw) + r() * sw * 2 : 1);
+  }
+  function derbyFormBaseWeights_(horses, form) {
+    return horses.map((h, i) => {
+      const mult = form && Number(form[i]) > 0 ? Number(form[i]) : 1;
+      return h.weight * mult;
+    });
+  }
   // Build one scenario: type is "clean" or an accident key; explodedNum is 1-based for "explosion".
-  // DNF runners have weight 0 and are listed in dnf (0-based indices).
-  function derbyBuildScenario_(horses, type, explodedNum, ev) {
+  // DNF runners have weight 0 and are listed in dnf (0-based indices). `form` optionally scales base weights.
+  function derbyBuildScenario_(horses, type, explodedNum, ev, form) {
     const E = ev || DERBY_EVENTS;
     const t = type || "clean";
-    const w = horses.map(h => h.weight);
+    const w = derbyFormBaseWeights_(horses, form);
     const dnf = [];
     let ex = 0;
     if (t === "jet") {
@@ -132,11 +147,11 @@
     const aw = (ev || DERBY_EVENTS).accidentWeights || {};
     return DERBY_ACCIDENT_TYPES.reduce((s, k) => s + Math.max(0, Number(aw[k]) || 0), 0);
   }
-  // All accident scenarios with their exact probabilities.
-  function derbyScenarios_(horses, ev) {
+  // All accident scenarios with their exact probabilities (for the given per-race form, if any).
+  function derbyScenarios_(horses, ev, form) {
     const E = ev || DERBY_EVENTS;
     const list = [];
-    const clean = derbyBuildScenario_(horses, "clean", 0, E);
+    const clean = derbyBuildScenario_(horses, "clean", 0, E, form);
     clean.prob = E.cleanChance;
     list.push(clean);
     const aw = E.accidentWeights || {};
@@ -149,12 +164,12 @@
         const base = acc * kw / totalW;
         if (k === "explosion") {
           for (let ex = 1; ex <= horses.length; ex++) {
-            const sc = derbyBuildScenario_(horses, "explosion", ex, E);
+            const sc = derbyBuildScenario_(horses, "explosion", ex, E, form);
             sc.prob = base / horses.length;
             list.push(sc);
           }
         } else {
-          const sc = derbyBuildScenario_(horses, k, 0, E);
+          const sc = derbyBuildScenario_(horses, k, 0, E, form);
           sc.prob = base;
           list.push(sc);
         }
@@ -163,13 +178,13 @@
     return list;
   }
   // Sample one race's accident scenario: clean, or exactly one accident.
-  function derbyScenario_(horses, rand, ev) {
+  function derbyScenario_(horses, rand, ev, form) {
     const E = ev || DERBY_EVENTS;
     const r = typeof rand === "function" ? rand : Math.random;
     const roll = r();
     const aw = E.accidentWeights || {};
     const totalW = derbyTotalAccidentWeight_(E);
-    if (roll < E.cleanChance || totalW <= 0) return derbyBuildScenario_(horses, "clean", 0, E);
+    if (roll < E.cleanChance || totalW <= 0) return derbyBuildScenario_(horses, "clean", 0, E, form);
     let pick = ((roll - E.cleanChance) / Math.max(1e-9, 1 - E.cleanChance)) * totalW;
     let type = "clean";
     for (let k = 0; k < DERBY_ACCIDENT_TYPES.length; k++) {
@@ -177,12 +192,12 @@
       pick -= Math.max(0, Number(aw[key]) || 0);
       if (pick < 0 && (Number(aw[key]) || 0) > 0) { type = key; break; }
     }
-    if (type === "clean") return derbyBuildScenario_(horses, "clean", 0, E);
+    if (type === "clean") return derbyBuildScenario_(horses, "clean", 0, E, form);
     if (type === "explosion") {
       const ex = Math.min(horses.length, Math.floor(r() * horses.length) + 1);
-      return derbyBuildScenario_(horses, "explosion", ex, E);
+      return derbyBuildScenario_(horses, "explosion", ex, E, form);
     }
-    return derbyBuildScenario_(horses, type, 0, E);
+    return derbyBuildScenario_(horses, type, 0, E, form);
   }
   // Probability that runners i and j finish 1st & 2nd in either order under the given weights.
   function derbyTop2Prob_(weights, i, j) {
@@ -193,20 +208,20 @@
     return (wi / total) * (wj / (total - wi)) + (wj / total) * (wi / (total - wj));
   }
   // Event-weighted probability that runners a and b are the winning pair (top two finishers).
-  function derbyPairProb_(horses, a, b, ev) {
+  function derbyPairProb_(horses, a, b, ev, form) {
     const i = horses.indexOf(a), j = horses.indexOf(b);
     if (i < 0 || j < 0 || i === j) return 0;
-    const list = derbyScenarios_(horses, ev);
+    const list = derbyScenarios_(horses, ev, form);
     let p = 0;
     for (let k = 0; k < list.length; k++) p += list[k].prob * derbyTop2Prob_(list[k].weights, i, j);
     return p;
   }
-  function derbyPairOdds_(horses, a, b, rtp) {
+  function derbyPairOdds_(horses, a, b, rtp, form) {
     const r = typeof rtp === "number" ? rtp : DERBY_CONFIG.rtp;
-    return r / derbyPairProb_(horses, a, b);
+    return r / derbyPairProb_(horses, a, b, null, form);
   }
-  function derbyPairPayout_(stake, horses, a, b, rtp) {
-    return Math.max(0, Math.round(stake * derbyPairOdds_(horses, a, b, rtp)));
+  function derbyPairPayout_(stake, horses, a, b, rtp, form) {
+    return Math.max(0, Math.round(stake * derbyPairOdds_(horses, a, b, rtp, form)));
   }
   // Full finishing order by weighted sampling without replacement (first pick = winner).
   // Zero-weight runners are only picked once every positive-weight runner is gone.
@@ -242,7 +257,7 @@
   // Settles one race in place. pickKey is the unordered pair the player chose; orderIds is the
   // finishing order of the survivors (first id = winner, second = runner-up); an exploded runner
   // is simply absent from orderIds. Payout includes the returned stake.
-  function derbySettle_(state, pickKey, stake, orderIds, cfg) {
+  function derbySettle_(state, pickKey, stake, orderIds, cfg, form) {
     const c = cfg || DERBY_CONFIG;
     const horses = c.horses;
     const ids = Array.isArray(orderIds) ? orderIds : [];
@@ -253,7 +268,7 @@
     let payout = 0;
     if (won) {
       const p = derbyPairByKey_(horses, pickKey);
-      if (p) payout = derbyPairPayout_(stake, horses, p.a, p.b, c.rtp);
+      if (p) payout = derbyPairPayout_(stake, horses, p.a, p.b, c.rtp, form);
     }
     const net = payout - stake;
     state.coins = Math.max(0, state.coins + net);
@@ -267,6 +282,7 @@
 
   // ======================= state =======================
   let derbyState = null;
+  let derbyForm = null; // per-race form multipliers; the board shows odds for the upcoming race
   let derbyPick = "";
   let derbyStake = DERBY_CONFIG.stakes[0];
   let derbyRacing = false;
@@ -449,7 +465,7 @@
         if (j > i) {
           const a = horses[i - 1], b = horses[j - 1];
           const key = i + "-" + j;
-          const odds = derbyPairOdds_(horses, a, b);
+          const odds = derbyPairOdds_(horses, a, b, DERBY_CONFIG.rtp, derbyForm);
           const txt = derbyOddsText_(odds);
           html += `<button type="button" class="derby-cell" data-pick="${key}" aria-pressed="false"` +
             ` aria-label="${esc(a.name)} the ${esc(a.speciesName)} and ${esc(b.name)} the ${esc(b.speciesName)}, returns ${txt.replace("×", " times")}"` +
@@ -772,6 +788,7 @@
       </div>
       <div class="derby-speed" aria-hidden="true"></div>
       <div class="derby-photo" id="derbyPhoto" hidden>📸 Photo finish!</div>`;
+    derbyForm = derbyRollForm_(cfg.horses);
     derbyBuildBoard_();
     $("derbyStakes").innerHTML = cfg.stakes.map(s =>
       `<button type="button" class="chip derby-stake" data-stake="${s}">${s}</button>`
@@ -943,7 +960,7 @@
       } else {
         msg.textContent = "Bet " + derbyStake + " 🐾 on " + pickPair.a.name + " " + (pickPair.a.icon || "") +
           " & " + pickPair.b.name + " " + (pickPair.b.icon || "") + " — returns " +
-          derbyPairPayout_(derbyStake, cfg.horses, pickPair.a, pickPair.b, cfg.rtp) + " 🐾";
+          derbyPairPayout_(derbyStake, cfg.horses, pickPair.a, pickPair.b, cfg.rtp, derbyForm) + " 🐾";
       }
     }
   }
@@ -963,7 +980,9 @@
     derbyResult = null;
     derbyRacing = true;
     const duration = cfg.raceDurationMs;
-    const scenario = derbyScenario_(cfg.horses, Math.random);
+    if (!derbyForm) derbyForm = derbyRollForm_(cfg.horses);
+    const raceForm = derbyForm.slice();
+    const scenario = derbyScenario_(cfg.horses, Math.random, null, raceForm);
     const fullOrder = derbyFinishOrder_(cfg.horses, Math.random, scenario.weights);
     const dnfSet = new Set(scenario.dnf || []);
     const finishers = fullOrder.filter(h => !dnfSet.has(cfg.horses.indexOf(h)));
@@ -1049,7 +1068,7 @@
       derbyRacing = false;
       if (track) track.classList.remove("racing");
       derbyRenderFrame_(maxFinish + 120, derbyGeometry_());
-      const res = derbySettle_(derbyState, pickPair.key, stake, finishers.map(h => h.id), cfg);
+      const res = derbySettle_(derbyState, pickPair.key, stake, finishers.map(h => h.id), cfg, raceForm);
       derbySave_();
       const first = finishers[0], second = finishers[1];
       const pairLabel = first.name + " " + (first.icon || "") + " & " + second.name + " " + (second.icon || "");
@@ -1084,6 +1103,9 @@
       };
       derbyRenderOrder_();
       if (res.won) derbyPopWallet_();
+      // Roll fresh form for the next race, just like a new "NEW ODDS" board.
+      derbyForm = derbyRollForm_(cfg.horses);
+      derbyBuildBoard_();
       derbyUpdateUI_();
       if (res.won) {
         const view = $("view-derby");
@@ -1109,7 +1131,7 @@
     module.exports = {
       DERBY_CONFIG, DERBY_EVENTS, DERBY_ACCIDENT_TYPES, derbyPhaseAt_, derbyInkFor_, derbyRelLum_,
       derbyPairProb_, derbyPairOdds_, derbyPairPayout_, derbyPairKey_, derbyPairByKey_,
-      derbyBuildScenario_, derbyScenarios_, derbyScenario_, derbyTop2Prob_,
+      derbyRollForm_, derbyFormBaseWeights_, derbyBuildScenario_, derbyScenarios_, derbyScenario_, derbyTop2Prob_,
       derbyFinishOrder_, derbyApplyGrant_, derbySettle_
     };
   }

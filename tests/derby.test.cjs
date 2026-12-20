@@ -152,6 +152,71 @@ check("fifteen event-weighted pair probabilities sum to 1 and pay ~94% RTP", () 
   assert.ok(derby.derbyPairProb_(H, H[0], byId("boba")) > 0);
 });
 
+check("per-race form changes the odds board while keeping 70% clean and ~94% RTP", () => {
+  const sw = C.formSwing;
+  assert.ok(sw > 0 && sw < 0.5);
+  const low = derby.derbyRollForm_(H, () => 0);
+  const high = derby.derbyRollForm_(H, () => 0.999999);
+  assert.equal(low.length, H.length);
+  for (let i = 0; i < H.length; i++) {
+    if (H[i].weight > 0) {
+      assert.ok(Math.abs(low[i] - (1 - sw)) < 1e-9);
+      assert.ok(high[i] > 1 + sw - 0.001 && high[i] <= 1 + sw + 1e-6);
+    } else {
+      assert.equal(low[i], 1); // tortoise stays 0 speed; only its jet can move it
+      assert.equal(high[i], 1);
+    }
+  }
+  const form = [1.15, 0.85, 1, 0.9, 1.1, 1];
+  const clean = derby.derbyBuildScenario_(H, "clean", 0, null, form);
+  assert.deepEqual(clean.weights, H.map((h, i) => h.weight * form[i]));
+  let sum = 0;
+  for (let i = 0; i < H.length; i++) {
+    for (let j = i + 1; j < H.length; j++) {
+      const p = derby.derbyPairProb_(H, H[i], H[j], null, form);
+      assert.ok(p > 0 && p < 1);
+      sum += p;
+      for (const stake of C.stakes) {
+        const payout = derby.derbyPairPayout_(stake, H, H[i], H[j], C.rtp, form);
+        const ratio = (p * payout) / stake;
+        assert.ok(ratio > 0.925 && ratio < 0.955, "form " + H[i].id + "+" + H[j].id + " RTP=" + ratio);
+      }
+    }
+  }
+  assert.ok(Math.abs(sum - 1) < 1e-9, "form pair sum " + sum);
+  const baseOdds = derby.derbyPairOdds_(H, byId("mochi"), byId("pepper"));
+  const formOdds = derby.derbyPairOdds_(H, byId("mochi"), byId("pepper"), C.rtp, form);
+  assert.ok(Math.abs(baseOdds - formOdds) > 0.01, "odds should move with form");
+  // Simulated races under this form still match its odds and 70% clean share.
+  const rnd = prng(777);
+  const counts = {};
+  const N = 20000;
+  let cleanCount = 0;
+  for (let k = 0; k < N; k++) {
+    const sc = derby.derbyScenario_(H, rnd, null, form);
+    if (sc.type === "clean") cleanCount++;
+    const order = derby.derbyFinishOrder_(H, rnd, sc.weights);
+    const dnf = new Set(sc.dnf || []);
+    const finishers = order.filter(h => !dnf.has(H.indexOf(h)));
+    const key = derby.derbyPairKey_(H, finishers[0], finishers[1]);
+    counts[key] = (counts[key] || 0) + 1;
+  }
+  assert.ok(Math.abs(cleanCount / N - 0.70) < 0.02);
+  for (let i = 0; i < H.length; i++) {
+    for (let j = i + 1; j < H.length; j++) {
+      const key = (i + 1) + "-" + (j + 1);
+      const freq = (counts[key] || 0) / N;
+      const p = derby.derbyPairProb_(H, H[i], H[j], null, form);
+      assert.ok(Math.abs(freq - p) < 0.015, "form " + key + " simulated=" + freq.toFixed(4) + " expected=" + p.toFixed(4));
+    }
+  }
+  // Settlement uses the race's form payout, not a later board.
+  const s = { coins: 500, races: 0, wins: 0, history: [] };
+  const res = derby.derbySettle_(s, "1-2", 25, ["mochi", "pepper", "biscuit", "noodle", "midnight", "boba"], C, form);
+  assert.equal(res.payout, derby.derbyPairPayout_(25, H, byId("mochi"), byId("pepper"), C.rtp, form));
+  assert.notEqual(res.payout, derby.derbyPairPayout_(25, H, byId("mochi"), byId("pepper")));
+});
+
 check("pair keys sort by runner number and resolve back to runners", () => {
   assert.equal(derby.derbyPairKey_(H, byId("pepper"), byId("mochi")), "1-2");
   assert.equal(derby.derbyPairKey_(H, byId("boba"), byId("biscuit")), "3-6");
