@@ -542,14 +542,18 @@
     // trailing back and forelegs reaching forward-down, forefeet land, then a low crouched gather
     // with the hind feet tucked under the belly for the next push.
     rabbit: {
-      kind: "ik", strideUnits: 46, groundY: 22.8, swingRelative: true,
+      kind: "ik", strideUnits: 46, groundY: 22.8, swingRelative: true, airStretch: 0.022,
       bounce: { keys: [[0, 0.25], [0.05, 0.38], [0.09, 0.00], [0.12, -0.80], [0.20, -3.00], [0.29, -4.40], [0.38, -3.40], [0.44, -1.30], [0.48, 0.80], [0.50, 1.00], [0.56, 1.05], [0.63, 0.70], [0.70, 0.42], [0.80, 0.30], [0.90, 0.22], [0.97, 0.20]] },
       pitch: { keys: [[0, -1], [0.06, -3], [0.16, -7], [0.30, -4], [0.42, 0], [0.50, 5], [0.58, 6], [0.70, 2], [0.85, -2], [0.95, -1]] },
       legs: {
-        hf: { hx: 11.8, hy: 16.5, lu: 3.3, ll: 3.4, offset: 0.02, dxTouch: 1.1, dxLift: -2.1, dxKick: -4.8, lift: 3.0, liftSkew: 0.8, hold: 0.25, easeOut: true, fold: 1, rest: -8, sock: false },
-        hn: { hx: 14.2, hy: 16.5, lu: 3.3, ll: 3.4, offset: 0.00, dxTouch: 1.2, dxLift: -2.3, dxKick: -5.2, lift: 3.3, liftSkew: 0.8, hold: 0.25, easeOut: true, fold: 1, rest: 0, sock: false },
-        ff: { hx: 20.8, hy: 15.5, lu: 3.8, ll: 3.9, offset: 0.49, dxTouch: 4.2, dxLift: -2.6, dxReach: 5.6, reachAt: 0.65, lift: 2.4, fold: -1, rest: 8, sock: false },
-        fn: { hx: 23.2, hy: 15.5, lu: 3.8, ll: 3.9, offset: 0.55, dxTouch: 4.2, dxLift: -2.6, dxReach: 5.6, reachAt: 0.65, lift: 2.7, fold: -1, rest: 0, sock: false }
+        // Hind: push, then kick straight out behind through the flight, hold that stretch, and
+        // only fold forward under the belly once the body is descending into the crouch.
+        hf: { hx: 11.8, hy: 16.5, lu: 3.3, ll: 3.4, offset: 0.02, dxTouch: 1.1, dxLift: -2.1, dxKick: -5.8, lift: 4.0, liftSkew: 0.8, hold: 0.25, easeOut: true, fold: 1, rest: -8, sock: false },
+        hn: { hx: 14.2, hy: 16.5, lu: 3.3, ll: 3.4, offset: 0.00, dxTouch: 1.2, dxLift: -2.3, dxKick: -6.2, lift: 4.4, liftSkew: 0.8, hold: 0.25, easeOut: true, fold: 1, rest: 0, sock: false },
+        // Front: stay folded under the chest through the push-off and ascent (hold), then reach
+        // forward-down in flight and pull back to land.
+        ff: { hx: 20.8, hy: 15.5, lu: 3.8, ll: 3.9, offset: 0.49, dxTouch: 4.2, dxLift: -2.6, dxReach: 5.8, reachAt: 0.65, hold: 0.5, lift: 2.8, fold: -1, rest: 8, sock: false },
+        fn: { hx: 23.2, hy: 15.5, lu: 3.8, ll: 3.9, offset: 0.55, dxTouch: 4.2, dxLift: -2.6, dxReach: 5.8, reachAt: 0.65, hold: 0.5, lift: 3.1, fold: -1, rest: 0, sock: false }
       }
     },
     // Scuttling walk: diagonal pairs (front-near + hind-far, then front-far + hind-near) alternate
@@ -801,19 +805,21 @@
     const dy = bounceAt(phase);
     const pitch = pitchAt(phase);
     const dyTxt = dy.toFixed(2);
-    // Squash on the low point of the bound: legs live outside the torso group, so feet stay put.
+    // Squash on the low point of the bound and (for bounding rigs) stretch out in flight:
+    // legs live outside the torso group, so planted feet stay put.
     const sq = Math.max(0, dy) * 0.03;
+    const stretch = g.airStretch ? Math.max(0, -dy) * g.airStretch : 0;
     rig.torso.style.transform = "translateY(" + dyTxt + "px) rotate(" + pitch.toFixed(2) + "deg) scale(" +
-      (1 + sq * 0.6).toFixed(3) + "," + (1 - sq).toFixed(3) + ")";
+      (1 + sq * 0.6 + stretch).toFixed(3) + "," + (1 - sq - stretch * 0.5).toFixed(3) + ")";
     // Secondary motion: tail, ears and rider follow the torso a beat late (~0.12 of a stride).
     let lag = phase - 0.12; lag -= Math.floor(lag);
     const lagPitch = pitchAt(lag), lagDy = bounceAt(lag);
     if (rig.tail) rig.tail.style.transform = "rotate(" + (-1.6 * lagPitch + 4 * Math.sin(TAU * (phase - 0.25))).toFixed(1) + "deg)";
     if (rig.ear) rig.ear.style.transform = "rotate(" + (10 + 6 * lagDy).toFixed(1) + "deg)";
     if (rig.ears) {
-      // Rabbit ears streamed back at speed, laid flat while airborne (dy swings to about -4.4).
-      const air = Math.max(0, Math.min(1, -lagDy / 4.4));
-      rig.ears.style.transform = "rotate(" + (-(6 + 16 * air)).toFixed(1) + "deg)";
+      // Rabbit ears stream back at speed, laid flat through the hop and upright again in the crouch.
+      const air = Math.max(0, Math.min(1, -(lagDy * 0.7 + dy * 0.3) / 4.4));
+      rig.ears.style.transform = "rotate(" + (-(6 + 58 * air)).toFixed(1) + "deg)";
     }
     // Rider counter-rotates the pitch and damps the bounce so the head rides steadier than the mount.
     if (rig.rider) rig.rider.style.transform = "translateY(" + (-0.3 * dy).toFixed(2) + "px) rotate(" + (3 - 0.55 * lagPitch).toFixed(1) + "deg)";
@@ -835,12 +841,14 @@
         const v = (q - duty) / (1 - duty);
         if (cfg.dxReach != null) {
           // Reaching swing (forelegs): extend out to dxReach, then pull back to the landing spot.
+          // hold keeps the leg tucked under the chest first (rabbit push-off and ascent).
           const vp = cfg.reachAt || 0.7;
-          if (v <= vp) {
-            const t = v / vp;
+          const rv = cfg.hold ? Math.max(0, (v - cfg.hold) / (1 - cfg.hold)) : v;
+          if (rv <= vp) {
+            const t = rv / vp;
             dx = cfg.dxLift + (cfg.dxReach - cfg.dxLift) * (1 - Math.pow(1 - t, 2.2));
           } else {
-            const t = (v - vp) / (1 - vp);
+            const t = (rv - vp) / (1 - vp);
             dx = cfg.dxReach + (cfg.dxTouch - cfg.dxReach) * (t * t * (3 - 2 * t));
           }
         } else {
