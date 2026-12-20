@@ -1,0 +1,21 @@
+Date: 20-12-2026
+INVOICE CUB-3190568
+Customer
+Email: customer@example.com
+Contact: +60000000000
+Description Total Amount
+Charge Station
+Serial Number: CYBER_HALL_01
+Location: Cyber Event Hall Cyberjaya, Selangor, Malaysia
+Operator: EVC_Main
+Session Start: 2026-12-20 02:02 PM
+Session End: 2026-12-20 02:17 PM
+Total Usage: 4.467 kWh
+Billed Duration: 00:15:00
+Charging Rate: MYR1.20/kWh
+Charging Rate (discounted): MYR0.90/kWh
+Charging Fee: MYR5.36
+Membership Discount: -MYR1.34
+Total: MYR4.02
+Powered by
+EV Connection Sdn Bhd

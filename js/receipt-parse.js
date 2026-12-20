@@ -183,8 +183,10 @@
     const hasWord = w => {
       const sw = stem(w);
       if (haySet[sw]) return true;
-      if (sw.length < 4) return false;
-      return hayStems.some(h => h.length >= 4 && (h.indexOf(sw) === 0 || sw.indexOf(h) === 0));
+      // Prefix matching is only safe for reasonably long words ("electric" / "electricity").
+      // Shorter ones caused false hits like "Main" (from Operator EVC_Main) matching "Maintenance".
+      if (sw.length < 5) return false;
+      return hayStems.some(h => h.length >= 5 && (h.indexOf(sw) === 0 || sw.indexOf(h) === 0));
     };
     const scoreName = name => {
       const ws = wordsOf(name);
@@ -193,6 +195,7 @@
       for (const w of ws) {
         if (w.length < 2 || !hasWord(w)) return 0;
         score += w.length >= 4 ? 2 : 1;
+        if (haySet[stem(w)]) score += 1; // exact/stem match ranks above a prefix-only match
       }
       const phrase = wordsOf(name).join(" ");
       if (phrase && hayPhrase.indexOf(" " + phrase + " ") !== -1) score += 4;

@@ -26,6 +26,20 @@ const OPTIONS = {
 
 const CASES = [
   {
+    name: "EV charging invoice stays Transport / EV Charging even when Housing is listed first",
+    file: "ev-charging-invoice.txt", today: "2026-12-20",
+    options: {
+      incomes: ["Salary"],
+      methods: OPTIONS.methods,
+      categories: [
+        { name: "Housing", items: ["Maintenance Fee", "Maintenance Sinking Fund", "Maintenance Interest & Quit Rent"] },
+        { name: "Transport", items: ["EV Charging", "Fuel, Tolls & Parking"] },
+        { name: "Food & Dining", items: ["Groceries", "Dining Out & Takeaways"] }
+      ]
+    },
+    expect: { amount: 4.02, date: "2026-12-20", merchant: "EV Connection Sdn Bhd", category: "Transport", item: "EV Charging", payment: null }
+  },
+  {
     name: "AirAsia receipt maps via MCOICOP keyword to Travels / Flights",
     file: "airasia-flights.txt", today: "2026-12-20",
     expect: { amount: 250, date: "2026-12-20", category: "Travels", item: "Flights", coicop: "0733" }
@@ -99,7 +113,8 @@ function check(label, actual, expected) {
 
 for (const c of CASES) {
   const text = fs.readFileSync(path.join(__dirname, "receipts", c.file), "utf8");
-  const parsed = Object.assign({}, parser.parseReceiptText(text, c.today, null), parser.matchReceiptCategory_(text, OPTIONS));
+  const optsForCase = c.options || OPTIONS;
+  const parsed = Object.assign({}, parser.parseReceiptText(text, c.today, null), parser.matchReceiptCategory_(text, optsForCase));
   let ok = true;
   for (const [key, val] of Object.entries(c.expect)) {
     if (key === "matchedPayment") continue;
@@ -107,7 +122,7 @@ for (const c of CASES) {
     catch (e) { ok = false; failed++; console.error("  ✗ " + c.name + " [" + key + "]\n    expected: " + JSON.stringify(val) + "\n    actual:   " + JSON.stringify(parsed[key])); }
   }
   if (c.expect.matchedPayment !== undefined) {
-    const matched = parser.matchReceiptPaymentMethod(parsed.payment, OPTIONS.methods);
+    const matched = parser.matchReceiptPaymentMethod(parsed.payment, optsForCase.methods);
     try { assert.deepStrictEqual(matched, c.expect.matchedPayment); }
     catch (e) { ok = false; failed++; console.error("  ✗ " + c.name + " [matchedPayment]\n    expected: " + JSON.stringify(c.expect.matchedPayment) + "\n    actual:   " + JSON.stringify(matched)); }
   }

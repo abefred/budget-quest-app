@@ -28,6 +28,7 @@
   const MCOICOP_ITEM_RULES = [
     { re: /\b(?:dining\s*out|takeaways?|restaurants?|eateries?|meals?\s*out)\b/i, codes: ["111"] },
     { re: /\b(?:groceries|grocery|provisions?|supermarket|market)\b/i, codes: ["011"] },
+    { re: /\b(?:ev\s*charg\w*|charge\s*station|charging\s*fee|ev\s*connection|charg(?:e)?v)\b/i, codes: ["0722"] },
     { re: /\b(?:fuel|petrol|tolls?|parking)\b/i, codes: ["072"] },
     { re: /\b(?:servicing|repairs?|maintenance)\b/i, codes: ["0723"] },
     { re: /\b(?:medical|dental|clinic|hospital|medicines?|health)\b/i, codes: ["06"] },
@@ -59,6 +60,7 @@
     { re: /\b(?:hotel|homestay|airbnb|agoda|booking\.com|trip\.com|traveloka|shangri[- ]?la|marriott|hilton|tune\s*hotel|eastern\s*hotel)\b/i, codes: ["112"], category: /\b(?:travels?|trips?|holiday|vacation)\b/i, item: /\b(?:hotels?|stays?|accommodation|homestays?)\b/i },
     { re: /\b(?:gsc|golden\s*screen|tgv|mbo\s*cinemas?|cinema|wayang)\b/i, codes: ["09610"], category: /\b(?:lifestyle|entertainment|leisure|recreation)\b/i, item: /\b(?:cinema|movie|ticket|entertainment|leisure)\b/i },
     { re: /\b(?:petronas|petron|shell|caltex|bhp|esso|mobil|buddy|petrol|fuel)\b/i, codes: ["07222"], category: /\b(?:transport|vehicle|car)\b/i, item: /\b(?:fuel|petrol|tolls?|parking)\b/i },
+    { re: /\b(?:ev\s*charg\w*|charge\s*station|charging\s*fee|ev\s*connection|charg(?:e)?v)\b/i, codes: ["0722"], category: /\b(?:transport|vehicle|car|travels?)\b/i, item: /\b(?:ev|charg\w*)\b/i },
     { re: /\b(?:parking|toll\b|plus\s*maju|smart\s*tag)\b/i, codes: ["07241", "07242"], category: /\b(?:transport|vehicle|car)\b/i, item: /\b(?:fuel|petrol|tolls?|parking)\b/i },
     { re: /\b(?:unifi|streamyx|time\s*fibre|broadband|internet)\b/i, codes: ["08330"], category: /\b(?:utilities|utility|bills?)\b/i, item: /\b(?:internet|broadband|wifi|fibre|fiber)\b/i },
     { re: /\b(?:maxis|celcom|celcomdigi|\bdigi\b|u\s*mobile|redone|yes\s*5g)\b/i, codes: ["08320", "08340"], category: /\b(?:utilities|utility|bills?|subscriptions?)\b/i, item: /\b(?:mobile|phone|postpaid|prepaid|telco|internet|plan)\b/i },

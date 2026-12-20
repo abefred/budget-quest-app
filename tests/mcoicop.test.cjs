@@ -83,6 +83,7 @@ check("receipt keywords resolve to the hinted category when categories overlap",
   assert.deepEqual(map.matchReceiptByMcoicop_("NETFLIX.COM 35.00", options), { category: "Subscriptions", item: "Streaming & Memberships", coicop: "08392" });
   assert.deepEqual(map.matchReceiptByMcoicop_("UNIFI FIBRE 129.00", options), { category: "Utilities", item: "Internet", coicop: "08330" });
   assert.deepEqual(map.matchReceiptByMcoicop_("TNB ELECTRICITY 88.00", options), { category: "Utilities", item: "Electricity", coicop: "04510" });
+  assert.deepEqual(map.matchReceiptByMcoicop_("Charge Station Operator: EVC_Main Charging Fee", { categories: [{ name: "Transport", items: ["EV Charging"] }] }), { category: "Transport", item: "EV Charging", coicop: "0722" });
   assert.equal(map.matchReceiptByMcoicop_("RANDOM SHOP 5.00", options), null);
 });
 
