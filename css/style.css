@@ -284,25 +284,25 @@ html.reorder-drag body { cursor: grabbing; }
 .desc-field input { padding-right: 58px; }
 .desc-clear { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); width: 34px; height: 34px; padding: 0; display: flex; align-items: center; justify-content: center; border: none; border-radius: 50%; background: transparent; color: var(--muted); font-size: 22px; font-weight: 700; line-height: 1; cursor: pointer; }
 .desc-clear:hover, .desc-clear:active { background: var(--soft); color: var(--text); }
-/* Cute paw prints that walk leftwards across empty Amount and note fields: each sideways-pointing
-   paw steps in one after another from right to left, alternating above/below the line, then the
-   trail fades out. Hidden once the field has text. */
+/* Cute paw prints that walk through empty Amount and note fields. Five passes (8s apart, 40s
+   cycle): right->left, bottom-right->top-left, top-right->bottom-left, left->right, top->bottom.
+   The paw prints stay sideways to the direction of travel. Hidden once the field has text. */
 .paw-steps { position: absolute; z-index: 1; pointer-events: none; display: block; }
 .paw-steps i {
   position: absolute; display: block; opacity: 0; background-color: var(--accent);
   -webkit-mask: url("data:image/svg+xml;base64,PHN2ZyB4bWxucz0naHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmcnIHZpZXdCb3g9JzAgMCAyNCAyNCc+PGcgZmlsbD0nIzAwMCc+PGVsbGlwc2UgY3g9JzEyJyBjeT0nMTUuNScgcng9JzUuNicgcnk9JzQuOCcvPjxlbGxpcHNlIGN4PSc1LjInIGN5PScxMS4yJyByeD0nMi40JyByeT0nMy4xJyB0cmFuc2Zvcm09J3JvdGF0ZSgtMjUgNS4yIDExLjIpJy8+PGVsbGlwc2UgY3g9JzkuNCcgY3k9JzYuNycgcng9JzIuMicgcnk9JzIuOScvPjxlbGxpcHNlIGN4PScxNC42JyBjeT0nNi43JyByeD0nMi4yJyByeT0nMi45Jy8+PGVsbGlwc2UgY3g9JzE4LjgnIGN5PScxMS4yJyByeD0nMi40JyByeT0nMy4xJyB0cmFuc2Zvcm09J3JvdGF0ZSgyNSAxOC44IDExLjIpJy8+PC9nPjwvc3ZnPg==") center / contain no-repeat;
   mask: url("data:image/svg+xml;base64,PHN2ZyB4bWxucz0naHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmcnIHZpZXdCb3g9JzAgMCAyNCAyNCc+PGcgZmlsbD0nIzAwMCc+PGVsbGlwc2UgY3g9JzEyJyBjeT0nMTUuNScgcng9JzUuNicgcnk9JzQuOCcvPjxlbGxpcHNlIGN4PSc1LjInIGN5PScxMS4yJyByeD0nMi40JyByeT0nMy4xJyB0cmFuc2Zvcm09J3JvdGF0ZSgtMjUgNS4yIDExLjIpJy8+PGVsbGlwc2UgY3g9JzkuNCcgY3k9JzYuNycgcng9JzIuMicgcnk9JzIuOScvPjxlbGxpcHNlIGN4PScxNC42JyBjeT0nNi43JyByeD0nMi4yJyByeT0nMi45Jy8+PGVsbGlwc2UgY3g9JzE4LjgnIGN5PScxMS4yJyByeD0nMi40JyByeT0nMy4xJyB0cmFuc2Zvcm09J3JvdGF0ZSgyNSAxOC44IDExLjIpJy8+PC9nPjwvc3ZnPg==") center / contain no-repeat;
-  animation: pawStep 24s ease-in-out infinite;
+  animation: pawStep 40s ease-in-out infinite;
   animation-delay: calc(var(--i, 0) * 0.15s);
 }
-.amt-box .paw-steps { left: 46px; top: 50%; width: 82px; height: 28px; transform: translateY(-50%); animation: pawPath 24s ease-in-out infinite; }
+.amt-box .paw-steps { --vscale: 0.58; left: 46px; top: 50%; width: 82px; height: 28px; transform: translateY(-50%); animation: pawPath 40s ease-in-out infinite; }
 .amt-box .paw-steps i { width: 15px; height: 15px; }
 .amt-box .paw-steps i:nth-child(1) { left: 0; top: 10px; --i: 4; --rot: -100deg; }
 .amt-box .paw-steps i:nth-child(2) { left: 17px; top: 2px; --i: 3; --rot: -80deg; }
 .amt-box .paw-steps i:nth-child(3) { left: 34px; top: 10px; --i: 2; --rot: -100deg; }
 .amt-box .paw-steps i:nth-child(4) { left: 51px; top: 2px; --i: 1; --rot: -80deg; }
 .amt-box .paw-steps i:nth-child(5) { left: 68px; top: 10px; --i: 0; --rot: -100deg; }
-.desc-field .paw-steps { right: 8px; top: 50%; width: 48px; height: 26px; transform: translateY(-50%); animation: pawPath 24s ease-in-out infinite; }
+.desc-field .paw-steps { --vscale: 0.72; right: 8px; top: 50%; width: 48px; height: 26px; transform: translateY(-50%); animation: pawPath 40s ease-in-out infinite; }
 .desc-field .paw-steps i { width: 11px; height: 11px; }
 .desc-field .paw-steps i:nth-child(1) { left: 0; top: 9px; --i: 3; --rot: -100deg; }
 .desc-field .paw-steps i:nth-child(2) { left: 12px; top: 3px; --i: 2; --rot: -80deg; }
@@ -310,28 +310,39 @@ html.reorder-drag body { cursor: grabbing; }
 .desc-field .paw-steps i:nth-child(4) { left: 36px; top: 3px; --i: 0; --rot: -80deg; }
 .amt-box:has(.f-amt:not(:placeholder-shown)) .paw-steps,
 .desc-field:has(.f-desc:not(:placeholder-shown)) .paw-steps { display: none; }
-/* Each pass walks right -> left with a long rest before the next one; the container path turns
-   the trail to cycle straight, bottom-right -> top-left, then top-right -> bottom-left. */
+/* Pass angles: 0° = right->left; +16° lifts the left end (bottom-right -> top-left);
+   -16° drops the left end (top-right -> bottom-left); 180° reverses to left->right;
+   -90° turns the trail top->bottom (scaled so it fits the field height). */
 @keyframes pawPath {
-  0%, 9% { transform: translateY(-50%) rotate(0deg); }
-  29%, 43% { transform: translateY(-50%) rotate(10deg); }
-  63%, 76% { transform: translateY(-50%) rotate(-10deg); }
-  96%, 100% { transform: translateY(-50%) rotate(0deg); }
+  0%, 5% { transform: translateY(-50%) rotate(0deg); }
+  14%, 25% { transform: translateY(-50%) rotate(16deg); }
+  33%, 45% { transform: translateY(-50%) rotate(-16deg); }
+  54%, 65% { transform: translateY(-50%) rotate(180deg); }
+  74%, 86% { transform: translateY(-50%) rotate(-90deg) scale(var(--vscale, 0.6)); }
+  95%, 100% { transform: translateY(-50%) rotate(0deg); }
 }
 @keyframes pawStep {
   0% { opacity: 0; transform: translate(5px, 4px) rotate(var(--rot, -90deg)) scale(0.82); }
-  0.8% { opacity: 0.5; transform: translate(0, 0) rotate(var(--rot, -90deg)) scale(1); }
-  2.7% { opacity: 0.44; transform: translate(-1px, -1px) rotate(var(--rot, -90deg)) scale(1); }
-  4.5% { opacity: 0; transform: translate(-5px, -3px) rotate(var(--rot, -90deg)) scale(0.95); }
-  4.6%, 33.33% { opacity: 0; transform: translate(5px, 4px) rotate(var(--rot, -90deg)) scale(0.82); }
-  34.13% { opacity: 0.5; transform: translate(0, 0) rotate(var(--rot, -90deg)) scale(1); }
-  36.03% { opacity: 0.44; transform: translate(-1px, -1px) rotate(var(--rot, -90deg)) scale(1); }
-  37.83% { opacity: 0; transform: translate(-5px, -3px) rotate(var(--rot, -90deg)) scale(0.95); }
-  37.9%, 66.66% { opacity: 0; transform: translate(5px, 4px) rotate(var(--rot, -90deg)) scale(0.82); }
-  67.47% { opacity: 0.5; transform: translate(0, 0) rotate(var(--rot, -90deg)) scale(1); }
-  69.37% { opacity: 0.44; transform: translate(-1px, -1px) rotate(var(--rot, -90deg)) scale(1); }
-  71.17% { opacity: 0; transform: translate(-5px, -3px) rotate(var(--rot, -90deg)) scale(0.95); }
-  71.2%, 100% { opacity: 0; }
+  0.5% { opacity: 0.5; transform: translate(0, 0) rotate(var(--rot, -90deg)) scale(1); }
+  1.7% { opacity: 0.44; transform: translate(-1px, -1px) rotate(var(--rot, -90deg)) scale(1); }
+  2.8% { opacity: 0; transform: translate(-5px, -3px) rotate(var(--rot, -90deg)) scale(0.95); }
+  2.9%, 20% { opacity: 0; transform: translate(5px, 4px) rotate(var(--rot, -90deg)) scale(0.82); }
+  20.5% { opacity: 0.5; transform: translate(0, 0) rotate(var(--rot, -90deg)) scale(1); }
+  21.7% { opacity: 0.44; transform: translate(-1px, -1px) rotate(var(--rot, -90deg)) scale(1); }
+  22.8% { opacity: 0; transform: translate(-5px, -3px) rotate(var(--rot, -90deg)) scale(0.95); }
+  22.9%, 40% { opacity: 0; transform: translate(5px, 4px) rotate(var(--rot, -90deg)) scale(0.82); }
+  40.5% { opacity: 0.5; transform: translate(0, 0) rotate(var(--rot, -90deg)) scale(1); }
+  41.7% { opacity: 0.44; transform: translate(-1px, -1px) rotate(var(--rot, -90deg)) scale(1); }
+  42.8% { opacity: 0; transform: translate(-5px, -3px) rotate(var(--rot, -90deg)) scale(0.95); }
+  42.9%, 60% { opacity: 0; transform: translate(5px, 4px) rotate(var(--rot, -90deg)) scale(0.82); }
+  60.5% { opacity: 0.5; transform: translate(0, 0) rotate(var(--rot, -90deg)) scale(1); }
+  61.7% { opacity: 0.44; transform: translate(-1px, -1px) rotate(var(--rot, -90deg)) scale(1); }
+  62.8% { opacity: 0; transform: translate(-5px, -3px) rotate(var(--rot, -90deg)) scale(0.95); }
+  62.9%, 80% { opacity: 0; transform: translate(5px, 4px) rotate(var(--rot, -90deg)) scale(0.82); }
+  80.5% { opacity: 0.5; transform: translate(0, 0) rotate(var(--rot, -90deg)) scale(1); }
+  81.7% { opacity: 0.44; transform: translate(-1px, -1px) rotate(var(--rot, -90deg)) scale(1); }
+  82.8% { opacity: 0; transform: translate(-5px, -3px) rotate(var(--rot, -90deg)) scale(0.95); }
+  82.9%, 100% { opacity: 0; }
 }
 .amt-box.field-missing { border-color: var(--danger); box-shadow: 0 0 0 3px var(--danger-soft); }
 .cat-grid.field-missing, .items-chips.field-missing, .f-chips.field-missing { outline: 2px solid var(--danger); outline-offset: 3px; }
