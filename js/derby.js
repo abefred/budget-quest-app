@@ -344,7 +344,10 @@
   function derbyRefillText_() {
     if (!derbyState) return "";
     const cfg = DERBY_CONFIG;
-    if (derbyState.coins >= cfg.maxCoins) return "Paw Coins: wallet full · refill paused";
+    const cap = cfg.maxCoins.toLocaleString("en-MY");
+    if (derbyState.coins >= cfg.maxCoins) {
+      return "Paw Coins: " + (derbyState.coins > cfg.maxCoins ? "over cap " : "at cap ") + cap + " · refill paused";
+    }
     const left = derbyState.lastGrantAt + cfg.grantIntervalMs - Date.now();
     return "Paw Coins: next +" + cfg.grantCoins + " in " + derbyFormatMs_(left);
   }
@@ -479,7 +482,8 @@
           const txt = derbyOddsText_(odds);
           html += `<button type="button" class="derby-cell" data-pick="${key}" aria-pressed="false"` +
             ` aria-label="${esc(a.name)} the ${esc(a.speciesName)} and ${esc(b.name)} the ${esc(b.speciesName)}, returns ${txt.replace("×", " times")}"` +
-            ` title="${esc(a.name)} ${esc(a.icon || "")} + ${esc(b.name)} ${esc(b.icon || "")} — returns ${txt}">${txt}</button>`;
+            ` title="${esc(a.name)} ${esc(a.icon || "")} + ${esc(b.name)} ${esc(b.icon || "")} — returns ${txt}">` +
+            `<span class="derby-cell-odds">${txt}</span><span class="derby-cell-pair">${i}-${j}</span></button>`;
         } else {
           html += '<span class="derby-blank" aria-hidden="true"></span>';
         }
@@ -939,7 +943,13 @@
   function derbyUpdateUI_() {
     if (!derbyState) return;
     const cfg = DERBY_CONFIG;
-    derbyWalletNodes_().forEach(el => { el.textContent = "🐾 " + derbyState.coins.toLocaleString("en-MY"); });
+    const capTxt = cfg.maxCoins.toLocaleString("en-MY");
+    derbyWalletNodes_().forEach(el => {
+      el.textContent = "🐾 " + derbyState.coins.toLocaleString("en-MY");
+      el.title = "Paw Coins · refill cap " + capTxt;
+    });
+    const cardEl = $("derbyCard");
+    if (cardEl) cardEl.classList.toggle("derby-live", derbyRacing || !!derbyResult);
     const refill = derbyRefillText_();
     ["derbyRefill", "derbyRefillPage"].forEach(id => { const el = $(id); if (el) el.textContent = refill; });
     const rec = derbyRecordText_();
@@ -993,7 +1003,9 @@
     if (msg) {
       msg.className = "derby-msg";
       if (derbyRacing) {
-        msg.textContent = "And they're off! 🏇💨";
+        msg.textContent = pickPair
+          ? "And they're off! 🏇💨 Your pick: " + pickPair.key + " (" + pickPair.a.name + " & " + pickPair.b.name + ")"
+          : "And they're off! 🏇💨";
       } else if (derbyResult) {
         msg.textContent = derbyResult.message;
         msg.classList.add(derbyResult.won ? "win" : "lose");
@@ -1124,6 +1136,8 @@
       const res = derbySettle_(derbyState, pickPair.key, stake, finishers.map(h => h.id), cfg, raceForm);
       derbySave_();
       const first = finishers[0], second = finishers[1];
+      const firstNum = derbyHorseNum_(cfg.horses, first);
+      const secondNum = derbyHorseNum_(cfg.horses, second);
       const pairLabel = first.name + " " + (first.icon || "") + " & " + second.name + " " + (second.icon || "");
       const dnfList = [];
       if (explodedHorse) dnfList.push({ num: derbyHorseNum_(cfg.horses, explodedHorse), reason: "explosion" });
@@ -1136,7 +1150,7 @@
       if (explodedHorse) {
         prefix = "💥 " + explodedHorse.name + " " + (explodedHorse.icon || "") + " was thrown out! ";
       } else if (buckHorse) {
-        prefix = "🤠 " + buckHorse.name + " " + (buckHorse.icon || "") + " threw the rider! ";
+        prefix = "🤠 " + buckHorse.name + " " + (buckHorse.icon || "") + " threw its rider! ";
       } else if (scenario.fight && dogIdx >= 0 && catIdx >= 0) {
         const dh = cfg.horses[dogIdx], ch = cfg.horses[catIdx];
         prefix = "💢 " + dh.name + " " + (dh.icon || "") + " & " + ch.name + " " + (ch.icon || "") + " stopped to fight! ";
@@ -1151,8 +1165,8 @@
         celebrated: false,
         message: prefix +
           (res.won
-            ? "🏆 " + pairLabel + " finished 1st & 2nd — profit +" + res.net + " 🐾"
-            : "🏁 " + pairLabel + " took 1st & 2nd (" + res.top2 + "). " + pickPair.key + " missed — lost " + stake + " 🐾.")
+            ? "🏆 Actual " + firstNum + " → " + secondNum + " (" + pairLabel + "). Pick " + pickPair.key + " matched — profit +" + res.net + " 🐾"
+            : "🏁 Actual " + firstNum + " → " + secondNum + " (" + pairLabel + "). Pick " + pickPair.key + " missed — lost " + stake + " 🐾.")
       };
       derbyRenderOrder_();
       if (res.won) derbyPopWallet_();
