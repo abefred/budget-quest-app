@@ -49,7 +49,7 @@ only needs the client id.
    - Authorised redirect URIs: not needed.
    - Create, then copy the **Client ID** (ends in `.apps.googleusercontent.com`).
 5. Copy `config.example.js` to `config.js` and paste the client id into `googleClientId` there. Bump
-   `APP_VERSION` in `app.js` and `VERSION` in `sw.js` if you changed anything else, and deploy the folder
+   `APP_VERSION` in `js/core.js` and `VERSION` in `sw.js` if you changed anything else, and deploy the folder
    to a static host (upload the `budget-quest-app` folder directly, or connect the repo with that folder as
    the output directory — for a Git-based deploy, generate `config.js` in a build step or inject the id
    with a host setting, since it is gitignored).
@@ -165,7 +165,7 @@ Google button, paste the URL and key. To skip typing, open a pairing link once:
 Upload the `budget-quest-app` folder to any static host with HTTPS (upload directly, or connect the repo with
 that folder as the output directory).
 
-After you change any file, bump `APP_VERSION` in `app.js` and `VERSION` in `sw.js` (e.g. `bq-v1.9.3`) so
+After you change any file, bump `APP_VERSION` in `js/core.js` and `VERSION` in `sw.js` (e.g. `bq-v1.9.3`) so
 phones pick up the new files. The service worker never caches or intercepts requests to `googleapis.com` or
 `accounts.google.com` (or anything else off-origin); those always go straight to the network.
 
