@@ -57,6 +57,7 @@
   --n-faint-text: #4d5a94;
   --n-quote-scrim: rgba(240, 246, 255, 0.86);
   --n-quote-shadow: rgba(255, 255, 255, 0.8);
+  --n-rim-sheen: rgba(255, 255, 255, 0.85);
   --n-btn-primary: linear-gradient(120deg, #8b2cf5, #d946ef 55%, #ec4899);
   --n-hero-far: #b9c8f7;
   --n-hero-near: #5242b4;
@@ -131,6 +132,7 @@
     --n-faint-text: #b9cdf0;
     --n-quote-scrim: rgba(4, 9, 22, 0.82);
     --n-quote-shadow: rgba(0, 0, 0, 0.6);
+    --n-rim-sheen: rgba(205, 242, 255, 0.6);
     --n-btn-primary: linear-gradient(120deg, #a21caf, #d946ef 45%, #ff4fd8);
     --n-hero-far: #1b2452;
     --n-hero-near: #131a3d;
@@ -236,12 +238,23 @@
 :root[data-theme="neon"] .setup-card {
   --cut: 16px;
   position: relative;
-  background: var(--n-edge);
+  /* A soft highlight glint sweeps across the 1px rim every ~9s (mostly at rest), layered over
+     the base gradient. Only the rim shows it because ::before covers the interior. */
+  background:
+    linear-gradient(120deg, transparent 0%, transparent 34%, var(--n-rim-sheen) 50%, transparent 66%, transparent 100%) no-repeat,
+    var(--n-edge);
+  background-size: 42% 100%, 100% 100%;
+  background-position: -110% 0, 0 0;
+  animation: bqRimSheen 9s ease-in-out infinite;
   border: 0;
   border-radius: 0;
   box-shadow: none;
   clip-path: polygon(var(--cut) 0, 100% 0, 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, 0 100%, 0 var(--cut));
   filter: drop-shadow(0 10px 20px rgba(8, 15, 40, 0.18)) drop-shadow(0 0 10px var(--n-glow));
+}
+@keyframes bqRimSheen {
+  0%, 68% { background-position: -110% 0, 0 0; }
+  100% { background-position: 210% 0, 0 0; }
 }
 :root[data-theme="neon"] .card::before,
 :root[data-theme="neon"] .row-card::before,
@@ -636,6 +649,9 @@
 @media (prefers-reduced-motion: reduce) {
   :root[data-theme="neon"] * { scroll-behavior: auto; }
   :root[data-theme="neon"] .neon-hero * { animation: none !important; }
+  :root[data-theme="neon"] .card,
+  :root[data-theme="neon"] .row-card,
+  :root[data-theme="neon"] .setup-card,
   :root[data-theme="neon"] .fx-pop,
   :root[data-theme="neon"] .fx-ok,
   :root[data-theme="neon"] .fx-err,
