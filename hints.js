@@ -50,11 +50,12 @@
   }
 
   // Hints shown per main tab: Log gets everything (including sync), Dashboard gets the
-  // numbers-related hints, and Progress gets the bills/game nudges. The empty-checklist blocker
-  // is skipped on Progress because that view already has its own empty state and Add button.
-  // Celebration hints and streak nudges live on Progress/Dashboard, not Log, so the form stays clear;
-  // Log keeps actionable hints (sync blockers, due bills, data quality, the one-time rename tip).
-  const LOG_HIDE_HINTS = ["receipt_trail", "bills_done", "bills_clean_sweep", "early_bird", "first_log", "keep_streak", "quiet_day"];
+  // numbers-related hints, and Progress gets the bills/game nudges, including the
+  // empty-checklist blocker (setup_bills), which lives only on Progress so it never pushes
+  // the Log form down. Celebration hints and streak nudges live on Progress/Dashboard, not Log,
+  // so the form stays clear; Log keeps actionable hints (sync blockers, due bills, data quality,
+  // the one-time rename tip).
+  const LOG_HIDE_HINTS = ["receipt_trail", "bills_done", "bills_clean_sweep", "early_bird", "first_log", "keep_streak", "quiet_day", "setup_bills"];
   const QUOTE_HINTS = ["reorder_tip"]; // in the Neon theme these show as a poster-style quote over the skyline
   const QUOTE_TEXT = { reorder_tip: "Hold & release to rename · drag to reorder." };
   const HINT_MAX_SHOWS = 2;      // non-blocker hints show at most twice...
@@ -63,7 +64,7 @@
   const HINT_VIEWS = [
     { tab: "log", el: "logHint", ids: null, exclude: LOG_HIDE_HINTS },
     { tab: "dashboard", el: "dashHint", ids: ["pace_drift", "category_spike", "desc_blank", "unmapped_items", "keep_streak", "quiet_day", "first_log"] },
-    { tab: "game", el: "progressHint", ids: ["due_window", "keep_streak", "quiet_day", "first_log", "bills_done", "bills_clean_sweep", "early_bird", "receipt_trail"] }
+    { tab: "game", el: "progressHint", ids: ["setup_bills", "due_window", "keep_streak", "quiet_day", "first_log", "bills_done", "bills_clean_sweep", "early_bird", "receipt_trail"] }
   ];
 
   // Sync/auth blockers (severity 1-2) and bill-due reminders are never capped or dismissed long-term.

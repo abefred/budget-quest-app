@@ -27,7 +27,11 @@
             <button type="button" class="btn small" data-setbill="1">Set amount</button>
           </div>`).join("");
     if (!b.total) {
-      $("billsCount").textContent = (b.unset || []).length ? "Set an amount to start tracking a bill." : "No monthly bills yet.";
+      // With no bills at all the setup_bills hint above already carries the reminder, so the card
+      // keeps only the Add button instead of repeating the message.
+      const hasUnset = !!(b.unset || []).length;
+      $("billsCount").textContent = hasUnset ? "Set an amount to start tracking a bill." : "";
+      $("billsCount").hidden = !hasUnset;
       billsBar.hidden = true;
       billsEmpty.hidden = false;
       $("billsList").innerHTML = unsetHtml;
@@ -37,6 +41,7 @@
     } else {
       billsBar.hidden = false;
       billsEmpty.hidden = true;
+      $("billsCount").hidden = false;
       $("billsCount").textContent = `${b.cleared} of ${b.total} monthly bills logged`;
       const fill = $("billsFill");
       fill.style.width = (b.cleared / b.total) * 100 + "%";

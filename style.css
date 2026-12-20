@@ -156,7 +156,6 @@ main { max-width: 720px; margin: 0 auto; padding: 12px 12px calc(96px + env(safe
 .bills-actions { display: flex; align-items: center; gap: 10px; flex: none; }
 .bills-actions .link-btn { margin: 0; padding: 4px 2px; }
 .bills-empty { margin-top: 10px; }
-.bills-empty p { margin: 0 0 12px; }
 
 label { display: block; font-size: 13px; font-weight: 700; margin-bottom: 4px; color: var(--text); }
 input, select, .field {

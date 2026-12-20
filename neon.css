@@ -204,7 +204,9 @@
 @keyframes nhBreathe { from { opacity: 0.3; } to { opacity: 0.95; } }
 @keyframes nhBeacon { 0%, 100% { opacity: 0.2; } 45%, 55% { opacity: 1; } }
 @keyframes nhSignPulse { 0%, 100% { opacity: 0.35; } 45%, 60% { opacity: 0.95; } }
-:root[data-theme="neon"] main { position: relative; z-index: 1; padding-top: 138px; }
+/* 138px clears the skyline hero. Any banner above main (reauth / update) pushes main down by its
+   own height, so subtract it to keep the first card in the same spot instead of leaving a big gap. */
+:root[data-theme="neon"] main { position: relative; z-index: 1; padding-top: max(12px, calc(138px - var(--top-banner-h, 0px))); }
 :root[data-theme="neon"] #view-log { position: relative; } /* anchor for the floating quote tip */
 :root[data-theme="neon"] #app > .reauth,
 :root[data-theme="neon"] #app > .update-bar { position: relative; z-index: 2; }

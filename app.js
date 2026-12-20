@@ -40,6 +40,7 @@
       startApp();
     });
     $("reauthBtn").addEventListener("click", reauthGoogle);
+    window.addEventListener("resize", syncTopBanner_);
     $("testConnBtn").addEventListener("click", testConnection);
     $("signOutBtn").addEventListener("click", signOutGoogle);
     $("switchModeBtn").addEventListener("click", switchMode);
@@ -766,6 +767,7 @@
     swWaiting = worker;
     const bar = $("updateBar");
     if (bar) bar.hidden = false;
+    syncTopBanner_();
     // Already hidden (user switched away while the download finished): apply it now so they come back to the new version.
     if (document.visibilityState === "hidden" && swWaiting && canAutoUpdate_()) applyUpdate_();
   }

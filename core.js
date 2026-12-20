@@ -1,7 +1,7 @@
 "use strict";
 /*! Budget Quest · © 2026 Abe Luther · MIT License */
 // core.js — constants, helpers, shared state, backend interface, toast and privacy toggle.
-  const APP_VERSION = "1.45.1"; // shown in Settings and the "Check for update" toast; keep in step with sw.js VERSION
+  const APP_VERSION = "1.45.2"; // shown in Settings and the "Check for update" toast; keep in step with sw.js VERSION
   // Public OAuth Client ID for Google mode (safe to ship in client-side code — there is NO client secret).
   // Read from config.js (gitignored, see config.example.js) so the real client id is not in the repo;
   // falls back to the placeholder, which keeps Google mode disabled with a friendly message.
@@ -174,17 +174,32 @@
     return false;
   }
 
+  // Banners above main (reauth / update) sit in normal flow and push main down. Publish their
+  // combined height so the Neon theme can shrink main's skyline clearance by the same amount.
+  function syncTopBanner_() {
+    const app = $("app");
+    if (!app) return;
+    let h = 0;
+    ["reauthBar", "updateBar"].forEach(id => {
+      const el = $(id);
+      if (el && !el.hidden) h += el.getBoundingClientRect().height;
+    });
+    app.style.setProperty("--top-banner-h", h + "px");
+  }
+
   // Google mode banner: shown when the saved token expired (or is missing after the browser closed).
   // The sign-in popup is only opened from the "Sign in again" button (a real user gesture).
   function showReauth() {
     if (currentMode() !== "google") return;
     const bar = $("reauthBar");
     if (bar) bar.hidden = false;
+    syncTopBanner_();
     try { renderHints_(); } catch (e) {}
   }
   function hideReauth() {
     const bar = $("reauthBar");
     if (bar) bar.hidden = true;
+    syncTopBanner_();
     try { renderHints_(); } catch (e) {}
   }
   function clearDashCache() {
