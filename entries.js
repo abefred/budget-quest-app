@@ -209,7 +209,7 @@
     const list = values.slice();
     if (current && list.indexOf(current) === -1) list.push(current); // keep legacy values editable
     if (allowBlank && !current) list.unshift("");
-    sel.innerHTML = list.map(v => `<option value="${esc(v)}">${v === "" ? "(none)" : esc(iconFn ? iconFn(v) + " " + v : v)}</option>`).join("");
+    sel.innerHTML = list.map(v => `<option value="${esc(v)}">${v === "" ? "(none)" : esc(iconFn ? iconFn(v) : v)}</option>`).join("");
     sel.value = current || (list.length ? list[0] : "");
   }
 

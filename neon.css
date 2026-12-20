@@ -190,6 +190,14 @@
 .neon-hero.cat-happy .nh-cat-eye-halo { animation: nhCatEyeFlare 0.95s ease-out; }
 .neon-hero.cat-happy .nh-cat-eye-lit { animation: nhCatEyeBright 0.95s ease-out; }
 .neon-hero.cat-happy .nh-save-win { animation: nhSaveWin 1.15s ease-out; }
+.neon-hero .nh-meow {
+  font-family: Georgia, "Times New Roman", serif; font-style: italic; font-weight: 700;
+  font-size: 13px; letter-spacing: 0.3px;
+  fill: url(#nhMeowGrad); stroke: rgba(6, 10, 28, 0.32); stroke-width: 0.35px; paint-order: stroke fill;
+  opacity: 0; pointer-events: none; transform-box: fill-box; transform-origin: center;
+  filter: drop-shadow(0 0 2px var(--n-glow-pink)) drop-shadow(0 1px 1px rgba(0, 0, 0, 0.22));
+}
+.neon-hero.cat-happy .nh-meow { animation: nhMeow 1.15s ease-out; }
 .neon-hero .nh-cloud { fill: var(--n-hero-cloud); }
 .neon-hero .nh-cloud2 { fill: var(--n-hero-cloud2); }
 .neon-hero .nh-ledge { fill: var(--n-hero-deep); }
@@ -259,6 +267,13 @@
   18% { opacity: 1; filter: drop-shadow(0 0 2.4px var(--n-cyan)) drop-shadow(0 0 5px var(--n-pink)); }
   55% { opacity: 0.95; filter: drop-shadow(0 0 2px var(--n-cyan)) drop-shadow(0 0 4px var(--n-pink)); }
   100% { opacity: 0.16; filter: none; }
+}
+@keyframes nhMeow {
+  0% { opacity: 0; transform: translateY(5px) scale(0.8) rotate(-6deg); }
+  18% { opacity: 1; transform: translateY(0) scale(1.08) rotate(-6deg); }
+  32% { transform: translateY(-1px) scale(1) rotate(-6deg); }
+  70% { opacity: 1; transform: translateY(-3px) scale(1) rotate(-6deg); }
+  100% { opacity: 0; transform: translateY(-7px) scale(1) rotate(-6deg); }
 }
 /* 138px clears the skyline hero. Any banner above main (reauth / update) pushes main down by its
    own height, so subtract it to keep the first card in the same spot instead of leaving a big gap. */
