@@ -612,7 +612,14 @@ html.reorder-drag body { cursor: grabbing; }
 .derby-animal-svg .derby-leg .derby-sock { fill: none; stroke: var(--c2, #ffffff); stroke-width: 2.3; stroke-linecap: round; }
 .derby-animal-svg .derby-leg .derby-hoof { fill: none; stroke: var(--c3, #24180f); stroke-width: 2.4; stroke-linecap: round; }
 .derby-runner[data-species="tortoise"] .derby-animal-svg .derby-leg .derby-limb { stroke: var(--c2, #9aa651); stroke-width: 3.1; }
-.derby-animal-svg .derby-leg-far { opacity: 0.72; }
+.derby-tail-line, .derby-tail, .derby-dog-ear, .derby-ears, .derby-rider { transform-box: view-box; }
+/* Far legs read as shaded, not see-through (opacity washed them toward the purple track). */
+.derby-animal-svg .derby-leg-far .derby-limb { stroke: color-mix(in srgb, var(--c, #64748b) 68%, #000); }
+.derby-animal-svg .derby-leg-far .derby-sock { stroke: color-mix(in srgb, var(--c2, #ffffff) 68%, #000); }
+.derby-runner[data-species="tortoise"] .derby-animal-svg .derby-leg-far { opacity: 0.72; }
+/* Cream rabbit: legs a touch darker than the fur so they separate from the body in the tuck. */
+.derby-runner[data-species="rabbit"] .derby-animal-svg .derby-leg-near .derby-limb { stroke: color-mix(in srgb, var(--c, #f2e8dc) 84%, #5a4636); }
+.derby-runner[data-species="rabbit"] .derby-animal-svg .derby-leg-far .derby-limb { stroke: color-mix(in srgb, var(--c, #f2e8dc) 62%, #3a2a22); }
 .derby-animal-svg .derby-jockey-head { fill: #f6d7b0; stroke: #5b4636; stroke-width: 0.4; }
 .derby-animal-svg .derby-jockey-cap { fill: #1e293b; }
 .derby-animal-svg .derby-jockey { fill: #f8fafc; stroke: #334155; stroke-width: 0.5; }
