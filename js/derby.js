@@ -299,6 +299,54 @@
     d.setDate(d.getDate() - day);
     return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
   }
+  // Race timing plan. finishTimes maps horse id -> race-time (ms) it crosses the line.
+  // The result is shown as soon as the top three have crossed (podiumFinish + 350ms), and the
+  // stragglers keep running out behind the result until endT. Photo finishes get a slow-motion
+  // window around the line; slowEnd leaves a short normal-speed beat before the result cut.
+  function derbyRacePlan_(finishTimes, finisherIds, duration, exitMs) {
+    const ids = Array.isArray(finisherIds) ? finisherIds : [];
+    const dur = duration > 0 ? duration : DERBY_CONFIG.raceDurationMs;
+    const ft = finishTimes || {};
+    const topGapMs = ids.length > 1 ? (ft[ids[1]] - dur) : Infinity;
+    const photoFinish = topGapMs <= dur * 0.008;
+    const maxFinish = ids.reduce((m, id) => Math.max(m, ft[id] || dur), dur);
+    const podiumId = ids.length ? ids[Math.min(2, ids.length - 1)] : null;
+    const podiumFinish = podiumId != null ? (ft[podiumId] || dur) : dur;
+    const cutT = podiumFinish + 350;
+    const endT = Math.max(cutT, maxFinish + (exitMs || 0) + 250);
+    const slowRate = 0.4;
+    let slowStart = null, slowEnd = null;
+    if (photoFinish) {
+      slowStart = Math.max(0, dur - 800);
+      slowEnd = Math.max(slowStart + 400, Math.min(cutT - 120, podiumFinish + 170));
+    }
+    return {
+      photoFinish: photoFinish, topGapMs: topGapMs, maxFinish: maxFinish,
+      cutT: cutT, endT: endT, slowStart: slowStart, slowEnd: slowEnd, slowRate: slowRate
+    };
+  }
+  // Progress-bar state at race-time t. Normal finishers are scored by t / finish (never clamped
+  // to 1) so once they cross they keep their real finishing order instead of tying and falling
+  // back to race-number order. Returns per-runner state plus the active order, front first.
+  function derbyProgressState_(runners, t) {
+    const items = (runners || []).map(r => {
+      let out = false;
+      let done = false;
+      let score = 0;
+      if ((r.exploded || r.fight || r.buck) && t >= r.eventAt) out = true;
+      if (r.exploded) score = Math.min(1, t / r.time) * 0.9;
+      else if (r.fight || r.buck) score = Math.min(1, t / r.time);
+      else {
+        score = t / r.finish;
+        done = t >= r.finish;
+      }
+      return { id: r.horse ? r.horse.id : "", out: out, score: score, done: done, finish: r.finish || r.time || 0 };
+    });
+    const active = items.filter(it => !it.out)
+      .sort((a, b) => b.score - a.score || (a.finish - b.finish))
+      .map(it => it.id);
+    return { items: items, active: active };
+  }
 
   // ======================= state =======================
   let derbyState = null;
@@ -311,6 +359,7 @@
   let derbyInited = false;
   let derbyTimer = 0;
   let derbyWinTimer = 0;
+  let derbyAfterRaf = 0; // post-result play-out loop so stragglers still finish behind the result
 
   function derbyLoad_() {
     const raw = load(DERBY_KEY, null);
@@ -555,32 +604,27 @@
     if (!derbyRace) return;
     const duration = DERBY_CONFIG.raceDurationMs;
     const camP = Math.max(0, Math.min(1, t / duration));
-    const items = derbyRace.runners.map(r => {
-      let out = false;
-      if ((r.exploded || r.fight || r.buck) && t >= r.eventAt) out = true;
-      let score = 0;
-      if (r.exploded) score = Math.min(1, t / r.time) * 0.9;
-      else if (r.fight || r.buck) score = Math.min(1, t / r.time);
-      else score = Math.min(1, t / r.finish);
-      return { r: r, out: out, score: score };
-    });
-    const active = items.filter(it => !it.out).sort((a, b) => b.score - a.score);
+    const state = derbyProgressState_(derbyRace.runners, t);
+    const byId = {};
+    state.items.forEach(it => { if (it.id) byId[it.id] = it; });
     const front = 8 + 84 * camP;
     const spacing = 8.5 * camP;
     const pickIds = derbyRace.pickIds || [];
-    active.forEach((it, rank) => {
-      const dot = document.querySelector('.derby-prog-dot[data-prog-dot="' + it.r.horse.id + '"]');
-      if (!dot) return;
+    state.active.forEach((id, rank) => {
+      const it = byId[id];
+      const dot = document.querySelector('.derby-prog-dot[data-prog-dot="' + id + '"]');
+      if (!dot || !it) return;
       dot.classList.remove("out");
-      dot.classList.toggle("picked", pickIds.indexOf(it.r.horse.id) >= 0);
+      dot.classList.toggle("picked", pickIds.indexOf(id) >= 0);
+      dot.classList.toggle("done", it.done);
       dot.style.left = Math.max(4, front - rank * spacing).toFixed(1) + "%";
     });
-    items.forEach(it => {
+    state.items.forEach(it => {
       if (!it.out) return;
-      const dot = document.querySelector('.derby-prog-dot[data-prog-dot="' + it.r.horse.id + '"]');
+      const dot = document.querySelector('.derby-prog-dot[data-prog-dot="' + it.id + '"]');
       if (!dot) return;
       dot.classList.add("out");
-      dot.classList.remove("picked");
+      dot.classList.remove("picked", "done");
       dot.style.left = "4%";
     });
   }
@@ -591,7 +635,16 @@
     const camP = Math.max(0, Math.min(1, t / duration));
     const lead = (DERBY_CONFIG.phases && DERBY_CONFIG.phases.telegraphMs) || 600;
     const trackEl = $("derbyTrack");
-    if (trackEl) trackEl.classList.toggle("sprint", derbyPhaseAt_(camP) === "sprint");
+    const slow = !!(derbyRace.photoFinish && derbyRace.slowStart != null &&
+      t >= derbyRace.slowStart && t < derbyRace.slowEnd);
+    if (trackEl) {
+      trackEl.classList.toggle("sprint", derbyPhaseAt_(camP) === "sprint" && !derbyResult);
+      trackEl.classList.toggle("slowmo", slow);
+      if (slow && !derbyResult) {
+        const photoEl = $("derbyPhoto");
+        if (photoEl) { photoEl.textContent = "📸 Photo finish!"; photoEl.hidden = false; }
+      }
+    }
     derbyUpdateHazards_(camP, G);
     const post = $("derbyPost");
     if (post) post.style.transform = "translateX(" + (G.startX - 8 + (1 - camP) * G.D * 0.55).toFixed(1) + "px)";
@@ -740,6 +793,7 @@
   // Triggered manually (the "New odds" button after a result, or dismissing the win screen).
   function derbyNewRound_() {
     if (derbyRacing) return;
+    const fromResult = !!derbyResult;
     if (derbyWinTimer) { clearTimeout(derbyWinTimer); derbyWinTimer = 0; }
     const box = $("derbyWin");
     if (box) { box.hidden = true; box.classList.remove("show"); }
@@ -749,6 +803,57 @@
     derbyBuildBoard_();
     derbyResetScene_();
     derbyUpdateUI_();
+    if (fromResult) derbyScrollBoardIntoView_();
+    else derbyScrollViewTopIfClipped_();
+  }
+  // After a result, New odds brings the whole board + explainer + stake + Start block into view
+  // in one move, so there is no hunting/scrolling around the Start button.
+  function derbyScrollBoardIntoView_() {
+    const view = $("view-derby"), card = $("derbyCard"), board = $("derbyBoard");
+    if (!view || view.hidden || !card) return;
+    const tb = document.querySelector(".topbar");
+    const topH = tb ? tb.getBoundingClientRect().height : 0;
+    const target = board && board.getBoundingClientRect().height
+      ? board.getBoundingClientRect().top
+      : card.getBoundingClientRect().top;
+    const vh = window.innerHeight || document.documentElement.clientHeight || 0;
+    const maxScroll = Math.max(0, document.documentElement.scrollHeight - vh);
+    const y = Math.min(maxScroll, target + window.pageYOffset - topH - 6);
+    if (Math.abs(y - window.pageYOffset) > 6) derbyPageScrollTo_(y);
+  }
+  function derbyPageScrollTo_(y) {
+    const reduce = typeof reducedMotion === "function" && reducedMotion();
+    const top = Math.max(0, Math.round(y));
+    try { window.scrollTo({ top: top, behavior: reduce ? "auto" : "smooth" }); }
+    catch (e) { window.scrollTo(0, top); }
+  }
+  function derbyScrollViewTopIfClipped_() {
+    const view = $("view-derby");
+    if (!view || view.hidden) return;
+    const tb = document.querySelector(".topbar");
+    const topH = tb ? tb.getBoundingClientRect().height : 0;
+    const vr = view.getBoundingClientRect();
+    if (vr.top < topH - 1) derbyPageScrollTo_(vr.top + window.pageYOffset - topH - 4);
+  }
+  // Starting a race collapses the odds board; frame the live race + result card between the
+  // top bar and the tab bar in one smooth move instead of letting the scroll clamp jump.
+  function derbyScrollLiveIntoView_() {
+    const view = $("view-derby"), card = $("derbyCard");
+    if (!view || view.hidden || !card) return;
+    const tb = document.querySelector(".topbar"), tab = document.querySelector(".tabbar");
+    const topH = tb ? tb.getBoundingClientRect().height : 0;
+    const tabH = tab ? tab.getBoundingClientRect().height : 0;
+    const vh = window.innerHeight || document.documentElement.clientHeight || 0;
+    const vr = view.getBoundingClientRect(), cr = card.getBoundingClientRect();
+    if (vr.top >= topH - 1 && cr.bottom <= vh - tabH + 1) return; // already framed
+    const docTop = vr.top + window.pageYOffset;
+    const contentH = cr.bottom - vr.top;
+    const track = $("derbyTrack");
+    const trackOffset = track ? track.getBoundingClientRect().top - vr.top : 0;
+    const fitTop = Math.min(topH + 4, (vh - tabH - 4) - contentH);
+    const trackTop = topH + 6 - trackOffset; // never let the track slide under the top bar
+    const desiredViewTop = Math.max(fitTop, trackTop);
+    derbyPageScrollTo_(docTop - desiredViewTop);
   }
   function derbyHideWin_() {
     if (derbyWinTimer) { clearTimeout(derbyWinTimer); derbyWinTimer = 0; }
@@ -806,11 +911,38 @@
     }, delay || 0);
   }
 
+  function derbyStopAfter_() {
+    if (derbyAfterRaf) { cancelAnimationFrame(derbyAfterRaf); derbyAfterRaf = 0; }
+  }
+  // After the result is shown, keep rendering the remaining runners at normal speed so the
+  // stragglers still cross the line and exit behind the result panel.
+  function derbyPlayOutAfter_(fromT, G) {
+    derbyStopAfter_();
+    if (!derbyRace) return;
+    const endT = derbyRace.endT || fromT;
+    if (!(fromT < endT)) return;
+    const start = performance.now();
+    const step = now => {
+      derbyAfterRaf = 0;
+      if (!derbyRace || derbyRacing || !derbyResult) return;
+      const t = Math.min(endT, fromT + (now - start));
+      derbyRenderFrame_(t, G || derbyGeometry_());
+      if (t < endT) {
+        derbyAfterRaf = requestAnimationFrame(step);
+      } else {
+        const track = $("derbyTrack");
+        if (track) track.classList.remove("racing");
+      }
+    };
+    derbyAfterRaf = requestAnimationFrame(step);
+  }
+
   function derbyResetScene_() {
     if (!derbyInited) return;
+    derbyStopAfter_();
     derbyHideWin_();
     const track = $("derbyTrack");
-    if (track) track.classList.remove("racing", "sprint");
+    if (track) track.classList.remove("racing", "sprint", "slowmo");
     const G = derbyGeometry_();
     if (track) {
       track.querySelectorAll(".derby-runner").forEach(el => {
@@ -975,9 +1107,17 @@
     derbyResetScene_();
   }
 
-  // Called when leaving the Paw Derby page (nav away): close any win screen.
+  // Called when leaving the Paw Derby page (nav away): close any win screen and finish any
+  // post-result play-out so no animation keeps running off-screen.
   function derbyLeave_() {
     derbyHideWin_();
+    if (!derbyRacing && derbyResult && derbyRace) {
+      derbyStopAfter_();
+      const track = $("derbyTrack");
+      if (track) track.classList.remove("racing", "slowmo");
+      derbyRenderFrame_(derbyRace.endT || derbyRace.maxFinish, derbyGeometry_());
+      derbyRenderOrder_();
+    }
   }
 
   // Called when the Paw Derby page becomes visible. Coming back to the page starts a fresh
@@ -1004,6 +1144,9 @@
     const view = $("view-derby");
     if (!view || view.hidden) return;
     if (derbyResult && derbyRace) {
+      derbyStopAfter_();
+      const track = $("derbyTrack");
+      if (track) track.classList.remove("racing", "slowmo");
       derbyRenderFrame_(derbyRace.endT || (derbyRace.maxFinish + 450), derbyGeometry_());
       derbyRenderOrder_();
     } else if (!derbyResult) {
@@ -1162,10 +1305,10 @@
       const jitter = place === 0 ? 0 : Math.random() * duration * (place === 1 ? 0.004 : 0.003);
       finishTimes[h.id] = duration + base + jitter;
     });
-    const topGapMs = finishers.length > 1 ? finishTimes[finishers[1].id] - duration : Infinity;
-    const photoFinish = topGapMs <= duration * 0.008;
-    const maxFinish = finishers.reduce((m, h) => Math.max(m, finishTimes[h.id]), duration);
-    const endT = maxFinish + exitMs + 250; // short beat after the last runner leaves the screen
+    const plan = derbyRacePlan_(finishTimes, finishers.map(h => h.id), duration, exitMs);
+    const photoFinish = plan.photoFinish;
+    const cutT = plan.cutT;
+    const endT = plan.endT;
     const horseIdx = derbySpeciesIdx_(cfg.horses, "horse");
     const dogIdx = derbySpeciesIdx_(cfg.horses, "dog");
     const catIdx = derbySpeciesIdx_(cfg.horses, "cat");
@@ -1218,8 +1361,9 @@
       };
     });
     derbyRace = {
-      runners: runners, maxFinish: maxFinish, endT: endT, scenario: scenario,
+      runners: runners, maxFinish: plan.maxFinish, cutT: cutT, endT: endT, scenario: scenario,
       explodedHorse: explodedHorse, fightMeetX: null, fightCamP0: 0, rider: null, photoFinish: photoFinish,
+      slowStart: plan.slowStart, slowEnd: plan.slowEnd, slowRate: plan.slowRate,
       bet: { key: pickPair.key, stake: stake, payout: lockedPayout, aName: pickPair.a.name, bName: pickPair.b.name },
       pickIds: [pickPair.a.id, pickPair.b.id]
     };
@@ -1228,7 +1372,7 @@
         el.style.opacity = "";
         el.style.visibility = "";
       });
-      track.classList.remove("racing", "sprint");
+      track.classList.remove("racing", "sprint", "slowmo");
       void track.offsetWidth;
       track.classList.add("racing");
     }
@@ -1236,11 +1380,11 @@
     derbyRenderFrame_(0, G);
     derbyRenderProgress_(0);
     derbyUpdateUI_();
+    derbyScrollLiveIntoView_();
 
     const finish = () => {
+      derbyStopAfter_();
       derbyRacing = false;
-      if (track) track.classList.remove("racing");
-      derbyRenderFrame_(endT, derbyGeometry_());
       const res = derbySettle_(derbyState, pickPair.key, stake, finishers.map(h => h.id), cfg, raceForm);
       derbyState.pendingStake = 0;
       const wk = derbyWeekKey_(Date.now());
@@ -1287,33 +1431,34 @@
       if (res.won) derbyPopWallet_();
       const view = $("view-derby");
       const visible = !view || !view.hidden;
+      const fast = typeof reducedMotion === "function" && reducedMotion();
+      derbyRenderFrame_(fast ? endT : cutT, G);
+      if (track && fast) track.classList.remove("racing", "slowmo");
+      derbyUpdateUI_();
       if (res.won) {
-        derbyUpdateUI_();
-        if (visible) {
-          const fast = typeof reducedMotion === "function" && reducedMotion();
-          derbyScheduleWin_(derbyResult, fast ? 0 : 650);
-        }
-      } else {
-        derbyUpdateUI_();
+        if (visible) derbyScheduleWin_(derbyResult, fast ? 0 : 650);
       }
+      // The result is already on screen; let the remaining runners finish and leave behind it.
+      if (visible && !fast) derbyPlayOutAfter_(cutT, G);
+      else if (track) track.classList.remove("racing");
     };
 
     if (typeof reducedMotion === "function" && reducedMotion()) { finish(); return; }
-    // Close finishes get a short slow-motion beat around the line (only when photoFinish is true).
-    const slowRate = 0.55;
-    const slowStart = duration * 0.93;
-    const slowEnd = duration + 600;
-    const slowedWall = (slowEnd - slowStart) / slowRate;
+    // Photo finishes get a slow-motion approach and crossing, then a short beat before the cut.
+    const slowRate = plan.slowRate;
+    const slowStart = plan.slowStart;
+    const slowEnd = plan.slowEnd;
+    const slowedWall = photoFinish ? (slowEnd - slowStart) / slowRate : 0;
     const raceTime = elapsed => {
-      if (!photoFinish || elapsed <= slowStart) return Math.min(elapsed, endT);
-      if (elapsed <= slowStart + slowedWall) return Math.min(endT, slowStart + (elapsed - slowStart) * slowRate);
-      return Math.min(endT, slowEnd + (elapsed - slowStart - slowedWall));
+      if (!photoFinish || elapsed <= slowStart) return Math.min(elapsed, cutT);
+      if (elapsed <= slowStart + slowedWall) return Math.min(cutT, slowStart + (elapsed - slowStart) * slowRate);
+      return Math.min(cutT, slowEnd + (elapsed - slowStart - slowedWall));
     };
     const start = performance.now();
     const frame = nowTs => {
       const t = raceTime(nowTs - start);
       derbyRenderFrame_(t, G);
-      if (t < endT) requestAnimationFrame(frame);
+      if (t < cutT) requestAnimationFrame(frame);
       else finish();
     };
     requestAnimationFrame(frame);
@@ -1325,6 +1470,6 @@
       derbyPairProb_, derbyPairOdds_, derbyPairPayout_, derbyPairKey_, derbyPairByKey_,
       derbyDisplayOdds_, derbyOddsText_,
       derbyRollForm_, derbyFormBaseWeights_, derbyBuildScenario_, derbyScenarios_, derbyScenario_, derbyTop2Prob_,
-      derbyFinishOrder_, derbyApplyGrant_, derbySettle_, derbyWeekKey_
+      derbyFinishOrder_, derbyApplyGrant_, derbySettle_, derbyWeekKey_, derbyRacePlan_, derbyProgressState_
     };
   }

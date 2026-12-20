@@ -348,6 +348,63 @@ check("settling pair win/loss (stake held up front) updates coins and history", 
   assert.equal(broke.coins, 0);
 });
 
+check("progress bar keeps the real finishing order after runners cross the line", () => {
+  // Actual order 2 -> 4 -> 3 -> 1 -> 5 -> 6 (the case from the phone recording). Previously the
+  // first finishers clamped at 100% and fell back to race-number order, putting 1 in front.
+  const orderIds = ["pepper", "noodle", "biscuit", "mochi", "midnight", "boba"];
+  const finish = { pepper: 20000, noodle: 20120, biscuit: 20440, mochi: 20960, midnight: 21640, boba: 22500 };
+  const runners = ALL_IDS.map(id => ({
+    horse: byId(id), finish: finish[id], time: finish[id],
+    exploded: false, fight: false, buck: false, eventAt: 0
+  }));
+  for (const t of [19000, 20000, 20050, 20121, 20440, 20441, 20960, 22500, 30000]) {
+    assert.deepEqual(derby.derbyProgressState_(runners, t).active, orderIds, "order at t=" + t);
+  }
+  const mid = derby.derbyProgressState_(runners, 20600);
+  const done = mid.items.filter(it => it.done).map(it => it.id).sort();
+  assert.deepEqual(done, ["biscuit", "noodle", "pepper"]); // top three have crossed by 20.6s
+  const late = derby.derbyProgressState_(runners, 23000);
+  assert.ok(late.items.every(it => it.done));
+  // A DNF runner drops out of the running order rather than clogging the bar.
+  const hurt = runners.map(r => r.horse.id === "boba"
+    ? { horse: r.horse, finish: 0, time: 17000, exploded: true, fight: false, buck: false, eventAt: 12000 }
+    : r);
+  const after = derby.derbyProgressState_(hurt, 13000);
+  assert.ok(after.items.find(it => it.id === "boba").out);
+  assert.ok(after.active.indexOf("boba") === -1);
+  assert.deepEqual(after.active, ["pepper", "noodle", "biscuit", "mochi", "midnight"]);
+});
+
+check("race plan cuts to the result after the top three and gives photo finishes slow-mo", () => {
+  const ids = ["pepper", "noodle", "biscuit", "mochi", "midnight", "boba"];
+  const base = { pepper: 20000, noodle: 20200, biscuit: 20440, mochi: 20960, midnight: 21640, boba: 22500 };
+  const normal = derby.derbyRacePlan_(base, ids, 20000, 1400);
+  assert.equal(normal.photoFinish, false);
+  assert.equal(normal.cutT, 20440 + 350); // result arrives just after 3rd crosses (~0.8s after winner)
+  assert.equal(normal.endT, 22500 + 1400 + 250); // stragglers still play out behind the result
+  assert.ok(normal.endT - normal.cutT > 3000);
+  assert.equal(normal.slowStart, null);
+  assert.equal(normal.slowEnd, null);
+
+  const close = Object.assign({}, base, { noodle: 20120 });
+  const photo = derby.derbyRacePlan_(close, ids, 20000, 1400);
+  assert.equal(photo.photoFinish, true);
+  assert.equal(photo.slowStart, 20000 - 800);
+  assert.equal(photo.slowEnd, 20440 + 170);
+  assert.equal(photo.cutT, 20440 + 350);
+  assert.equal(photo.cutT - photo.slowEnd, 180); // short normal-speed beat before the cut
+  assert.equal(photo.slowRate, 0.4);
+  const wallAfterSlowStart = (photo.slowEnd - photo.slowStart) / photo.slowRate + (photo.cutT - photo.slowEnd);
+  assert.ok(wallAfterSlowStart < 4000, "photo finish adds under 4s of slow-motion wall time");
+  assert.ok(photo.endT > photo.cutT);
+
+  // Fight scenario leaves four finishers; still cut on the third of them plus the beat.
+  const four = derby.derbyRacePlan_({ a: 20000, b: 20120, c: 20440, d: 20960 }, ["a", "b", "c", "d"], 20000, 1400);
+  assert.equal(four.cutT, 20440 + 350);
+  assert.equal(four.photoFinish, true);
+  assert.ok(four.endT >= four.cutT);
+});
+
 if (failed) {
   console.error("\n" + failed + " Paw Derby check(s) failed.");
   process.exit(1);
