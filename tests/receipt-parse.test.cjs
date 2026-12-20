@@ -6,6 +6,8 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const parser = require("../js/receipt-parse.js");
+const mcoicopMap = require("../js/mcoicop-map.js");
+globalThis.matchReceiptByMcoicop_ = mcoicopMap.matchReceiptByMcoicop_;
 
 const OPTIONS = {
   incomes: ["Salary"],
@@ -14,13 +16,35 @@ const OPTIONS = {
     { name: "Food & Dining", items: ["Groceries", "Dining Out & Takeaways"] },
     { name: "Transport", items: ["Fuel, Tolls & Parking", "EV Charging"] },
     { name: "Vehicle", items: ["Road Tax", "Servicing & Repairs"] },
-    { name: "Lifestyle", items: ["Streaming & Memberships", "Shopping & Personal Care"] },
+    { name: "Travels", items: ["Flights", "Hotels"] },
+    { name: "Utilities", items: ["Internet", "Electricity", "Water"] },
+    { name: "Lifestyle", items: ["Cinema", "Streaming & Memberships", "Shopping & Personal Care"] },
     { name: "Income", items: ["Salary"] },
     { name: "Transfers", items: [] }
   ]
 };
 
 const CASES = [
+  {
+    name: "AirAsia receipt maps via MCOICOP keyword to Travels / Flights",
+    file: "airasia-flights.txt", today: "2026-12-20",
+    expect: { amount: 250, date: "2026-12-20", category: "Travels", item: "Flights", coicop: "0733" }
+  },
+  {
+    name: "GSC receipt maps via MCOICOP keyword to Lifestyle / Cinema",
+    file: "gsc-cinema.txt", today: "2026-12-20",
+    expect: { amount: 24, date: "2026-12-20", category: "Lifestyle", item: "Cinema", coicop: "09610" }
+  },
+  {
+    name: "Petronas receipt maps via MCOICOP keyword to Transport / fuel item",
+    file: "petronas-petrol.txt", today: "2026-12-20",
+    expect: { amount: 100, date: "2026-12-20", category: "Transport", item: "Fuel, Tolls & Parking", coicop: "07222" }
+  },
+  {
+    name: "Unifi receipt maps via MCOICOP keyword to Utilities / Internet",
+    file: "unifi-internet.txt", today: "2026-12-20",
+    expect: { amount: 129, date: "2026-12-20", category: "Utilities", item: "Internet", coicop: "08330" }
+  },
   {
     name: "OCR-glued brand and branch name is split into words",
     file: "kfc-glued-name.txt", today: "2026-12-20",

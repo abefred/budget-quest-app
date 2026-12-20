@@ -276,10 +276,14 @@ Receipt OCR parser fixtures live in this repo and run directly in Node (no brows
 
 ```
 node tests/receipt-parse.test.cjs
+node tests/mcoicop.test.cjs
 ```
 
 Each fixture is raw OCR text in `tests/receipts/*.txt` with expected fields in `tests/receipt-parse.test.cjs`;
 to add a new receipt edge case, save its OCR text as a fixture and add an entry to the `CASES` list.
+The MCOICOP taxonomy (`js/mcoicop-data.js`) is generated from the DOSM dictionary (CC BY 4.0) with
+`node tools/build-mcoicop.mjs` (or pass a local CSV path); `js/mcoicop-map.js` holds the hand-curated
+category/item/merchant keyword rules used by the receipt scanner.
 
 What it covers: first-run creation of the Sheet (exact tabs/headers/seed rows), reconnect without duplicates
 (saved id and Drive lookup), add/edit/delete, duplicate id not inserted twice after a lost append response,

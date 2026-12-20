@@ -216,6 +216,13 @@
       if (sc > 0 && (!best || sc > best.score)) best = { score: sc, category: c.name, item: "" };
     });
     if (best) return { category: best.category, item: best.item };
+    // Standard MCOICOP keywords (airline, cinema, petrol…) -> code -> the user's mapped category/item.
+    // Loaded from mcoicop-map.js; absent in isolated parser tests unless the test installs it.
+    const mcoicopMatcher = typeof globalThis !== "undefined" ? globalThis.matchReceiptByMcoicop_ : null;
+    if (typeof mcoicopMatcher === "function") {
+      const mapped = mcoicopMatcher(cleanText, options);
+      if (mapped && mapped.category) return mapped;
+    }
     // Nothing in the receipt names one of the user's categories, which is normal for food (a KFC receipt
     // never says "Food"). Fall back to well-known eating-out signals and pick the user's food category.
     if (RECEIPT_FOOD_SIGNAL.test(cleanText)) {
