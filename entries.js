@@ -4,11 +4,14 @@
   // ======================= search =======================
   let searchSeq = 0, searchTimer = null;
 
+  const SEARCH_HELP_HTML = '<div class="search-empty">Search by <strong>item, category, description, amount</strong> or <strong>month</strong>.' +
+    '<div class="search-hint">Try “dec 2026”, “TnG” or “Food”.</div></div>';
+
   async function runSearch() {
     clearTimeout(searchTimer);
     const q = $("searchInput").value.trim();
     const box = $("searchResults");
-    if (q.length < 2) { box.innerHTML = ""; return; }
+    if (q.length < 2) { box.innerHTML = SEARCH_HELP_HTML; return; }
     if (offline()) { box.innerHTML = '<div class="empty">📴 Search needs a connection.</div>'; return; }
     const seq = ++searchSeq;
     if (!box.querySelector(".tx-item")) box.innerHTML = '<div class="empty">Searching...</div>'; // keep old results visible on a re-run

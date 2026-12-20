@@ -456,7 +456,10 @@
       logNudgeSince = Date.now();
     }
     if (MAIN_TABS.indexOf(name) >= 0) renderHints_();
-    if (name === "search") setTimeout(() => $("searchInput").focus(), 50);
+    if (name === "search") setTimeout(() => {
+      $("searchInput").focus();
+      if (typeof runSearch === "function") runSearch();
+    }, 50);
     if (name === "dashboard") {
       if (fromTab !== "dashboard") requestDashMotion_();
       loadDashboard();

@@ -323,6 +323,7 @@
             <div><label for="endDate">To</label><label class="date-chip wide"><span class="dc-text"></span><input type="date" id="endDate"></label></div>
             <button id="applyBtn" type="button" class="btn primary" hidden>Apply</button>
           </div>
+          <div class="dash-total-label" id="totalLabel">Everyday spending</div>
           <div class="total-row">
             <div class="hero-total" id="totalAmount">---</div>
             <div class="delta-pill" id="deltaPill" hidden></div>
@@ -350,7 +351,7 @@
             </div>
             <div class="cash-actions">
               <button type="button" class="link-btn" id="trendToggle" aria-expanded="false">Monthly trends ›</button>
-              <button type="button" class="link-btn privacy-toggle" data-privacy-toggle="1" aria-pressed="true" aria-label="Show money amounts" title="Show money amounts">🙈</button>
+              <button type="button" class="link-btn privacy-toggle" data-privacy-toggle="1" aria-pressed="true" aria-label="Show income &amp; cash flow" title="Show income &amp; cash flow">🙈</button>
             </div>
           </div>
           <div id="cashBody"></div>
@@ -404,7 +405,7 @@
           <div class="card-title card-title-row">
             <span>Bills cleared · <span id="billsMonth"></span></span>
             <div class="bills-actions">
-              <button type="button" class="link-btn privacy-toggle" data-privacy-toggle="1" aria-pressed="true" aria-label="Show money amounts" title="Show money amounts">🙈</button>
+              <button type="button" class="link-btn privacy-toggle" data-privacy-toggle="1" aria-pressed="true" aria-label="Show income &amp; cash flow" title="Show income &amp; cash flow">🙈</button>
               <button id="editBillsBtn" type="button" class="link-btn">Edit</button>
             </div>
           </div>
@@ -422,7 +423,7 @@
         <div class="card" id="planCard" hidden>
           <div class="card-title-row">
             <div class="card-title">Monthly plan</div>
-            <button type="button" class="link-btn privacy-toggle" data-privacy-toggle="1" aria-pressed="true" aria-label="Show money amounts" title="Show money amounts">🙈</button>
+            <button type="button" class="link-btn privacy-toggle" data-privacy-toggle="1" aria-pressed="true" aria-label="Show income &amp; cash flow" title="Show income &amp; cash flow">🙈</button>
           </div>
           <div class="plan-grid" id="planGrid"></div>
         </div>

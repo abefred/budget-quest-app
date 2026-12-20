@@ -19,6 +19,8 @@
     "Shopping": "🛍️",
     "Entertainment": "🎬",
     "Travel": "✈️",
+    "Travels": "✈️",
+    "Transportation": "🚗",
     "Education": "🎓",
     "Insurance": "🛡️",
     "Subscriptions": "📱",
@@ -52,7 +54,11 @@
   function catIcon(name) {
     const n = String(name || "").trim();
     if (CAT_ICONS[n]) return CAT_ICONS[n];
-    const hit = Object.keys(CAT_ICONS).find(k => k.toLowerCase() === n.toLowerCase());
+    const low = n.toLowerCase();
+    if (!low) return "🏷️";
+    const keys = Object.keys(CAT_ICONS);
+    const hit = keys.find(k => k.toLowerCase() === low) ||
+      (low.length >= 3 ? keys.find(k => k.toLowerCase().startsWith(low) || low.startsWith(k.toLowerCase())) : "");
     return hit ? CAT_ICONS[hit] : "🏷️";
   }
 
@@ -202,6 +208,25 @@
     $("qi-typeHint").textContent = def ? def.hint : "";
   }
 
+  function quickItemExamples_(category) {
+    const c = String(category || "").toLowerCase();
+    const list = [
+      [/food|dining|grocer/, "e.g. Lunch, Coffee, Snacks"],
+      [/transport|vehicle|car|petrol|toll/, "e.g. Petrol, Toll, Parking"],
+      [/health|fitness|gym|medical|clinic/, "e.g. Gym, Medicine, Check-up"],
+      [/hous|home|rent/, "e.g. Rent, Maintenance, Furniture"],
+      [/util|bill/, "e.g. Electricity, Water, Internet"],
+      [/shop/, "e.g. Clothes, Electronics, Shoes"],
+      [/entertain|movie|game/, "e.g. Movie, Concert, Games"],
+      [/travel|trip/, "e.g. Flight, Hotel, Passport"],
+      [/education|school|study|course/, "e.g. Books, Course, Tuition"],
+      [/personal|care|beauty/, "e.g. Haircut, Skincare"],
+      [/subscription|phone|mobile|internet/, "e.g. Streaming, Phone plan"]
+    ];
+    const hit = list.find(x => x[0].test(c));
+    return hit ? hit[1] : "e.g. Type the item name";
+  }
+
   function openQuickItemModal(card) {
     if (!cfg || !opts) return;
     if (offline()) { toast("📴 Adding an item needs a connection", { ms: 3000 }); return; }
@@ -210,7 +235,8 @@
     const cur = card.querySelector(".f-cat").value || "";
     const isInc = card.dataset.kind === "income" || isIncomeCat(cur);
     $("qi-cat").textContent = cur ? catIcon(cur) + "  " + cur : "";
-    $("qi-type").innerHTML = TYPE_OPTIONS.map(t => `<option value="${esc(t.value)}">${esc(t.label)}</option>`).join("");
+    $("qi-name").placeholder = quickItemExamples_(cur);
+    $("qi-type").innerHTML = TYPE_OPTIONS.map(t => `<option value="${esc(t.value)}">${esc(typeOptionLabel_(t))}</option>`).join("");
     $("qi-type").value = quickItemInferType_(cur, isInc);
     quickItemTypeHint_();
     $("qi-name").value = "";
@@ -579,7 +605,7 @@
     } else if (target.kind === "category") {
       const c = ((opts && opts.categories) || []).find(x => x.name === target.name);
       const n = c && c.items ? c.items.length : 0;
-      ctx = "Category" + (n ? " · " + n + (n === 1 ? " item" : " items") : "");
+      ctx = "Category" + (n ? " · " + n + (n === 1 ? " item uses this category" : " items use this category") : "");
     } else {
       ctx = "Payment method";
     }

@@ -7,13 +7,14 @@
   // working copy plus the settings the editor was opened with, so the backend can refuse with
   // SETTINGS_STALE_MSG when another device changed them first.
   const TYPE_OPTIONS = [
-    { value: "Fixed", label: "Fixed — monthly bill (in checklist)", hint: "Monthly bill that is usually the same amount. Appears in Progress → Bills cleared." },
-    { value: "Variable", label: "Variable — monthly bill (in checklist)", hint: "Monthly bill whose amount changes (utilities, credit card). Appears in Progress → Bills cleared." },
-    { value: "Periodic", label: "Periodic — occasional (not in checklist)", hint: "Paid only now and then (insurance, road tax). Not part of the monthly checklist." },
-    { value: "Everyday", label: "Everyday — daily spending (not in checklist)", hint: "Daily spending. Counted as Everyday spending on the Dashboard." },
-    { value: "Transfer", label: "Transfer — moving your own money (not spending)", hint: "Moving your own money (e.g. topping up an e-wallet). Not counted as spending and earns no XP." },
-    { value: "Income", label: "Income — money you receive (not spending)", hint: "Salary or other money coming in. Shown in Cash flow on the Dashboard. Not counted as spending and earns no XP." }
+    { value: "Fixed", short: "Fixed", label: "Fixed — monthly bill (in checklist)", hint: "Monthly bill that is usually the same amount. Appears in Progress → Bills cleared." },
+    { value: "Variable", short: "Variable", label: "Variable — monthly bill (in checklist)", hint: "Monthly bill whose amount changes (utilities, credit card). Appears in Progress → Bills cleared." },
+    { value: "Periodic", short: "Periodic", label: "Periodic — occasional (not in checklist)", hint: "Paid only now and then (insurance, road tax). Not part of the monthly checklist." },
+    { value: "Everyday", short: "Everyday", label: "Everyday — daily spending (not in checklist)", hint: "Daily spending. Counted as Everyday spending on the Dashboard." },
+    { value: "Transfer", short: "Transfer", label: "Transfer — moving your own money (not spending)", hint: "Moving your own money (e.g. topping up an e-wallet). Not counted as spending and earns no XP." },
+    { value: "Income", short: "Income", label: "Income — money you receive (not spending)", hint: "Salary or other money coming in. Shown in Cash flow on the Dashboard. Not counted as spending and earns no XP." }
   ];
+  const typeOptionLabel_ = t => t ? (t.short || t.label) : "";
   const isBillType = t => t === "Fixed" || t === "Variable";
   let itemsEd = null; // { back, orig, usage, cur, loading, error, msg, msgKind, saving, stale, warnKey, discardArmed, leaving, openOther, openMore, addAfterLoad }
   let itemDraftId = null; // _id of the item open in the modal (null while adding)
@@ -397,7 +398,7 @@
       type: presetType || "Fixed", category: "", item: "", budget: 0, dueDay: 0
     };
     $("itemModalTitle").textContent = existing ? "Edit item" : (isBillType(it.type) ? "Add bill" : "Add item");
-    $("i-type").innerHTML = TYPE_OPTIONS.map(t => `<option value="${esc(t.value)}">${esc(t.label)}</option>`).join("");
+    $("i-type").innerHTML = TYPE_OPTIONS.map(t => `<option value="${esc(t.value)}">${esc(typeOptionLabel_(t))}</option>`).join("");
     $("i-type").value = ITEM_TYPES.indexOf(it.type) !== -1 ? it.type : "Fixed";
     $("i-cat").value = it.category || "";
     $("i-item").value = it.item || "";

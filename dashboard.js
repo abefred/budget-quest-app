@@ -315,6 +315,10 @@
     $("basisFull").textContent = P.fullLabel;
     document.querySelectorAll("#basisRow .chip").forEach(c => c.classList.toggle("on", c.dataset.basis === view.basis));
     $("dashNext").disabled = !canGoNext(P);
+    const totalLbl = $("totalLabel");
+    if (totalLbl) {
+      totalLbl.textContent = !hasTypes() ? "Spending" : (effScope() === "all" ? "All spending" : "Everyday spending");
+    }
   }
 
   function renderDashStale_() {
@@ -360,7 +364,8 @@
     const curTotal = sumOf(cur), prevTotal = sumOf(prv);
     const nTransfer = currentRows.filter(isTransfer).length;
     setDashHeroTotal_($("totalAmount"), curTotal, animate);
-    $("txCount").textContent = cur.length + " transaction(s)" + (nTransfer ? " · " + nTransfer + " transfer(s) not counted" : "");
+    $("txCount").textContent = cur.length + " " + (cur.length === 1 ? "transaction" : "transactions") +
+      (nTransfer ? " · " + nTransfer + " " + (nTransfer === 1 ? "transfer" : "transfers") + " not counted" : "");
 
     if (prevTotal > 0) {
       const d = curTotal - prevTotal;
