@@ -49,12 +49,11 @@
     return flavor ? text + " " + flavor : text;
   }
 
-  // Hints shown per main tab: Log gets everything (including sync), Dashboard gets the
-  // numbers-related hints, and Progress gets the bills/game nudges, including the
-  // empty-checklist blocker (setup_bills), which lives only on Progress so it never pushes
-  // the Log form down. Celebration hints and streak nudges live on Progress/Dashboard, not Log,
-  // so the form stays clear; Log keeps actionable hints (sync blockers, due bills, data quality,
-  // the one-time rename tip).
+  // Hints shown per main tab: Log gets everything (including sync), Dashboard gets only the
+  // numbers-related hints, and Progress gets the bills/game hints, streak/log nudges and the
+  // empty-checklist blocker (setup_bills). Streak nudges live only on Progress so the Dashboard
+  // stays focused on the numbers and the Log form keeps its room; Log keeps actionable hints
+  // (sync blockers, due bills, data quality, the one-time rename tip).
   const LOG_HIDE_HINTS = ["receipt_trail", "bills_done", "bills_clean_sweep", "early_bird", "first_log", "keep_streak", "quiet_day", "setup_bills"];
   const QUOTE_HINTS = ["reorder_tip"]; // in the Neon theme these show as a poster-style quote over the skyline
   const QUOTE_TEXT = { reorder_tip: "Hold & release to rename · drag to reorder." };
@@ -63,7 +62,7 @@
   const HINT_DISMISS_DAYS = 60;  // tapping × hides a hint for this long
   const HINT_VIEWS = [
     { tab: "log", el: "logHint", ids: null, exclude: LOG_HIDE_HINTS },
-    { tab: "dashboard", el: "dashHint", ids: ["pace_drift", "category_spike", "desc_blank", "unmapped_items", "keep_streak", "quiet_day", "first_log"] },
+    { tab: "dashboard", el: "dashHint", ids: ["pace_drift", "category_spike", "desc_blank", "unmapped_items"] },
     { tab: "game", el: "progressHint", ids: ["setup_bills", "due_window", "keep_streak", "quiet_day", "first_log", "bills_done", "bills_clean_sweep", "early_bird", "receipt_trail"] }
   ];
 
