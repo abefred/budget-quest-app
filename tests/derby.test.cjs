@@ -6,6 +6,7 @@ const derby = require("../js/derby.js");
 const C = derby.DERBY_CONFIG;
 const H = C.horses;
 const byId = id => H.find(h => h.id === id);
+const ALL_IDS = H.map(h => h.id);
 let failed = 0;
 function check(label, fn) {
   try { fn(); console.log("  ✓ " + label); }
@@ -22,30 +23,35 @@ function prng(seed) {
   };
 }
 
-check("config defaults match the arcade plan", () => {
+check("config defaults match the mixed-species oval plan", () => {
   assert.equal(C.welcomeCoins, 500);
   assert.equal(C.grantCoins, 100);
   assert.equal(C.grantIntervalMs, 10 * 60 * 1000);
   assert.equal(C.maxCoins, 2000);
   assert.deepEqual(C.stakes, [10, 25, 50, 100]);
   assert.equal(C.raceDurationMs, 20000);
+  assert.equal(C.laps, 2);
   assert.equal(C.historySize, 5);
-  assert.equal(C.horses.length, 5);
+  assert.equal(C.horses.length, 6);
   assert.equal(C.horses.reduce((s, h) => s + h.weight, 0), 100);
   assert.ok(C.rtp >= 0.92 && C.rtp <= 0.95);
-  for (const h of C.horses) {
-    assert.ok(h.id && h.name && /^#[0-9a-f]{6}$/i.test(h.color));
+  const species = H.map(h => h.species).sort();
+  assert.deepEqual(species, ["cat", "dog", "horse", "rabbit", "snake", "tortoise"]);
+  for (const h of H) {
+    assert.ok(h.id && h.name && h.speciesName && h.icon && /^#[0-9a-f]{6}$/i.test(h.color));
     assert.ok(h.weight > 0);
   }
+  // Heavier (faster) animals are listed first.
+  for (let i = 1; i < H.length; i++) assert.ok(H[i - 1].weight >= H[i].weight);
 });
 
-check("ten pair probabilities sum to 1 and every pair pays ~94% RTP", () => {
-  let sum = 0;
+check("fifteen pair probabilities sum to 1 and every pair pays ~94% RTP", () => {
+  let sum = 0, count = 0;
   for (let i = 0; i < H.length; i++) {
     for (let j = i + 1; j < H.length; j++) {
       const p = derby.derbyPairProb_(H, H[i], H[j]);
       assert.ok(p > 0 && p < 1);
-      sum += p;
+      sum += p; count++;
       for (const stake of C.stakes) {
         const payout = derby.derbyPairPayout_(stake, H, H[i], H[j]);
         const ratio = (p * payout) / stake;
@@ -53,29 +59,30 @@ check("ten pair probabilities sum to 1 and every pair pays ~94% RTP", () => {
       }
     }
   }
+  assert.equal(count, 15);
   assert.ok(Math.abs(sum - 1) < 1e-9, "pair probability sum " + sum);
-  assert.equal(derby.derbyPairPayout_(10, H, byId("mochi"), byId("pepper")), 44);
-  assert.equal(derby.derbyPairPayout_(25, H, byId("mochi"), byId("pepper")), 110);
-  assert.equal(derby.derbyPairPayout_(100, H, byId("noodle"), byId("midnight")), 2739);
+  assert.equal(derby.derbyPairPayout_(10, H, byId("mochi"), byId("pepper")), 48);
+  assert.equal(derby.derbyPairPayout_(25, H, byId("mochi"), byId("pepper")), 119);
+  assert.equal(derby.derbyPairPayout_(100, H, byId("midnight"), byId("boba")), 13800);
 });
 
-check("pair keys sort by horse number and resolve back to horses", () => {
+check("pair keys sort by runner number and resolve back to runners", () => {
   assert.equal(derby.derbyPairKey_(H, byId("pepper"), byId("mochi")), "1-2");
-  assert.equal(derby.derbyPairKey_(H, byId("midnight"), byId("biscuit")), "3-5");
+  assert.equal(derby.derbyPairKey_(H, byId("boba"), byId("biscuit")), "3-6");
   const p = derby.derbyPairByKey_(H, "3-1");
   assert.equal(p.key, "1-3");
   assert.equal(p.a.id, "mochi");
   assert.equal(p.b.id, "biscuit");
   assert.equal(derby.derbyPairByKey_(H, "1-1"), null);
-  assert.equal(derby.derbyPairByKey_(H, "1-6"), null);
+  assert.equal(derby.derbyPairByKey_(H, "1-7"), null);
   assert.equal(derby.derbyPairByKey_(H, ""), null);
 });
 
 check("finish order samples weighted without replacement", () => {
   const first = derby.derbyFinishOrder_(H, () => 0).map(h => h.id);
-  assert.deepEqual(first, ["mochi", "pepper", "biscuit", "noodle", "midnight"]);
+  assert.deepEqual(first, ALL_IDS);
   const last = derby.derbyFinishOrder_(H, () => 0.9999).map(h => h.id);
-  assert.deepEqual(last, ["midnight", "noodle", "biscuit", "pepper", "mochi"]);
+  assert.deepEqual(last, ALL_IDS.slice().reverse());
   const rnd = prng(12345);
   for (let k = 0; k < 200; k++) {
     const ord = derby.derbyFinishOrder_(H, rnd);
@@ -126,7 +133,7 @@ check("settling pair win/loss adjusts coins, record and last-5 history", () => {
   const s = { coins: 500, races: 0, wins: 0, history: [] };
   const payout = derby.derbyPairPayout_(25, H, byId("mochi"), byId("pepper"));
   // Finish order: Pepper then Mochi -> top two are 1-2 in either order.
-  const win = derby.derbySettle_(s, "1-2", 25, ["pepper", "mochi", "biscuit", "noodle", "midnight"], C);
+  const win = derby.derbySettle_(s, "1-2", 25, ["pepper", "mochi", "biscuit", "noodle", "midnight", "boba"], C);
   assert.equal(win.won, true);
   assert.equal(win.top2, "1-2");
   assert.equal(win.payout, payout);
@@ -137,7 +144,7 @@ check("settling pair win/loss adjusts coins, record and last-5 history", () => {
   assert.deepEqual(s.history, ["1-2"]);
 
   // Wrong pair loses the stake.
-  const lose = derby.derbySettle_(s, "1-3", 25, ["mochi", "pepper", "biscuit", "noodle", "midnight"], C);
+  const lose = derby.derbySettle_(s, "1-3", 25, ["mochi", "pepper", "biscuit", "noodle", "midnight", "boba"], C);
   assert.equal(lose.won, false);
   assert.equal(lose.top2, "1-2");
   assert.equal(lose.payout, 0);
@@ -149,7 +156,7 @@ check("settling pair win/loss adjusts coins, record and last-5 history", () => {
 
   // History keeps only the latest five results (newest first).
   for (let k = 0; k < 5; k++) {
-    derby.derbySettle_(s, "1-2", 10, ["biscuit", "noodle", "mochi", "pepper", "midnight"], C);
+    derby.derbySettle_(s, "1-2", 10, ["biscuit", "noodle", "mochi", "pepper", "midnight", "boba"], C);
   }
   assert.equal(s.history.length, 5);
   assert.equal(s.history[0], "3-4");
@@ -157,7 +164,7 @@ check("settling pair win/loss adjusts coins, record and last-5 history", () => {
 
   // Coins never go negative even if the state was somehow short.
   const broke = { coins: 5, races: 0, wins: 0, history: [] };
-  derby.derbySettle_(broke, "3-5", 100, ["mochi", "pepper", "biscuit", "noodle", "midnight"], C);
+  derby.derbySettle_(broke, "5-6", 100, ["mochi", "pepper", "biscuit", "noodle", "midnight", "boba"], C);
   assert.equal(broke.coins, 0);
 });
 
