@@ -888,25 +888,23 @@
     derbyHideWin_();
   }
 
-  // Called when the Paw Derby page becomes visible.
+  // Called when the Paw Derby page becomes visible. Coming back to the page starts a fresh
+  // round with fresh odds (unless a race is still running, or an unseen win screen is pending).
   function derbyEnter_() {
     if (!derbyInited) initDerby_();
     if (!derbyInited) return;
-    derbyTick_();
-    if (derbyRacing) return;
-    if (derbyResult && derbyRace) {
+    if (derbyRacing) { derbyTick_(); return; }
+    if (derbyResult && derbyResult.won && !derbyResult.celebrated && derbyRace) {
       const track = $("derbyTrack");
       if (track) track.classList.remove("racing");
       derbyRenderFrame_(derbyRace.endT || (derbyRace.maxFinish + 450), derbyGeometry_());
       derbyRenderOrder_();
-      if (derbyResult.won && !derbyResult.celebrated) {
-        derbyScheduleWin_(derbyResult, 0);
-      } else {
-        derbyUpdateUI_();
-      }
-    } else {
-      derbyResetScene_();
+      derbyScheduleWin_(derbyResult, 0);
+      derbyTick_();
+      return;
     }
+    derbyNewRound_();
+    derbyTick_();
   }
 
   function derbyResize_() {
