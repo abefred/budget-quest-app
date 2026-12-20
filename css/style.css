@@ -481,6 +481,12 @@ html.reorder-drag body { cursor: grabbing; }
 .derby-wallet { display: inline-flex; align-items: center; gap: 4px; padding: 4px 10px; border-radius: 999px; background: var(--soft); color: var(--soft-text); font-size: 12.5px; font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .derby-meta { display: flex; justify-content: space-between; gap: 6px 10px; flex-wrap: wrap; margin: -2px 0 10px; font-size: 11.5px; color: var(--muted); font-weight: 600; }
 .derby-entry .btn { margin-top: 2px; }
+.derby-entry-title { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+.derby-entry-ico { display: inline-flex; align-items: center; gap: 0; flex: none; }
+.derby-mini { position: relative; display: inline-block; width: 26px; height: 16px; margin-right: -3px; }
+.derby-mini:last-child { margin-right: 0; }
+.derby-mini .derby-animal-svg { position: absolute; inset: 0; width: 100%; height: 100%; filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.25)); }
+.derby-mini .derby-jockey-g { display: none; }
 
 /* Derby page */
 #view-derby { padding-bottom: 24px; }
@@ -495,6 +501,7 @@ html.reorder-drag body { cursor: grabbing; }
   position: relative; height: 210px; max-width: 560px; margin: 0 auto 12px; border: 1px solid var(--border); border-radius: 14px;
   overflow: hidden; isolation: isolate;
   background: linear-gradient(180deg, #35b660 0, #2da355 40px, #d8b17d 40px, #d8b17d 178px, #2da355 178px, #23924a 100%);
+  box-shadow: inset 0 16px 14px -14px rgba(0, 0, 0, 0.22), inset 0 -16px 14px -14px rgba(0, 0, 0, 0.2);
 }
 .derby-world { position: absolute; inset: 0; transition: transform 0.45s ease; will-change: transform; }
 .derby-track.sprint .derby-world { transform: scale(1.035); }
@@ -514,8 +521,18 @@ html.reorder-drag body { cursor: grabbing; }
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='150' height='30' viewBox='0 0 150 30'%3E%3Crect x='20' y='17' width='4' height='13' rx='1' fill='%238a5a2b'/%3E%3Ccircle cx='22' cy='14' r='8' fill='%231b7f42'/%3E%3Ccircle cx='16' cy='17' r='5' fill='%2327a65a'/%3E%3Ccircle cx='28' cy='17' r='5' fill='%2316733a'/%3E%3Ccircle cx='22' cy='10' r='4' fill='%2334c56c'/%3E%3Cellipse cx='65' cy='27' rx='11' ry='5' fill='%231b7f42'/%3E%3Cellipse cx='61' cy='25' rx='5' ry='3' fill='%232fb865'/%3E%3Ccircle cx='70' cy='25' r='1.5' fill='%23f87171'/%3E%3Crect x='106' y='19' width='4' height='11' rx='1' fill='%238a5a2b'/%3E%3Ccircle cx='108' cy='17' r='6.5' fill='%231b7f42'/%3E%3Ccircle cx='104' cy='20' r='4' fill='%2327a65a'/%3E%3Ccircle cx='113' cy='20' r='4' fill='%2316733a'/%3E%3Ccircle cx='108' cy='14' r='3' fill='%2334c56c'/%3E%3Cellipse cx='136' cy='28' rx='7' ry='3' fill='%2316733a'/%3E%3C/svg%3E");
 }
 .derby-dirt {
-  top: 46px; height: 128px; opacity: 0.55; background-repeat: repeat-x; background-size: 200px 100%;
-  background-image: repeating-linear-gradient(90deg, transparent 0 58px, rgba(92, 62, 28, 0.24) 58px 64px, transparent 64px 122px, rgba(255, 255, 255, 0.13) 122px 126px, transparent 126px 200px);
+  top: 46px; height: 128px; opacity: 0.7; background-repeat: repeat, repeat, repeat-x;
+  background-image:
+    radial-gradient(circle, rgba(90, 60, 28, 0.32) 0 1px, transparent 1.5px),
+    radial-gradient(circle, rgba(255, 255, 255, 0.28) 0 1px, transparent 1.5px),
+    repeating-linear-gradient(90deg, transparent 0 58px, rgba(92, 62, 28, 0.24) 58px 64px, transparent 64px 122px, rgba(255, 255, 255, 0.13) 122px 126px, transparent 126px 200px);
+  background-size: 43px 29px, 61px 37px, 200px 100%;
+  background-position: 0 0, 0 0, 0 0;
+}
+.derby-lane-guides {
+  top: 60px; height: 100px; pointer-events: none; background-repeat: repeat; background-position: 0 0;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='26' height='20' viewBox='0 0 26 20'%3E%3Cpath d='M0 10 H16' fill='none' stroke='%23ffffff' stroke-opacity='0.3' stroke-width='1' stroke-dasharray='4 4'/%3E%3C/svg%3E");
+  background-size: 26px 20px;
 }
 .derby-rail { height: 8px; background-repeat: repeat-x; background-size: 96px 100%; background-image: repeating-linear-gradient(90deg, #f8fafc 0 5px, transparent 5px 96px); }
 .derby-rail::before { content: ""; position: absolute; left: 0; right: 0; top: 2px; height: 4px; background: #f8fafc; box-shadow: 0 2px 0 #b8c2cc, 0 3px 3px rgba(0, 0, 0, 0.18); }
@@ -526,6 +543,8 @@ html.reorder-drag body { cursor: grabbing; }
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='130' height='22' viewBox='0 0 130 22'%3E%3Cellipse cx='24' cy='18' rx='13' ry='7' fill='%2316733c'/%3E%3Cellipse cx='19' cy='15' rx='6' ry='4' fill='%232fb865'/%3E%3Ccircle cx='29' cy='13' r='2' fill='%23f87171'/%3E%3Ccircle cx='34' cy='16' r='1.6' fill='%23fde047'/%3E%3Cellipse cx='58' cy='20' rx='8' ry='3.5' fill='%231b7f42'/%3E%3Ccircle cx='58' cy='17' r='1.8' fill='%23f8fafc'/%3E%3Cellipse cx='95' cy='19' rx='10' ry='5' fill='%231b7f42'/%3E%3Cellipse cx='91' cy='16' rx='5' ry='3' fill='%232aa35b'/%3E%3Ccircle cx='101' cy='17' r='1.8' fill='%23f472b6'/%3E%3C/svg%3E");
 }
 .derby-runner { position: absolute; left: 0; top: 46px; width: 48px; height: 28px; z-index: 10; pointer-events: none; will-change: transform; transform-origin: center; }
+.derby-runner::before { content: ""; position: absolute; left: 5px; right: 5px; bottom: -4px; height: 7px; border-radius: 50%; pointer-events: none; background: radial-gradient(ellipse at center, rgba(45, 28, 10, 0.4), rgba(45, 28, 10, 0) 72%); }
+.derby-runner.airborne::before { display: none; }
 .derby-animal { position: absolute; inset: 0; pointer-events: none; }
 .derby-animal-svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; filter: drop-shadow(0 0 1.3px rgba(20, 12, 4, 0.65)) drop-shadow(0 1px 1px rgba(0, 0, 0, 0.35)); animation-delay: var(--d, 0s); transform-origin: center bottom; }
 .derby-animal-svg .derby-legs path { fill: none; stroke: var(--c, #64748b); stroke-width: 2.4; stroke-linecap: round; }
@@ -670,9 +689,11 @@ html.reorder-drag body { cursor: grabbing; }
 .derby-corner, .derby-blank { height: 34px; }
 .derby-blank { visibility: hidden; }
 .derby-hdr { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0; height: 34px; border-radius: 7px; background: var(--c, var(--accent)); color: var(--ink, #fff); font-size: 11px; font-weight: 900; line-height: 1; font-variant-numeric: tabular-nums; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.12); transition: transform 0.12s ease, box-shadow 0.15s ease; }
-.derby-hdr-ico { font-size: 12.5px; line-height: 1.05; filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.25)); }
+.derby-hdr-ico { display: flex; align-items: center; justify-content: center; height: 16px; line-height: 1; }
+.derby-hdr-ico .derby-mini { width: 25px; height: 15px; margin: 0; }
+.derby-hdr-ico .derby-animal-svg { filter: none; }
 .derby-hdr-num { font-size: 10.5px; line-height: 1; }
-.derby-hdr.on { transform: translateY(-1px); box-shadow: 0 0 0 2px var(--field), 0 0 0 4px var(--c, var(--accent)); }
+.derby-hdr.on { transform: translateY(-1px); box-shadow: 0 0 0 1.5px var(--field), 0 0 0 3.5px var(--c, var(--accent)); }
 .derby-cell { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; height: 34px; border: 1px solid var(--border); border-radius: 7px; background: var(--field); color: var(--text); font: inherit; font-size: 10.5px; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; cursor: pointer; padding: 0 1px; white-space: nowrap; transition: transform 0.1s ease, border-color 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease; }
 .derby-cell-odds { font-size: 11px; font-weight: 800; line-height: 1; }
 .derby-cell-pair { font-size: 8px; font-weight: 700; line-height: 1; opacity: 0.62; letter-spacing: 0.02em; }

@@ -460,6 +460,10 @@
     return '<svg class="derby-animal-svg" viewBox="0 0 40 24" aria-hidden="true">' + art + '</svg>';
   }
 
+  function derbyMiniSvg_(h, inkColor) {
+    const c = esc(inkColor ? "var(--ink, #ffffff)" : h.color);
+    return `<span class="derby-mini" data-species="${esc(h.species)}" style="--c:${c};--c2:${inkColor ? c : esc(h.accent || "#ffffff")};--c3:${inkColor ? c : esc(h.detail || "#333333")}">${derbyAnimalSvg_(h.species)}</span>`;
+  }
   function derbyBuildBoard_() {
     const board = $("derbyBoard");
     if (!board) return;
@@ -468,7 +472,7 @@
     const hdr = num => {
       const h = horses[num - 1];
       return `<span class="derby-hdr" data-hdr="${num}" style="--c:${esc(h.color)};--ink:${esc(derbyInkFor_(h.color))}" title="${esc(h.name)} · ${esc(h.speciesName)}">` +
-        `<span class="derby-hdr-ico" aria-hidden="true">${esc(h.icon || "")}</span><span class="derby-hdr-num">${num}</span></span>`;
+        `<span class="derby-hdr-ico" aria-hidden="true">${derbyMiniSvg_(h, true)}</span><span class="derby-hdr-num">${num}</span></span>`;
     };
     let html = '<span class="derby-corner" aria-hidden="true"></span>';
     for (let j = n; j >= 2; j--) html += hdr(j);
@@ -506,6 +510,7 @@
     };
     set("derbyFar", 0.35);
     set("derbyDirt", 0.9);
+    set("derbyLaneGuides", 0.95);
     set("derbyRailTop", 1.0);
     set("derbyRailBot", 1.05);
     set("derbyNear", 1.5);
@@ -560,7 +565,10 @@
           el.style.transform = "translate(" + x.toFixed(1) + "px,0px)";
           return;
         }
-        if (r.bx == null) r.bx = r.lastX != null ? r.lastX : G.startX;
+        if (r.bx == null) {
+          r.bx = r.lastX != null ? r.lastX : G.startX;
+          el.classList.add("airborne");
+        }
         const dt = (t - r.eventAt) / 1000;
         const bx = r.bx + r.boostX * dt;
         const by = -(160 + r.boostY) * dt + 260 * dt * dt;
@@ -747,7 +755,7 @@
     const G = derbyGeometry_();
     if (track) {
       track.querySelectorAll(".derby-runner").forEach(el => {
-        el.classList.remove("jet-on", "legs-on", "chase-on", "fighting", "buck-on", "telegraph");
+        el.classList.remove("jet-on", "legs-on", "chase-on", "fighting", "buck-on", "telegraph", "airborne");
         el.style.opacity = "";
         el.style.visibility = "";
         el.style.transform = "translate(" + G.startX + "px,0px)";
@@ -776,7 +784,16 @@
     const el = $("derbyOrder");
     if (!el) return;
     const photo = $("derbyPhoto");
-    if (photo) photo.hidden = !(derbyResult && derbyResult.photo);
+    if (photo) {
+      if (!derbyResult || !derbyResult.order || !derbyResult.order.length) {
+        photo.hidden = true;
+      } else {
+        const wn = derbyResult.order[0];
+        const wh = DERBY_CONFIG.horses[wn - 1];
+        photo.textContent = (derbyResult.photo ? "📸 Photo finish! " : "🏁 ") + wn + " " + (wh.icon || "") + " " + wh.name + " wins";
+        photo.hidden = false;
+      }
+    }
     if (!derbyResult || !derbyResult.order) { el.innerHTML = ""; return; }
     let html = '<span class="derby-order-lab">FINISH</span>' + derbyResult.order.map((n, i) => {
       const h = DERBY_CONFIG.horses[n - 1];
@@ -813,6 +830,7 @@
       <div class="derby-world" id="derbyWorld">
         <div class="derby-layer derby-far" id="derbyFar"></div>
         <div class="derby-layer derby-dirt" id="derbyDirt"></div>
+        <div class="derby-layer derby-lane-guides" id="derbyLaneGuides"></div>
         <div class="derby-layer derby-rail derby-rail-top" id="derbyRailTop"></div>
         <div class="derby-layer derby-rail derby-rail-bot" id="derbyRailBot"></div>
         <div class="derby-layer derby-near" id="derbyNear"></div>
@@ -827,6 +845,11 @@
       </div>
       <div class="derby-speed" aria-hidden="true"></div>
       <div class="derby-photo" id="derbyPhoto" hidden>📸 Photo finish!</div>`;
+    const entryIco = $("derbyEntryIco");
+    if (entryIco) {
+      entryIco.innerHTML = cfg.horses.filter(h => h.species === "horse" || h.species === "rabbit" || h.species === "tortoise")
+        .map(h => `<span class="derby-mini" data-species="${esc(h.species)}" style="--c:${esc(h.color)};--c2:${esc(h.accent || "#ffffff")};--c3:${esc(h.detail || "#333333")}">${derbyAnimalSvg_(h.species)}</span>`).join("");
+    }
     derbyForm = derbyRollForm_(cfg.horses);
     derbyBuildBoard_();
     $("derbyStakes").innerHTML = cfg.stakes.map(s =>
@@ -1089,7 +1112,7 @@
       const chaseDog = scenario.chase && isDog && !isDNF;
       const chaseRabbit = scenario.chase && isRabbit && !isDNF;
       const involved = isExp || isBuck || isFight || jet || legs || chaseDog || chaseRabbit;
-      if (el) el.classList.remove("jet-on", "legs-on", "chase-on", "fighting", "buck-on", "telegraph");
+      if (el) el.classList.remove("jet-on", "legs-on", "chase-on", "fighting", "buck-on", "telegraph", "airborne");
       if (art) art.style.transform = "";
       return {
         horse: h, laneIdx: idx, el: el, art: art,
