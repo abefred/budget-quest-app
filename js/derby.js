@@ -17,6 +17,8 @@
     // Per-race form: each runner's base speed weight is multiplied by 1 ± formSwing, so the
     // odds board genuinely changes every race.
     formSwing: 0.18,
+    // After crossing the finish line, runners keep galloping off the right side of the screen.
+    exitSpeed: 165, // px per second
     // Pacing windows as a fraction of the race: calm opening, hazard window (with a telegraph
     // before any accident), wind-down, then a clean final sprint.
     phases: { quietUntil: 0.28, hazardUntil: 0.72, sprintStart: 0.85, telegraphMs: 600 },
@@ -643,9 +645,14 @@
       const warped = r.warp ? Math.pow(rawU, r.warp) : rawU;
       const wob = 15 * Math.sin(rawU * Math.PI * 2 * r.freq + r.phase) * Math.sin(rawU * Math.PI);
       // Every finisher reaches the finish line (startX) at its own finish time; the camera stops
-      // once the winner crosses, and the rest visibly cross the post over the following moments.
-      const x = Math.max(16, G.startX + (warped - camP) * G.D + wob);
-      const yOff = r.chaseDog ? 9 + 3 * Math.sin(t / 100 + r.phase) : 0;
+      // once the winner crosses, the rest cross after, then everyone keeps galloping off-screen right.
+      let x = Math.max(16, G.startX + (warped - camP) * G.D + wob);
+      if (t > r.finish) {
+        const exitSpeed = DERBY_CONFIG.exitSpeed || 165;
+        x = G.startX + ((t - r.finish) / 1000) * exitSpeed;
+        if (x > G.W + 60) el.style.visibility = "hidden";
+      }
+      const yOff = (r.chaseDog && t <= r.finish) ? 9 + 3 * Math.sin(t / 100 + r.phase) : 0;
       el.style.transform = "translate(" + x.toFixed(1) + "px," + yOff.toFixed(1) + "px)";
     });
   }
@@ -1018,6 +1025,10 @@
     const fullOrder = derbyFinishOrder_(cfg.horses, Math.random, scenario.weights);
     const dnfSet = new Set(scenario.dnf || []);
     const finishers = fullOrder.filter(h => !dnfSet.has(cfg.horses.indexOf(h)));
+    const track = $("derbyTrack");
+    const G = derbyGeometry_();
+    const exitPx = Math.max(80, G.W + 64 - G.startX);
+    const exitMs = (exitPx / (cfg.exitSpeed || 165)) * 1000;
     const gaps = [0, 90, 400, 680, 950, 1220];
     const finishTimes = {};
     finishers.forEach((h, place) => {
@@ -1027,9 +1038,7 @@
     const topGapMs = finishers.length > 1 ? finishTimes[finishers[1].id] - duration : Infinity;
     const photoFinish = topGapMs <= 160;
     const maxFinish = finishers.reduce((m, h) => Math.max(m, finishTimes[h.id]), duration);
-    const endT = maxFinish + 450; // short beat after the last runner crosses before the result pauses
-    const track = $("derbyTrack");
-    const G = derbyGeometry_();
+    const endT = maxFinish + exitMs + 250; // short beat after the last runner leaves the screen
     const horseIdx = derbySpeciesIdx_(cfg.horses, "horse");
     const dogIdx = derbySpeciesIdx_(cfg.horses, "dog");
     const catIdx = derbySpeciesIdx_(cfg.horses, "cat");
