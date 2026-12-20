@@ -183,12 +183,21 @@
 .neon-hero .nh-deep { fill: var(--n-hero-deep); }
 .neon-hero .nh-win { fill: var(--n-hero-win); opacity: 0.85; }
 .neon-hero .nh-win2 { fill: var(--n-hero-win2); opacity: 0.95; }
-.neon-hero .nh-cat { fill: var(--n-hero-cat); stroke: var(--n-hero-cat); }
-.neon-hero .nh-tail { transform-box: view-box; transform-origin: 322px 143px; animation: nhTail 11s ease-in-out infinite; }
+.neon-hero .nh-cat-body { fill: var(--n-hero-cat); stroke: var(--n-hero-cat); stroke-width: 1.5; stroke-linejoin: round; }
+.neon-hero .nh-cat-tail { fill: none; stroke: var(--n-hero-cat); stroke-width: 5.7; stroke-linecap: round; }
+.neon-hero .nh-cat-rim { fill: none; stroke: url(#nhCatRim); stroke-width: 0.95; stroke-linecap: round; stroke-linejoin: round; filter: url(#nhCatGlow); }
+.neon-hero .nh-cat-contour { fill: none; stroke: var(--n-purple); stroke-width: 0.55; opacity: 0.65; stroke-linecap: round; }
+.neon-hero .nh-cat-paw { fill: var(--n-hero-cat); stroke-width: 0.65; }
+.neon-hero .nh-paw-pink { stroke: var(--n-pink); }
+.neon-hero .nh-paw-cyan { stroke: var(--n-cyan); }
+.neon-hero .nh-cat-whisk { fill: none; stroke-width: 0.6; stroke-linecap: round; opacity: 0.9; }
+.neon-hero .nh-whisk-pink { stroke: var(--n-pink); }
+.neon-hero .nh-whisk-cyan { stroke: var(--n-cyan); }
+.neon-hero .nh-cat-eye { fill: var(--n-pink); filter: url(#nhCatGlow); }
+.neon-hero .nh-tail { transform-box: view-box; transform-origin: 321.3px 136.8px; animation: nhTail 11s ease-in-out infinite; }
 .neon-hero .nh-cloud { fill: var(--n-hero-cloud); }
 .neon-hero .nh-cloud2 { fill: var(--n-hero-cloud2); }
 .neon-hero .nh-ledge { fill: var(--n-hero-deep); }
-.neon-hero .nh-rim { fill: none; stroke: var(--n-cyan); stroke-width: 1.3; stroke-linecap: round; opacity: 0.8; }
 .neon-hero .nh-roof-line { fill: none; stroke: var(--n-cyan); stroke-width: 1; opacity: 0.45; }
 /* ---------- hero ambient motion: living skyline, pulsing moon, flickering windows ---------- */
 .neon-hero .nh-star circle:nth-child(2n) { animation: nhTwinkle 4.8s ease-in-out infinite alternate; }
@@ -219,9 +228,9 @@
 /* The rooftop cat keeps still most of the cycle, then gives its tail a couple of soft swishes. */
 @keyframes nhTail {
   0%, 66%, 100% { transform: rotate(0deg); }
-  72% { transform: rotate(-8deg); }
-  78% { transform: rotate(6deg); }
-  84% { transform: rotate(-4deg); }
+  72% { transform: rotate(-7deg); }
+  78% { transform: rotate(5deg); }
+  84% { transform: rotate(-3.5deg); }
   90% { transform: rotate(2deg); }
   96% { transform: rotate(0deg); }
 }

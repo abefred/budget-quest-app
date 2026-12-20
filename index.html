@@ -83,6 +83,17 @@
     <!-- Neon theme header art: moonlit skyline, clouds and a rooftop cat -->
     <div class="neon-hero" aria-hidden="true">
       <svg viewBox="0 0 400 170" preserveAspectRatio="xMidYMax slice" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <linearGradient id="nhCatRim" x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0" style="stop-color: var(--n-pink)"/>
+            <stop offset=".48" style="stop-color: var(--n-purple)"/>
+            <stop offset="1" style="stop-color: var(--n-cyan)"/>
+          </linearGradient>
+          <filter id="nhCatGlow" x="-60%" y="-60%" width="220%" height="220%">
+            <feGaussianBlur stdDeviation="1.1" result="blur"/>
+            <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+          </filter>
+        </defs>
         <g class="nh-star">
           <circle cx="20" cy="18" r=".8"/><circle cx="38" cy="30" r="1"/><circle cx="55" cy="12" r=".7"/><circle cx="72" cy="52" r=".8"/>
           <circle cx="92" cy="40" r=".9"/><circle cx="110" cy="24" r="1.1"/><circle cx="128" cy="14" r="1"/><circle cx="150" cy="44" r=".8"/>
@@ -162,16 +173,19 @@
         <rect class="nh-ledge" x="288" y="146" width="112" height="24"/>
         <path class="nh-roof-line" d="M34 124 H56 M84 128 H102 M132 134 H152 M204 126 H230 M260 132 H280 M288 146 H400 M288 146 V170"/>
         <g class="nh-cat">
-          <circle cx="297.5" cy="115.5" r="3.8"/>
-          <circle cx="304" cy="114" r="7.2"/>
-          <path d="M296.6 109.5 L295.2 98.8 L303.2 105.8 Z"/>
-          <path d="M305.4 105.8 L312.2 100.2 L312.4 110.8 Z"/>
-          <path d="M297 146 C295.5 138 296 130 299 124.5 C302 119.5 308.5 118 314 121.5 C319.5 125 322.5 132 323 139 C323.2 142 323.2 144.5 323 146 Z"/>
           <g class="nh-tail">
-            <path d="M322 143 C330 146 338 145 342 140 C345 136 344.5 130 341 127.5 C338 125.5 334 127 333 130.5 C332 133.5 334 136 336.5 135" fill="none" stroke-width="3.1" stroke-linecap="round"/>
+            <path class="nh-cat-tail" d="M 321.27 136.75C 330.15 138.6 336.99 133.24 336.81 125.84C 336.62 119.73 333.11 115.48 328.3 115.48C 324.6 115.48 322.38 118.07 323.12 121.03C 323.67 123.43 326.45 124.17 328.3 122.88C 330.89 121.21 332.74 123.8 332.18 126.76C 331.26 131.94 326.82 133.98 321.27 133.05"/>
+            <path class="nh-cat-rim" d="M 321.27 136.75C 330.15 138.6 336.99 133.24 336.81 125.84C 336.62 119.73 333.11 115.48 328.3 115.48C 324.6 115.48 322.38 118.07 323.12 121.03"/>
           </g>
+          <path class="nh-cat-body" d="M 292.22 143.97C 292.41 139.71 292.78 136.38 292.22 132.13C 291.3 125.28 292.59 119.18 296.29 115.29C 293.7 112.52 293.15 108.63 294.26 104.93L 296.29 96.24L 302.4 102.16C 304.62 100.86 307.02 100.31 309.61 100.86L 315.72 95.13L 317.2 105.49C 319.42 108.26 320.16 111.78 318.68 115.11C 322.93 118.44 325.15 124.17 325.15 130.28C 325.15 136.2 327.56 139.53 329.78 143.97L 292.22 143.97Z"/>
+          <path class="nh-cat-rim" d="M 294.26 104.93L 296.29 96.24L 302.4 102.16M 309.61 100.86L 315.72 95.13L 317.2 105.49C 319.42 108.26 320.16 111.78 318.68 115.11C 322.93 118.44 325.15 124.17 325.15 130.28C 325.15 136.2 327.56 139.53 329.78 143.97"/>
+          <path class="nh-cat-contour" d="M 296.85 117.33C 294.44 123.06 295 131.2 297.96 137.31C 299.25 139.9 299.25 141.75 298.51 143.97M 309.43 118.07C 306.1 121.77 305.36 126.76 307.02 130.46C 308.32 133.42 310.54 135.27 313.87 136.2"/>
+          <path class="nh-cat-paw nh-paw-pink" d="M 292.41 142.12C 291.11 142.12 290 143.04 290 144.52L 290 146L 302.58 146C 302.95 143.97 301.47 142.49 299.25 142.12Z"/>
+          <path class="nh-cat-paw nh-paw-cyan" d="M 311.09 142.12C 310.17 143.23 310.17 144.7 311.09 146L 330.15 146C 330.33 144.15 329.04 142.67 327 142.12Z"/>
+          <path class="nh-cat-whisk nh-whisk-pink" d="M 295.37 109.37C 293.33 108.26 292.41 106.97 291.48 105.49M 295.55 111.04C 292.96 110.67 291.67 111.04 290 112.15"/>
+          <path class="nh-cat-whisk nh-whisk-cyan" d="M 316.27 109.74C 318.49 109.37 320.16 109.93 321.82 111.22"/>
+          <circle class="nh-cat-eye" cx="296.66" cy="108.08" r="0.75"/>
         </g>
-        <path class="nh-rim" d="M296.8 109.2 L295.4 99"/>
       </svg>
     </div>
 
