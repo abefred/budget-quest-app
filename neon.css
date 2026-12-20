@@ -181,7 +181,7 @@
 .neon-hero .nh-deep { fill: var(--n-hero-deep); }
 .neon-hero .nh-win { fill: var(--n-hero-win); opacity: 0.85; }
 .neon-hero .nh-win2 { fill: var(--n-hero-win2); opacity: 0.95; }
-.neon-hero .nh-cat-tail-swish { transform-origin: 0 0; animation: nhCatTail 11s ease-in-out infinite; }
+.neon-hero #nhCatTailSwish { transform-origin: 0 0; animation: nhCatTail 11s ease-in-out infinite; }
 .neon-hero .nh-cloud { fill: var(--n-hero-cloud); }
 .neon-hero .nh-cloud2 { fill: var(--n-hero-cloud2); }
 .neon-hero .nh-ledge { fill: var(--n-hero-deep); }
