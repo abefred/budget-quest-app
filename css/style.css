@@ -604,6 +604,14 @@ html.reorder-drag body { cursor: grabbing; }
 .derby-animal-svg .derby-whisker { fill: none; stroke: rgba(70, 35, 10, 0.6); stroke-width: 0.55; stroke-linecap: round; }
 .derby-animal-svg .derby-tongue { fill: none; stroke: #e11d48; stroke-width: 0.7; stroke-linecap: round; }
 .derby-animal-svg .derby-eye, .derby-animal-svg .derby-nose { fill: #17120d; }
+/* Articulated horse rig: torso bounces/pitches as one group, each two-segment leg is posed by
+   derbyGaitPose_ (transform-origin is set inline on each leg/shin from its hip and knee joints). */
+.derby-torso { transform-box: view-box; transform-origin: 19px 11.5px; }
+.derby-leg, .derby-shin { transform-box: view-box; }
+.derby-animal-svg .derby-leg .derby-limb { fill: none; stroke: var(--c, #64748b); stroke-width: 2.3; stroke-linecap: round; }
+.derby-animal-svg .derby-leg .derby-sock { fill: none; stroke: var(--c2, #ffffff); stroke-width: 2.3; stroke-linecap: round; }
+.derby-animal-svg .derby-leg .derby-hoof { fill: none; stroke: var(--c3, #24180f); stroke-width: 2.4; stroke-linecap: round; }
+.derby-animal-svg .derby-leg-far { opacity: 0.72; }
 .derby-animal-svg .derby-jockey-head { fill: #f6d7b0; stroke: #5b4636; stroke-width: 0.4; }
 .derby-animal-svg .derby-jockey-cap { fill: #1e293b; }
 .derby-animal-svg .derby-jockey { fill: #f8fafc; stroke: #334155; stroke-width: 0.5; }
@@ -660,6 +668,8 @@ html.reorder-drag body { cursor: grabbing; }
 .derby-runner.legs-on { --body-dur: 0.22s; --leg-dur: 0.15s; --sprint-body: 0.18s; --sprint-leg: 0.12s; }
 .derby-runner[data-species="dog"].chase-on { --body-dur: 0.2s; --leg-dur: 0.16s; }
 .derby-track.racing .derby-animal-svg { animation: derby-bob var(--body-dur, 0.3s) ease-in-out infinite alternate; }
+/* The horse's body bounce and leg stride come from the IK gait in JS (derbyGaitPose_), not CSS. */
+.derby-track.racing .derby-runner[data-species="horse"] .derby-animal-svg { animation: none; }
 .derby-track.racing .derby-legs-back { animation: derby-legs-a var(--leg-dur, 0.24s) ease-in-out infinite alternate; }
 .derby-track.racing .derby-legs-front { animation: derby-legs-b var(--leg-dur, 0.24s) ease-in-out infinite alternate; }
 .derby-track.racing .derby-runner[data-species="rabbit"] .derby-animal-svg { animation: derby-hop var(--body-dur, 0.42s) ease-in-out infinite; animation-delay: var(--d, 0s); }
