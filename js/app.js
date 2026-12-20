@@ -26,6 +26,7 @@
 
   function wire() {
     initReorder_();
+    if (typeof initDerby_ === "function") initDerby_();
     $("setupBtn").addEventListener("click", connect);
     $("setupKey").addEventListener("keydown", e => { if (e.key === "Enter") connect(); });
     $("googleSignInBtn").addEventListener("click", connectGoogle);

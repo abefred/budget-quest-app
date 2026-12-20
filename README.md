@@ -272,11 +272,13 @@ npm install          # installs playwright (uses your installed Chrome/Edge, or 
 npm test             # node run-tests.js
 ```
 
-Receipt OCR parser fixtures live in this repo and run directly in Node (no browser needed):
+Receipt OCR parser fixtures and Paw Derby economy helpers live in this repo and run directly in Node
+(no browser needed):
 
 ```
 node tests/receipt-parse.test.cjs
 node tests/mcoicop.test.cjs
+node tests/derby.test.cjs
 ```
 
 Each fixture is raw OCR text in `tests/receipts/*.txt` with expected fields in `tests/receipt-parse.test.cjs`;

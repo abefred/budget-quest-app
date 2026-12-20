@@ -476,6 +476,41 @@ html.reorder-drag body { cursor: grabbing; }
 .b-icon { font-size: 26px; }
 .b-name { font-size: 13px; font-weight: 700; margin-top: 2px; }
 .b-desc { font-size: 11px; color: var(--muted); margin-top: 2px; }
+
+/* ---------- Paw Derby mini-game ---------- */
+.derby-card { overflow: hidden; }
+.derby-wallet { display: inline-flex; align-items: center; gap: 4px; padding: 4px 10px; border-radius: 999px; background: var(--soft); color: var(--soft-text); font-size: 12.5px; font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.derby-meta { display: flex; justify-content: space-between; gap: 6px 10px; flex-wrap: wrap; margin: -2px 0 10px; font-size: 11.5px; color: var(--muted); font-weight: 600; }
+.derby-track { position: relative; margin: 0 0 10px; padding: 5px 8px; border: 1px solid var(--border); border-radius: 12px; background: var(--field); overflow: hidden; }
+.derby-track::after { content: ""; position: absolute; top: 8px; bottom: 8px; right: 12px; width: 6px; border-radius: 2px; background: repeating-linear-gradient(180deg, var(--muted) 0 4px, transparent 4px 8px); opacity: 0.45; pointer-events: none; }
+.derby-lane { position: relative; height: 30px; border-bottom: 1px dashed var(--border); overflow: hidden; }
+.derby-lane:last-child { border-bottom: none; }
+.derby-runner { position: absolute; top: 50%; left: 4px; transform: translate(0, -50%); display: inline-flex; align-items: center; gap: 3px; padding: 1px 5px 1px 2px; border-radius: 999px; background: var(--field); border: 1.5px solid var(--c, var(--accent)); box-shadow: 0 1px 4px rgba(0, 0, 0, 0.15); line-height: 1; will-change: transform; }
+.derby-runner .derby-num { width: 16px; height: 16px; border-radius: 50%; background: var(--c, var(--accent)); color: #fff; font-size: 9.5px; font-weight: 800; display: inline-flex; align-items: center; justify-content: center; }
+.derby-runner .derby-emoji { font-size: 14px; line-height: 1; }
+.derby-horses { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 5px; margin-bottom: 10px; }
+.derby-pick { display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 7px 2px 5px; border: 1px solid var(--border); border-radius: 10px; background: var(--field); color: var(--text); font: inherit; cursor: pointer; min-width: 0; transition: transform 0.12s ease, border-color 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease; }
+.derby-pick:active { transform: scale(0.96); }
+.derby-pick-ico { font-size: 17px; line-height: 1.05; }
+.derby-pick-name { font-size: 10.5px; font-weight: 700; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.derby-pick-odds { font-size: 10px; font-weight: 700; color: var(--muted); font-variant-numeric: tabular-nums; }
+.derby-pick.on { border-color: var(--c, var(--accent)); background: var(--soft); box-shadow: inset 0 0 0 1.5px var(--c, var(--accent)); }
+.derby-pick.on .derby-pick-odds { color: var(--text); }
+.derby-pick:disabled { opacity: 0.65; cursor: default; }
+.derby-stakes-row { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+.derby-label { font-size: 11.5px; font-weight: 700; color: var(--muted); flex: none; }
+.derby-stakes { display: flex; gap: 6px; flex: 1; min-width: 0; }
+.derby-stake { flex: 1; padding: 7px 4px; font-size: 12.5px; text-align: center; }
+.derby-stake.on { font-weight: 800; }
+.derby-stake:disabled { opacity: 0.42; cursor: not-allowed; }
+#derbyRaceBtn { width: 100%; }
+.derby-msg { margin-top: 8px; min-height: 18px; font-size: 12.5px; line-height: 1.35; color: var(--muted); text-align: center; }
+.derby-msg.win { color: var(--ok-soft-text); background: var(--ok-soft); border-radius: 8px; padding: 6px 8px; font-weight: 700; }
+.derby-msg.lose { color: var(--text); }
+.derby-note { margin-top: 6px; text-align: center; font-size: 11px; }
+.derby-wallet.derby-pop { animation: derby-pop 0.46s ease; }
+@keyframes derby-pop { 0% { transform: scale(1); } 40% { transform: scale(1.16); } 100% { transform: scale(1); } }
+@media (prefers-reduced-motion: reduce) { .derby-wallet.derby-pop { animation: none; } }
 .conn-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
 .conn-actions .btn { padding: 10px 14px; font-size: 14px; }
 .conn-actions #migrateBtn { flex-basis: 100%; }

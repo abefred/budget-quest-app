@@ -438,6 +438,26 @@
           <div class="badges" id="badges"></div>
         </div>
 
+        <div class="card derby-card" id="derbyCard">
+          <div class="card-title card-title-row">
+            <span>🐾 Paw Derby</span>
+            <span class="derby-wallet" id="derbyWallet" title="Paw Coins">🐾 500</span>
+          </div>
+          <div class="derby-meta">
+            <span id="derbyRefill">Free +100 every 10 min</span>
+            <span id="derbyRecord"></span>
+          </div>
+          <div class="derby-track" id="derbyTrack" aria-hidden="true"></div>
+          <div class="derby-horses" id="derbyHorses" role="group" aria-label="Pick a horse"></div>
+          <div class="derby-stakes-row">
+            <span class="derby-label">Bet</span>
+            <div class="derby-stakes" id="derbyStakes" role="group" aria-label="Bet amount"></div>
+          </div>
+          <button id="derbyRaceBtn" type="button" class="btn primary block">🏁 Start race</button>
+          <div class="derby-msg" id="derbyMsg" role="status" aria-live="polite"></div>
+          <div class="derby-note muted small">Just for fun — Paw Coins are separate from XP, streaks and your Sheet.</div>
+        </div>
+
       </section>
 
       <!-- SETTINGS -->
@@ -876,6 +896,7 @@
   <script src="js/dashboard-motion.js"></script>
   <script src="js/hints.js"></script>
   <script src="js/game.js"></script>
+  <script src="js/derby.js"></script>
   <script src="js/entries.js"></script>
   <script src="js/tour.js"></script>
   <script src="js/app.js"></script>

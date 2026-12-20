@@ -90,6 +90,7 @@
       <div class="badge ${x.earned ? "" : "locked"}">
         <div class="b-icon">${esc(x.icon)}</div><div class="b-name">${esc(x.name)}</div><div class="b-desc">${esc(x.desc)}</div>
       </div>`).join("");
+    if (typeof renderDerby_ === "function") renderDerby_();
   }
 
   let connKey = null; // mode|target last drawn, so a plain re-render doesn't wipe Test/Sign-in results
