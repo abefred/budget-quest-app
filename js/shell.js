@@ -492,6 +492,7 @@
     if (name === "settings") renderConnection();
     if (name === "items") renderItemsEditor();
     if (name === "derby" && typeof derbyEnter_ === "function") derbyEnter_();
+    if (fromTab === "derby" && name !== "derby" && typeof derbyLeave_ === "function") derbyLeave_();
   }
 
   // Overlay screens (Settings, Search, Bills & items, Paw Derby) push in from the right and slide back out

@@ -193,6 +193,7 @@
   let derbyRace = null;   // { runners, maxFinish, scenario, explodedHorse }
   let derbyInited = false;
   let derbyTimer = 0;
+  let derbyWinTimer = 0;
 
   function derbyLoad_() {
     const raw = load(DERBY_KEY, null);
@@ -438,8 +439,60 @@
       el.style.transform = "translate(" + x.toFixed(1) + "px," + yOff.toFixed(1) + "px)";
     });
   }
+  function derbyHideWin_() {
+    if (derbyWinTimer) { clearTimeout(derbyWinTimer); derbyWinTimer = 0; }
+    const box = $("derbyWin");
+    if (box) { box.hidden = true; box.classList.remove("show"); }
+  }
+  function derbyShowWin_(res) {
+    if (!res || !res.won) return;
+    const box = $("derbyWin");
+    if (!box) return;
+    res.celebrated = true;
+    const conf = $("derbyWinConfetti");
+    if (conf) {
+      const colors = ["#22d3ee", "#ff4fd8", "#fbbf24", "#a78bfa", "#34d399", "#f97316", "#fde047", "#f8fafc"];
+      let html = "";
+      for (let i = 0; i < 30; i++) {
+        const left = Math.round(Math.random() * 100);
+        const dur = (1.8 + Math.random() * 1.8).toFixed(2);
+        const delay = (Math.random() * 1.6).toFixed(2);
+        const drift = Math.round(Math.random() * 140 - 70);
+        const spin = Math.round(360 + Math.random() * 720);
+        const w = 6 + Math.round(Math.random() * 6);
+        const h = 8 + Math.round(Math.random() * 8);
+        const col = colors[Math.floor(Math.random() * colors.length)];
+        html += `<span class="derby-confetti-piece" style="left:${left}%;width:${w}px;height:${h}px;background:${col};--dur:${dur}s;--delay:${delay}s;--drift:${drift}px;--spin:${spin}deg"></span>`;
+      }
+      conf.innerHTML = html;
+    }
+    const first = res.first, second = res.second;
+    const pairEl = $("derbyWinPair");
+    if (pairEl) pairEl.textContent = (first ? first.name + " " + (first.icon || "") : "") + " & " +
+      (second ? second.name + " " + (second.icon || "") : "") + " — 1st & 2nd";
+    const amtEl = $("derbyWinAmt");
+    if (amtEl) amtEl.textContent = "+" + res.net + " 🐾";
+    const subEl = $("derbyWinSub");
+    if (subEl) subEl.textContent = "Bet " + res.stake + " · Paid " + res.payout + " 🐾 · Wallet 🐾 " + derbyState.coins.toLocaleString("en-MY");
+    box.hidden = false;
+    box.classList.remove("show");
+    void box.offsetWidth;
+    box.classList.add("show");
+    const btn = $("derbyWinCollect");
+    if (btn) { try { btn.focus({ preventScroll: true }); } catch (e) {} }
+  }
+  function derbyScheduleWin_(res, delay) {
+    if (!res || !res.won || res.celebrated) return;
+    if (derbyWinTimer) clearTimeout(derbyWinTimer);
+    derbyWinTimer = setTimeout(() => {
+      derbyWinTimer = 0;
+      if (derbyResult === res && res.won && !res.celebrated) derbyShowWin_(res);
+    }, delay || 0);
+  }
+
   function derbyResetScene_() {
     if (!derbyInited) return;
+    derbyHideWin_();
     const track = $("derbyTrack");
     if (track) track.classList.remove("racing");
     const G = derbyGeometry_();
@@ -465,7 +518,7 @@
     const el = $("derbyOrder");
     if (!el) return;
     if (!derbyResult || !derbyResult.order) { el.innerHTML = ""; return; }
-    let html = derbyResult.order.map((n, i) => {
+    let html = '<span class="derby-order-lab">FINISH</span>' + derbyResult.order.map((n, i) => {
       const h = DERBY_CONFIG.horses[n - 1];
       return `<span class="derby-ord${i === 0 ? " first" : ""}" style="--c:${esc(h.color)}">${n}</span>`;
     }).join("");
@@ -533,7 +586,16 @@
     const playBtn = $("derbyPlayBtn");
     if (playBtn) playBtn.addEventListener("click", () => { if (typeof navTab_ === "function") navTab_("derby"); });
     const backBtn = $("derbyBackBtn");
-    if (backBtn) backBtn.addEventListener("click", () => { if (typeof navBack_ === "function") navBack_("game"); });
+    if (backBtn) backBtn.addEventListener("click", () => { derbyHideWin_(); if (typeof navBack_ === "function") navBack_("game"); });
+    const collectBtn = $("derbyWinCollect");
+    if (collectBtn) collectBtn.addEventListener("click", derbyHideWin_);
+    const againBtn = $("derbyWinAgain");
+    if (againBtn) againBtn.addEventListener("click", () => { derbyHideWin_(); derbyStartRace_(); });
+    const winBox = $("derbyWin");
+    if (winBox) winBox.addEventListener("click", e => { if (e.target === winBox) derbyHideWin_(); });
+    document.addEventListener("keydown", e => {
+      if (e.key === "Escape" && winBox && !winBox.hidden) derbyHideWin_();
+    });
     window.addEventListener("resize", derbyResize_);
 
     derbyResetScene_();
@@ -549,6 +611,12 @@
     derbyResetScene_();
   }
 
+  // Called when leaving the Paw Derby page (nav away): close any win screen; it will
+  // reappear once when the player comes back if they have not celebrated yet.
+  function derbyLeave_() {
+    derbyHideWin_();
+  }
+
   // Called when the Paw Derby page becomes visible.
   function derbyEnter_() {
     if (!derbyInited) initDerby_();
@@ -560,6 +628,7 @@
       if (track) track.classList.remove("racing");
       derbyRenderFrame_(derbyRace.maxFinish + 120, derbyGeometry_());
       derbyRenderOrder_();
+      if (derbyResult.won && !derbyResult.celebrated) derbyScheduleWin_(derbyResult, 0);
     } else {
       derbyResetScene_();
     }
@@ -673,6 +742,7 @@
     if (!pickPair) { derbyUpdateUI_(); return; }
     if (!stake || stake > derbyState.coins) { derbyUpdateUI_(); return; }
 
+    derbyHideWin_();
     derbyResult = null;
     derbyRacing = true;
     const duration = cfg.raceDurationMs;
@@ -744,6 +814,8 @@
         top2: res.top2,
         order: finishers.map(h => derbyHorseNum_(cfg.horses, h)),
         exploded: explodedHorse ? derbyHorseNum_(cfg.horses, explodedHorse) : 0,
+        first: first, second: second, stake: stake, payout: res.payout, net: res.net,
+        celebrated: false,
         message: (explodedHorse ? "💥 " + explodedHorse.name + " " + (explodedHorse.icon || "") + " was thrown out! " : "") +
           (res.won
             ? "🏆 " + pairLabel + " finished 1st & 2nd — you collected +" + res.net + " 🐾"
@@ -752,6 +824,13 @@
       derbyRenderOrder_();
       if (res.won) derbyPopWallet_();
       derbyUpdateUI_();
+      if (res.won) {
+        const view = $("view-derby");
+        if (!view || !view.hidden) {
+          const fast = typeof reducedMotion === "function" && reducedMotion();
+          derbyScheduleWin_(derbyResult, fast ? 0 : 650);
+        }
+      }
     };
 
     if (typeof reducedMotion === "function" && reducedMotion()) { finish(); return; }
