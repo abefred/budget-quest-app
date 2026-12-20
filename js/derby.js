@@ -464,6 +464,19 @@
     const h = derbyState && derbyState.history ? derbyState.history : [];
     return "Last 5 winners: " + (h.length ? h.join(" · ") : "—");
   }
+  // Hand-painted racer portraits (assets/derby/<id>.jpg). Every <img> falls back to the inline
+  // species silhouette behind it if the file is missing or fails to load.
+  function derbyPortraitSrc_(h) {
+    return h && h.id ? "assets/derby/" + encodeURIComponent(h.id) + ".jpg" : "";
+  }
+  function derbyPortraitImg_(h, cls) {
+    return `<img class="${cls}" src="${esc(derbyPortraitSrc_(h))}" alt="" decoding="async" onerror="this.remove()">`;
+  }
+  function derbyCalloutWinnerHtml_(h, prefix) {
+    const num = derbyHorseNum_(DERBY_CONFIG.horses, h);
+    const label = (prefix || "") + num + " " + (h.icon || "") + " " + h.name + " wins";
+    return `<img class="derby-callout-pic" src="${esc(derbyPortraitSrc_(h))}" alt="" onerror="this.remove()"><span>${esc(label)}</span>`;
+  }
 
   // ======================= animal art (inline SVG, side view facing right) =======================
   function derbyJockeySvg_(dx, dy) {
@@ -576,7 +589,7 @@
     const hdr = num => {
       const h = horses[num - 1];
       return `<span class="derby-hdr" data-hdr="${num}" style="--c:${esc(h.color)};--ink:${esc(derbyInkFor_(h.color))}" title="${esc(h.name)} · ${esc(h.speciesName)}">` +
-        `<span class="derby-hdr-ico" aria-hidden="true">${derbyMiniSvg_(h, true)}</span><span class="derby-hdr-num">${num}</span></span>`;
+        `<span class="derby-hdr-ico" aria-hidden="true"><span class="derby-pic-wrap">${derbyPortraitImg_(h, "derby-pic")}${derbyMiniSvg_(h, true)}</span></span><span class="derby-hdr-num">${num}</span></span>`;
     };
     let html = '<span class="derby-corner" aria-hidden="true"></span>';
     for (let j = n; j >= 2; j--) html += hdr(j);
@@ -640,11 +653,11 @@
     const state = derbyProgressState_(derbyRace.runners, t);
     const byId = {};
     state.items.forEach(it => { if (it.id) byId[it.id] = it; });
-    const front = 8 + 84 * camP;
-    // Spread dots enough that the 18px badges don't sit on each other once the pack is underway;
-    // early on, compress evenly into the space behind the leader instead of piling at the edge.
+    // Keep the 22px portrait medallions spaced from the start (compressing evenly only if a very
+    // narrow bar can't fit them) and slide the pack rightward as the camera advances.
+    const front = 56 + 36 * camP;
     const nActive = state.active.length;
-    const baseSpacing = 8.5 * Math.max(camP, 0.9);
+    const baseSpacing = 9.6;
     const spacing = nActive > 1 ? Math.min(baseSpacing, (front - 4) / (nActive - 1)) : baseSpacing;
     const pickIds = derbyRace.pickIds || [];
     state.active.forEach((id, rank) => {
@@ -680,12 +693,16 @@
       if (slow && !derbyResult) {
         const photoEl = $("derbyPhoto");
         if (photoEl) {
-          let txt = "📸 Photo finish!";
+          let wh = null;
           if (derbyRace.winnerId && t >= derbyRace.winnerFinish) {
-            const wh = DERBY_CONFIG.horses.find(h => h.id === derbyRace.winnerId);
-            if (wh) txt += " " + derbyHorseNum_(DERBY_CONFIG.horses, wh) + " " + (wh.icon || "") + " " + wh.name + " wins";
+            wh = DERBY_CONFIG.horses.find(h => h.id === derbyRace.winnerId);
           }
-          photoEl.textContent = txt;
+          const ckey = wh ? "slow:" + wh.id : "slow";
+          if (photoEl.dataset.callout !== ckey) {
+            photoEl.dataset.callout = ckey;
+            if (wh) photoEl.innerHTML = derbyCalloutWinnerHtml_(wh, "📸 Photo finish! ");
+            else photoEl.textContent = "📸 Photo finish!";
+          }
           photoEl.hidden = false;
         }
       }
@@ -951,9 +968,34 @@
       conf.innerHTML = html;
     }
     const first = res.first, second = res.second;
+    const facesEl = $("derbyWinFaces");
+    let facesShown = false;
+    if (facesEl) {
+      const list = [{ h: first, tag: "1st" }, { h: second, tag: "2nd" }].filter(x => x.h);
+      if (list.length) {
+        facesEl.innerHTML = list.map(x =>
+          `<span class="derby-win-face"><span class="derby-win-face-pic" style="--c:${esc(x.h.color)};--c2:${esc(x.h.accent || "#ffffff")};--c3:${esc(x.h.detail || "#333333")}">` +
+          `<img src="${esc(derbyPortraitSrc_(x.h))}" alt="${esc(x.h.name + " — " + x.tag)}" onerror="this.remove()">${derbyMiniSvg_(x.h, false)}</span>` +
+          `<span class="derby-win-face-name">${esc(x.h.name)}</span><span class="derby-win-face-tag">${x.tag}</span></span>`
+        ).join("");
+        facesEl.hidden = false;
+        facesShown = true;
+      } else {
+        facesEl.innerHTML = "";
+        facesEl.hidden = true;
+      }
+    }
     const pairEl = $("derbyWinPair");
-    if (pairEl) pairEl.textContent = (first ? first.name + " " + (first.icon || "") : "") + " & " +
-      (second ? second.name + " " + (second.icon || "") : "") + " — 1st & 2nd";
+    if (pairEl) {
+      if (facesShown) {
+        pairEl.textContent = "";
+        pairEl.hidden = true;
+      } else {
+        pairEl.hidden = false;
+        pairEl.textContent = (first ? first.name + " " + (first.icon || "") : "") + " & " +
+          (second ? second.name + " " + (second.icon || "") : "") + " — 1st & 2nd";
+      }
+    }
     const amtEl = $("derbyWinAmt");
     if (amtEl) amtEl.textContent = "Profit +" + res.net + " 🐾";
     const subEl = $("derbyWinSub");
@@ -981,22 +1023,24 @@
     const box = $("derbyTrackConfetti");
     if (box) box.innerHTML = "";
   }
-  // Short confetti burst falling across the track as the result lands.
+  // Two-wave confetti and streamers falling across the track for ~3.5s after the result lands.
   function derbyTrackConfetti_() {
     const box = $("derbyTrackConfetti");
     if (!box) return;
     const colors = ["#22d3ee", "#ff4fd8", "#fbbf24", "#a78bfa", "#34d399", "#f97316", "#fde047", "#f8fafc"];
     let html = "";
-    for (let i = 0; i < 30; i++) {
-      const left = 16 + Math.round(Math.random() * 68);
-      const dur = (0.9 + Math.random() * 0.6).toFixed(2);
-      const delay = (Math.random() * 0.12).toFixed(2);
-      const drift = Math.round(Math.random() * 70 - 35);
-      const spin = Math.round(180 + Math.random() * 540);
-      const w = 5 + Math.round(Math.random() * 4);
-      const h = 7 + Math.round(Math.random() * 5);
+    for (let i = 0; i < 56; i++) {
+      const secondWave = i >= 34;
+      const left = 5 + Math.round(Math.random() * 90);
+      const dur = (secondWave ? 1.7 + Math.random() * 0.8 : 1.5 + Math.random() * 0.8).toFixed(2);
+      const delay = (secondWave ? 0.55 + Math.random() * 0.55 : Math.random() * 0.18).toFixed(2);
+      const drift = Math.round(Math.random() * 90 - 45);
+      const spin = Math.round(240 + Math.random() * 720);
+      const streamer = Math.random() < 0.35;
+      const w = streamer ? 3 + Math.round(Math.random() * 2) : 6 + Math.round(Math.random() * 4);
+      const h = streamer ? 12 + Math.round(Math.random() * 7) : 7 + Math.round(Math.random() * 5);
       const col = colors[Math.floor(Math.random() * colors.length)];
-      html += `<span class="derby-confetti-piece" style="left:${left}%;width:${w}px;height:${h}px;background:${col};--dur:${dur}s;--delay:${delay}s;--drift:${drift}px;--spin:${spin}deg"></span>`;
+      html += `<span class="derby-confetti-piece${streamer ? " streamer" : ""}" style="left:${left}%;width:${w}px;height:${h}px;background:${col};--dur:${dur}s;--delay:${delay}s;--drift:${drift}px;--spin:${spin}deg"></span>`;
     }
     box.innerHTML = html;
   }
@@ -1042,7 +1086,11 @@
     }
     derbyUpdateHazards_(0, G);
     const photo = $("derbyPhoto");
-    if (photo) photo.hidden = true;
+    if (photo) {
+      photo.hidden = true;
+      delete photo.dataset.callout;
+      photo.textContent = "📸 Photo finish!";
+    }
     const evEl = $("derbyEvent");
     if (evEl) evEl.hidden = true;
     const tcEl = $("derbyTrackConfetti");
@@ -1059,31 +1107,47 @@
     if (gate) gate.style.transform = "translateX(" + (G.startX + 50).toFixed(1) + "px)";
     derbySetScroll_(0, G);
     const ord = $("derbyOrder");
-    if (ord) ord.innerHTML = "";
+    if (ord) { ord.innerHTML = ""; delete ord.dataset.key; }
   }
   function derbyRenderOrder_(t) {
     const el = $("derbyOrder");
     if (!el) return;
     const photo = $("derbyPhoto");
+    const hasResult = !!(derbyResult && derbyResult.order && derbyResult.order.length);
     if (photo) {
-      if (!derbyResult || !derbyResult.order || !derbyResult.order.length) {
+      if (!hasResult) {
         photo.hidden = true;
+        if (photo.dataset.callout) { delete photo.dataset.callout; photo.textContent = "📸 Photo finish!"; }
       } else {
         const wn = derbyResult.order[0];
         const wh = DERBY_CONFIG.horses[wn - 1];
-        photo.textContent = (derbyResult.photo ? "📸 Photo finish! " : "🏁 ") + wn + " " + (wh.icon || "") + " " + wh.name + " wins";
+        const pkey = "res:" + (derbyResult.photo ? "p" : "n") + wn;
+        if (photo.dataset.callout !== pkey) {
+          photo.dataset.callout = pkey;
+          photo.innerHTML = derbyCalloutWinnerHtml_(wh, derbyResult.photo ? "📸 Photo finish! " : "🏁 ");
+        }
         photo.hidden = false;
       }
     }
-    if (!derbyResult || !derbyResult.order) { el.innerHTML = ""; return; }
+    if (!derbyResult || !derbyResult.order) {
+      if (el.innerHTML) el.innerHTML = "";
+      delete el.dataset.key;
+      return;
+    }
     const showAll = typeof t !== "number";
     const times = derbyResult.orderTimes || [];
+    const flags = derbyResult.order.map((n, i) => (showAll || !times.length || t >= times[i]) ? "1" : "0").join("");
+    const dnfSig = (derbyResult.dnf || []).map(d => d.num + d.reason).join(",");
+    const key = flags + "|" + derbyResult.order.join(",") + "|" + dnfSig;
+    if (el.dataset.key === key && el.innerHTML) return;
+    el.dataset.key = key;
     let html = '<span class="derby-order-lab">FINISH</span>' + derbyResult.order.map((n, i) => {
       const h = DERBY_CONFIG.horses[n - 1];
-      const crossed = showAll || !times.length || t >= times[i];
+      const crossed = flags.charAt(i) === "1";
       const ink = crossed ? derbyInkFor_(h.color) : h.color;
       return `<span class="derby-ord${i === 0 ? " first" : ""}${crossed ? "" : " pending"}" title="${esc(h.name)} · ${esc(h.speciesName)}" style="--c:${esc(h.color)};--ink:${esc(ink)}">` +
-        `<span class="derby-ord-ico" aria-hidden="true">${derbyMiniSvg_(h, true)}</span><span class="derby-ord-num">${n}</span></span>`;
+        `<span class="derby-ord-ico" aria-hidden="true"><span class="derby-ord-pic">${derbyPortraitImg_(h, "derby-ord-img")}${derbyMiniSvg_(h, true)}</span></span>` +
+        `<span class="derby-ord-num">${n}</span></span>`;
     }).join("");
     (derbyResult.dnf || []).forEach(d => {
       const h = DERBY_CONFIG.horses[d.num - 1];
@@ -1137,13 +1201,15 @@
     const progEl = $("derbyProgress");
     if (progEl) {
       progEl.innerHTML = cfg.horses.map((h, i) =>
-        `<span class="derby-prog-dot" data-prog-dot="${esc(h.id)}" title="${esc(h.name)} · ${esc(h.speciesName)}" style="--c:${esc(h.color)};--ink:${esc(derbyInkFor_(h.color))}">${i + 1}</span>`
+        `<span class="derby-prog-dot" data-prog-dot="${esc(h.id)}" title="${esc(h.name)} · ${esc(h.speciesName)}" style="--c:${esc(h.color)};--ink:${esc(derbyInkFor_(h.color))}">` +
+        `${derbyPortraitImg_(h, "derby-prog-pic")}<span class="derby-prog-num">${i + 1}</span></span>`
       ).join("");
     }
     const entryIco = $("derbyEntryIco");
     if (entryIco) {
       entryIco.innerHTML = cfg.horses.filter(h => h.species === "horse" || h.species === "rabbit" || h.species === "tortoise")
-        .map(h => `<span class="derby-mini" data-species="${esc(h.species)}" style="--c:${esc(h.color)};--c2:${esc(h.accent || "#ffffff")};--c3:${esc(h.detail || "#333333")}">${derbyAnimalSvg_(h.species)}</span>`).join("");
+        .map(h => `<span class="derby-entry-pic" title="${esc(h.name)}" style="--c:${esc(h.color)};--c2:${esc(h.accent || "#ffffff")};--c3:${esc(h.detail || "#333333")}">` +
+          `${derbyPortraitImg_(h, "derby-entry-img")}${derbyMiniSvg_(h, false)}</span>`).join("");
     }
     derbyForm = derbyRollForm_(cfg.horses);
     derbyBuildBoard_();
