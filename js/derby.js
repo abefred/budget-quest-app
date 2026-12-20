@@ -501,43 +501,50 @@
         fn: { hx: 24.2, hy: 11.5, lu: 5.6, ll: 5.7, offset: 0.56, dxTouch: 4.2, dxLift: -2.8, lift: 4.0, fold: -1, rest: 0, sock: true }
       }
     },
-    // Greyhound double suspension: long stretched flight after the hind push, curled flight after
-    // the forelegs leave, quicker turnover than the horse.
+    // Dog gallop, matched to a golden-retriever reference: hind pair land under the body and push,
+    // a long stretched flight with hind legs trailing straight back and forelegs reaching straight
+    // forward, forelegs land and take the weight while the hind legs fold up high behind and swing
+    // forward under the belly; the gathered phase stays low (no second big hop).
     dog: {
-      kind: "ik", strideUnits: 40, groundY: 22.8,
-      bounce: { keys: [[0, 0.30], [0.10, 0.55], [0.18, 0.45], [0.30, -0.35], [0.40, 0.75], [0.44, 0.95], [0.54, 1.00], [0.62, 0.65], [0.72, -0.55], [0.84, -0.65], [0.94, 0.05]] },
-      pitch: { keys: [[0, -2], [0.10, -5], [0.28, 0], [0.44, 4], [0.55, 5], [0.64, 1], [0.80, 3], [0.90, -2], [0.97, -3]] },
+      kind: "ik", strideUnits: 38, groundY: 22.8,
+      bounce: { keys: [[0, 0.35], [0.06, 0.55], [0.13, 0.80], [0.24, 0.10], [0.34, -1.00], [0.45, 0.20], [0.50, 0.90], [0.54, 1.00], [0.62, 0.98], [0.70, 0.88], [0.80, 0.50], [0.90, 0.26], [0.95, 0.28]] },
+      pitch: { keys: [[0, -4], [0.13, -7], [0.30, 0], [0.45, 3], [0.55, 6], [0.64, 4], [0.80, 4], [0.90, 0], [0.96, -3]] },
       legs: {
-        hf: { hx: 11.8, hy: 11.5, lu: 5.6, ll: 5.7, offset: 0.06, dxTouch: 1.4, dxLift: -3.2, lift: 2.2, fold: 1, rest: -8, sock: true },
-        hn: { hx: 14.0, hy: 11.5, lu: 5.6, ll: 5.7, offset: 0.00, dxTouch: 1.4, dxLift: -3.4, lift: 2.6, fold: 1, rest: 0, sock: true },
-        ff: { hx: 21.6, hy: 11.5, lu: 5.6, ll: 5.7, offset: 0.42, dxTouch: 4.4, dxLift: -2.6, lift: 3.0, fold: -1, rest: 8, sock: true },
-        fn: { hx: 23.8, hy: 11.5, lu: 5.6, ll: 5.7, offset: 0.48, dxTouch: 4.4, dxLift: -2.6, lift: 3.3, fold: -1, rest: 0, sock: true }
+        // Hind: kicks out behind after push-off, trails straight back in the stretch flight, then
+        // folds up high behind and sweeps forward under the belly while the forelegs take the weight.
+        hf: { hx: 11.2, hy: 10.6, lu: 6.3, ll: 6.4, offset: 0.05, dxTouch: 1.4, dxLift: -4.4, dxKick: -8.4, lift: 4.7, liftSkew: 0.8, hold: 0.42, easeOut: true, fold: 1, rest: -8, sock: true },
+        hn: { hx: 13.4, hy: 10.6, lu: 6.3, ll: 6.4, offset: 0.00, dxTouch: 1.4, dxLift: -4.4, dxKick: -8.6, lift: 5.0, liftSkew: 0.8, hold: 0.42, easeOut: true, fold: 1, rest: 0, sock: true },
+        // Front: fold briefly right after lift-off, reach out almost straight ahead, then pull back to land.
+        ff: { hx: 22.8, hy: 10.6, lu: 6.3, ll: 6.4, offset: 0.50, dxTouch: 5.7, dxLift: -3.4, dxReach: 8.0, reachAt: 0.7, lift: 4.5, fold: -1, rest: 8, sock: true },
+        fn: { hx: 25.0, hy: 10.6, lu: 6.3, ll: 6.4, offset: 0.56, dxTouch: 5.5, dxLift: -3.2, dxReach: 7.6, reachAt: 0.7, lift: 4.8, fold: -1, rest: 0, sock: true }
       }
     },
-    // Bounding gallop: hind pair land close together, fore pair land close together, with a
-    // stretched flight and an arched/curled flight between the two contacts.
+    // Cat gallop, matched to a bounding-cat reference: compact arched gather with the hind feet under
+    // the body, then a full-stretch flight (forelegs straight forward, hind legs straight back),
+    // forelegs land and the body rounds over them while the hind legs tuck forward under the belly.
     cat: {
-      kind: "ik", strideUnits: 42, groundY: 22.8,
-      bounce: { keys: [[0, 0.35], [0.10, 0.60], [0.19, 0.40], [0.29, -0.50], [0.40, 0.85], [0.47, 1.00], [0.57, 0.90], [0.66, 0.50], [0.78, -0.55], [0.90, 0.00]] },
-      pitch: { keys: [[0, -3], [0.10, -6], [0.20, -2], [0.30, 1], [0.44, 4], [0.55, 5], [0.66, 2], [0.80, 4], [0.92, -1]] },
+      kind: "ik", strideUnits: 38, groundY: 22.8,
+      bounce: { keys: [[0, 0.40], [0.08, 0.55], [0.16, 0.75], [0.25, 0.10], [0.33, -0.90], [0.43, 0.20], [0.47, 0.85], [0.50, 1.00], [0.58, 0.98], [0.66, 0.88], [0.76, 0.60], [0.85, 0.42], [0.94, 0.32]] },
+      pitch: { keys: [[0, 1], [0.08, -2], [0.16, -4], [0.28, 0], [0.36, 3], [0.47, 6], [0.58, 5], [0.70, 1], [0.82, 4], [0.92, 3]] },
       legs: {
-        hf: { hx: 11.8, hy: 11.5, lu: 5.6, ll: 5.7, offset: 0.07, dxTouch: 1.3, dxLift: -3.0, lift: 2.4, fold: 1, rest: -8, sock: true },
-        hn: { hx: 14.2, hy: 11.5, lu: 5.6, ll: 5.7, offset: 0.00, dxTouch: 1.3, dxLift: -3.4, lift: 2.8, fold: 1, rest: 0, sock: true },
-        ff: { hx: 21.8, hy: 11.5, lu: 5.6, ll: 5.7, offset: 0.40, dxTouch: 4.4, dxLift: -2.8, lift: 3.2, fold: -1, rest: 8, sock: true },
-        fn: { hx: 23.9, hy: 11.5, lu: 5.6, ll: 5.7, offset: 0.47, dxTouch: 4.4, dxLift: -2.8, lift: 3.5, fold: -1, rest: 0, sock: true }
+        hf: { hx: 11.6, hy: 10.6, lu: 6.3, ll: 6.4, offset: 0.05, dxTouch: 1.4, dxLift: -4.4, dxKick: -8.4, lift: 4.6, liftSkew: 0.8, hold: 0.42, easeOut: true, fold: 1, rest: -8, sock: true },
+        hn: { hx: 14.0, hy: 10.6, lu: 6.3, ll: 6.4, offset: 0.00, dxTouch: 1.4, dxLift: -4.4, dxKick: -8.6, lift: 5.0, liftSkew: 0.8, hold: 0.42, easeOut: true, fold: 1, rest: 0, sock: true },
+        ff: { hx: 22.6, hy: 10.6, lu: 6.3, ll: 6.4, offset: 0.50, dxTouch: 6.0, dxLift: -3.4, dxReach: 8.2, reachAt: 0.7, lift: 4.6, fold: -1, rest: 8, sock: true },
+        fn: { hx: 24.8, hy: 10.6, lu: 6.3, ll: 6.4, offset: 0.56, dxTouch: 5.8, dxLift: -3.2, dxReach: 7.8, reachAt: 0.7, lift: 5.0, fold: -1, rest: 0, sock: true }
       }
     },
-    // Bounding hop: both hind feet push as a pair, long airborne arc with legs tucked relative to
-    // the body (swingRelative), forefeet land together, then the body gathers low for the next push.
+    // Bounding hop, matched to a rabbit reference: hind pair push, a long airborne arc with hind legs
+    // trailing back and forelegs reaching forward-down, forefeet land, then a low crouched gather
+    // with the hind feet tucked under the belly for the next push.
     rabbit: {
       kind: "ik", strideUnits: 46, groundY: 22.8, swingRelative: true,
       bounce: { keys: [[0, 0.25], [0.05, 0.38], [0.09, 0.00], [0.12, -0.80], [0.20, -3.00], [0.29, -4.40], [0.38, -3.40], [0.44, -1.30], [0.48, 0.80], [0.50, 1.00], [0.56, 1.05], [0.63, 0.70], [0.70, 0.42], [0.80, 0.30], [0.90, 0.22], [0.97, 0.20]] },
       pitch: { keys: [[0, -1], [0.06, -3], [0.16, -7], [0.30, -4], [0.42, 0], [0.50, 5], [0.58, 6], [0.70, 2], [0.85, -2], [0.95, -1]] },
       legs: {
-        hf: { hx: 11.8, hy: 16.5, lu: 3.3, ll: 3.4, offset: 0.02, dxTouch: 1.1, dxLift: -2.1, lift: 2.9, fold: 1, rest: -8, sock: false },
-        hn: { hx: 14.2, hy: 16.5, lu: 3.3, ll: 3.4, offset: 0.00, dxTouch: 1.2, dxLift: -2.3, lift: 3.2, fold: 1, rest: 0, sock: false },
-        ff: { hx: 20.8, hy: 15.5, lu: 3.8, ll: 3.9, offset: 0.49, dxTouch: 4.2, dxLift: -2.6, lift: 3.4, fold: -1, rest: 8, sock: false },
-        fn: { hx: 23.2, hy: 15.5, lu: 3.8, ll: 3.9, offset: 0.55, dxTouch: 4.2, dxLift: -2.6, lift: 3.8, fold: -1, rest: 0, sock: false }
+        hf: { hx: 11.8, hy: 16.5, lu: 3.3, ll: 3.4, offset: 0.02, dxTouch: 1.1, dxLift: -2.1, dxKick: -4.8, lift: 3.0, liftSkew: 0.8, hold: 0.25, easeOut: true, fold: 1, rest: -8, sock: false },
+        hn: { hx: 14.2, hy: 16.5, lu: 3.3, ll: 3.4, offset: 0.00, dxTouch: 1.2, dxLift: -2.3, dxKick: -5.2, lift: 3.3, liftSkew: 0.8, hold: 0.25, easeOut: true, fold: 1, rest: 0, sock: false },
+        ff: { hx: 20.8, hy: 15.5, lu: 3.8, ll: 3.9, offset: 0.49, dxTouch: 4.2, dxLift: -2.6, dxReach: 5.6, reachAt: 0.65, lift: 2.4, fold: -1, rest: 8, sock: false },
+        fn: { hx: 23.2, hy: 15.5, lu: 3.8, ll: 3.9, offset: 0.55, dxTouch: 4.2, dxLift: -2.6, dxReach: 5.6, reachAt: 0.65, lift: 2.7, fold: -1, rest: 0, sock: false }
       }
     },
     // Scuttling walk: diagonal pairs (front-near + hind-far, then front-far + hind-near) alternate
@@ -611,15 +618,15 @@
         derbyLegsSvg_("dog", ["hf", "ff"]) +
         '<g class="derby-torso" style="transform-origin:18px 11px">' +
           '<path class="derby-tail-line" style="transform-origin:8.5px 10.5px" d="M8.5 10.5 C5.5 8 4 5.5 3.2 3.5"/>' +
-          '<ellipse class="derby-body" cx="16.5" cy="11.2" rx="9.5" ry="4.4"/>' +
-          '<ellipse class="derby-accent" cx="22.8" cy="13.2" rx="2.4" ry="2.8"/>' +
+          '<ellipse class="derby-body" cx="16.5" cy="10.6" rx="9.5" ry="4.2"/>' +
+          '<ellipse class="derby-accent" cx="22.8" cy="12.4" rx="2.4" ry="2.8"/>' +
           '<circle class="derby-body" cx="28.5" cy="9" r="4.2"/>' +
           '<ellipse class="derby-accent" cx="29" cy="11.3" rx="3.2" ry="2.2"/>' +
           '<ellipse class="derby-accent" cx="32.5" cy="10.6" rx="3.2" ry="2.1"/>' +
           '<path class="derby-body derby-dog-ear" style="transform-origin:26px 6.6px" d="M25.6 6.4 C24 7.6 23.8 10.4 24.8 12 C26.5 11 27 8.6 26.8 6.4 Z"/>' +
           '<circle class="derby-eye" cx="30" cy="8.4" r="0.8"/>' +
           '<circle class="derby-nose" cx="35.2" cy="10.4" r="1.1"/>' +
-          derbyJockeySvg_(0, 0.5) +
+          derbyJockeySvg_(0, 0.3) +
         '</g>' +
         derbyLegsSvg_("dog", ["hn", "fn"]);
     } else if (species === "rabbit") {
@@ -647,9 +654,9 @@
         '<g class="derby-torso" style="transform-origin:18px 11px">' +
           '<path class="derby-tail-line" style="transform-origin:8px 11px" d="M8 11 C3.5 10.5 2 6 4 3.2"/>' +
           '<path class="derby-stripe" d="M3.4 7.2 L5.3 6.6 M3.2 4.8 L5 5.4"/>' +
-          '<ellipse class="derby-body" cx="16.5" cy="11.2" rx="9" ry="4.2"/>' +
-          '<ellipse class="derby-accent" cx="22.4" cy="13" rx="2" ry="2.4"/>' +
-          '<path class="derby-stripe" d="M11.5 8.8 C11 10.2 11 11.6 11.6 13 M15.2 8 C14.7 9.8 14.7 11.6 15.3 13.4 M19 8.4 C18.6 10 18.6 11.4 19.1 13"/>' +
+          '<ellipse class="derby-body" cx="16.5" cy="10.6" rx="9" ry="4"/>' +
+          '<ellipse class="derby-accent" cx="22.4" cy="12.4" rx="2" ry="2.4"/>' +
+          '<path class="derby-stripe" d="M11.5 8.6 C11 10 11 11.4 11.6 12.8 M15.2 7.8 C14.7 9.6 14.7 11.4 15.3 13.2 M19 8.2 C18.6 9.8 18.6 11.2 19.1 12.8"/>' +
           '<circle class="derby-body" cx="27.5" cy="8.8" r="4"/>' +
           '<path class="derby-body" d="M24.2 6.4 L23.8 2 L27 4.6 Z"/>' +
           '<path class="derby-body" d="M28.6 4.6 L31.4 2.4 L31.2 6.6 Z"/>' +
@@ -660,7 +667,7 @@
           '<circle class="derby-nose" cx="30.8" cy="10.2" r="0.6"/>' +
           '<circle class="derby-eye" cx="29.1" cy="8.3" r="0.8"/>' +
           '<path class="derby-whisker" d="M31.5 10 L36 9 M31.5 10.8 L36 11.8"/>' +
-          derbyJockeySvg_(0, 0.5) +
+          derbyJockeySvg_(0, 0.3) +
         '</g>' +
         derbyLegsSvg_("cat", ["hn", "fn"]);
     } else if (species === "snake") {
@@ -817,11 +824,33 @@
         dx = cfg.dxTouch - travel * (q / duty);
       } else {
         // Swing: front legs snap forward then drop; hind legs sweep under the belly.
+        // hold delays the forward sweep so a leg can trail behind after push-off; liftSkew < 1
+        // peaks the lift early (fold briefly, then reach straight out), > 1 peaks it late.
         swinging = true;
         const v = (q - duty) / (1 - duty);
-        const e = cfg.fold < 0 ? 1 - Math.pow(1 - v, 2.4) : v * v * (3 - 2 * v);
-        dx = cfg.dxLift + travel * e;
-        lift = cfg.lift * Math.pow(Math.sin(Math.PI * v), 0.75);
+        if (cfg.dxReach != null) {
+          // Reaching swing (forelegs): extend out to dxReach, then pull back to the landing spot.
+          const vp = cfg.reachAt || 0.7;
+          if (v <= vp) {
+            const t = v / vp;
+            dx = cfg.dxLift + (cfg.dxReach - cfg.dxLift) * (1 - Math.pow(1 - t, 2.2));
+          } else {
+            const t = (v - vp) / (1 - vp);
+            dx = cfg.dxReach + (cfg.dxTouch - cfg.dxReach) * (t * t * (3 - 2 * t));
+          }
+        } else {
+          const hv = cfg.hold ? Math.max(0, (v - cfg.hold) / (1 - cfg.hold)) : v;
+          const e = cfg.easeOut ? 1 - Math.pow(1 - hv, 2.2)
+            : (cfg.fold < 0 ? 1 - Math.pow(1 - hv, 2.4) : hv * hv * (3 - 2 * hv));
+          // dxKick lets a hind leg follow through farther back right after push-off before it sweeps forward.
+          let startX = cfg.dxLift;
+          if (cfg.dxKick != null) {
+            const kv = Math.min(1, v / 0.18);
+            startX += (cfg.dxKick - cfg.dxLift) * kv * kv * (3 - 2 * kv);
+          }
+          dx = startX + (cfg.dxTouch - startX) * e;
+        }
+        lift = cfg.lift * Math.pow(Math.sin(Math.PI * Math.pow(v, cfg.liftSkew || 1)), 0.75);
         env = Math.sin(Math.PI * v);
       }
       // Foot target relative to its hip, then two-bone IK (hip + knee) to reach it. Hopping rigs
