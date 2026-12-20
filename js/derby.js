@@ -517,7 +517,7 @@
     if (trackEl) trackEl.classList.toggle("sprint", derbyPhaseAt_(camP) === "sprint");
     derbyUpdateHazards_(camP, G);
     const post = $("derbyPost");
-    if (post) post.style.transform = "translateX(" + (G.startX + 38 + (1 - camP) * G.D).toFixed(1) + "px)";
+    if (post) post.style.transform = "translateX(" + (G.startX - 8 + (1 - camP) * G.D).toFixed(1) + "px)";
     const gate = $("derbyGate");
     if (gate) gate.style.transform = "translateX(" + (G.startX + 50 - camP * G.D * 6).toFixed(1) + "px)";
     derbySetScroll_(camP, G);
@@ -641,10 +641,10 @@
 
       const rawU = Math.max(0, Math.min(1, t / r.finish));
       const warped = r.warp ? Math.pow(rawU, r.warp) : rawU;
-      const gapPx = Math.max(0, (r.finish - duration) * 0.09);
-      const F = 1 - gapPx / G.D;
       const wob = 15 * Math.sin(rawU * Math.PI * 2 * r.freq + r.phase) * Math.sin(rawU * Math.PI);
-      const x = Math.max(16, G.startX + (warped * F - camP) * G.D + wob);
+      // Every finisher reaches the finish line (startX) at its own finish time; the camera stops
+      // once the winner crosses, and the rest visibly cross the post over the following moments.
+      const x = Math.max(16, G.startX + (warped - camP) * G.D + wob);
       const yOff = r.chaseDog ? 9 + 3 * Math.sin(t / 100 + r.phase) : 0;
       el.style.transform = "translate(" + x.toFixed(1) + "px," + yOff.toFixed(1) + "px)";
     });
@@ -745,7 +745,7 @@
     const brawl = $("derbyBrawl");
     if (brawl) { brawl.style.display = "none"; brawl.style.opacity = ""; }
     const post = $("derbyPost");
-    if (post) post.style.transform = "translateX(" + (G.startX + 38 + G.D).toFixed(1) + "px)";
+    if (post) post.style.transform = "translateX(" + (G.startX - 8 + G.D).toFixed(1) + "px)";
     const gate = $("derbyGate");
     if (gate) gate.style.transform = "translateX(" + (G.startX + 50).toFixed(1) + "px)";
     derbySetScroll_(0, G);
@@ -881,7 +881,7 @@
     if (derbyResult && derbyRace) {
       const track = $("derbyTrack");
       if (track) track.classList.remove("racing");
-      derbyRenderFrame_(derbyRace.maxFinish + 120, derbyGeometry_());
+      derbyRenderFrame_(derbyRace.endT || (derbyRace.maxFinish + 450), derbyGeometry_());
       derbyRenderOrder_();
       if (derbyResult.won && !derbyResult.celebrated) {
         derbyScheduleWin_(derbyResult, 0);
@@ -898,7 +898,7 @@
     const view = $("view-derby");
     if (!view || view.hidden) return;
     if (derbyResult && derbyRace) {
-      derbyRenderFrame_(derbyRace.maxFinish + 120, derbyGeometry_());
+      derbyRenderFrame_(derbyRace.endT || (derbyRace.maxFinish + 450), derbyGeometry_());
       derbyRenderOrder_();
     } else if (!derbyResult) {
       derbyResetScene_();
@@ -1027,6 +1027,7 @@
     const topGapMs = finishers.length > 1 ? finishTimes[finishers[1].id] - duration : Infinity;
     const photoFinish = topGapMs <= 160;
     const maxFinish = finishers.reduce((m, h) => Math.max(m, finishTimes[h.id]), duration);
+    const endT = maxFinish + 450; // short beat after the last runner crosses before the result pauses
     const track = $("derbyTrack");
     const G = derbyGeometry_();
     const horseIdx = derbySpeciesIdx_(cfg.horses, "horse");
@@ -1080,7 +1081,7 @@
       };
     });
     derbyRace = {
-      runners: runners, maxFinish: maxFinish, scenario: scenario,
+      runners: runners, maxFinish: maxFinish, endT: endT, scenario: scenario,
       explodedHorse: explodedHorse, fightMeetX: null, fightCamP0: 0, rider: null, photoFinish: photoFinish
     };
     if (track) {
@@ -1099,7 +1100,7 @@
     const finish = () => {
       derbyRacing = false;
       if (track) track.classList.remove("racing");
-      derbyRenderFrame_(maxFinish + 120, derbyGeometry_());
+      derbyRenderFrame_(endT, derbyGeometry_());
       const res = derbySettle_(derbyState, pickPair.key, stake, finishers.map(h => h.id), cfg, raceForm);
       derbySave_();
       const first = finishers[0], second = finishers[1];
@@ -1151,9 +1152,9 @@
     if (typeof reducedMotion === "function" && reducedMotion()) { finish(); return; }
     const start = performance.now();
     const frame = nowTs => {
-      const t = Math.min(maxFinish + 120, nowTs - start);
+      const t = Math.min(endT, nowTs - start);
       derbyRenderFrame_(t, G);
-      if (nowTs - start < maxFinish + 120) requestAnimationFrame(frame);
+      if (nowTs - start < endT) requestAnimationFrame(frame);
       else finish();
     };
     requestAnimationFrame(frame);
