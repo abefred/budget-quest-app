@@ -489,7 +489,8 @@
   const DERBY_GAIT = {
     // Leg fields: hx/hy hip, lu/ll thigh+shin length, offset = stride fraction where stance starts,
     // dxTouch/dxLift = foot x relative to the hip at touch-down and lift-off, lift = peak swing
-    // height, fold = +1 hock back (hind) / -1 knee forward (front), rest = standing angle, sock.
+    // height, fold = +1 joint bends backward (hock / dog-cat elbow) / -1 knee forward (horse, rabbit,
+    // tortoise forelegs), rest = standing angle, sock.
     horse: {
       kind: "ik", strideUnits: 50, groundY: 22.8,
       bounce: { mean: 0.5, amp: 0.5, phase: 0.38 },
@@ -514,9 +515,11 @@
         // folds up high behind and sweeps forward under the belly while the forelegs take the weight.
         hf: { hx: 11.2, hy: 10.6, lu: 6.3, ll: 6.4, offset: 0.05, dxTouch: 1.4, dxLift: -4.4, dxKick: -8.4, lift: 4.7, liftSkew: 0.8, hold: 0.42, easeOut: true, fold: 1, rest: -8, sock: true },
         hn: { hx: 13.4, hy: 10.6, lu: 6.3, ll: 6.4, offset: 0.00, dxTouch: 1.4, dxLift: -4.4, dxKick: -8.6, lift: 5.0, liftSkew: 0.8, hold: 0.42, easeOut: true, fold: 1, rest: 0, sock: true },
-        // Front: fold briefly right after lift-off, reach out almost straight ahead, then pull back to land.
-        ff: { hx: 22.8, hy: 10.6, lu: 6.3, ll: 6.4, offset: 0.50, dxTouch: 5.7, dxLift: -3.4, dxReach: 8.0, reachAt: 0.7, lift: 4.5, fold: -1, rest: 8, sock: true },
-        fn: { hx: 25.0, hy: 10.6, lu: 6.3, ll: 6.4, offset: 0.56, dxTouch: 5.5, dxLift: -3.2, dxReach: 7.6, reachAt: 0.7, lift: 4.8, fold: -1, rest: 0, sock: true }
+        // Front: shoulders sit under the chest (not up at the neck) and the elbow bends BACKWARD
+        // (fold: +1) like a dog's, so the bend stays low at the chest instead of swinging up into
+        // the head; a modest reach keeps the forearm angled down as it extends.
+        ff: { hx: 19.6, hy: 10.6, lu: 6.3, ll: 6.4, offset: 0.50, dxTouch: 5.5, dxLift: -3.4, dxReach: 6.8, reachAt: 0.7, lift: 2.6, liftSkew: 1.1, fold: 1, rest: 8, sock: true },
+        fn: { hx: 21.4, hy: 10.6, lu: 6.3, ll: 6.4, offset: 0.56, dxTouch: 5.3, dxLift: -3.2, dxReach: 6.4, reachAt: 0.7, lift: 2.9, liftSkew: 1.1, fold: 1, rest: 0, sock: true }
       }
     },
     // Cat gallop, matched to a bounding-cat reference: compact arched gather with the hind feet under
@@ -529,8 +532,10 @@
       legs: {
         hf: { hx: 11.6, hy: 10.6, lu: 6.3, ll: 6.4, offset: 0.05, dxTouch: 1.4, dxLift: -4.4, dxKick: -8.4, lift: 4.6, liftSkew: 0.8, hold: 0.42, easeOut: true, fold: 1, rest: -8, sock: true },
         hn: { hx: 14.0, hy: 10.6, lu: 6.3, ll: 6.4, offset: 0.00, dxTouch: 1.4, dxLift: -4.4, dxKick: -8.6, lift: 5.0, liftSkew: 0.8, hold: 0.42, easeOut: true, fold: 1, rest: 0, sock: true },
-        ff: { hx: 22.6, hy: 10.6, lu: 6.3, ll: 6.4, offset: 0.50, dxTouch: 6.0, dxLift: -3.4, dxReach: 8.2, reachAt: 0.7, lift: 4.6, fold: -1, rest: 8, sock: true },
-        fn: { hx: 24.8, hy: 10.6, lu: 6.3, ll: 6.4, offset: 0.56, dxTouch: 5.8, dxLift: -3.2, dxReach: 7.8, reachAt: 0.7, lift: 5.0, fold: -1, rest: 0, sock: true }
+        // Front: shoulders under the chest, elbow folding backward (fold: +1) so the bend stays low
+        // at the chest rather than jutting into the neck.
+        ff: { hx: 19.4, hy: 10.6, lu: 6.3, ll: 6.4, offset: 0.50, dxTouch: 5.6, dxLift: -3.4, dxReach: 6.8, reachAt: 0.7, lift: 2.6, liftSkew: 1.1, fold: 1, rest: 8, sock: true },
+        fn: { hx: 21.2, hy: 10.6, lu: 6.3, ll: 6.4, offset: 0.56, dxTouch: 5.5, dxLift: -3.2, dxReach: 6.4, reachAt: 0.7, lift: 2.9, liftSkew: 1.1, fold: 1, rest: 0, sock: true }
       }
     },
     // Bounding hop, matched to a rabbit reference: hind pair push, a long airborne arc with hind legs
