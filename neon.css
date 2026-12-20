@@ -65,6 +65,8 @@
   --n-hero-win: #ffffff;
   --n-hero-win2: #67e8f9;
   --n-hero-cat: #221c58;
+  --n-hero-cloud: rgba(255, 255, 255, 0.55);
+  --n-hero-cloud2: rgba(196, 181, 253, 0.4);
   --n-hero-moon: #ffd0f1;
   --n-hero-moon-glow: #f0abfc;
   --n-hero-crater: rgba(124, 92, 255, 0.22);
@@ -140,6 +142,8 @@
     --n-hero-win: #67e8f9;
     --n-hero-win2: #ff4fd8;
     --n-hero-cat: #070b18;
+    --n-hero-cloud: rgba(46, 30, 96, 0.65);
+    --n-hero-cloud2: rgba(120, 58, 160, 0.35);
     --n-hero-moon: #ff9bed;
     --n-hero-moon-glow: #a855f7;
     --n-hero-crater: rgba(124, 92, 255, 0.35);
@@ -180,7 +184,10 @@
 .neon-hero .nh-win { fill: var(--n-hero-win); opacity: 0.85; }
 .neon-hero .nh-win2 { fill: var(--n-hero-win2); opacity: 0.95; }
 .neon-hero .nh-cat { fill: var(--n-hero-cat); stroke: var(--n-hero-cat); }
-.neon-hero .nh-tail { transform-box: view-box; transform-origin: 340px 142px; animation: nhTail 11s ease-in-out infinite; }
+.neon-hero .nh-tail { transform-box: view-box; transform-origin: 322px 143px; animation: nhTail 11s ease-in-out infinite; }
+.neon-hero .nh-cloud { fill: var(--n-hero-cloud); }
+.neon-hero .nh-cloud2 { fill: var(--n-hero-cloud2); }
+.neon-hero .nh-ledge { fill: var(--n-hero-deep); }
 .neon-hero .nh-rim { fill: none; stroke: var(--n-cyan); stroke-width: 1.3; stroke-linecap: round; opacity: 0.8; }
 .neon-hero .nh-roof-line { fill: none; stroke: var(--n-cyan); stroke-width: 1; opacity: 0.45; }
 /* ---------- hero ambient motion: living skyline, pulsing moon, flickering windows ---------- */
