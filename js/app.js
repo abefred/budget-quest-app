@@ -435,16 +435,40 @@
     });
     $("receiptViewerClose").addEventListener("click", closeReceiptViewer);
     $("receiptViewer").addEventListener("click", e => { if (e.target.id === "receiptViewer") closeReceiptViewer(); });
+    const pickedOcrFile = (ctx, file, action) => {
+      if (!file || !ctx || !ctx.card) return;
+      if (action === "attach") setCardReceiptFile(ctx.card, file);
+      else scanCardReceipt(ctx.card, file);
+    };
     const pickOcrInput = (ctx, selector, action) => {
+      const card = ctx && ctx.card;
       closeOcrPrompt();
-      if (!ctx || !ctx.card) return;
-      ctx.card._nextReceiptAction = action;
-      const inp = ctx.card.querySelector(selector);
-      if (inp) { inp.value = ""; inp.click(); }
+      if (!card) return;
+      const pickViaInput = () => {
+        card._nextReceiptAction = action;
+        const inp = card.querySelector(selector);
+        if (inp) { inp.value = ""; inp.click(); }
+      };
+      // Prefer the File System Access picker for photo/PDF where supported: it opens the document
+      // picker directly instead of Android's OEM chooser (which adds Camera/Camcorder shortcuts).
+      const fsp = window.showOpenFilePicker;
+      if ((selector === ".f-receipt-photo" || selector === ".f-receipt-pdf") && typeof fsp === "function") {
+        const types = selector === ".f-receipt-pdf"
+          ? [{ description: "PDF", accept: { "application/pdf": [".pdf"] } }]
+          : [{ description: "Images", accept: { "image/jpeg": [".jpg", ".jpeg"], "image/png": [".png"], "image/webp": [".webp"], "image/gif": [".gif"], "image/heic": [".heic"], "image/heif": [".heif"] } }];
+        try {
+          fsp.call(window, { multiple: false, types: types, excludeAcceptAllOption: true })
+            .then(handles => handles && handles[0] ? handles[0].getFile() : null)
+            .then(file => pickedOcrFile(ctx, file, action))
+            .catch(err => { if (!err || err.name !== "AbortError") pickViaInput(); });
+          return;
+        } catch (e) { /* fall through to the file input */ }
+      }
+      pickViaInput();
     };
     $("ocrPromptScan").addEventListener("click", () => pickOcrInput(ocrPromptCtx, ".f-receipt-scan", "scan")); // direct camera, no chooser
-    $("ocrPromptPhoto").addEventListener("click", () => pickOcrInput(ocrPromptCtx, ".f-receipt-photo", "scan")); // photo-only picker (no camcorder)
-    $("ocrPromptPdf").addEventListener("click", () => pickOcrInput(ocrPromptCtx, ".f-receipt-pdf", "scan")); // PDF-only file picker (no camera apps)
+    $("ocrPromptPhoto").addEventListener("click", () => pickOcrInput(ocrPromptCtx, ".f-receipt-photo", "scan")); // photo-only picker
+    $("ocrPromptPdf").addEventListener("click", () => pickOcrInput(ocrPromptCtx, ".f-receipt-pdf", "scan")); // PDF-only file picker
     $("ocrPromptAttach").addEventListener("click", () => pickOcrInput(ocrPromptCtx, ".f-receipt-pdf", "attach"));
     $("ocrPromptCancel").addEventListener("click", closeOcrPrompt);
     $("ocrPrompt").addEventListener("click", e => { if (e.target.id === "ocrPrompt") closeOcrPrompt(); });
