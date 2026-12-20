@@ -222,8 +222,15 @@
     const r = typeof rtp === "number" ? rtp : DERBY_CONFIG.rtp;
     return r / derbyPairProb_(horses, a, b, null, form);
   }
+  // Displayed odds are rounded to 1 decimal below 100 and whole numbers at 100+, and the payout
+  // uses that same displayed number so stake × shown odds always matches the coins you get back.
+  function derbyDisplayOdds_(odds) {
+    if (!isFinite(odds) || odds <= 0) return 0;
+    return odds >= 100 ? Math.round(odds) : Math.round(odds * 10) / 10;
+  }
   function derbyPairPayout_(stake, horses, a, b, rtp, form) {
-    return Math.max(0, Math.round(stake * derbyPairOdds_(horses, a, b, rtp, form)));
+    const odds = derbyPairOdds_(horses, a, b, rtp, form);
+    return Math.max(0, Math.round(stake * derbyDisplayOdds_(odds)));
   }
   // Full finishing order by weighted sampling without replacement (first pick = winner).
   // Zero-weight runners are only picked once every positive-weight runner is gone.
@@ -325,7 +332,8 @@
     return Math.floor(total / 60) + ":" + String(total % 60).padStart(2, "0");
   }
   function derbyOddsText_(odds) {
-    return (odds >= 100 ? String(Math.round(odds)) : odds.toFixed(1)) + "×";
+    const d = derbyDisplayOdds_(odds);
+    return (d >= 100 ? String(d) : d.toFixed(1)) + "×";
   }
   function derbyWalletNodes_() {
     return [$("derbyWallet"), $("derbyWalletPage")].filter(Boolean);
@@ -336,9 +344,9 @@
   function derbyRefillText_() {
     if (!derbyState) return "";
     const cfg = DERBY_CONFIG;
-    if (derbyState.coins >= cfg.maxCoins) return "Wallet full · free coins paused";
+    if (derbyState.coins >= cfg.maxCoins) return "Paw Coins: wallet full · refill paused";
     const left = derbyState.lastGrantAt + cfg.grantIntervalMs - Date.now();
-    return "Next free +" + cfg.grantCoins + " in " + derbyFormatMs_(left);
+    return "Paw Coins: next +" + cfg.grantCoins + " in " + derbyFormatMs_(left);
   }
   function derbyRecordText_() {
     if (!derbyState || !derbyState.races) return "No races yet";
@@ -347,7 +355,7 @@
   }
   function derbyHistoryText_() {
     const h = derbyState && derbyState.history ? derbyState.history : [];
-    return "Last 5: " + (h.length ? h.join(" · ") : "—");
+    return "Last 5 winners: " + (h.length ? h.join(" · ") : "—");
   }
 
   // ======================= animal art (inline SVG, side view facing right) =======================
@@ -707,9 +715,9 @@
     if (pairEl) pairEl.textContent = (first ? first.name + " " + (first.icon || "") : "") + " & " +
       (second ? second.name + " " + (second.icon || "") : "") + " — 1st & 2nd";
     const amtEl = $("derbyWinAmt");
-    if (amtEl) amtEl.textContent = "+" + res.net + " 🐾";
+    if (amtEl) amtEl.textContent = "Profit +" + res.net + " 🐾";
     const subEl = $("derbyWinSub");
-    if (subEl) subEl.textContent = "Bet " + res.stake + " · Paid " + res.payout + " 🐾 · Wallet 🐾 " + derbyState.coins.toLocaleString("en-MY");
+    if (subEl) subEl.textContent = "Bet " + res.stake + " · Returned " + res.payout + " 🐾 · Wallet " + derbyState.coins.toLocaleString("en-MY") + " 🐾";
     box.hidden = false;
     box.classList.remove("show");
     void box.offsetWidth;
@@ -997,9 +1005,10 @@
       } else if (!derbyStake || derbyStake > derbyState.coins) {
         msg.textContent = "Not enough Paw Coins yet — free +" + cfg.grantCoins + " refill in " + derbyFormatMs_(derbyState.lastGrantAt + cfg.grantIntervalMs - Date.now()) + ".";
       } else {
+        const ret = derbyPairPayout_(derbyStake, cfg.horses, pickPair.a, pickPair.b, cfg.rtp, derbyForm);
         msg.textContent = "Bet " + derbyStake + " 🐾 on " + pickPair.a.name + " " + (pickPair.a.icon || "") +
-          " & " + pickPair.b.name + " " + (pickPair.b.icon || "") + " — returns " +
-          derbyPairPayout_(derbyStake, cfg.horses, pickPair.a, pickPair.b, cfg.rtp, derbyForm) + " 🐾";
+          " & " + pickPair.b.name + " " + (pickPair.b.icon || "") + " — returns " + ret + " 🐾 (profit +" +
+          (ret - derbyStake) + " 🐾)";
       }
     }
   }
@@ -1140,7 +1149,7 @@
         celebrated: false,
         message: prefix +
           (res.won
-            ? "🏆 " + pairLabel + " finished 1st & 2nd — you collected +" + res.net + " 🐾"
+            ? "🏆 " + pairLabel + " finished 1st & 2nd — profit +" + res.net + " 🐾"
             : "🏁 " + pairLabel + " took 1st & 2nd (" + res.top2 + "). " + pickPair.key + " missed — lost " + stake + " 🐾.")
       };
       derbyRenderOrder_();
@@ -1173,6 +1182,7 @@
     module.exports = {
       DERBY_CONFIG, DERBY_EVENTS, DERBY_ACCIDENT_TYPES, derbyPhaseAt_, derbyInkFor_, derbyRelLum_,
       derbyPairProb_, derbyPairOdds_, derbyPairPayout_, derbyPairKey_, derbyPairByKey_,
+      derbyDisplayOdds_, derbyOddsText_,
       derbyRollForm_, derbyFormBaseWeights_, derbyBuildScenario_, derbyScenarios_, derbyScenario_, derbyTop2Prob_,
       derbyFinishOrder_, derbyApplyGrant_, derbySettle_
     };

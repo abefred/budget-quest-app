@@ -133,15 +133,19 @@ check("fifteen event-weighted pair probabilities sum to 1 and pay ~94% RTP", () 
         const payout = derby.derbyPairPayout_(stake, H, H[i], H[j]);
         const ratio = (p * payout) / stake;
         assert.ok(ratio > 0.925 && ratio < 0.955, H[i].id + "+" + H[j].id + " stake " + stake + " RTP=" + ratio);
+        // The payout uses the rounded odds shown on the board, so stake × shown odds matches.
+        const shown = derby.derbyDisplayOdds_(derby.derbyPairOdds_(H, H[i], H[j]));
+        assert.equal(payout, Math.round(stake * shown));
+        assert.equal(derby.derbyOddsText_(derby.derbyPairOdds_(H, H[i], H[j])), (shown >= 100 ? String(shown) : shown.toFixed(1)) + "×");
       }
     }
   }
   assert.equal(count, 15);
   assert.ok(Math.abs(sum - 1) < 1e-9, "pair probability sum " + sum);
   assert.equal(derby.derbyPairPayout_(10, H, byId("mochi"), byId("pepper")), 52);
-  assert.equal(derby.derbyPairPayout_(25, H, byId("mochi"), byId("pepper")), 131);
-  assert.equal(derby.derbyPairPayout_(10, H, byId("midnight"), byId("boba")), 3267);
-  assert.equal(derby.derbyPairPayout_(100, H, byId("midnight"), byId("boba")), 32674);
+  assert.equal(derby.derbyPairPayout_(25, H, byId("mochi"), byId("pepper")), 130);
+  assert.equal(derby.derbyPairPayout_(10, H, byId("midnight"), byId("boba")), 3270);
+  assert.equal(derby.derbyPairPayout_(100, H, byId("midnight"), byId("boba")), 32700);
   // The tortoise always loses without its jet accident.
   const cleanOnly = Object.assign({}, E, { cleanChance: 1 });
   assert.equal(derby.derbyPairProb_(H, H[0], byId("boba"), cleanOnly), 0);
