@@ -52,40 +52,59 @@ check("config defaults match the mixed-species accident plan", () => {
   for (const id of ["mochi", "pepper", "biscuit", "noodle", "midnight"]) assert.ok(byId(id).weight > 0);
 });
 
-check("accident config and scenario probabilities are sane", () => {
-  for (const k of ["jet", "legs", "chase", "explosion"]) assert.ok(E[k] > 0 && E[k] < 1, k);
+check("accident config and scenario probabilities are sane (70% clean / 30% one accident)", () => {
+  assert.equal(E.cleanChance, 0.70);
+  assert.deepEqual(derby.DERBY_ACCIDENT_TYPES, ["jet", "legs", "chase", "explosion", "buck", "fight"]);
+  for (const k of derby.DERBY_ACCIDENT_TYPES) assert.ok(E.accidentWeights[k] > 0, k);
   assert.ok(E.jetWeight > byId("boba").weight);
   assert.ok(E.legsWeight > byId("midnight").weight);
   assert.ok(E.chaseRabbitWeight > byId("biscuit").weight);
   assert.ok(E.chaseDogWeight < byId("pepper").weight);
   const list = derby.derbyScenarios_(H);
-  assert.equal(list.length, 56); // 2^3 flags x (no explosion + 6 targets)
+  assert.equal(list.length, 12); // clean + 5 single accidents + 6 explosion targets
   const sum = list.reduce((s, x) => s + x.prob, 0);
   assert.ok(Math.abs(sum - 1) < 1e-9, "scenario sum " + sum);
-  // Sampling: high random -> nothing happens.
-  const quiet = derby.derbyScenario_(H, () => 0.99);
-  assert.equal(quiet.jet, false);
-  assert.equal(quiet.legs, false);
-  assert.equal(quiet.chase, false);
-  assert.equal(quiet.explodedNum, 0);
+  const clean = list.filter(s => s.type === "clean");
+  assert.equal(clean.length, 1);
+  assert.ok(Math.abs(clean[0].prob - 0.70) < 1e-9);
+  assert.deepEqual(clean[0].weights, H.map(h => h.weight));
+  assert.deepEqual(clean[0].dnf, []);
+  const accidents = list.filter(s => s.type !== "clean");
+  assert.ok(Math.abs(accidents.reduce((s, x) => s + x.prob, 0) - 0.30) < 1e-9);
+  assert.equal(list.filter(s => s.type === "explosion").length, 6);
+  // Sampling: roll values map to clean or one accident type.
+  const quiet = derby.derbyScenario_(H, () => 0.5);
+  assert.equal(quiet.type, "clean");
+  assert.deepEqual(quiet.dnf, []);
   assert.deepEqual(quiet.weights, H.map(h => h.weight));
-  // Sampling: low random -> everything fires; target #1 explodes.
-  const crazy = derby.derbyScenario_(H, () => 0);
-  assert.equal(crazy.jet, true);
-  assert.equal(crazy.legs, true);
-  assert.equal(crazy.chase, true);
-  assert.equal(crazy.explodedNum, 1);
-  assert.equal(crazy.weights[0], 0);
-  assert.equal(crazy.weights[H.findIndex(h => h.species === "tortoise")], E.jetWeight);
-  assert.equal(crazy.weights[H.findIndex(h => h.species === "snake")], E.legsWeight);
-  assert.equal(crazy.weights[H.findIndex(h => h.species === "rabbit")], E.chaseRabbitWeight);
-  assert.equal(crazy.weights[H.findIndex(h => h.species === "dog")], E.chaseDogWeight);
-  // Explosion target is uniform from the next random draw.
-  const vals = [0.99, 0.99, 0.99, 0.1, 0.4];
-  let k = 0;
-  const boom = derby.derbyScenario_(H, () => vals[k++]);
-  assert.equal(boom.explodedNum, 3); // floor(0.4 * 6) + 1
-  assert.equal(boom.weights[2], 0);
+  const jet = derby.derbyScenario_(H, () => 0.72);
+  assert.equal(jet.type, "jet");
+  assert.equal(jet.weights[H.findIndex(h => h.species === "tortoise")], E.jetWeight);
+  const legs = derby.derbyScenario_(H, () => 0.78);
+  assert.equal(legs.type, "legs");
+  assert.equal(legs.weights[H.findIndex(h => h.species === "snake")], E.legsWeight);
+  const chase = derby.derbyScenario_(H, () => 0.82);
+  assert.equal(chase.type, "chase");
+  assert.equal(chase.weights[H.findIndex(h => h.species === "rabbit")], E.chaseRabbitWeight);
+  assert.equal(chase.weights[H.findIndex(h => h.species === "dog")], E.chaseDogWeight);
+  const boom = derby.derbyScenario_(H, () => 0.86);
+  assert.equal(boom.type, "explosion");
+  assert.equal(boom.explodedNum, 6); // explosion target comes from the next random draw (floor(0.86 * 6) + 1)
+  assert.equal(boom.weights[5], 0);
+  const boomTarget = (() => { const vals = [0.86, 0.4]; let k = 0; return derby.derbyScenario_(H, () => vals[k++]); })();
+  assert.equal(boomTarget.explodedNum, 3); // floor(0.4 * 6) + 1
+  assert.equal(boomTarget.weights[2], 0);
+  // Horse throws the rider and is out of the finish order.
+  const buck = derby.derbyScenario_(H, () => 0.92);
+  assert.equal(buck.type, "buck");
+  assert.deepEqual(buck.dnf, [0]);
+  assert.equal(buck.weights[0], 0);
+  // Cat and dog stop to fight; both are out of the finish order.
+  const fight = derby.derbyScenario_(H, () => 0.98);
+  assert.equal(fight.type, "fight");
+  assert.deepEqual(fight.dnf.slice().sort(), [1, 3]);
+  assert.equal(fight.weights[1], 0);
+  assert.equal(fight.weights[3], 0);
 });
 
 check("fifteen event-weighted pair probabilities sum to 1 and pay ~94% RTP", () => {
@@ -104,12 +123,15 @@ check("fifteen event-weighted pair probabilities sum to 1 and pay ~94% RTP", () 
   }
   assert.equal(count, 15);
   assert.ok(Math.abs(sum - 1) < 1e-9, "pair probability sum " + sum);
-  assert.equal(derby.derbyPairPayout_(10, H, byId("mochi"), byId("pepper")), 56);
-  assert.equal(derby.derbyPairPayout_(25, H, byId("mochi"), byId("pepper")), 141);
-  assert.equal(derby.derbyPairPayout_(10, H, byId("midnight"), byId("boba")), 1073);
-  assert.equal(derby.derbyPairPayout_(100, H, byId("midnight"), byId("boba")), 10726);
+  assert.equal(derby.derbyPairPayout_(10, H, byId("mochi"), byId("pepper")), 52);
+  assert.equal(derby.derbyPairPayout_(25, H, byId("mochi"), byId("pepper")), 131);
+  assert.equal(derby.derbyPairPayout_(10, H, byId("midnight"), byId("boba")), 3267);
+  assert.equal(derby.derbyPairPayout_(100, H, byId("midnight"), byId("boba")), 32674);
   // The tortoise always loses without its jet accident.
-  const noJet = Object.assign({}, E, { jet: 0 });
+  const cleanOnly = Object.assign({}, E, { cleanChance: 1 });
+  assert.equal(derby.derbyPairProb_(H, H[0], byId("boba"), cleanOnly), 0);
+  assert.equal(derby.derbyPairProb_(H, byId("midnight"), byId("boba"), cleanOnly), 0);
+  const noJet = Object.assign({}, E, { accidentWeights: Object.assign({}, E.accidentWeights, { jet: 0 }) });
   assert.equal(derby.derbyPairProb_(H, H[0], byId("boba"), noJet), 0);
   assert.equal(derby.derbyPairProb_(H, byId("midnight"), byId("boba"), noJet), 0);
   assert.ok(derby.derbyPairProb_(H, H[0], byId("boba")) > 0);
@@ -142,22 +164,25 @@ check("finish order samples weighted without replacement; tortoise is always las
   }
 });
 
-check("simulated accidents + finishes match the event-weighted pair odds", () => {
+check("simulated 70% clean / 30% accident races match the event-weighted pair odds", () => {
   const rnd = prng(20261220);
   const counts = {};
   const N = 40000;
-  let tortoiseTop2WithoutJet = 0;
+  let cleanCount = 0, tortoiseTop2WithoutJet = 0;
   for (let k = 0; k < N; k++) {
     const sc = derby.derbyScenario_(H, rnd);
+    if (sc.type === "clean") cleanCount++;
     const order = derby.derbyFinishOrder_(H, rnd, sc.weights);
-    const exploded = sc.explodedNum ? H[sc.explodedNum - 1] : null;
-    const finishers = exploded ? order.filter(h => h !== exploded) : order;
-    assert.ok(finishers.length >= 5);
+    const dnf = new Set(sc.dnf || []);
+    const finishers = order.filter(h => !dnf.has(H.indexOf(h)));
+    assert.ok(finishers.length >= 4);
     const key = derby.derbyPairKey_(H, finishers[0], finishers[1]);
     counts[key] = (counts[key] || 0) + 1;
-    if (!sc.jet && (finishers[0].species === "tortoise" || finishers[1].species === "tortoise")) tortoiseTop2WithoutJet++;
+    if (sc.type !== "jet" && (finishers[0].species === "tortoise" || finishers[1].species === "tortoise")) tortoiseTop2WithoutJet++;
   }
   assert.equal(tortoiseTop2WithoutJet, 0);
+  const cleanShare = cleanCount / N;
+  assert.ok(Math.abs(cleanShare - 0.70) < 0.015, "clean share " + cleanShare.toFixed(4));
   for (let i = 0; i < H.length; i++) {
     for (let j = i + 1; j < H.length; j++) {
       const key = (i + 1) + "-" + (j + 1);

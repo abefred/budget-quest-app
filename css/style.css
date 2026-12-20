@@ -540,6 +540,22 @@ html.reorder-drag body { cursor: grabbing; }
 .derby-legs-back { transform-origin: 14px 15px; }
 .derby-legs-front { transform-origin: 24px 14px; }
 .derby-runner.legs-on .derby-snake-legs { display: block; }
+.derby-runner.buck-on .derby-jockey-g { display: none; }
+.derby-runner.fighting .derby-animal-svg { transform-origin: center bottom; }
+.derby-track.racing .derby-runner.fighting .derby-animal-svg { animation: derby-scrap 0.16s ease-in-out infinite alternate; }
+.derby-track.racing .derby-runner.fighting .derby-legs-back,
+.derby-track.racing .derby-runner.fighting .derby-legs-front { animation: none; }
+@keyframes derby-scrap { from { transform: translateY(0) rotate(-5deg); } to { transform: translateY(-3px) rotate(5deg); } }
+.derby-flyer {
+  display: none; position: absolute; left: 0; top: 0; width: 20px; height: 22px; margin: -11px 0 0 -10px;
+  z-index: 28; pointer-events: none; will-change: transform, opacity; filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.35));
+}
+.derby-flyer svg { display: block; width: 100%; height: 100%; }
+.derby-brawl {
+  display: none; position: absolute; left: 0; top: 0; width: 42px; height: 42px; margin: -21px 0 0 -21px;
+  z-index: 29; pointer-events: none; font-size: 26px; line-height: 42px; text-align: center; will-change: transform, opacity;
+  filter: drop-shadow(0 0 5px rgba(239, 68, 68, 0.65));
+}
 .derby-jet {
   display: none; position: absolute; left: -11px; top: 15px; width: 19px; height: 10px; pointer-events: none;
   border-radius: 50% 20% 20% 50%; transform-origin: right center;
@@ -630,7 +646,8 @@ html.reorder-drag body { cursor: grabbing; }
 @media (prefers-reduced-motion: reduce) {
   .derby-wallet.derby-pop { animation: none; }
   .derby-track.racing .derby-animal-svg, .derby-track.racing .derby-legs-back, .derby-track.racing .derby-legs-front,
-  .derby-track.racing .derby-runner[data-species="rabbit"] .derby-animal-svg, .derby-runner.jet-on .derby-jet { animation: none; }
+  .derby-track.racing .derby-runner[data-species="rabbit"] .derby-animal-svg, .derby-runner.jet-on .derby-jet,
+  .derby-track.racing .derby-runner.fighting .derby-animal-svg { animation: none; }
   .derby-win-confetti { display: none; }
   .derby-win-box, .derby-win-ico { animation: none; }
 }
