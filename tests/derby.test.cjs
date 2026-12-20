@@ -215,7 +215,7 @@ check("per-race form changes the odds board while keeping 70% clean and ~94% RTP
     }
   }
   // Settlement uses the race's form payout, not a later board.
-  const s = { coins: 500, races: 0, wins: 0, history: [] };
+  const s = { coins: 475, races: 0, wins: 0, history: [] }; // 25 stake already held
   const res = derby.derbySettle_(s, "1-2", 25, ["mochi", "pepper", "biscuit", "noodle", "midnight", "boba"], C, form);
   assert.equal(res.payout, derby.derbyPairPayout_(25, H, byId("mochi"), byId("pepper"), C.rtp, form));
   assert.notEqual(res.payout, derby.derbyPairPayout_(25, H, byId("mochi"), byId("pepper")));
@@ -296,27 +296,40 @@ check("free coin refill works every 10 minutes, accumulates offline and respects
   assert.equal(s.lastGrantAt, tFull);
 });
 
-check("settling pair win/loss (with or without an exploded runner) updates coins and history", () => {
+check("week key rolls over on Monday", () => {
+  const sun = new Date(2026, 11, 20, 12).getTime(); // Sunday 20 Dec 2026
+  const mon = new Date(2026, 11, 14, 9).getTime();  // Monday 14 Dec 2026
+  const nextMon = new Date(2026, 11, 21, 0, 5).getTime(); // Monday 21 Dec 2026
+  const key = derby.derbyWeekKey_(sun);
+  assert.match(key, /^\d{4}-\d{2}-\d{2}$/);
+  assert.equal(derby.derbyWeekKey_(mon), key);
+  assert.notEqual(derby.derbyWeekKey_(nextMon), key);
+});
+
+check("settling pair win/loss (stake held up front) updates coins and history", () => {
   const s = { coins: 500, races: 0, wins: 0, history: [] };
   const payout = derby.derbyPairPayout_(25, H, byId("mochi"), byId("pepper"));
-  // Finish order: Pepper then Mochi -> top two are 1-2 in either order.
+  // Finishing order: Pepper then Mochi -> top two are 1-2 in either order. Stake held at start.
+  s.coins -= 25;
+  assert.equal(s.coins, 475);
   const win = derby.derbySettle_(s, "1-2", 25, ["pepper", "mochi", "biscuit", "noodle", "midnight", "boba"], C);
   assert.equal(win.won, true);
   assert.equal(win.top2, "1-2");
   assert.equal(win.payout, payout);
   assert.equal(win.net, payout - 25);
-  assert.equal(s.coins, 500 + payout - 25);
+  assert.equal(s.coins, 475 + payout);
   assert.equal(s.races, 1);
   assert.equal(s.wins, 1);
   assert.deepEqual(s.history, ["1-2"]);
 
-  // Wrong pair loses the stake; an exploded runner is simply absent from orderIds.
+  // Wrong pair loses the held stake (no payout); an exploded runner is absent from orderIds.
+  s.coins -= 25;
   const lose = derby.derbySettle_(s, "1-3", 25, ["mochi", "pepper", "biscuit", "noodle", "boba"], C);
   assert.equal(lose.won, false);
   assert.equal(lose.top2, "1-2");
   assert.equal(lose.payout, 0);
   assert.equal(lose.net, -25);
-  assert.equal(s.coins, 500 + payout - 25 - 25);
+  assert.equal(s.coins, 500 - 25 + payout - 25);
   assert.equal(s.races, 2);
   assert.equal(s.wins, 1);
   assert.deepEqual(s.history, ["1-2", "1-2"]);
@@ -330,7 +343,7 @@ check("settling pair win/loss (with or without an exploded runner) updates coins
   assert.equal(s.history[4], "3-4");
 
   // Coins never go negative even if the state was somehow short.
-  const broke = { coins: 5, races: 0, wins: 0, history: [] };
+  const broke = { coins: 0, races: 0, wins: 0, history: [] }; // 100 stake already held
   derby.derbySettle_(broke, "5-6", 100, ["mochi", "pepper", "biscuit", "noodle", "midnight", "boba"], C);
   assert.equal(broke.coins, 0);
 });
