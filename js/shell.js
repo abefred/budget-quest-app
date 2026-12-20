@@ -456,9 +456,9 @@
       itemsEd.leaving = true;
     }
     const fromTab = tab;
-    // Search, Settings and Bills & items are overlays on top of a main tab; remember where the back arrow goes.
-    const overlay = name === "search" || name === "settings" || name === "items";
-    const wasOverlay = tab === "search" || tab === "settings" || tab === "items";
+    // Search, Settings, Bills & items and Paw Derby are overlays on top of a main tab; remember where the back arrow goes.
+    const overlay = name === "search" || name === "settings" || name === "items" || name === "derby";
+    const wasOverlay = tab === "search" || tab === "settings" || tab === "items" || tab === "derby";
     if (overlay && tab !== name && !wasOverlay) prevTab = tab;
     if (tab === "items" && name !== "items") itemsEd = null;
     tab = name;
@@ -491,12 +491,13 @@
     if (name === "game") renderGame();
     if (name === "settings") renderConnection();
     if (name === "items") renderItemsEditor();
+    if (name === "derby" && typeof derbyEnter_ === "function") derbyEnter_();
   }
 
-  // Overlay screens (Settings, Search, Bills & items) push in from the right and slide back out
+  // Overlay screens (Settings, Search, Bills & items, Paw Derby) push in from the right and slide back out
   // to the right when closing, while the screen underneath eases slightly left and dims. Only
   // transform/opacity animate; reduced-motion and plain tab-to-tab moves switch instantly.
-  const isOverlayTab_ = n => n === "search" || n === "settings" || n === "items";
+  const isOverlayTab_ = n => n === "search" || n === "settings" || n === "items" || n === "derby";
   let overlayNavAnimating = false;
   function navTab_(name, back) {
     if (name === tab) { showTab(name); return; }

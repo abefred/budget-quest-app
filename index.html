@@ -438,7 +438,7 @@
           <div class="badges" id="badges"></div>
         </div>
 
-        <div class="card derby-card" id="derbyCard">
+        <div class="card derby-entry" id="derbyEntry">
           <div class="card-title card-title-row">
             <span>🐾 Paw Derby</span>
             <span class="derby-wallet" id="derbyWallet" title="Paw Coins">🐾 500</span>
@@ -447,15 +447,7 @@
             <span id="derbyRefill">Free +100 every 10 min</span>
             <span id="derbyRecord"></span>
           </div>
-          <div class="derby-track" id="derbyTrack" aria-hidden="true"></div>
-          <div class="derby-horses" id="derbyHorses" role="group" aria-label="Pick a horse"></div>
-          <div class="derby-stakes-row">
-            <span class="derby-label">Bet</span>
-            <div class="derby-stakes" id="derbyStakes" role="group" aria-label="Bet amount"></div>
-          </div>
-          <button id="derbyRaceBtn" type="button" class="btn primary block">🏁 Start race</button>
-          <div class="derby-msg" id="derbyMsg" role="status" aria-live="polite"></div>
-          <div class="derby-note muted small">Just for fun — Paw Coins are separate from XP, streaks and your Sheet.</div>
+          <button id="derbyPlayBtn" type="button" class="btn primary block">🏇 Play Paw Derby</button>
         </div>
 
       </section>
@@ -572,6 +564,35 @@
             <button id="searchGoBtn" type="button" class="btn primary">Search</button>
           </div>
           <div id="searchResults"></div>
+        </div>
+      </section>
+
+      <!-- PAW DERBY -->
+      <section id="view-derby" class="view" hidden>
+        <div class="search-head derby-head">
+          <button id="derbyBackBtn" type="button" class="icon-btn plain" aria-label="Back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+          <h2 class="derby-title">🐾 Paw Derby</h2>
+          <span class="derby-wallet derby-wallet-page" id="derbyWalletPage" title="Paw Coins">🐾 500</span>
+        </div>
+        <div class="derby-meta derby-meta-page">
+          <span id="derbyRefillPage">Free +100 every 10 min</span>
+          <span id="derbyRecordPage"></span>
+        </div>
+        <div class="derby-track" id="derbyTrack" aria-hidden="true"></div>
+        <div class="card derby-game-card" id="derbyCard">
+          <div class="derby-board-head">
+            <span class="derby-board-title">New odds</span>
+            <span class="derby-history" id="derbyHistory">Last 5: —</span>
+          </div>
+          <div class="derby-board" id="derbyBoard" role="group" aria-label="Odds board — pick a pair"></div>
+          <div class="derby-board-foot muted small">Pick two numbers. If they finish 1st &amp; 2nd in either order, you win.</div>
+          <div class="derby-stakes-row">
+            <span class="derby-label">Bet</span>
+            <div class="derby-stakes" id="derbyStakes" role="group" aria-label="Bet amount"></div>
+          </div>
+          <button id="derbyRaceBtn" type="button" class="btn primary block">🏁 Start race</button>
+          <div class="derby-msg" id="derbyMsg" role="status" aria-live="polite"></div>
+          <div class="derby-note muted small">Just for fun — Paw Coins are separate from XP, streaks and your Sheet.</div>
         </div>
       </section>
       </div>

@@ -4,18 +4,32 @@ const assert = require("node:assert/strict");
 const derby = require("../js/derby.js");
 
 const C = derby.DERBY_CONFIG;
+const H = C.horses;
+const byId = id => H.find(h => h.id === id);
 let failed = 0;
 function check(label, fn) {
   try { fn(); console.log("  ✓ " + label); }
   catch (e) { failed++; console.error("  ✗ " + label + "\n    " + (e && e.message ? e.message : e)); }
 }
+function prng(seed) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6D2B79F5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
 
-check("config defaults match the prototype plan", () => {
+check("config defaults match the arcade plan", () => {
   assert.equal(C.welcomeCoins, 500);
   assert.equal(C.grantCoins, 100);
   assert.equal(C.grantIntervalMs, 10 * 60 * 1000);
   assert.equal(C.maxCoins, 2000);
   assert.deepEqual(C.stakes, [10, 25, 50, 100]);
+  assert.equal(C.raceDurationMs, 30000);
+  assert.equal(C.historySize, 5);
   assert.equal(C.horses.length, 5);
   assert.equal(C.horses.reduce((s, h) => s + h.weight, 0), 100);
   assert.ok(C.rtp >= 0.92 && C.rtp <= 0.95);
@@ -25,26 +39,68 @@ check("config defaults match the prototype plan", () => {
   }
 });
 
-check("each horse's payout gives ~94% expected return on its stake", () => {
-  for (const stake of C.stakes) {
-    for (const h of C.horses) {
-      const ratio = (h.weight / 100) * derby.derbyPayout_(stake, h) / stake;
-      assert.ok(ratio > 0.925 && ratio < 0.955, h.id + " stake " + stake + " RTP=" + ratio);
+check("ten pair probabilities sum to 1 and every pair pays ~94% RTP", () => {
+  let sum = 0;
+  for (let i = 0; i < H.length; i++) {
+    for (let j = i + 1; j < H.length; j++) {
+      const p = derby.derbyPairProb_(H, H[i], H[j]);
+      assert.ok(p > 0 && p < 1);
+      sum += p;
+      for (const stake of C.stakes) {
+        const payout = derby.derbyPairPayout_(stake, H, H[i], H[j]);
+        const ratio = (p * payout) / stake;
+        assert.ok(ratio > 0.925 && ratio < 0.955, H[i].id + "+" + H[j].id + " stake " + stake + " RTP=" + ratio);
+      }
     }
   }
-  assert.equal(derby.derbyPayout_(10, C.horses[0]), 29);
-  assert.equal(derby.derbyPayout_(100, C.horses[4]), 940);
+  assert.ok(Math.abs(sum - 1) < 1e-9, "pair probability sum " + sum);
+  assert.equal(derby.derbyPairPayout_(10, H, byId("mochi"), byId("pepper")), 44);
+  assert.equal(derby.derbyPairPayout_(25, H, byId("mochi"), byId("pepper")), 110);
+  assert.equal(derby.derbyPairPayout_(100, H, byId("noodle"), byId("midnight")), 2739);
 });
 
-check("weighted pick follows weights and rand bounds", () => {
-  const hs = C.horses;
-  assert.equal(derby.derbyWeightedPick_(hs, () => 0).id, hs[0].id);
-  assert.equal(derby.derbyWeightedPick_(hs, () => 0.3199).id, hs[0].id);
-  assert.equal(derby.derbyWeightedPick_(hs, () => 0.32).id, hs[1].id);
-  assert.equal(derby.derbyWeightedPick_(hs, () => 0.56).id, hs[2].id);
-  assert.equal(derby.derbyWeightedPick_(hs, () => 0.75).id, hs[3].id);
-  assert.equal(derby.derbyWeightedPick_(hs, () => 0.90).id, hs[4].id);
-  assert.equal(derby.derbyWeightedPick_(hs, () => 0.9999).id, hs[4].id);
+check("pair keys sort by horse number and resolve back to horses", () => {
+  assert.equal(derby.derbyPairKey_(H, byId("pepper"), byId("mochi")), "1-2");
+  assert.equal(derby.derbyPairKey_(H, byId("midnight"), byId("biscuit")), "3-5");
+  const p = derby.derbyPairByKey_(H, "3-1");
+  assert.equal(p.key, "1-3");
+  assert.equal(p.a.id, "mochi");
+  assert.equal(p.b.id, "biscuit");
+  assert.equal(derby.derbyPairByKey_(H, "1-1"), null);
+  assert.equal(derby.derbyPairByKey_(H, "1-6"), null);
+  assert.equal(derby.derbyPairByKey_(H, ""), null);
+});
+
+check("finish order samples weighted without replacement", () => {
+  const first = derby.derbyFinishOrder_(H, () => 0).map(h => h.id);
+  assert.deepEqual(first, ["mochi", "pepper", "biscuit", "noodle", "midnight"]);
+  const last = derby.derbyFinishOrder_(H, () => 0.9999).map(h => h.id);
+  assert.deepEqual(last, ["midnight", "noodle", "biscuit", "pepper", "mochi"]);
+  const rnd = prng(12345);
+  for (let k = 0; k < 200; k++) {
+    const ord = derby.derbyFinishOrder_(H, rnd);
+    assert.equal(ord.length, H.length);
+    assert.equal(new Set(ord.map(h => h.id)).size, H.length);
+  }
+});
+
+check("simulated top-two pairs match the odds probabilities", () => {
+  const rnd = prng(20261220);
+  const counts = {};
+  const N = 40000;
+  for (let k = 0; k < N; k++) {
+    const ord = derby.derbyFinishOrder_(H, rnd);
+    const key = derby.derbyPairKey_(H, ord[0], ord[1]);
+    counts[key] = (counts[key] || 0) + 1;
+  }
+  for (let i = 0; i < H.length; i++) {
+    for (let j = i + 1; j < H.length; j++) {
+      const key = (i + 1) + "-" + (j + 1);
+      const freq = (counts[key] || 0) / N;
+      const p = derby.derbyPairProb_(H, H[i], H[j]);
+      assert.ok(Math.abs(freq - p) < 0.01, key + " simulated=" + freq.toFixed(4) + " expected=" + p.toFixed(4));
+    }
+  }
 });
 
 check("free coin refill works every 10 minutes, accumulates offline and respects cap", () => {
@@ -66,20 +122,42 @@ check("free coin refill works every 10 minutes, accumulates offline and respects
   assert.equal(s.lastGrantAt, tFull);
 });
 
-check("settling win/loss adjusts coins and records only, never negative", () => {
-  const s = { coins: 500, races: 0, wins: 0 };
-  const win = derby.derbySettle_(s, "mochi", 10, "mochi");
-  assert.deepEqual(win, { won: true, payout: 29, net: 19 });
-  assert.equal(s.coins, 519);
+check("settling pair win/loss adjusts coins, record and last-5 history", () => {
+  const s = { coins: 500, races: 0, wins: 0, history: [] };
+  const payout = derby.derbyPairPayout_(25, H, byId("mochi"), byId("pepper"));
+  // Finish order: Pepper then Mochi -> top two are 1-2 in either order.
+  const win = derby.derbySettle_(s, "1-2", 25, ["pepper", "mochi", "biscuit", "noodle", "midnight"], C);
+  assert.equal(win.won, true);
+  assert.equal(win.top2, "1-2");
+  assert.equal(win.payout, payout);
+  assert.equal(win.net, payout - 25);
+  assert.equal(s.coins, 500 + payout - 25);
   assert.equal(s.races, 1);
   assert.equal(s.wins, 1);
-  const lose = derby.derbySettle_(s, "pepper", 25, "mochi");
-  assert.deepEqual(lose, { won: false, payout: 0, net: -25 });
-  assert.equal(s.coins, 494);
+  assert.deepEqual(s.history, ["1-2"]);
+
+  // Wrong pair loses the stake.
+  const lose = derby.derbySettle_(s, "1-3", 25, ["mochi", "pepper", "biscuit", "noodle", "midnight"], C);
+  assert.equal(lose.won, false);
+  assert.equal(lose.top2, "1-2");
+  assert.equal(lose.payout, 0);
+  assert.equal(lose.net, -25);
+  assert.equal(s.coins, 500 + payout - 25 - 25);
   assert.equal(s.races, 2);
   assert.equal(s.wins, 1);
-  const broke = { coins: 5, races: 0, wins: 0 };
-  derby.derbySettle_(broke, "pepper", 100, "mochi");
+  assert.deepEqual(s.history, ["1-2", "1-2"]);
+
+  // History keeps only the latest five results (newest first).
+  for (let k = 0; k < 5; k++) {
+    derby.derbySettle_(s, "1-2", 10, ["biscuit", "noodle", "mochi", "pepper", "midnight"], C);
+  }
+  assert.equal(s.history.length, 5);
+  assert.equal(s.history[0], "3-4");
+  assert.equal(s.history[4], "3-4");
+
+  // Coins never go negative even if the state was somehow short.
+  const broke = { coins: 5, races: 0, wins: 0, history: [] };
+  derby.derbySettle_(broke, "3-5", 100, ["mochi", "pepper", "biscuit", "noodle", "midnight"], C);
   assert.equal(broke.coins, 0);
 });
 

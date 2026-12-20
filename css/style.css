@@ -478,25 +478,83 @@ html.reorder-drag body { cursor: grabbing; }
 .b-desc { font-size: 11px; color: var(--muted); margin-top: 2px; }
 
 /* ---------- Paw Derby mini-game ---------- */
-.derby-card { overflow: hidden; }
 .derby-wallet { display: inline-flex; align-items: center; gap: 4px; padding: 4px 10px; border-radius: 999px; background: var(--soft); color: var(--soft-text); font-size: 12.5px; font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .derby-meta { display: flex; justify-content: space-between; gap: 6px 10px; flex-wrap: wrap; margin: -2px 0 10px; font-size: 11.5px; color: var(--muted); font-weight: 600; }
-.derby-track { position: relative; margin: 0 0 10px; padding: 5px 8px; border: 1px solid var(--border); border-radius: 12px; background: var(--field); overflow: hidden; }
-.derby-track::after { content: ""; position: absolute; top: 8px; bottom: 8px; right: 12px; width: 6px; border-radius: 2px; background: repeating-linear-gradient(180deg, var(--muted) 0 4px, transparent 4px 8px); opacity: 0.45; pointer-events: none; }
-.derby-lane { position: relative; height: 30px; border-bottom: 1px dashed var(--border); overflow: hidden; }
-.derby-lane:last-child { border-bottom: none; }
-.derby-runner { position: absolute; top: 50%; left: 4px; transform: translate(0, -50%); display: inline-flex; align-items: center; gap: 3px; padding: 1px 5px 1px 2px; border-radius: 999px; background: var(--field); border: 1.5px solid var(--c, var(--accent)); box-shadow: 0 1px 4px rgba(0, 0, 0, 0.15); line-height: 1; will-change: transform; }
-.derby-runner .derby-num { width: 16px; height: 16px; border-radius: 50%; background: var(--c, var(--accent)); color: #fff; font-size: 9.5px; font-weight: 800; display: inline-flex; align-items: center; justify-content: center; }
-.derby-runner .derby-emoji { font-size: 14px; line-height: 1; }
-.derby-horses { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 5px; margin-bottom: 10px; }
-.derby-pick { display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 7px 2px 5px; border: 1px solid var(--border); border-radius: 10px; background: var(--field); color: var(--text); font: inherit; cursor: pointer; min-width: 0; transition: transform 0.12s ease, border-color 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease; }
-.derby-pick:active { transform: scale(0.96); }
-.derby-pick-ico { font-size: 17px; line-height: 1.05; }
-.derby-pick-name { font-size: 10.5px; font-weight: 700; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.derby-pick-odds { font-size: 10px; font-weight: 700; color: var(--muted); font-variant-numeric: tabular-nums; }
-.derby-pick.on { border-color: var(--c, var(--accent)); background: var(--soft); box-shadow: inset 0 0 0 1.5px var(--c, var(--accent)); }
-.derby-pick.on .derby-pick-odds { color: var(--text); }
-.derby-pick:disabled { opacity: 0.65; cursor: default; }
+.derby-entry .btn { margin-top: 2px; }
+
+/* Derby page */
+#view-derby { padding-bottom: 24px; }
+.derby-head { margin-bottom: 6px; }
+.derby-title { flex: 1; min-width: 0; }
+.derby-wallet-page { font-size: 13px; padding: 5px 11px; flex: none; }
+.derby-meta-page { margin: 0 0 10px; }
+.derby-game-card { overflow: hidden; }
+
+/* Side-scrolling race scene */
+.derby-track {
+  position: relative; height: 164px; margin: 0 0 12px; border: 1px solid var(--border); border-radius: 12px;
+  overflow: hidden; isolation: isolate;
+  background: linear-gradient(180deg, #35b660 0, #2da355 28px, #c99a5b 28px, #c99a5b 136px, #2da355 136px, #23924a 100%);
+}
+.derby-layer { position: absolute; left: 0; right: 0; pointer-events: none; will-change: background-position; }
+.derby-far {
+  top: 0; height: 30px; background-repeat: repeat-x; background-size: 150px 30px; background-position: 0 100%;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='150' height='30' viewBox='0 0 150 30'%3E%3Crect x='20' y='17' width='4' height='13' rx='1' fill='%238a5a2b'/%3E%3Ccircle cx='22' cy='14' r='8' fill='%231b7f42'/%3E%3Ccircle cx='16' cy='17' r='5' fill='%2327a65a'/%3E%3Ccircle cx='28' cy='17' r='5' fill='%2316733a'/%3E%3Ccircle cx='22' cy='10' r='4' fill='%2334c56c'/%3E%3Cellipse cx='65' cy='27' rx='11' ry='5' fill='%231b7f42'/%3E%3Cellipse cx='61' cy='25' rx='5' ry='3' fill='%232fb865'/%3E%3Ccircle cx='70' cy='25' r='1.5' fill='%23f87171'/%3E%3Crect x='106' y='19' width='4' height='11' rx='1' fill='%238a5a2b'/%3E%3Ccircle cx='108' cy='17' r='6.5' fill='%231b7f42'/%3E%3Ccircle cx='104' cy='20' r='4' fill='%2327a65a'/%3E%3Ccircle cx='113' cy='20' r='4' fill='%2316733a'/%3E%3Ccircle cx='108' cy='14' r='3' fill='%2334c56c'/%3E%3Cellipse cx='136' cy='28' rx='7' ry='3' fill='%2316733a'/%3E%3C/svg%3E");
+}
+.derby-dirt {
+  top: 34px; height: 102px; opacity: 0.6; background-repeat: repeat-x; background-size: 180px 100%;
+  background-image: repeating-linear-gradient(90deg, transparent 0 52px, rgba(92, 62, 28, 0.24) 52px 57px, transparent 57px 110px, rgba(255, 255, 255, 0.13) 110px 113px, transparent 113px 180px);
+}
+.derby-rail { height: 8px; background-repeat: repeat-x; background-size: 86px 100%; background-image: repeating-linear-gradient(90deg, #f8fafc 0 4px, transparent 4px 86px); }
+.derby-rail::before { content: ""; position: absolute; left: 0; right: 0; top: 2px; height: 3px; background: #f8fafc; box-shadow: 0 2px 0 #b8c2cc, 0 3px 2px rgba(0, 0, 0, 0.18); }
+.derby-rail-top { top: 26px; }
+.derby-rail-bot { top: 134px; }
+.derby-near {
+  top: 140px; height: 24px; background-repeat: repeat-x; background-size: 130px 22px; background-position: 0 100%;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='130' height='22' viewBox='0 0 130 22'%3E%3Cellipse cx='24' cy='18' rx='13' ry='7' fill='%2316733c'/%3E%3Cellipse cx='19' cy='15' rx='6' ry='4' fill='%232fb865'/%3E%3Ccircle cx='29' cy='13' r='2' fill='%23f87171'/%3E%3Ccircle cx='34' cy='16' r='1.6' fill='%23fde047'/%3E%3Cellipse cx='58' cy='20' rx='8' ry='3.5' fill='%231b7f42'/%3E%3Ccircle cx='58' cy='17' r='1.8' fill='%23f8fafc'/%3E%3Cellipse cx='95' cy='19' rx='10' ry='5' fill='%231b7f42'/%3E%3Cellipse cx='91' cy='16' rx='5' ry='3' fill='%232aa35b'/%3E%3Ccircle cx='101' cy='17' r='1.8' fill='%23f472b6'/%3E%3C/svg%3E");
+}
+.derby-runner { position: absolute; left: 0; top: 39px; width: 40px; height: 24px; z-index: 10; pointer-events: none; will-change: transform; }
+.derby-horse-svg { position: absolute; inset: 0; width: 40px; height: 24px; overflow: visible; filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.3)); transform-origin: center bottom; animation-delay: var(--d, 0s); }
+.derby-horse-svg .derby-legs path { fill: none; stroke: var(--c, #64748b); stroke-width: 2.4; stroke-linecap: round; }
+.derby-horse-svg .derby-body, .derby-horse-svg .derby-neck, .derby-horse-svg .derby-ear { fill: var(--c, #64748b); }
+.derby-horse-svg .derby-tail path { fill: var(--c, #64748b); opacity: 0.85; }
+.derby-horse-svg .derby-eye { fill: #111827; }
+.derby-horse-svg .derby-jockey-head { fill: #f6d7b0; stroke: #5b4636; stroke-width: 0.4; }
+.derby-horse-svg .derby-jockey-cap { fill: #1e293b; }
+.derby-horse-svg .derby-jockey { fill: #f8fafc; stroke: #334155; stroke-width: 0.5; }
+.derby-legs-back, .derby-legs-front { transform-box: view-box; }
+.derby-legs-back { transform-origin: 14px 15px; }
+.derby-legs-front { transform-origin: 24px 14px; }
+.derby-num { position: absolute; left: 8px; top: 6px; min-width: 13px; height: 13px; padding: 0 2px; border-radius: 3px; background: #fff7e6; color: #111827; font-size: 9px; font-weight: 900; line-height: 13px; text-align: center; font-variant-numeric: tabular-nums; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.45), 0 1px 1px rgba(0, 0, 0, 0.25); }
+.derby-track.racing .derby-horse-svg { animation: derby-bob 0.3s ease-in-out infinite alternate; }
+.derby-track.racing .derby-legs-back { animation: derby-legs-a 0.24s ease-in-out infinite alternate; }
+.derby-track.racing .derby-legs-front { animation: derby-legs-b 0.24s ease-in-out infinite alternate; }
+@keyframes derby-bob { from { transform: translateY(0) rotate(-1.5deg); } to { transform: translateY(-2px) rotate(1.5deg); } }
+@keyframes derby-legs-a { from { transform: rotate(-15deg); } to { transform: rotate(15deg); } }
+@keyframes derby-legs-b { from { transform: rotate(15deg); } to { transform: rotate(-15deg); } }
+.derby-gate { position: absolute; top: 0; left: 0; width: 44px; height: 0; z-index: 6; pointer-events: none; will-change: transform; }
+.derby-stall { position: absolute; left: 0; width: 5px; height: 24px; border-radius: 2px; background: linear-gradient(180deg, #fde047 0 5px, transparent 5px), repeating-linear-gradient(180deg, #f8fafc 0 5px, #cbd5e1 5px 7px); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.3); }
+.derby-post { position: absolute; top: 6px; left: 0; width: 7px; height: 148px; z-index: 20; pointer-events: none; will-change: transform; border-radius: 2px; background: repeating-linear-gradient(180deg, #e11d48 0 10px, #facc15 10px 20px); box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.3), 0 2px 5px rgba(0, 0, 0, 0.3); }
+.derby-post::before { content: ""; position: absolute; left: 7px; top: 0; width: 24px; height: 16px; border-radius: 2px; background: repeating-conic-gradient(#111827 0 25%, #f8fafc 0 50%) 0 0 / 8px 8px; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35); }
+.derby-order { position: absolute; top: 8px; left: 50%; transform: translateX(-50%); z-index: 25; display: flex; align-items: center; gap: 4px; padding: 4px 8px; border-radius: 999px; background: rgba(10, 15, 26, 0.78); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3); pointer-events: none; white-space: nowrap; }
+.derby-order:empty { display: none; }
+.derby-ord { width: 20px; height: 20px; border-radius: 6px; display: inline-flex; align-items: center; justify-content: center; background: var(--c, #64748b); color: #fff; font-size: 11px; font-weight: 900; text-shadow: 0 1px 1px rgba(0, 0, 0, 0.45); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.25); }
+.derby-ord.first { box-shadow: 0 0 0 2px #fde047, inset 0 0 0 1px rgba(255, 255, 255, 0.35); }
+
+/* Odds board */
+.derby-board-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin: 0 0 6px; }
+.derby-board-title { font-size: 11px; font-weight: 800; letter-spacing: 0.09em; text-transform: uppercase; color: var(--muted); }
+.derby-history { font-size: 11px; font-weight: 700; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.derby-board { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; margin-bottom: 6px; }
+.derby-corner, .derby-blank { height: 30px; }
+.derby-blank { visibility: hidden; }
+.derby-hdr { display: flex; align-items: center; justify-content: center; height: 30px; border-radius: 7px; background: var(--c, var(--accent)); color: #fff; font-size: 13px; font-weight: 900; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.4); font-variant-numeric: tabular-nums; transition: transform 0.12s ease, box-shadow 0.15s ease; }
+.derby-hdr.on { transform: translateY(-1px); box-shadow: 0 0 0 2px var(--field), 0 0 0 4px var(--c, var(--accent)); }
+.derby-cell { height: 30px; border: 1px solid var(--border); border-radius: 7px; background: var(--field); color: var(--text); font: inherit; font-size: 11.5px; font-weight: 800; font-variant-numeric: tabular-nums; cursor: pointer; padding: 0 2px; white-space: nowrap; transition: transform 0.1s ease, border-color 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease; }
+.derby-cell:active { transform: scale(0.95); }
+.derby-cell.on { background: var(--sel-soft); border-color: var(--sel); color: var(--sel-text); box-shadow: inset 0 0 0 1px var(--sel); font-weight: 900; }
+.derby-cell:disabled { opacity: 0.55; cursor: default; }
+.derby-board-foot { margin: 0 0 10px; font-size: 11px; line-height: 1.35; }
 .derby-stakes-row { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
 .derby-label { font-size: 11.5px; font-weight: 700; color: var(--muted); flex: none; }
 .derby-stakes { display: flex; gap: 6px; flex: 1; min-width: 0; }
@@ -510,7 +568,10 @@ html.reorder-drag body { cursor: grabbing; }
 .derby-note { margin-top: 6px; text-align: center; font-size: 11px; }
 .derby-wallet.derby-pop { animation: derby-pop 0.46s ease; }
 @keyframes derby-pop { 0% { transform: scale(1); } 40% { transform: scale(1.16); } 100% { transform: scale(1); } }
-@media (prefers-reduced-motion: reduce) { .derby-wallet.derby-pop { animation: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .derby-wallet.derby-pop { animation: none; }
+  .derby-track.racing .derby-horse-svg, .derby-track.racing .derby-legs-back, .derby-track.racing .derby-legs-front { animation: none; }
+}
 .conn-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
 .conn-actions .btn { padding: 10px 14px; font-size: 14px; }
 .conn-actions #migrateBtn { flex-basis: 100%; }
