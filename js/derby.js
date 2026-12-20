@@ -17,8 +17,6 @@
     // Per-race form: each runner's base speed weight is multiplied by 1 ± formSwing, so the
     // odds board genuinely changes every race.
     formSwing: 0.18,
-    // How long a finished race's result stays on screen before the race resets with fresh odds.
-    resultHoldMs: 3000,
     // Pacing windows as a fraction of the race: calm opening, hazard window (with a telegraph
     // before any accident), wind-down, then a clean final sprint.
     phases: { quietUntil: 0.28, hazardUntil: 0.72, sprintStart: 0.85, telegraphMs: 600 },
@@ -293,8 +291,6 @@
   let derbyInited = false;
   let derbyTimer = 0;
   let derbyWinTimer = 0;
-  let derbyResetTimer = 0;
-  let derbyResetAt = 0;
 
   function derbyLoad_() {
     const raw = load(DERBY_KEY, null);
@@ -653,13 +649,9 @@
       el.style.transform = "translate(" + x.toFixed(1) + "px," + yOff.toFixed(1) + "px)";
     });
   }
-  function derbyClearReset_() {
-    if (derbyResetTimer) { clearTimeout(derbyResetTimer); derbyResetTimer = 0; }
-    derbyResetAt = 0;
-  }
   // Reset to a fresh race: clear the result, put everyone back at the gate and roll new odds.
+  // Triggered manually (the "New odds" button after a result, or dismissing the win screen).
   function derbyNewRound_() {
-    derbyClearReset_();
     if (derbyRacing) return;
     if (derbyWinTimer) { clearTimeout(derbyWinTimer); derbyWinTimer = 0; }
     const box = $("derbyWin");
@@ -670,19 +662,6 @@
     derbyBuildBoard_();
     derbyResetScene_();
     derbyUpdateUI_();
-  }
-  function derbyScheduleReset_(delay) {
-    derbyClearReset_();
-    if (derbyRacing) return;
-    const view = $("view-derby");
-    if (view && view.hidden) return;
-    const wait = Math.max(400, typeof delay === "number" ? delay : (DERBY_CONFIG.resultHoldMs || 3000));
-    derbyResetAt = Date.now() + wait;
-    derbyResetTimer = setTimeout(() => {
-      derbyResetTimer = 0;
-      derbyResetAt = 0;
-      if (!derbyRacing) derbyNewRound_();
-    }, wait);
   }
   function derbyHideWin_() {
     if (derbyWinTimer) { clearTimeout(derbyWinTimer); derbyWinTimer = 0; }
@@ -839,10 +818,11 @@
 
     const card = $("derbyCard");
     if (card) card.addEventListener("click", e => {
-      if (derbyRacing || derbyResult) return;
+      if (derbyRacing) return;
       const t = e.target;
       const pickBtn = t && t.closest ? t.closest("[data-pick]") : null;
       if (pickBtn) {
+        if (derbyResult) return;
         derbyPick = derbyPick === pickBtn.dataset.pick ? "" : pickBtn.dataset.pick;
         derbyClearResult_();
         derbyUpdateUI_();
@@ -850,17 +830,21 @@
       }
       const stakeBtn = t && t.closest ? t.closest("[data-stake]") : null;
       if (stakeBtn && !stakeBtn.disabled) {
+        if (derbyResult) return;
         derbyStake = Number(stakeBtn.dataset.stake) || cfg.stakes[0];
         derbyClearResult_();
         derbyUpdateUI_();
         return;
       }
-      if (t && t.closest && t.closest("#derbyRaceBtn")) derbyStartRace_();
+      if (t && t.closest && t.closest("#derbyRaceBtn")) {
+        if (derbyResult) derbyNewRound_();
+        else derbyStartRace_();
+      }
     });
     const playBtn = $("derbyPlayBtn");
     if (playBtn) playBtn.addEventListener("click", () => { if (typeof navTab_ === "function") navTab_("derby"); });
     const backBtn = $("derbyBackBtn");
-    if (backBtn) backBtn.addEventListener("click", () => { derbyClearReset_(); derbyHideWin_(); if (typeof navBack_ === "function") navBack_("game"); });
+    if (backBtn) backBtn.addEventListener("click", () => { derbyHideWin_(); if (typeof navBack_ === "function") navBack_("game"); });
     const collectBtn = $("derbyWinCollect");
     if (collectBtn) collectBtn.addEventListener("click", derbyWinDismiss_);
     const winBox = $("derbyWin");
@@ -883,10 +867,8 @@
     derbyResetScene_();
   }
 
-  // Called when leaving the Paw Derby page (nav away): close any win screen and pause the
-  // reset countdown; it resumes once when the player comes back.
+  // Called when leaving the Paw Derby page (nav away): close any win screen.
   function derbyLeave_() {
-    derbyClearReset_();
     derbyHideWin_();
   }
 
@@ -903,11 +885,8 @@
       derbyRenderOrder_();
       if (derbyResult.won && !derbyResult.celebrated) {
         derbyScheduleWin_(derbyResult, 0);
-      } else if (!derbyResult.won) {
-        derbyScheduleReset_();
-        derbyUpdateUI_();
       } else {
-        derbyNewRound_();
+        derbyUpdateUI_();
       }
     } else {
       derbyResetScene_();
@@ -984,15 +963,15 @@
 
     const btn = $("derbyRaceBtn");
     if (btn) {
-      const canRace = !derbyRacing && !derbyResult && !!pickPair && derbyStake > 0 && derbyStake <= derbyState.coins;
-      btn.disabled = !canRace;
-      if (derbyRacing) {
-        btn.textContent = "🏇 Racing…";
-      } else if (derbyResult) {
-        const left = derbyResetAt ? Math.max(0, Math.ceil((derbyResetAt - Date.now()) / 1000)) : 0;
-        btn.textContent = left ? "🔄 New odds in " + left + "s…" : "🔄 Loading new odds…";
+      if (derbyResult) {
+        btn.disabled = false;
+        btn.textContent = "🔄 New odds";
+        btn.setAttribute("aria-label", "Reset the race with new odds");
       } else {
-        btn.textContent = "🏁 Start race";
+        const canRace = !derbyRacing && !!pickPair && derbyStake > 0 && derbyStake <= derbyState.coins;
+        btn.disabled = !canRace;
+        btn.textContent = derbyRacing ? "🏇 Racing…" : "🏁 Start race";
+        btn.removeAttribute("aria-label");
       }
     }
 
@@ -1029,7 +1008,6 @@
     if (!pickPair) { derbyUpdateUI_(); return; }
     if (!stake || stake > derbyState.coins) { derbyUpdateUI_(); return; }
 
-    derbyClearReset_();
     derbyHideWin_();
     derbyResult = null;
     derbyRacing = true;
@@ -1166,7 +1144,6 @@
           derbyScheduleWin_(derbyResult, fast ? 0 : 650);
         }
       } else {
-        if (visible) derbyScheduleReset_();
         derbyUpdateUI_();
       }
     };

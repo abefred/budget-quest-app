@@ -32,7 +32,6 @@ check("config defaults match the mixed-species accident plan", () => {
   assert.deepEqual(C.stakes, [10, 25, 50, 100]);
   assert.equal(C.raceDurationMs, 20000);
   assert.equal(C.historySize, 5);
-  assert.ok(C.resultHoldMs > 0 && C.resultHoldMs <= 10000);
   assert.equal(C.horses.length, 6);
   assert.equal(C.horses.reduce((s, h) => s + h.weight, 0), 100);
   assert.ok(C.rtp >= 0.92 && C.rtp <= 0.95);
