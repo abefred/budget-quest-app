@@ -434,7 +434,7 @@
         </div>
       </div>
       <div class="kind-seg" role="group" aria-label="Entry type"><button type="button" data-kind="expense" class="on" aria-pressed="true"><span class="ki" aria-hidden="true">💸</span>Expense</button><button type="button" data-kind="income" aria-pressed="false"><span class="ki" aria-hidden="true">💵</span>Income</button></div>
-      <div class="amt-box"><span class="amt-rm">RM</span><input type="text" inputmode="decimal" enterkeyhint="done" autocomplete="off" placeholder="0.00" class="f-amt" aria-label="Amount (RM)"><button type="button" class="amt-calc" data-calc-open="1" aria-label="Open calculator" title="Calculator"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><rect x="4" y="2.5" width="16" height="19" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/><rect x="7.5" y="5.5" width="9" height="3.5" rx="1" fill="currentColor"/><circle cx="8.6" cy="13" r="1.15" fill="currentColor"/><circle cx="12" cy="13" r="1.15" fill="currentColor"/><circle cx="15.4" cy="13" r="1.15" fill="currentColor"/><circle cx="8.6" cy="17" r="1.15" fill="currentColor"/><circle cx="12" cy="17" r="1.15" fill="currentColor"/><circle cx="15.4" cy="17" r="1.15" fill="currentColor"/></svg></button></div>
+      <div class="amt-box"><span class="amt-rm">RM</span><span class="paw-steps" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span><input type="text" inputmode="decimal" enterkeyhint="done" autocomplete="off" placeholder="0.00" class="f-amt" aria-label="Amount (RM)"><button type="button" class="amt-calc" data-calc-open="1" aria-label="Open calculator" title="Calculator"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><rect x="4" y="2.5" width="16" height="19" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/><rect x="7.5" y="5.5" width="9" height="3.5" rx="1" fill="currentColor"/><circle cx="8.6" cy="13" r="1.15" fill="currentColor"/><circle cx="12" cy="13" r="1.15" fill="currentColor"/><circle cx="15.4" cy="13" r="1.15" fill="currentColor"/><circle cx="8.6" cy="17" r="1.15" fill="currentColor"/><circle cx="12" cy="17" r="1.15" fill="currentColor"/><circle cx="15.4" cy="17" r="1.15" fill="currentColor"/></svg></button></div>
       <div class="cat-grid"></div>
       <input type="hidden" class="f-cat" value="">
       <div class="items-field" hidden>
@@ -444,6 +444,7 @@
       <button type="button" class="note-toggle">＋ Add note (optional)</button>
       <div class="desc-field" hidden>
         <input type="text" placeholder="e.g. Nasi lemak &amp; kopi, DC fast charge" class="f-desc">
+        <span class="paw-steps" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
         <button type="button" class="desc-clear" aria-label="Clear description" title="Clear description" hidden>×</button>
       </div>
       <div class="pay-field">

@@ -400,8 +400,6 @@
   box-shadow: inset 0 0 14px rgba(236, 72, 153, 0.08), 0 0 14px rgba(236, 72, 153, 0.16);
 }
 :root[data-theme="neon"] .amt-box:focus-within { border-color: var(--n-pink); box-shadow: 0 0 0 2px rgba(236, 72, 153, 0.22), 0 0 18px var(--n-glow-pink); }
-:root[data-theme="neon"] .amt-box::before, :root[data-theme="neon"] .desc-field::before { background-color: var(--n-cyan); }
-:root[data-theme="neon"] .amt-box::after, :root[data-theme="neon"] .desc-field::after { background-color: var(--n-pink); }
 :root[data-theme="neon"] .amt-rm { color: var(--muted); }
 :root[data-theme="neon"] .amt-calc {
   background: linear-gradient(150deg, rgba(236, 72, 153, 0.22), rgba(124, 92, 255, 0.2));
