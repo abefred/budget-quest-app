@@ -13,7 +13,7 @@ There are two storage modes behind the same screens:
 | Server | None. The browser talks straight to Google Sheets/Drive with your own sign-in | Your Apps Script deployment (runs as you) |
 | Data | A spreadsheet called **Budget Quest** that the app creates in your Drive, plus optional receipt photos in a **Budget Quest Receipts** folder | Your existing spreadsheet |
 | Scope | `drive.file` only — the app can only see files it created (the spreadsheet and its receipts) | N/A |
-| Token | 1-hour access token, kept in memory + `sessionStorage` (per tab, cleared on close/sign-out), never logged | Secret key stored in `localStorage` |
+| Token | 1-hour access token, kept in memory + `localStorage` until expiry (cleared on expiry/401/sign-out), never logged | Secret key stored in `localStorage` |
 
 Nothing else changes: same Sheet layout, same game, same dashboard, same offline queue.
 
@@ -120,11 +120,15 @@ same Settings data.
 ### How sign-in and tokens work
 - Google Identity Services token model (`google.accounts.oauth2.initTokenClient`), scope
   `drive.file` only — **not** `spreadsheets` or `drive`.
-- Access tokens last about **1 hour**. The token lives in memory and in `sessionStorage` for the current
-  tab only (never in `localStorage`, never logged), so a reload or pull-to-refresh keeps you signed in and
-  the tab closing or signing out clears it. When it expires a banner appears — *Google sign-in expired* with
-  a **Sign in again** button, which opens the Google popup from a tap. The app never opens the sign-in popup
-  automatically (browsers block popups without a user gesture and show a "Pop-up blocked" bar).
+- Access tokens last about **1 hour**. The token lives in memory and in `localStorage` until expiry (never
+  logged) and is cleared when it expires, on a 401 or on sign-out, so a reload, pull-to-refresh, or closing
+  and reopening the app keeps you signed in while the token is valid. When it has expired or is missing, a
+  banner appears — *Google sign-in expired* with a **Sign in again** button. The first tap or key press
+  anywhere after launch tries a quiet `prompt: "none"` refresh inside that gesture (reusing Google's active
+  session without an account chooser when possible); tapping the banner opens the interactive popup with an
+  empty prompt so a single signed-in account can re-authorise without the chooser. The app never requests a
+  token automatically on page load or background sync (browsers block popups without a user gesture and show
+  a "Pop-up blocked" bar).
 - Entries saved while offline, or while the token is expired, stay in the offline queue (`bq.queue`) and are
   flushed as soon as a valid token is available. They are only removed from the queue after the API confirms
   them.
@@ -215,9 +219,11 @@ rows that were already copied are not duplicated.
 
 ## 6. Known limits
 - **Hourly re-auth.** The token model has no refresh token. The access token lasts about **1 hour** and
-  survives page refreshes within the same tab; after that you have to tap *Sign in again* (a user gesture
-  is required for the popup). Saving entries never blocks on this: they go to the offline queue and sync
-  after you sign in again.
+  survives reloads and closing/reopening the app until it expires; after that the first tap/key press tries
+  a quiet refresh, and if Google needs interaction you tap *Sign in again* (a user gesture is required for
+  the popup). Truly indefinite sign-in would need the OAuth authorization-code flow with a refresh token
+  and a small token-broker endpoint. Saving entries never blocks on this: they go to the offline queue and
+  sync after you sign in again.
 - **No cross-device lock.** There is no server and no `LockService` in Google mode. Appends are atomic on
   Google's side and duplicate-protected by `Entry ID`, so two devices adding entries at the same moment is
   safe. Edits and deletes use a fresh read-before-write check (`rowMatches_`): if another device changed or

@@ -151,13 +151,14 @@
   }
 
   // "Sign in again" button: user gesture -> interactive token popup -> flush the offline queue.
+  // An empty prompt lets Google reuse the signed-in session instead of always showing the account chooser.
   async function reauthGoogle() {
     const b = $("reauthBtn");
     if (b.disabled) return;
     b.disabled = true;
     b.textContent = "Signing in…";
     try {
-      await gAuth.signIn();
+      await gAuth.signIn("");
       hideReauth();
       await flushQueue(false);
       await refreshAll(true);
@@ -167,6 +168,25 @@
     } finally {
       b.disabled = false;
       b.textContent = "Sign in again";
+    }
+  }
+
+  // First tap after reopening the app (or after the token expired): try a quiet prompt:"none"
+  // refresh inside the gesture so the user skips the banner while Google's session is still active.
+  let silentReconnectBusy = false;
+  async function reconnectFromGesture() {
+    if (silentReconnectBusy || currentMode() !== "google" || gAuth.valid() || !gAuth.client) return;
+    silentReconnectBusy = true;
+    try {
+      const ok = await gAuth.silentRefresh(); // called synchronously inside the tap's user gesture
+      if (!ok || !gAuth.valid()) return;
+      hideReauth();
+      await refreshAll(true); // also flushes the offline queue and reloads Dashboard/search
+      toast("✅ Signed back in", { ms: 1800 });
+    } catch (e) {
+      /* keep the Sign in again banner */
+    } finally {
+      silentReconnectBusy = false;
     }
   }
 

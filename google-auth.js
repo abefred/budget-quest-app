@@ -5,15 +5,15 @@
   // OAuth uses Google Identity Services with the token model and the drive.file scope ONLY
   // (https://www.googleapis.com/auth/drive.file). That scope lets the app read and write only the
   // spreadsheet this app created; it cannot see any other file in the user's Drive. The access
-  // token is kept in memory and in sessionStorage for this tab ONLY (never localStorage, never
-  // logged) so a reload / pull-to-refresh keeps you signed in; it is cleared when the tab closes
-  // or you sign out. It expires after ~1 hour and the browser token model has no refresh token, so:
-  //   - while the token is valid, requests just use it (including right after a page refresh)
-  //   - once it has expired, API calls fail with code "reauth" and the UI shows a "Sign in again"
-  //     button; a tap (user gesture) opens the interactive popup. A quiet prompt: "none" refresh is
-  //     only attempted while the user is actively tapping (and the token is close to expiry), never
-  //     on page load or background sync — unattended token requests make mobile browsers show a
-  //     "Pop-up blocked" prompt. Offline-queue entries stay in bq.queue and flush automatically
+  // token is kept in memory and localStorage until its ~1 hour expiry (never logged) so a reload
+  // or closing and reopening the app keeps you signed in while the token is valid; it is cleared
+  // when it expires, on a 401 or on sign-out. The browser token model has no refresh token, so:
+  //   - while the token is valid, requests just use it (including after reopening the app)
+  //   - once it has expired or is missing, API calls fail with code "reauth" and the UI shows a
+  //     "Sign in again" banner. The first tap anywhere tries a quiet prompt: "none" refresh inside
+  //     that gesture; a tap on the banner opens the interactive popup. Quiet refreshes are never
+  //     attempted on page load or background sync — unattended token requests make mobile browsers
+  //     show a "Pop-up blocked" prompt. Offline-queue entries stay in bq.queue and flush automatically
   //     after re-auth.
   const GTOKEN_KEY = "bq.gtoken";
   const gAuth = {
@@ -22,16 +22,17 @@
     pending: null,
     resolvePending: null,
     init() {
+      try { sessionStorage.removeItem(GTOKEN_KEY); } catch (e) { /* clear legacy per-tab token */ }
       try {
-        const t = JSON.parse(sessionStorage.getItem(GTOKEN_KEY) || "null");
+        const t = JSON.parse(localStorage.getItem(GTOKEN_KEY) || "null");
         if (t && t.accessToken && Date.now() < t.expiresAt - 30000) this.token = t;
-        else sessionStorage.removeItem(GTOKEN_KEY);
+        else localStorage.removeItem(GTOKEN_KEY);
       } catch (e) { this.token = null; }
     },
     persist() {
       try {
-        if (this.token) sessionStorage.setItem(GTOKEN_KEY, JSON.stringify(this.token));
-        else sessionStorage.removeItem(GTOKEN_KEY);
+        if (this.token) localStorage.setItem(GTOKEN_KEY, JSON.stringify(this.token));
+        else localStorage.removeItem(GTOKEN_KEY);
       } catch (e) { /* storage full or blocked */ }
     },
     clear() { this.token = null; this.persist(); },
@@ -87,7 +88,7 @@
         const done = r => { clearTimeout(timer); resolve(r); };
         const timer = setTimeout(() => { if (this.resolvePending === done) { this.resolvePending = null; resolve({ error: "timeout" }); } }, 180000);
         this.resolvePending = done;
-        try { client.requestAccessToken({ prompt: prompt || "select_account" }); }
+        try { client.requestAccessToken({ prompt: prompt == null ? "select_account" : prompt }); }
         catch (e) { clearTimeout(timer); this.resolvePending = null; resolve({ error: "auth_error" }); }
       });
       // If the client was preloaded, call requestAccessToken synchronously inside the tap's user gesture.
@@ -108,7 +109,7 @@
       p.then(clear, clear);
       return p;
     },
-    // Returns a usable token from memory/sessionStorage. Throws code "reauth" when it has expired
+    // Returns a usable token from memory/localStorage. Throws code "reauth" when it has expired
     // so the UI asks for a tap on "Sign in again" (never opens a popup outside a user gesture).
     async getToken() {
       if (this.valid()) {
@@ -147,10 +148,11 @@
         try { this.client.requestAccessToken({ prompt: "none" }); } catch (e) { finish(false); }
       });
     },
-    // Interactive sign-in: only called from click handlers.
-    async signIn() {
+    // Interactive sign-in: only called from click handlers. Undefined prompt = choose an account;
+    // reconnect passes "" so a single Google session can re-authorise without the account chooser.
+    async signIn(prompt) {
       this.clear();
-      const t = await this.request("select_account");
+      const t = await this.request(prompt);
       return t.accessToken;
     }
   };

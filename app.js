@@ -40,6 +40,14 @@
       startApp();
     });
     $("reauthBtn").addEventListener("click", reauthGoogle);
+    // Any first tap/key when the Google token is missing or expired tries a quiet refresh inside the gesture.
+    const trySilentReconnect = e => {
+      if (e && e.target && e.target.closest && e.target.closest("#reauthBtn")) return;
+      try { if (currentMode() === "google" && !gAuth.valid()) reconnectFromGesture(); } catch (err) { /* ignore */ }
+    };
+    document.addEventListener("pointerdown", trySilentReconnect, { capture: true, passive: true });
+    document.addEventListener("click", trySilentReconnect, { capture: true, passive: true });
+    document.addEventListener("keydown", trySilentReconnect, { capture: true, passive: true });
     window.addEventListener("resize", syncTopBanner_);
     $("testConnBtn").addEventListener("click", testConnection);
     $("signOutBtn").addEventListener("click", signOutGoogle);
