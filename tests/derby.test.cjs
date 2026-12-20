@@ -381,7 +381,8 @@ check("race plan cuts to the result after the top three and gives photo finishes
   const normal = derby.derbyRacePlan_(base, ids, 20000, 1400);
   assert.equal(normal.photoFinish, false);
   assert.equal(normal.cutT, 20440 + 350); // result arrives just after 3rd crosses (~0.8s after winner)
-  assert.equal(normal.endT, 22500 + 1400 + 250); // stragglers still play out behind the result
+  const exitTail = Math.round(600 * (1 - 0.15)); // coast near the line, then sprint off
+  assert.equal(normal.endT, 22500 + 1400 + exitTail + 250); // stragglers still play out behind the result
   assert.ok(normal.endT - normal.cutT > 3000);
   assert.equal(normal.slowStart, null);
   assert.equal(normal.slowEnd, null);
@@ -408,6 +409,29 @@ check("race plan cuts to the result after the top three and gives photo finishes
   assert.equal(four.cutT, 20440 + 350);
   assert.equal(four.photoFinish, true);
   assert.ok(four.endT >= four.cutT);
+});
+
+check("odds tiers run cool-to-warm and finishers coast before exiting", () => {
+  assert.equal(derby.derbyOddsTier_(3.2), 0);
+  assert.equal(derby.derbyOddsTier_(6), 0);
+  assert.equal(derby.derbyOddsTier_(6.1), 1);
+  assert.equal(derby.derbyOddsTier_(12), 1);
+  assert.equal(derby.derbyOddsTier_(12.1), 2);
+  assert.equal(derby.derbyOddsTier_(25), 2);
+  assert.equal(derby.derbyOddsTier_(25.1), 3);
+  assert.equal(derby.derbyOddsTier_(60), 3);
+  assert.equal(derby.derbyOddsTier_(60.1), 4);
+  assert.equal(derby.derbyOddsTier_(350), 4);
+
+  // Near the line finishers only coast (~15% speed) for 600ms, keeping the winner on screen
+  // when the result lands, then resume full speed.
+  assert.equal(derby.derbyExitTravelMs_(0), 0);
+  assert.equal(derby.derbyExitTravelMs_(300), 45);
+  assert.equal(derby.derbyExitTravelMs_(600), 90);
+  assert.equal(derby.derbyExitTravelMs_(1600), 1090);
+  // By the cut (~700ms after the winner crosses) the winner has moved only ~31px at exitSpeed 165.
+  const pxAtCut = (derby.derbyExitTravelMs_(700) / 1000) * 165;
+  assert.ok(pxAtCut < 40, "winner travel at cut was " + pxAtCut);
 });
 
 if (failed) {
