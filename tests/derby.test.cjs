@@ -30,7 +30,7 @@ check("config defaults match the mixed-species accident plan", () => {
   assert.equal(C.grantIntervalMs, 10 * 60 * 1000);
   assert.equal(C.maxCoins, 2000);
   assert.deepEqual(C.stakes, [10, 25, 50, 100]);
-  assert.equal(C.raceDurationMs, 20000);
+  assert.equal(C.raceDurationMs, 16000);
   assert.equal(C.historySize, 5);
   assert.equal(C.horses.length, 6);
   assert.equal(C.horses.reduce((s, h) => s + h.weight, 0), 100);
@@ -389,6 +389,11 @@ check("race plan cuts to the result after the top three and gives photo finishes
   const close = Object.assign({}, base, { noodle: 20120 });
   const photo = derby.derbyRacePlan_(close, ids, 20000, 1400);
   assert.equal(photo.photoFinish, true);
+  // Only the tightest quarter of finishes qualify: threshold is 0.7% of the race (gaps span 0.6–1.0%).
+  assert.equal(derby.derbyRacePlan_(Object.assign({}, base, { noodle: 20139 }), ids, 20000, 1400).photoFinish, true);
+  assert.equal(derby.derbyRacePlan_(Object.assign({}, base, { noodle: 20142 }), ids, 20000, 1400).photoFinish, false);
+  assert.equal(derby.derbyRacePlan_({ p: 16000, n: 16096, b: 16352 }, ["p", "n", "b"], 16000, 1120).photoFinish, true);
+  assert.equal(derby.derbyRacePlan_({ p: 16000, n: 16114, b: 16352 }, ["p", "n", "b"], 16000, 1120).photoFinish, false);
   assert.equal(photo.slowStart, 20000 - 800);
   assert.equal(photo.slowEnd, 20440 + 170);
   assert.equal(photo.cutT, 20440 + 350);
