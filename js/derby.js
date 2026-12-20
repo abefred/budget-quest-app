@@ -363,7 +363,10 @@
       if (r.exploded) score = Math.min(1, t / r.time) * 0.9;
       else if (r.fight || r.buck) score = Math.min(1, t / r.time);
       else {
-        score = t / r.finish;
+        // Score uses the same warped progress as the on-track position (jet/legs runners lag then
+        // surge), so the progress dots always rank runners in the same order they appear on track.
+        const u = t / r.finish;
+        score = r.warp ? Math.pow(u, r.warp) : u;
         done = t >= r.finish;
       }
       return { id: r.horse ? r.horse.id : "", out: out, score: score, done: done, finish: r.finish || r.time || 0 };
@@ -1078,10 +1081,11 @@
         if (t < r.eventAt) {
           const rawU = Math.max(0, Math.min(1, t / r.time));
           const wob = 12 * Math.sin(rawU * Math.PI * 2 * r.freq + r.phase) * Math.sin(rawU * Math.PI);
-          const shift = (r.laneShift || 0) * Math.max(0, 1 - rawU);
-          const x = Math.max(16, G.startX + (rawU * 0.9 - camP) * G.D + wob + shift);
+          // Track x follows progress only (no sideways wobble/lane shift) so the running order
+          // always matches the progress dots; the wobble is kept as a small vertical jostle.
+          const x = Math.max(16, G.startX + (rawU * 0.9 - camP) * G.D);
           r.lastX = x;
-          el.style.transform = "translate(" + x.toFixed(1) + "px,0px)";
+          el.style.transform = "translate(" + x.toFixed(1) + "px," + (wob * 0.16).toFixed(1) + "px)";
           derbyDriveGait_(el, rawU * 0.9 * G.D + camP * G.D * (3.2 * DERBY_GROUND_SCROLL - 1));
           return;
         }
@@ -1110,10 +1114,9 @@
         if (t < r.eventAt) {
           const rawU = Math.max(0, Math.min(1, t / r.time));
           const wob = 14 * Math.sin(rawU * Math.PI * 2 * r.freq + r.phase) * Math.sin(rawU * Math.PI);
-          const shift = (r.laneShift || 0) * Math.max(0, 1 - rawU);
-          const x = Math.max(16, G.startX + (rawU - camP) * G.D + wob + shift);
+          const x = Math.max(16, G.startX + (rawU - camP) * G.D);
           r.lastX = x;
-          el.style.transform = "translate(" + x.toFixed(1) + "px,0px)";
+          el.style.transform = "translate(" + x.toFixed(1) + "px," + (wob * 0.16).toFixed(1) + "px)";
           derbyDriveGait_(el, rawU * G.D + camP * G.D * (3.2 * DERBY_GROUND_SCROLL - 1));
           return;
         }
@@ -1151,10 +1154,9 @@
         if (t < r.eventAt) {
           const rawU = Math.max(0, Math.min(1, t / r.time));
           const wob = 14 * Math.sin(rawU * Math.PI * 2 * r.freq + r.phase) * Math.sin(rawU * Math.PI);
-          const shift = (r.laneShift || 0) * Math.max(0, 1 - rawU);
-          const x = Math.max(16, G.startX + (rawU - camP) * G.D + wob + shift);
+          const x = Math.max(16, G.startX + (rawU - camP) * G.D);
           r.lastX = x;
-          el.style.transform = "translate(" + x.toFixed(1) + "px,0px)";
+          el.style.transform = "translate(" + x.toFixed(1) + "px," + (wob * 0.16).toFixed(1) + "px)";
           derbyDriveGait_(el, rawU * G.D + camP * G.D * (3.2 * DERBY_GROUND_SCROLL - 1));
           return;
         }
@@ -1191,14 +1193,16 @@
       const wob = wobAmp * Math.sin(rawU * Math.PI * 2 * r.freq + r.phase) * Math.sin(rawU * Math.PI);
       // Every finisher reaches the finish line (startX) at its own finish time; the camera stops
       // once the winner crosses, the rest cross after, then everyone keeps galloping off-screen right.
-      const shift = (r.laneShift || 0) * Math.max(0, 1 - rawU);
-      let x = Math.max(16, G.startX + (warped - camP) * G.D + wob + shift);
+      // Horizontal position is purely a function of the same progress used by the progress dots,
+      // so the race on track always ranks the runners in the order shown below it; the wobble is
+      // applied vertically as a jostle instead of sideways.
+      let x = Math.max(16, G.startX + (warped - camP) * G.D);
       if (t > r.finish) {
         const exitSpeed = DERBY_CONFIG.exitSpeed || 165;
         x = G.startX + (derbyExitTravelMs_(t - r.finish) / 1000) * exitSpeed;
         if (x > G.W + 60) el.style.visibility = "hidden";
       }
-      const yOff = (r.chaseDog && t <= r.finish) ? 9 + 3 * Math.sin(t / 100 + r.phase) : 0;
+      const yOff = ((r.chaseDog && t <= r.finish) ? 9 + 3 * Math.sin(t / 100 + r.phase) : 0) + wob * 0.16;
       el.style.transform = "translate(" + x.toFixed(1) + "px," + yOff.toFixed(1) + "px)";
       el.classList.toggle("winner", r.horse.id === derbyRace.winnerId && t >= r.finish);
       derbyDriveGait_(el, derbyGroundDist_(r, t, camP, G));
