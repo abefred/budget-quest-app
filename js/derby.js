@@ -1093,6 +1093,8 @@
     }
     const evEl = $("derbyEvent");
     if (evEl) evEl.hidden = true;
+    const wcEl = $("derbyWinnerCard");
+    if (wcEl) { wcEl.hidden = true; wcEl.innerHTML = ""; delete wcEl.dataset.who; }
     const tcEl = $("derbyTrackConfetti");
     if (tcEl) tcEl.innerHTML = "";
     const boom = $("derbyBoom");
@@ -1114,6 +1116,26 @@
     if (!el) return;
     const photo = $("derbyPhoto");
     const hasResult = !!(derbyResult && derbyResult.order && derbyResult.order.length);
+    const wc = $("derbyWinnerCard");
+    if (wc) {
+      if (!hasResult) {
+        wc.hidden = true;
+        if (wc.dataset.who) { delete wc.dataset.who; wc.innerHTML = ""; }
+      } else {
+        const wn = derbyResult.order[0];
+        const wh = DERBY_CONFIG.horses[wn - 1];
+        const wkey = "who:" + wn + ":" + wh.id;
+        if (wc.dataset.who !== wkey) {
+          wc.dataset.who = wkey;
+          wc.innerHTML =
+            `<span class="derby-winner-crown" aria-hidden="true">👑</span>` +
+            `<span class="derby-winner-tag">Winner</span>` +
+            `<span class="derby-winner-pic" style="--c:${esc(wh.color)};--c2:${esc(wh.accent || "#ffffff")};--c3:${esc(wh.detail || "#333333")}">${derbyPortraitImg_(wh, "derby-winner-img")}${derbyMiniSvg_(wh, false)}</span>` +
+            `<span class="derby-winner-name">${wn} · ${esc(wh.name)}</span>`;
+        }
+        wc.hidden = false;
+      }
+    }
     if (photo) {
       if (!hasResult) {
         photo.hidden = true;
@@ -1195,6 +1217,7 @@
         <div class="derby-order" id="derbyOrder"></div>
       </div>
       <div class="derby-speed" aria-hidden="true"></div>
+      <div class="derby-winner-card" id="derbyWinnerCard" hidden aria-hidden="true"></div>
       <div class="derby-track-confetti" id="derbyTrackConfetti" aria-hidden="true"></div>
       <div class="derby-photo" id="derbyPhoto" hidden>📸 Photo finish!</div>
       <div class="derby-event" id="derbyEvent" hidden></div>`;
