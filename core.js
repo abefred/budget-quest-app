@@ -1,7 +1,7 @@
 "use strict";
 /*! Budget Quest · © 2026 Abe Luther · MIT License */
 // core.js — constants, helpers, shared state, backend interface, toast and privacy toggle.
-  const APP_VERSION = "1.46.6"; // shown in Settings and the "Check for update" toast; keep in step with sw.js VERSION
+  const APP_VERSION = "1.46.7"; // shown in Settings and the "Check for update" toast; keep in step with sw.js VERSION
   // Public OAuth Client ID for Google mode (safe to ship in client-side code — there is NO client secret).
   // Read from config.js (gitignored, see config.example.js) so the real client id is not in the repo;
   // falls back to the placeholder, which keeps Google mode disabled with a friendly message.
@@ -48,6 +48,19 @@
     const key = "_fx_" + cls;
     clearTimeout(el[key]);
     el[key] = setTimeout(() => el.classList.remove(cls), ms || 450);
+  }
+
+  // Small Neon celebration on save: cat tail flick, hop, eye flare and a nearby window lights up.
+  let catHappyTimer = 0;
+  function catCelebrate_() {
+    const hero = document.querySelector(".neon-hero");
+    if (!hero || document.documentElement.dataset.theme !== "neon") return;
+    if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    hero.classList.remove("cat-happy");
+    void hero.offsetWidth; // restart if two saves happen close together
+    hero.classList.add("cat-happy");
+    clearTimeout(catHappyTimer);
+    catHappyTimer = setTimeout(() => hero.classList.remove("cat-happy"), 1250);
   }
 
   function load(key, fallback) {

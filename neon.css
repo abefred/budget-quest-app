@@ -182,6 +182,14 @@
 .neon-hero .nh-win { fill: var(--n-hero-win); opacity: 0.85; }
 .neon-hero .nh-win2 { fill: var(--n-hero-win2); opacity: 0.95; }
 .neon-hero #nhCatTailSwish { transform-origin: 0 0; animation: nhCatTail 11s ease-in-out infinite; }
+.neon-hero .nh-save-win { fill: var(--n-hero-win); opacity: 0.16; }
+.neon-hero .nh-cat-eye-halo { transform-box: fill-box; transform-origin: center; }
+/* Saving: the cat flicks its tail, hops, flares its eye and a nearby window lights up. */
+.neon-hero.cat-happy #nhCatRig { animation: nhCatHop 0.95s cubic-bezier(0.22, 0.61, 0.36, 1); }
+.neon-hero.cat-happy #nhCatTailSwish { animation: nhCatTailHappy 0.95s ease-in-out; }
+.neon-hero.cat-happy .nh-cat-eye-halo { animation: nhCatEyeFlare 0.95s ease-out; }
+.neon-hero.cat-happy .nh-cat-eye-lit { animation: nhCatEyeBright 0.95s ease-out; }
+.neon-hero.cat-happy .nh-save-win { animation: nhSaveWin 1.15s ease-out; }
 .neon-hero .nh-cloud { fill: var(--n-hero-cloud); }
 .neon-hero .nh-cloud2 { fill: var(--n-hero-cloud2); }
 .neon-hero .nh-ledge { fill: var(--n-hero-deep); }
@@ -220,6 +228,37 @@
   84% { transform: rotate(-3deg); }
   90% { transform: rotate(2deg); }
   96% { transform: rotate(0deg); }
+}
+@keyframes nhCatTailHappy {
+  0%, 100% { transform: rotate(0deg); }
+  16% { transform: rotate(-12deg); }
+  32% { transform: rotate(10deg); }
+  50% { transform: rotate(-8deg); }
+  68% { transform: rotate(6deg); }
+  84% { transform: rotate(-3deg); }
+}
+@keyframes nhCatHop {
+  0%, 100% { transform: translateY(0); }
+  20% { transform: translateY(-22px); }
+  42% { transform: translateY(0); }
+  58% { transform: translateY(-9px); }
+  76% { transform: translateY(0); }
+}
+@keyframes nhCatEyeFlare {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  25% { opacity: 1; transform: scale(1.4); }
+  60% { opacity: 0.9; transform: scale(1.12); }
+}
+@keyframes nhCatEyeBright {
+  0%, 100% { filter: none; }
+  25% { filter: drop-shadow(0 0 6px var(--n-cyan)) drop-shadow(0 0 12px var(--n-cyan)); }
+  60% { filter: drop-shadow(0 0 3px var(--n-cyan)); }
+}
+@keyframes nhSaveWin {
+  0% { opacity: 0.16; filter: none; }
+  18% { opacity: 1; filter: drop-shadow(0 0 2.4px var(--n-cyan)) drop-shadow(0 0 5px var(--n-pink)); }
+  55% { opacity: 0.95; filter: drop-shadow(0 0 2px var(--n-cyan)) drop-shadow(0 0 4px var(--n-pink)); }
+  100% { opacity: 0.16; filter: none; }
 }
 /* 138px clears the skyline hero. Any banner above main (reauth / update) pushes main down by its
    own height, so subtract it to keep the first card in the same spot instead of leaving a big gap. */

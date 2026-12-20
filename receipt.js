@@ -1156,6 +1156,7 @@
     resetForm();
     fxClass_($("saveBtn"), "fx-ok", 540);
     fxClass_(pageCards()[0], "fx-enter", 420);
+    try { if (typeof catCelebrate_ === "function") catCelebrate_(); } catch (e) { /* ignore */ }
     if (tab === "dashboard") renderDashboard();
 
     if (offline()) {
