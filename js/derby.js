@@ -2,7 +2,8 @@
 /*! Budget Quest · © 2026 Abe Luther · MIT License */
 // derby.js — local-only "Paw Derby" mini-game page: pick a pair of mixed-species runners on the
 // arcade odds board, stake Paw Coins, then watch a close-up side-scrolling race. Accidents
-// (tortoise jet, snake legs, dog chase, explosions) really change the result and are priced into
+// (tortoise jet, snake legs, rabbit super jump, dog chase, explosion, buck, brawl, rabbit's late
+// stop, cat chasing a mouse, dog chasing a ball) really change the result and are priced into
 // the odds so every pair still returns ~94% over time. Paw Coins are free on a timer and never
 // touch XP, streaks or the Sheet.
   const DERBY_CONFIG = {
@@ -45,14 +46,19 @@
       chase: 14,     // dog lunges after the rabbit (rabbit bolts, dog gets distracted)
       explosion: 18, // a random runner is blown off the track (DNF)
       buck: 16,      // horse throws the rider and bolts the other way (DNF)
-      fight: 18      // cat and dog stop to brawl instead of racing (both DNF)
+      fight: 18,     // cat and dog stop to brawl instead of racing (both DNF)
+      superjump: 14, // rabbit springs into huge super jumps and bounds ahead
+      rabbitStop: 10,// rabbit freezes just short of the line and everyone passes it (DNF)
+      mouse: 12,     // cat spots a mouse and chases it instead of racing (DNF)
+      fetch: 12      // dog spots a ball and bolts after it instead of racing (DNF)
     },
     jetWeight: 70,
     legsWeight: 40,
     chaseRabbitWeight: 38,
-    chaseDogWeight: 8
+    chaseDogWeight: 8,
+    superJumpWeight: 52
   };
-  const DERBY_ACCIDENT_TYPES = ["jet", "legs", "chase", "explosion", "buck", "fight"];
+  const DERBY_ACCIDENT_TYPES = ["jet", "legs", "chase", "superjump", "explosion", "buck", "fight", "rabbitStop", "mouse", "fetch"];
   const DERBY_KEY = "bq.derby";
   const DERBY_LANE_TOP = 50;
   const DERBY_LANE_GAP = 28;
@@ -153,10 +159,24 @@
       const d = derbySpeciesIdx_(horses, "dog"), c = derbySpeciesIdx_(horses, "cat");
       if (d >= 0) { w[d] = 0; dnf.push(d); }
       if (c >= 0) { w[c] = 0; dnf.push(c); }
+    } else if (t === "superjump") {
+      const i = derbySpeciesIdx_(horses, "rabbit");
+      if (i >= 0) w[i] = E.superJumpWeight;
+    } else if (t === "rabbitStop") {
+      const i = derbySpeciesIdx_(horses, "rabbit");
+      if (i >= 0) { w[i] = 0; dnf.push(i); }
+    } else if (t === "mouse") {
+      const i = derbySpeciesIdx_(horses, "cat");
+      if (i >= 0) { w[i] = 0; dnf.push(i); }
+    } else if (t === "fetch") {
+      const i = derbySpeciesIdx_(horses, "dog");
+      if (i >= 0) { w[i] = 0; dnf.push(i); }
     }
     return {
       type: t, jet: t === "jet", legs: t === "legs", chase: t === "chase",
       buck: t === "buck", fight: t === "fight",
+      superJump: t === "superjump", rabbitStop: t === "rabbitStop",
+      mouse: t === "mouse", fetch: t === "fetch",
       explodedNum: t === "explosion" ? ex : 0,
       dnf: dnf, weights: w
     };
@@ -359,9 +379,9 @@
       let out = false;
       let done = false;
       let score = 0;
-      if ((r.exploded || r.fight || r.buck) && t >= r.eventAt) out = true;
+      if ((r.exploded || r.fight || r.buck || r.rabbitStop || r.mouse || r.fetch) && t >= r.eventAt) out = true;
       if (r.exploded) score = Math.min(1, t / r.time) * 0.9;
-      else if (r.fight || r.buck) score = Math.min(1, t / r.time);
+      else if (r.fight || r.buck || r.rabbitStop || r.mouse || r.fetch) score = Math.min(1, t / r.time);
       else {
         // Score uses the same warped progress as the on-track position (jet/legs runners lag then
         // surge), so the progress dots always rank runners in the same order they appear on track.
@@ -805,18 +825,22 @@
       : g.bounce.mean + g.bounce.amp * Math.cos(TAU * (ph - g.bounce.phase));
     const pitchAt = ph => g.pitch.keys ? derbyCurveVal_(g.pitch.keys, ph)
       : -g.pitch.amp * Math.cos(TAU * (ph - g.pitch.phase));
-    const dy = bounceAt(phase);
+    // Super jump (rabbit accident): every airborne arc soars far higher; ground crouches unchanged.
+    let dy = bounceAt(phase);
+    if (rig.superJump && dy < 0) dy *= 2.35;
     const pitch = pitchAt(phase);
     const dyTxt = dy.toFixed(2);
     // Squash on the low point of the bound and (for bounding rigs) stretch out in flight:
     // legs live outside the torso group, so planted feet stay put.
     const sq = Math.max(0, dy) * 0.03;
-    const stretch = g.airStretch ? Math.max(0, -dy) * g.airStretch : 0;
+    const stretch = g.airStretch ? Math.min(0.16, Math.max(0, -dy) * g.airStretch) : 0;
     rig.torso.style.transform = "translateY(" + dyTxt + "px) rotate(" + pitch.toFixed(2) + "deg) scale(" +
       (1 + sq * 0.6 + stretch).toFixed(3) + "," + (1 - sq - stretch * 0.5).toFixed(3) + ")";
     // Secondary motion: tail, ears and rider follow the torso a beat late (~0.12 of a stride).
     let lag = phase - 0.12; lag -= Math.floor(lag);
-    const lagPitch = pitchAt(lag), lagDy = bounceAt(lag);
+    const lagPitch = pitchAt(lag);
+    let lagDy = bounceAt(lag);
+    if (rig.superJump && lagDy < 0) lagDy *= 2.35;
     if (rig.tail) rig.tail.style.transform = "rotate(" + (-1.6 * lagPitch + 4 * Math.sin(TAU * (phase - 0.25))).toFixed(1) + "deg)";
     if (rig.ear) rig.ear.style.transform = "rotate(" + (10 + 6 * lagDy).toFixed(1) + "deg)";
     if (rig.ears) {
@@ -914,6 +938,7 @@
   function derbyDriveGait_(el, groundDist) {
     const rig = derbyAnimalRig_(el);
     if (!rig) return;
+    rig.superJump = !!(el.classList && el.classList.contains("superjump-on"));
     if (rig.kind === "snake") { derbySnakePose_(rig, groundDist / DERBY_PX_PER_UNIT); return; }
     const stridePx = rig.g.strideUnits * DERBY_PX_PER_UNIT;
     let p = groundDist / stridePx + (rig.off || 0);
@@ -1067,6 +1092,10 @@
     if (riderEl) riderEl.style.display = "none";
     const brawl = $("derbyBrawl");
     if (brawl) brawl.style.display = "none";
+    const mouseEl = $("derbyMouse");
+    if (mouseEl) mouseEl.style.display = "none";
+    const toyEl = $("derbyToy");
+    if (toyEl) toyEl.style.display = "none";
 
     derbyRace.runners.forEach(r => {
       const el = r.el;
@@ -1076,6 +1105,93 @@
       if (r.jet && t >= r.eventAt) el.classList.add("jet-on");
       if (r.legs && t >= r.eventAt) el.classList.add("legs-on");
       if (r.chase && t >= r.eventAt) el.classList.add("chase-on");
+      if (r.superJump && t >= r.eventAt) el.classList.add("superjump-on");
+
+      // Rabbit freezes just short of the line: runs normally until the late event, then stops dead.
+      if (r.rabbitStop) {
+        if (t < r.eventAt) {
+          const rawU = Math.max(0, Math.min(1, t / r.time));
+          const x = Math.max(16, G.startX + (rawU - camP) * G.D);
+          r.lastX = x;
+          el.style.transform = "translate(" + x.toFixed(1) + "px,0px)";
+          derbyDriveGait_(el, rawU * G.D + camP * G.D * (3.2 * DERBY_GROUND_SCROLL - 1));
+          return;
+        }
+        if (r.bx == null) {
+          r.bx = r.lastX != null ? r.lastX : G.startX;
+          el.classList.add("freeze-on");
+          el.classList.remove("telegraph");
+          derbyGaitRest_(el);
+        }
+        el.style.transform = "translate(" + r.bx.toFixed(1) + "px,0px)";
+        return;
+      }
+
+      // Cat spots a mouse: it skids, turns and chases the mouse off the track to the left.
+      if (r.mouse) {
+        if (t < r.eventAt) {
+          const rawU = Math.max(0, Math.min(1, t / r.time));
+          const x = Math.max(16, G.startX + (rawU - camP) * G.D);
+          r.lastX = x;
+          el.style.transform = "translate(" + x.toFixed(1) + "px,0px)";
+          derbyDriveGait_(el, rawU * G.D + camP * G.D * (3.2 * DERBY_GROUND_SCROLL - 1));
+          return;
+        }
+        if (r.bx == null) {
+          r.bx = r.lastX != null ? r.lastX : G.startX;
+          el.classList.add("mouse-on");
+          el.classList.remove("telegraph");
+          if (art && art.style.transform !== "scaleX(-1)") art.style.transform = "scaleX(-1)";
+        }
+        const dt = Math.max(0, t - r.eventAt) / 1000;
+        const chase = Math.max(0, dt - 0.16);
+        if (mouseEl) {
+          const laneTop = DERBY_LANE_TOP + r.laneIdx * DERBY_LANE_GAP;
+          const mouseX = r.bx + 26 - 245 * dt;
+          const mouseY = laneTop + 19 - Math.abs(Math.sin(dt * 22)) * 5;
+          mouseEl.style.display = "block";
+          mouseEl.style.transform = "translate(" + mouseX.toFixed(1) + "px," + mouseY.toFixed(1) + "px)";
+        }
+        const catX = r.bx - 2 - 195 * chase;
+        const catY = Math.abs(Math.sin(chase * 10)) * 4;
+        el.style.transform = "translate(" + catX.toFixed(1) + "px," + catY.toFixed(1) + "px)";
+        el.style.visibility = catX < -60 ? "hidden" : "";
+        derbyDriveGait_(el, 60 + chase * 195);
+        return;
+      }
+
+      // Dog spots a bouncing ball: it turns and bolts after the ball off the track to the left.
+      if (r.fetch) {
+        if (t < r.eventAt) {
+          const rawU = Math.max(0, Math.min(1, t / r.time));
+          const x = Math.max(16, G.startX + (rawU - camP) * G.D);
+          r.lastX = x;
+          el.style.transform = "translate(" + x.toFixed(1) + "px,0px)";
+          derbyDriveGait_(el, rawU * G.D + camP * G.D * (3.2 * DERBY_GROUND_SCROLL - 1));
+          return;
+        }
+        if (r.bx == null) {
+          r.bx = r.lastX != null ? r.lastX : G.startX;
+          el.classList.add("fetch-on");
+          el.classList.remove("telegraph");
+          if (art && art.style.transform !== "scaleX(-1)") art.style.transform = "scaleX(-1)";
+        }
+        const dt = Math.max(0, t - r.eventAt) / 1000;
+        const chase = Math.max(0, dt - 0.14);
+        if (toyEl) {
+          const laneTop = DERBY_LANE_TOP + r.laneIdx * DERBY_LANE_GAP;
+          const toyX = r.bx + 28 - 255 * dt;
+          const toyY = laneTop + 10 - Math.abs(Math.sin(dt * 7.5)) * 18;
+          toyEl.style.display = "block";
+          toyEl.style.transform = "translate(" + toyX.toFixed(1) + "px," + toyY.toFixed(1) + "px) rotate(" + (dt * 520).toFixed(0) + "deg)";
+        }
+        const dogX = r.bx - 2 - 215 * chase;
+        const dogY = Math.abs(Math.sin(chase * 8.5)) * 5;
+        el.style.transform = "translate(" + dogX.toFixed(1) + "px," + dogY.toFixed(1) + "px)";
+        el.style.visibility = dogX < -60 ? "hidden" : "";
+        derbyDriveGait_(el, 60 + chase * 215);
+        return;
+      }
 
       if (r.exploded) {
         if (t < r.eventAt) {
@@ -1420,7 +1536,7 @@
     const G = derbyGeometry_();
     if (track) {
       track.querySelectorAll(".derby-runner").forEach(el => {
-        el.classList.remove("jet-on", "legs-on", "chase-on", "fighting", "buck-on", "telegraph", "airborne", "picked", "winner");
+        el.classList.remove("jet-on", "legs-on", "chase-on", "fighting", "buck-on", "telegraph", "airborne", "picked", "winner", "superjump-on", "freeze-on", "mouse-on", "fetch-on");
         el.style.opacity = "";
         el.style.visibility = "";
         el.style.transform = "translate(" + G.startX + "px,0px)";
@@ -1448,6 +1564,10 @@
     if (rider) { rider.style.display = "none"; rider.style.opacity = ""; }
     const brawl = $("derbyBrawl");
     if (brawl) { brawl.style.display = "none"; brawl.style.opacity = ""; }
+    const mouseEl = $("derbyMouse");
+    if (mouseEl) mouseEl.style.display = "none";
+    const toyEl = $("derbyToy");
+    if (toyEl) toyEl.style.display = "none";
     const post = $("derbyPost");
     if (post) post.style.transform = "translateX(" + (G.startX - 8 + G.D * 0.55).toFixed(1) + "px)";
     const gate = $("derbyGate");
@@ -1519,7 +1639,8 @@
     (derbyResult.dnf || []).forEach(d => {
       const h = DERBY_CONFIG.horses[d.num - 1];
       if (!h) return;
-      const ico = d.reason === "explosion" ? "💥" : d.reason === "buck" ? "🤠" : "💢";
+      const ico = d.reason === "explosion" ? "💥" : d.reason === "buck" ? "🤠"
+        : d.reason === "rabbitStop" ? "🛑" : d.reason === "mouse" ? "🐭" : d.reason === "fetch" ? "🎾" : "💢";
       html += `<span class="derby-ord-boom" aria-hidden="true">${ico}</span><span class="derby-ord gone" title="${esc(h.name)} · out" style="--c:${esc(h.color)};--ink:${esc(derbyInkFor_(h.color))}">${d.num}</span>`;
     });
     el.innerHTML = html;
@@ -1558,6 +1679,8 @@
         ${runners}
         <span class="derby-flyer" id="derbyRider" aria-hidden="true"><svg viewBox="0 0 16 18" aria-hidden="true"><circle cx="8" cy="5" r="3.4" fill="#f6d7b0" stroke="#5b4636" stroke-width=".6"/><path d="M4.6 4.2 C5.2 1 10.8 1 11.4 4.2 Z" fill="#1e293b"/><path d="M3.4 15.4 C4 10.4 12 10.4 12.6 15.4 Z" fill="#f8fafc" stroke="#334155" stroke-width=".7"/></svg></span>
         <span class="derby-brawl" id="derbyBrawl" aria-hidden="true">💢</span>
+        <span class="derby-mouse" id="derbyMouse" aria-hidden="true">🐭</span>
+        <span class="derby-toy" id="derbyToy" aria-hidden="true">🎾</span>
         <span class="derby-boom" id="derbyBoom" aria-hidden="true"></span>
         <div class="derby-order" id="derbyOrder"></div>
       </div>
@@ -1859,8 +1982,12 @@
     const horseIdx = derbySpeciesIdx_(cfg.horses, "horse");
     const dogIdx = derbySpeciesIdx_(cfg.horses, "dog");
     const catIdx = derbySpeciesIdx_(cfg.horses, "cat");
+    const rabbitIdx = derbySpeciesIdx_(cfg.horses, "rabbit");
     const explodedHorse = scenario.type === "explosion" ? cfg.horses[scenario.explodedNum - 1] : null;
     const buckHorse = scenario.buck && horseIdx >= 0 ? cfg.horses[horseIdx] : null;
+    const rabbitHorse = rabbitIdx >= 0 && (scenario.superJump || scenario.rabbitStop) ? cfg.horses[rabbitIdx] : null;
+    const mouseCat = scenario.mouse && catIdx >= 0 ? cfg.horses[catIdx] : null;
+    const fetchDog = scenario.fetch && dogIdx >= 0 ? cfg.horses[dogIdx] : null;
     // Short on-track callout so an accident is never missed during the hazard window.
     let eventText = "";
     if (scenario.type === "jet") {
@@ -1873,6 +2000,14 @@
       const r = cfg.horses[derbySpeciesIdx_(cfg.horses, "rabbit")];
       const d = cfg.horses[derbySpeciesIdx_(cfg.horses, "dog")];
       if (r && d) eventText = "🐇 " + r.name + " bolted — " + d.name + " gave chase!";
+    } else if (scenario.superJump && rabbitHorse) {
+      eventText = "🦘 " + rabbitHorse.name + " used Super Jump!";
+    } else if (scenario.rabbitStop && rabbitHorse) {
+      eventText = "🛑 " + rabbitHorse.name + " stopped dead near the line!";
+    } else if (scenario.mouse && mouseCat) {
+      eventText = "🐭 " + mouseCat.name + " spotted a mouse and chased it!";
+    } else if (scenario.fetch && fetchDog) {
+      eventText = "🎾 " + fetchDog.name + " spotted a ball and chased it!";
     } else if (explodedHorse) {
       eventText = "💥 " + explodedHorse.name + " was thrown out!";
     } else if (buckHorse) {
@@ -1884,7 +2019,10 @@
     const lead = ph.telegraphMs || 600;
     const minAt = duration * ph.quietUntil + lead;
     const maxAt = Math.max(minAt, duration * ph.hazardUntil - 600);
-    const accidentAt = scenario.type === "clean" ? 0 : minAt + Math.random() * (maxAt - minAt);
+    // The rabbit's sudden stop is a late-race heartbreak: it happens after the hazard window,
+    // just short of the line, so the rest of the pack visibly sweeps past it.
+    let accidentAt = scenario.type === "clean" ? 0 : minAt + Math.random() * (maxAt - minAt);
+    if (scenario.rabbitStop) accidentAt = duration * (0.86 + Math.random() * 0.05);
     const runners = cfg.horses.map(h => {
       const el = track ? track.querySelector('.derby-runner[data-runner="' + h.id + '"]') : null;
       const art = el ? el.querySelector(".derby-animal") : null;
@@ -1892,7 +2030,10 @@
       const isExp = h === explodedHorse;
       const isBuck = h === buckHorse;
       const isFight = !!scenario.fight && (h.species === "dog" || h.species === "cat");
-      const isDNF = isExp || isBuck || isFight;
+      const isRabbitStop = h === rabbitHorse && !!scenario.rabbitStop;
+      const isMouse = h === mouseCat;
+      const isFetch = h === fetchDog;
+      const isDNF = isExp || isBuck || isFight || isRabbitStop || isMouse || isFetch;
       const isTortoise = h.species === "tortoise";
       const isSnake = h.species === "snake";
       const isDog = h.species === "dog";
@@ -1901,8 +2042,9 @@
       const legs = scenario.legs && isSnake && !isDNF;
       const chaseDog = scenario.chase && isDog && !isDNF;
       const chaseRabbit = scenario.chase && isRabbit && !isDNF;
-      const involved = isExp || isBuck || isFight || jet || legs || chaseDog || chaseRabbit;
-      if (el) el.classList.remove("jet-on", "legs-on", "chase-on", "fighting", "buck-on", "telegraph", "airborne", "picked", "winner");
+      const superJump = scenario.superJump && isRabbit && !isDNF;
+      const involved = isExp || isBuck || isFight || isRabbitStop || isMouse || isFetch || superJump || jet || legs || chaseDog || chaseRabbit;
+      if (el) el.classList.remove("jet-on", "legs-on", "chase-on", "fighting", "buck-on", "telegraph", "airborne", "picked", "winner", "superjump-on", "freeze-on", "mouse-on", "fetch-on");
       if (el && (h.id === pickPair.a.id || h.id === pickPair.b.id)) el.classList.add("picked");
       if (art) art.style.transform = "";
       return {
@@ -1910,13 +2052,21 @@
         finish: isDNF ? 0 : finishTimes[h.id],
         exploded: isExp,
         eventAt: involved ? accidentAt : 0,
-        time: isExp ? duration * (0.85 + Math.random() * 0.15) : (isBuck || isFight ? duration : 0),
+        time: isExp ? duration * (0.85 + Math.random() * 0.15)
+          : isRabbitStop ? duration * 0.97
+          : isMouse ? duration * 1.06
+          : isFetch ? duration * 1.01
+          : (isBuck || isFight ? duration : 0),
         fight: isFight,
         buck: isBuck,
+        rabbitStop: isRabbitStop,
+        mouse: isMouse,
+        fetch: isFetch,
+        superJump: superJump,
         flyVx: -30 - Math.random() * 40,
         flyVy: -(170 + Math.random() * 60),
         flySpin: (Math.random() < 0.5 ? -1 : 1) * (420 + Math.random() * 280),
-        warp: jet ? 2.2 : (legs ? 1.8 : 0),
+        warp: superJump ? 2.0 : (jet ? 2.2 : (legs ? 1.8 : 0)),
         jet: jet, legs: legs, chase: chaseDog || chaseRabbit, chaseDog: chaseDog, chaseRabbit: chaseRabbit,
         phase: Math.random() * Math.PI * 2,
         freq: 3.2 + Math.random() * 2.6,
@@ -1977,6 +2127,9 @@
       if (scenario.fight) {
         [dogIdx, catIdx].forEach(i => { if (i >= 0) dnfList.push({ num: i + 1, reason: "fight" }); });
       }
+      if (rabbitHorse && scenario.rabbitStop) dnfList.push({ num: derbyHorseNum_(cfg.horses, rabbitHorse), reason: "rabbitStop" });
+      if (mouseCat) dnfList.push({ num: derbyHorseNum_(cfg.horses, mouseCat), reason: "mouse" });
+      if (fetchDog) dnfList.push({ num: derbyHorseNum_(cfg.horses, fetchDog), reason: "fetch" });
       dnfList.sort((a, b) => a.num - b.num);
       let prefix = "";
       if (explodedHorse) {
@@ -1986,6 +2139,12 @@
       } else if (scenario.fight && dogIdx >= 0 && catIdx >= 0) {
         const dh = cfg.horses[dogIdx], ch = cfg.horses[catIdx];
         prefix = "💢 " + dh.name + " " + (dh.icon || "") + " & " + ch.name + " " + (ch.icon || "") + " stopped to fight! ";
+      } else if (scenario.rabbitStop && rabbitHorse) {
+        prefix = "🛑 " + rabbitHorse.name + " " + (rabbitHorse.icon || "") + " stopped dead near the line! ";
+      } else if (scenario.mouse && mouseCat) {
+        prefix = "🐭 " + mouseCat.name + " " + (mouseCat.icon || "") + " chased a mouse! ";
+      } else if (scenario.fetch && fetchDog) {
+        prefix = "🎾 " + fetchDog.name + " " + (fetchDog.icon || "") + " chased the ball! ";
       }
       derbyResult = {
         won: res.won,

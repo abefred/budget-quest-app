@@ -643,6 +643,15 @@ html.reorder-drag body { cursor: grabbing; }
   z-index: 29; pointer-events: none; font-size: 26px; line-height: 42px; text-align: center; will-change: transform, opacity;
   filter: drop-shadow(0 0 5px rgba(239, 68, 68, 0.65));
 }
+/* Distraction props: the cat's mouse and the dog's ball (emoji, positioned via transform). */
+.derby-mouse, .derby-toy {
+  display: none; position: absolute; left: 0; top: 0; width: 16px; height: 16px; margin: -8px 0 0 -8px;
+  z-index: 29; pointer-events: none; font-size: 13px; line-height: 16px; text-align: center; will-change: transform;
+  filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.45));
+}
+.derby-toy { font-size: 14px; }
+/* Super-jump rabbit: golden glow while it soars ahead. */
+.derby-runner.superjump-on .derby-animal-svg { filter: drop-shadow(0 0 2px #fff7cc) drop-shadow(0 0 6px #fde047) drop-shadow(0 0 1.4px rgba(20, 12, 4, 0.65)); }
 .derby-jet {
   display: none; position: absolute; left: -11px; top: 15px; width: 19px; height: 10px; pointer-events: none;
   border-radius: 50% 20% 20% 50%; transform-origin: right center;

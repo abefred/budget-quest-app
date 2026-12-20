@@ -69,14 +69,15 @@ check("race phases: calm opening, hazard window with telegraph, wind-down, final
 
 check("accident config and scenario probabilities are sane (70% clean / 30% one accident)", () => {
   assert.equal(E.cleanChance, 0.70);
-  assert.deepEqual(derby.DERBY_ACCIDENT_TYPES, ["jet", "legs", "chase", "explosion", "buck", "fight"]);
+  assert.deepEqual(derby.DERBY_ACCIDENT_TYPES, ["jet", "legs", "chase", "superjump", "explosion", "buck", "fight", "rabbitStop", "mouse", "fetch"]);
   for (const k of derby.DERBY_ACCIDENT_TYPES) assert.ok(E.accidentWeights[k] > 0, k);
   assert.ok(E.jetWeight > byId("boba").weight);
   assert.ok(E.legsWeight > byId("midnight").weight);
   assert.ok(E.chaseRabbitWeight > byId("biscuit").weight);
   assert.ok(E.chaseDogWeight < byId("pepper").weight);
+  assert.ok(E.superJumpWeight > byId("biscuit").weight);
   const list = derby.derbyScenarios_(H);
-  assert.equal(list.length, 12); // clean + 5 single accidents + 6 explosion targets
+  assert.equal(list.length, 16); // clean + 9 single accidents + 6 explosion targets
   const sum = list.reduce((s, x) => s + x.prob, 0);
   assert.ok(Math.abs(sum - 1) < 1e-9, "scenario sum " + sum);
   const clean = list.filter(s => s.type === "clean");
@@ -92,34 +93,63 @@ check("accident config and scenario probabilities are sane (70% clean / 30% one 
   assert.equal(quiet.type, "clean");
   assert.deepEqual(quiet.dnf, []);
   assert.deepEqual(quiet.weights, H.map(h => h.weight));
-  const jet = derby.derbyScenario_(H, () => 0.72);
+  const rollFor = type => {
+    const totalW = derby.DERBY_ACCIDENT_TYPES.reduce((s, k) => s + E.accidentWeights[k], 0);
+    let cum = E.cleanChance;
+    for (const k of derby.DERBY_ACCIDENT_TYPES) {
+      const p = (1 - E.cleanChance) * E.accidentWeights[k] / totalW;
+      if (k === type) return cum + p / 2;
+      cum += p;
+    }
+    return 0.999;
+  };
+  const jet = derby.derbyScenario_(H, () => rollFor("jet"));
   assert.equal(jet.type, "jet");
   assert.equal(jet.weights[H.findIndex(h => h.species === "tortoise")], E.jetWeight);
-  const legs = derby.derbyScenario_(H, () => 0.78);
+  const legs = derby.derbyScenario_(H, () => rollFor("legs"));
   assert.equal(legs.type, "legs");
   assert.equal(legs.weights[H.findIndex(h => h.species === "snake")], E.legsWeight);
-  const chase = derby.derbyScenario_(H, () => 0.82);
+  const chase = derby.derbyScenario_(H, () => rollFor("chase"));
   assert.equal(chase.type, "chase");
   assert.equal(chase.weights[H.findIndex(h => h.species === "rabbit")], E.chaseRabbitWeight);
   assert.equal(chase.weights[H.findIndex(h => h.species === "dog")], E.chaseDogWeight);
-  const boom = derby.derbyScenario_(H, () => 0.86);
+  // Rabbit's super jump boosts its weight without disqualifying anyone.
+  const superJump = derby.derbyScenario_(H, () => rollFor("superjump"));
+  assert.equal(superJump.type, "superjump");
+  assert.equal(superJump.weights[H.findIndex(h => h.species === "rabbit")], E.superJumpWeight);
+  assert.deepEqual(superJump.dnf, []);
+  const boom = derby.derbyScenario_(H, () => rollFor("explosion"));
   assert.equal(boom.type, "explosion");
-  assert.equal(boom.explodedNum, 6); // explosion target comes from the next random draw (floor(0.86 * 6) + 1)
+  assert.equal(boom.explodedNum, 6); // explosion target comes from the next random draw (floor(roll * 6) + 1)
   assert.equal(boom.weights[5], 0);
-  const boomTarget = (() => { const vals = [0.86, 0.4]; let k = 0; return derby.derbyScenario_(H, () => vals[k++]); })();
+  const boomTarget = (() => { const vals = [rollFor("explosion"), 0.4]; let k = 0; return derby.derbyScenario_(H, () => vals[k++]); })();
   assert.equal(boomTarget.explodedNum, 3); // floor(0.4 * 6) + 1
   assert.equal(boomTarget.weights[2], 0);
   // Horse throws the rider and is out of the finish order.
-  const buck = derby.derbyScenario_(H, () => 0.92);
+  const buck = derby.derbyScenario_(H, () => rollFor("buck"));
   assert.equal(buck.type, "buck");
   assert.deepEqual(buck.dnf, [0]);
   assert.equal(buck.weights[0], 0);
   // Cat and dog stop to fight; both are out of the finish order.
-  const fight = derby.derbyScenario_(H, () => 0.98);
+  const fight = derby.derbyScenario_(H, () => rollFor("fight"));
   assert.equal(fight.type, "fight");
   assert.deepEqual(fight.dnf.slice().sort(), [1, 3]);
   assert.equal(fight.weights[1], 0);
   assert.equal(fight.weights[3], 0);
+  // Rabbit freezes near the line; everyone else passes it.
+  const rbStop = derby.derbyScenario_(H, () => rollFor("rabbitStop"));
+  assert.equal(rbStop.type, "rabbitStop");
+  assert.deepEqual(rbStop.dnf, [2]);
+  assert.equal(rbStop.weights[2], 0);
+  // Cat chases a mouse (DNF); dog chases a ball (DNF).
+  const mouse = derby.derbyScenario_(H, () => rollFor("mouse"));
+  assert.equal(mouse.type, "mouse");
+  assert.deepEqual(mouse.dnf, [3]);
+  assert.equal(mouse.weights[3], 0);
+  const fetch = derby.derbyScenario_(H, () => rollFor("fetch"));
+  assert.equal(fetch.type, "fetch");
+  assert.deepEqual(fetch.dnf, [1]);
+  assert.equal(fetch.weights[1], 0);
 });
 
 check("fifteen event-weighted pair probabilities sum to 1 and pay ~94% RTP", () => {
@@ -142,10 +172,10 @@ check("fifteen event-weighted pair probabilities sum to 1 and pay ~94% RTP", () 
   }
   assert.equal(count, 15);
   assert.ok(Math.abs(sum - 1) < 1e-9, "pair probability sum " + sum);
-  assert.equal(derby.derbyPairPayout_(10, H, byId("mochi"), byId("pepper")), 52);
-  assert.equal(derby.derbyPairPayout_(25, H, byId("mochi"), byId("pepper")), 130);
-  assert.equal(derby.derbyPairPayout_(10, H, byId("midnight"), byId("boba")), 3270);
-  assert.equal(derby.derbyPairPayout_(100, H, byId("midnight"), byId("boba")), 32700);
+  assert.equal(derby.derbyPairPayout_(10, H, byId("mochi"), byId("pepper")), 49);
+  assert.equal(derby.derbyPairPayout_(25, H, byId("mochi"), byId("pepper")), 123);
+  assert.equal(derby.derbyPairPayout_(10, H, byId("midnight"), byId("boba")), 4840);
+  assert.equal(derby.derbyPairPayout_(100, H, byId("midnight"), byId("boba")), 48400);
   // The tortoise always loses without its jet accident.
   const cleanOnly = Object.assign({}, E, { cleanChance: 1 });
   assert.equal(derby.derbyPairProb_(H, H[0], byId("boba"), cleanOnly), 0);
