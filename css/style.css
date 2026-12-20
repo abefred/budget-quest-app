@@ -604,13 +604,14 @@ html.reorder-drag body { cursor: grabbing; }
 .derby-animal-svg .derby-whisker { fill: none; stroke: rgba(70, 35, 10, 0.6); stroke-width: 0.55; stroke-linecap: round; }
 .derby-animal-svg .derby-tongue { fill: none; stroke: #e11d48; stroke-width: 0.7; stroke-linecap: round; }
 .derby-animal-svg .derby-eye, .derby-animal-svg .derby-nose { fill: #17120d; }
-/* Articulated horse rig: torso bounces/pitches as one group, each two-segment leg is posed by
-   derbyGaitPose_ (transform-origin is set inline on each leg/shin from its hip and knee joints). */
-.derby-torso { transform-box: view-box; transform-origin: 19px 11.5px; }
+/* Articulated gait rig: torso bounces/pitches as one group, each two-segment leg is posed by
+   derbyGaitPose_ (transform-origin is set inline on each torso/leg/shin from its pivot/joints). */
+.derby-torso { transform-box: view-box; }
 .derby-leg, .derby-shin { transform-box: view-box; }
 .derby-animal-svg .derby-leg .derby-limb { fill: none; stroke: var(--c, #64748b); stroke-width: 2.3; stroke-linecap: round; }
 .derby-animal-svg .derby-leg .derby-sock { fill: none; stroke: var(--c2, #ffffff); stroke-width: 2.3; stroke-linecap: round; }
 .derby-animal-svg .derby-leg .derby-hoof { fill: none; stroke: var(--c3, #24180f); stroke-width: 2.4; stroke-linecap: round; }
+.derby-runner[data-species="tortoise"] .derby-animal-svg .derby-leg .derby-limb { stroke: var(--c2, #9aa651); stroke-width: 3.1; }
 .derby-animal-svg .derby-leg-far { opacity: 0.72; }
 .derby-animal-svg .derby-jockey-head { fill: #f6d7b0; stroke: #5b4636; stroke-width: 0.4; }
 .derby-animal-svg .derby-jockey-cap { fill: #1e293b; }
@@ -667,23 +668,16 @@ html.reorder-drag body { cursor: grabbing; }
 .derby-runner.jet-on { --body-dur: 0.16s; --leg-dur: 0.12s; --sprint-body: 0.14s; --sprint-leg: 0.1s; }
 .derby-runner.legs-on { --body-dur: 0.22s; --leg-dur: 0.15s; --sprint-body: 0.18s; --sprint-leg: 0.12s; }
 .derby-runner[data-species="dog"].chase-on { --body-dur: 0.2s; --leg-dur: 0.16s; }
-.derby-track.racing .derby-animal-svg { animation: derby-bob var(--body-dur, 0.3s) ease-in-out infinite alternate; }
-/* The horse's body bounce and leg stride come from the IK gait in JS (derbyGaitPose_), not CSS. */
-.derby-track.racing .derby-runner[data-species="horse"] .derby-animal-svg { animation: none; }
+/* Body bounce and leg stride for every species come from the distance-locked gaits in JS
+   (derbyGaitPose_ / derbySnakePose_). Only the snake's bonus legs-on legs still use the CSS scissor. */
 .derby-track.racing .derby-legs-back { animation: derby-legs-a var(--leg-dur, 0.24s) ease-in-out infinite alternate; }
 .derby-track.racing .derby-legs-front { animation: derby-legs-b var(--leg-dur, 0.24s) ease-in-out infinite alternate; }
-.derby-track.racing .derby-runner[data-species="rabbit"] .derby-animal-svg { animation: derby-hop var(--body-dur, 0.42s) ease-in-out infinite; animation-delay: var(--d, 0s); }
-.derby-track.racing .derby-runner[data-species="rabbit"].chase-on .derby-animal-svg { animation-duration: 0.3s; }
-.derby-track.racing .derby-runner[data-species="rabbit"] .derby-legs-back,
-.derby-track.racing .derby-runner[data-species="rabbit"] .derby-legs-front { animation: none; }
 .derby-track.racing .derby-runner.telegraph .derby-animal-svg { animation: derby-warn-shake 0.12s linear infinite alternate; }
 @keyframes derby-warn-shake { from { transform: translateX(-1.2px) rotate(-2deg); } to { transform: translateX(1.2px) rotate(2deg); } }
 .derby-track.sprint.racing .derby-runner:not(.fighting) .derby-animal-svg { animation-duration: var(--sprint-body, 0.2s); }
 .derby-track.sprint.racing .derby-runner[data-species="rabbit"]:not(.fighting) .derby-animal-svg { animation-duration: var(--sprint-body, 0.27s); }
 .derby-track.sprint.racing .derby-runner:not(.fighting) .derby-legs-back,
 .derby-track.sprint.racing .derby-runner:not(.fighting) .derby-legs-front { animation-duration: var(--sprint-leg, 0.16s); }
-@keyframes derby-bob { from { transform: translateY(0) rotate(-1.5deg); } to { transform: translateY(-2px) rotate(1.5deg); } }
-@keyframes derby-hop { 0%, 100% { transform: translateY(0) rotate(0deg); } 30% { transform: translateY(-8px) rotate(-5deg); } 55% { transform: translateY(-10px) rotate(4deg); } 80% { transform: translateY(-3px) rotate(-2deg); } }
 @keyframes derby-legs-a { from { transform: rotate(-15deg); } to { transform: rotate(15deg); } }
 @keyframes derby-legs-b { from { transform: rotate(15deg); } to { transform: rotate(-15deg); } }
 .derby-gate { position: absolute; top: 0; left: 0; width: 80px; height: 0; z-index: 6; pointer-events: none; will-change: transform; }

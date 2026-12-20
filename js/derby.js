@@ -479,37 +479,122 @@
   }
 
   // ======================= animal art (inline SVG, side view facing right) =======================
-  // Galloping horse rig. Four two-segment legs are posed each frame by derbyGaitPose_: stance
-  // hooves move backward at ground speed (planted), swing hooves fold and reach for the next
-  // contact, and the torso bounces/pitches with the stride. Rest pose = straight legs at the
-  // joint origins stored on the elements (data-hy + R.lu / R.ll).
-  const DERBY_HORSE_RIG = {
-    lu: 5.6, ll: 5.7, hipY: 11.5, groundY: 22.8,
-    strideUnits: 50, pxPerUnit: 7 / 6, // runner is 48x28px for a 40x24 viewBox -> 7/6 px per unit
-    groundScroll: 0.95, // matches the lane-guide ground layer factor in derbySetScroll_
-    bounceMean: 0.5, bounceAmp: 0.5, bouncePhase: 0.38,
-    pitchAmp: 4.5, pitchPhase: 0.15,
-    // offset: stride fraction where stance starts. dxTouch/dxLift: hoof x relative to its hip at
-    // touch-down and lift-off. lift: peak swing height. fold: +1 hock back (hind), -1 knee forward (front).
-    legs: {
-      hf: { offset: 0.07, dxTouch: 1.2, dxLift: -3.2, lift: 2.3, fold: 1 },
-      hn: { offset: 0.00, dxTouch: 1.2, dxLift: -3.0, lift: 2.8, fold: 1 },
-      ff: { offset: 0.50, dxTouch: 4.4, dxLift: -2.8, lift: 3.6, fold: -1 },
-      fn: { offset: 0.56, dxTouch: 4.2, dxLift: -2.8, lift: 4.0, fold: -1 }
+  // Gait rigs for every racer. Quadrupeds use four two-segment legs posed each frame by
+  // derbyGaitPose_: stance feet move backward at ground speed (planted), swing feet fold and
+  // reach for the next contact, and the torso bounces/pitches with the stride. The snake uses a
+  // traveling body wave (derbySnakePose_) instead. All of it is driven by ground distance (see
+  // derbyDriveGait_), so stride cadence always matches how fast the runner is really moving.
+  const DERBY_GROUND_SCROLL = 0.95; // matches the lane-guide ground layer factor in derbySetScroll_
+  const DERBY_PX_PER_UNIT = 7 / 6; // runner is 48x28px for a 40x24 viewBox -> 7/6 px per unit
+  const DERBY_GAIT = {
+    // Leg fields: hx/hy hip, lu/ll thigh+shin length, offset = stride fraction where stance starts,
+    // dxTouch/dxLift = foot x relative to the hip at touch-down and lift-off, lift = peak swing
+    // height, fold = +1 hock back (hind) / -1 knee forward (front), rest = standing angle, sock.
+    horse: {
+      kind: "ik", strideUnits: 50, groundY: 22.8,
+      bounce: { mean: 0.5, amp: 0.5, phase: 0.38 },
+      pitch: { amp: 4.5, phase: 0.15 },
+      legs: {
+        hf: { hx: 11.6, hy: 11.5, lu: 5.6, ll: 5.7, offset: 0.07, dxTouch: 1.2, dxLift: -3.2, lift: 2.3, fold: 1, rest: -7, sock: true },
+        hn: { hx: 14.8, hy: 11.5, lu: 5.6, ll: 5.7, offset: 0.00, dxTouch: 1.2, dxLift: -3.0, lift: 2.8, fold: 1, rest: 0, sock: true },
+        ff: { hx: 21.4, hy: 11.5, lu: 5.6, ll: 5.7, offset: 0.50, dxTouch: 4.4, dxLift: -2.8, lift: 3.6, fold: -1, rest: 6, sock: true },
+        fn: { hx: 24.2, hy: 11.5, lu: 5.6, ll: 5.7, offset: 0.56, dxTouch: 4.2, dxLift: -2.8, lift: 4.0, fold: -1, rest: 0, sock: true }
+      }
+    },
+    // Greyhound double suspension: long stretched flight after the hind push, curled flight after
+    // the forelegs leave, quicker turnover than the horse.
+    dog: {
+      kind: "ik", strideUnits: 40, groundY: 22.8,
+      bounce: { keys: [[0, 0.30], [0.10, 0.55], [0.18, 0.45], [0.30, -0.35], [0.40, 0.75], [0.44, 0.95], [0.54, 1.00], [0.62, 0.65], [0.72, -0.55], [0.84, -0.65], [0.94, 0.05]] },
+      pitch: { keys: [[0, -2], [0.10, -5], [0.28, 0], [0.44, 4], [0.55, 5], [0.64, 1], [0.80, 3], [0.90, -2], [0.97, -3]] },
+      legs: {
+        hf: { hx: 11.8, hy: 11.5, lu: 5.6, ll: 5.7, offset: 0.06, dxTouch: 1.4, dxLift: -3.2, lift: 2.2, fold: 1, rest: -8, sock: true },
+        hn: { hx: 14.0, hy: 11.5, lu: 5.6, ll: 5.7, offset: 0.00, dxTouch: 1.4, dxLift: -3.4, lift: 2.6, fold: 1, rest: 0, sock: true },
+        ff: { hx: 21.6, hy: 11.5, lu: 5.6, ll: 5.7, offset: 0.42, dxTouch: 4.4, dxLift: -2.6, lift: 3.0, fold: -1, rest: 8, sock: true },
+        fn: { hx: 23.8, hy: 11.5, lu: 5.6, ll: 5.7, offset: 0.48, dxTouch: 4.4, dxLift: -2.6, lift: 3.3, fold: -1, rest: 0, sock: true }
+      }
+    },
+    // Bounding gallop: hind pair land close together, fore pair land close together, with a
+    // stretched flight and an arched/curled flight between the two contacts.
+    cat: {
+      kind: "ik", strideUnits: 42, groundY: 22.8,
+      bounce: { keys: [[0, 0.35], [0.10, 0.60], [0.19, 0.40], [0.29, -0.50], [0.40, 0.85], [0.47, 1.00], [0.57, 0.90], [0.66, 0.50], [0.78, -0.55], [0.90, 0.00]] },
+      pitch: { keys: [[0, -3], [0.10, -6], [0.20, -2], [0.30, 1], [0.44, 4], [0.55, 5], [0.66, 2], [0.80, 4], [0.92, -1]] },
+      legs: {
+        hf: { hx: 11.8, hy: 11.5, lu: 5.6, ll: 5.7, offset: 0.07, dxTouch: 1.3, dxLift: -3.0, lift: 2.4, fold: 1, rest: -8, sock: true },
+        hn: { hx: 14.2, hy: 11.5, lu: 5.6, ll: 5.7, offset: 0.00, dxTouch: 1.3, dxLift: -3.4, lift: 2.8, fold: 1, rest: 0, sock: true },
+        ff: { hx: 21.8, hy: 11.5, lu: 5.6, ll: 5.7, offset: 0.40, dxTouch: 4.4, dxLift: -2.8, lift: 3.2, fold: -1, rest: 8, sock: true },
+        fn: { hx: 23.9, hy: 11.5, lu: 5.6, ll: 5.7, offset: 0.47, dxTouch: 4.4, dxLift: -2.8, lift: 3.5, fold: -1, rest: 0, sock: true }
+      }
+    },
+    // Bounding hop: both hind feet push as a pair, long airborne arc with legs tucked relative to
+    // the body (swingRelative), forefeet land together, then the body gathers low for the next push.
+    rabbit: {
+      kind: "ik", strideUnits: 46, groundY: 22.8, swingRelative: true,
+      bounce: { keys: [[0, 0.25], [0.05, 0.38], [0.09, 0.00], [0.12, -0.80], [0.20, -3.00], [0.29, -4.40], [0.38, -3.40], [0.44, -1.30], [0.48, 0.80], [0.50, 1.00], [0.56, 1.05], [0.63, 0.70], [0.70, 0.42], [0.80, 0.30], [0.90, 0.22], [0.97, 0.20]] },
+      pitch: { keys: [[0, -1], [0.06, -3], [0.16, -7], [0.30, -4], [0.42, 0], [0.50, 5], [0.58, 6], [0.70, 2], [0.85, -2], [0.95, -1]] },
+      legs: {
+        hf: { hx: 11.8, hy: 16.5, lu: 3.3, ll: 3.4, offset: 0.02, dxTouch: 1.1, dxLift: -2.1, lift: 2.9, fold: 1, rest: -8, sock: false },
+        hn: { hx: 14.2, hy: 16.5, lu: 3.3, ll: 3.4, offset: 0.00, dxTouch: 1.2, dxLift: -2.3, lift: 3.2, fold: 1, rest: 0, sock: false },
+        ff: { hx: 20.8, hy: 15.5, lu: 3.8, ll: 3.9, offset: 0.49, dxTouch: 4.2, dxLift: -2.6, lift: 3.4, fold: -1, rest: 8, sock: false },
+        fn: { hx: 23.2, hy: 15.5, lu: 3.8, ll: 3.9, offset: 0.55, dxTouch: 4.2, dxLift: -2.6, lift: 3.8, fold: -1, rest: 0, sock: false }
+      }
+    },
+    // Scuttling walk: diagonal pairs (front-near + hind-far, then front-far + hind-near) alternate
+    // on tiny legs with quick steps, shell bobbing and rocking on each contact.
+    tortoise: {
+      kind: "ik", strideUnits: 24, groundY: 22.8,
+      bounce: { keys: [[0, 0.10], [0.10, 0.35], [0.25, 0.10], [0.38, 0.08], [0.50, 0.10], [0.60, 0.35], [0.75, 0.10], [0.88, 0.08]] },
+      pitch: { keys: [[0, -1], [0.125, 2], [0.30, 0], [0.50, -1], [0.625, 2], [0.80, 0]] },
+      legs: {
+        hf: { hx: 11.2, hy: 19.2, lu: 1.9, ll: 2.0, offset: 0.00, dxTouch: 1.5, dxLift: -1.5, lift: 1.3, fold: 1, rest: -5, sock: false },
+        hn: { hx: 15.8, hy: 19.2, lu: 1.9, ll: 2.0, offset: 0.50, dxTouch: 1.5, dxLift: -1.5, lift: 1.3, fold: 1, rest: 0, sock: false },
+        ff: { hx: 27.2, hy: 19.2, lu: 1.9, ll: 2.0, offset: 0.50, dxTouch: 1.5, dxLift: -1.5, lift: 1.3, fold: -1, rest: 5, sock: false },
+        fn: { hx: 31.6, hy: 19.2, lu: 1.9, ll: 2.0, offset: 0.00, dxTouch: 1.5, dxLift: -1.5, lift: 1.3, fold: -1, rest: 0, sock: false }
+      }
+    },
+    // Slithering wave: the body wave travels backward at ground speed so the coils grip instead of sliding.
+    snake: {
+      kind: "snake", waveLen: 22, waveAmp: 4.0, torsoAmp: 0.25, pitchAmp: 1.2
     }
   };
-  function derbyHorseLegSvg_(key, hx, restDeg) {
-    const R = DERBY_HORSE_RIG, hy = R.hipY;
-    const ky = +(hy + R.lu).toFixed(2), ey = +(hy + R.lu + R.ll).toFixed(2);
-    const near = key === "hn" || key === "fn";
-    const rest = restDeg ? ` transform="rotate(${restDeg} ${hx} ${hy})"` : "";
-    return `<g class="derby-leg${near ? " derby-leg-near" : " derby-leg-far"}" data-leg="${key}" data-hx="${hx}" data-hy="${hy}" style="transform-origin:${hx}px ${hy}px"${rest}>` +
-      `<path class="derby-limb" d="M${hx} ${hy} L${hx} ${ky}"/>` +
-      `<g class="derby-shin" style="transform-origin:${hx}px ${ky}px">` +
-        `<path class="derby-limb" d="M${hx} ${ky} L${hx} ${ey}"/>` +
-        `<path class="derby-sock" d="M${hx} ${+(ky + R.ll * 0.55).toFixed(2)} L${hx} ${ey}"/>` +
-        `<path class="derby-hoof" d="M${hx} ${+(ey - 0.35).toFixed(2)} L${hx} ${+(ey + 0.05).toFixed(2)}"/>` +
+  function derbyLegSvg_(key, leg) {
+    const hy = leg.hy, ky = +(hy + leg.lu).toFixed(2), ey = +(hy + leg.lu + leg.ll).toFixed(2);
+    const near = key.charAt(1) === "n";
+    const rest = leg.rest ? ` transform="rotate(${leg.rest} ${leg.hx} ${hy})"` : "";
+    return `<g class="derby-leg${near ? " derby-leg-near" : " derby-leg-far"}" data-leg="${key}" style="transform-origin:${leg.hx}px ${hy}px"${rest}>` +
+      `<path class="derby-limb" d="M${leg.hx} ${hy} L${leg.hx} ${ky}"/>` +
+      `<g class="derby-shin" style="transform-origin:${leg.hx}px ${ky}px">` +
+        `<path class="derby-limb" d="M${leg.hx} ${ky} L${leg.hx} ${ey}"/>` +
+        (leg.sock ? `<path class="derby-sock" d="M${leg.hx} ${+(ky + leg.ll * 0.55).toFixed(2)} L${leg.hx} ${ey}"/>` : "") +
+        `<path class="derby-hoof" d="M${leg.hx} ${+(ey - 0.35).toFixed(2)} L${leg.hx} ${+(ey + 0.05).toFixed(2)}"/>` +
       `</g></g>`;
+  }
+  function derbyLegsSvg_(species, keys) {
+    const legs = DERBY_GAIT[species].legs;
+    return keys.map(k => derbyLegSvg_(k, legs[k])).join("");
+  }
+  function derbySnakeBodyPath_(distUnits) {
+    const g = DERBY_GAIT.snake;
+    const k = (Math.PI * 2) / g.waveLen;
+    const x0 = 2.5, x1 = 34, n = 12;
+    const pts = [];
+    for (let i = 0; i <= n; i++) {
+      const t = i / n;
+      const x = x0 + (x1 - x0) * t;
+      const baseY = 19 - 6 * t; // tail low, neck rising into the head
+      // Taper the wave to nothing at the head so the neck stays attached; tail whip stays lively.
+      const env = Math.pow(1 - t, 0.35) * (0.5 + 0.5 * Math.sin(Math.PI * Math.min(1, t * 1.15)));
+      const y = baseY + g.waveAmp * env * Math.sin(k * (x + distUnits));
+      pts.push([x, y]);
+    }
+    let d = "M" + pts[0][0].toFixed(1) + " " + pts[0][1].toFixed(1);
+    for (let i = 1; i < n; i++) {
+      const mx = (pts[i][0] + pts[i + 1][0]) / 2, my = (pts[i][1] + pts[i + 1][1]) / 2;
+      d += " Q" + pts[i][0].toFixed(1) + " " + pts[i][1].toFixed(1) + " " + mx.toFixed(1) + " " + my.toFixed(1);
+    }
+    d += " L" + pts[n][0].toFixed(1) + " " + pts[n][1].toFixed(1);
+    return d;
   }
   function derbyJockeySvg_(dx, dy) {
     const t = (dx || dy) ? ` transform="translate(${dx || 0},${dy || 0})"` : "";
@@ -523,80 +608,91 @@
     let art = "";
     if (species === "dog") {
       art =
-        '<path class="derby-tail-line" d="M8.5 10.5 C5.5 8 4 5.5 3.2 3.5"/>' +
-        '<g class="derby-legs derby-legs-back"><path d="M12 14.5 L9 22"/><path class="derby-sock" d="M10.2 19.4 L9 22"/><path d="M16 15.5 L16.5 23"/><path class="derby-sock" d="M16.3 20.5 L16.5 23"/></g>' +
-        '<g class="derby-legs derby-legs-front"><path d="M22 14.5 L25 22"/><path class="derby-sock" d="M24 19.6 L25 22"/><path d="M25 13.5 L30 20"/><path class="derby-sock" d="M28.5 18 L30 20"/></g>' +
-        '<ellipse class="derby-body" cx="16.5" cy="12.5" rx="9.5" ry="5"/>' +
-        '<ellipse class="derby-accent" cx="22.8" cy="14.4" rx="2.4" ry="3"/>' +
-        '<circle class="derby-body" cx="28.5" cy="9" r="4.2"/>' +
-        '<ellipse class="derby-accent" cx="29" cy="11.3" rx="3.2" ry="2.2"/>' +
-        '<ellipse class="derby-accent" cx="32.5" cy="10.6" rx="3.2" ry="2.1"/>' +
-        '<path class="derby-body derby-dog-ear" d="M25.6 6.4 C24 7.6 23.8 10.4 24.8 12 C26.5 11 27 8.6 26.8 6.4 Z"/>' +
-        '<circle class="derby-eye" cx="30" cy="8.4" r="0.8"/>' +
-        '<circle class="derby-nose" cx="35.2" cy="10.4" r="1.1"/>' +
-        derbyJockeySvg_(0, 0);
+        derbyLegsSvg_("dog", ["hf", "ff"]) +
+        '<g class="derby-torso" style="transform-origin:18px 11px">' +
+          '<path class="derby-tail-line" d="M8.5 10.5 C5.5 8 4 5.5 3.2 3.5"/>' +
+          '<ellipse class="derby-body" cx="16.5" cy="11.2" rx="9.5" ry="4.4"/>' +
+          '<ellipse class="derby-accent" cx="22.8" cy="13.2" rx="2.4" ry="2.8"/>' +
+          '<circle class="derby-body" cx="28.5" cy="9" r="4.2"/>' +
+          '<ellipse class="derby-accent" cx="29" cy="11.3" rx="3.2" ry="2.2"/>' +
+          '<ellipse class="derby-accent" cx="32.5" cy="10.6" rx="3.2" ry="2.1"/>' +
+          '<path class="derby-body derby-dog-ear" d="M25.6 6.4 C24 7.6 23.8 10.4 24.8 12 C26.5 11 27 8.6 26.8 6.4 Z"/>' +
+          '<circle class="derby-eye" cx="30" cy="8.4" r="0.8"/>' +
+          '<circle class="derby-nose" cx="35.2" cy="10.4" r="1.1"/>' +
+          derbyJockeySvg_(0, 0.5) +
+        '</g>' +
+        derbyLegsSvg_("dog", ["hn", "fn"]);
     } else if (species === "rabbit") {
       art =
-        '<circle class="derby-body" cx="7.5" cy="12.5" r="2.4"/>' +
-        '<g class="derby-legs derby-legs-back"><path d="M12.5 16 L9 21.5"/><path d="M15.5 17 L15.5 23"/></g>' +
-        '<g class="derby-legs derby-legs-front"><path d="M20.5 15 L23.5 22"/><path d="M23.5 14 L27.5 20.5"/></g>' +
-        '<circle class="derby-body" cx="13.5" cy="13.8" r="6"/>' +
-        '<ellipse class="derby-body" cx="19.5" cy="13" rx="5.2" ry="4.4"/>' +
-        '<circle class="derby-body" cx="26.5" cy="9" r="4"/>' +
-        '<path class="derby-body" d="M24.2 6.6 C23.2 3 23.6 0.4 25.2 0.2 C26.8 1.2 26.8 4.2 26.6 6.8 Z"/>' +
-        '<path class="derby-body" d="M27.6 6.2 C28 3 29.2 0.9 30.7 1 C31.5 2.4 30.4 5 29.4 7 Z"/>' +
-        '<path class="derby-accent" d="M24.9 6.2 C24.3 3.4 24.6 1.4 25.3 1.2 C26.1 2 26.1 4.2 26 6.4 Z"/>' +
-        '<path class="derby-accent" d="M28.3 6 C28.6 3.6 29.4 1.8 30.2 1.9 C30.7 2.8 30 4.7 29.2 6.4 Z"/>' +
-        '<circle class="derby-accent" cx="30.2" cy="9.8" r="0.9"/>' +
-        '<circle class="derby-eye" cx="28.1" cy="8.4" r="0.8"/>' +
-        derbyJockeySvg_(0, 0);
+        derbyLegsSvg_("rabbit", ["hf", "ff"]) +
+        '<g class="derby-torso" style="transform-origin:18px 13px">' +
+          '<circle class="derby-body" cx="7.5" cy="12.5" r="2.4"/>' +
+          '<circle class="derby-body" cx="13.5" cy="13.8" r="6"/>' +
+          '<ellipse class="derby-body" cx="19.5" cy="13" rx="5.2" ry="4.4"/>' +
+          '<circle class="derby-body" cx="26.5" cy="9" r="4"/>' +
+          '<path class="derby-body" d="M24.2 6.6 C23.2 3 23.6 0.4 25.2 0.2 C26.8 1.2 26.8 4.2 26.6 6.8 Z"/>' +
+          '<path class="derby-body" d="M27.6 6.2 C28 3 29.2 0.9 30.7 1 C31.5 2.4 30.4 5 29.4 7 Z"/>' +
+          '<path class="derby-accent" d="M24.9 6.2 C24.3 3.4 24.6 1.4 25.3 1.2 C26.1 2 26.1 4.2 26 6.4 Z"/>' +
+          '<path class="derby-accent" d="M28.3 6 C28.6 3.6 29.4 1.8 30.2 1.9 C30.7 2.8 30 4.7 29.2 6.4 Z"/>' +
+          '<circle class="derby-accent" cx="30.2" cy="9.8" r="0.9"/>' +
+          '<circle class="derby-eye" cx="28.1" cy="8.4" r="0.8"/>' +
+          derbyJockeySvg_(0, 0) +
+        '</g>' +
+        derbyLegsSvg_("rabbit", ["hn", "fn"]);
     } else if (species === "cat") {
       art =
-        '<path class="derby-tail-line" d="M8 11 C3.5 10.5 2 6 4 3.2"/>' +
-        '<path class="derby-stripe" d="M3.4 7.2 L5.3 6.6 M3.2 4.8 L5 5.4"/>' +
-        '<g class="derby-legs derby-legs-back"><path d="M12 14.5 L9 22"/><path class="derby-sock" d="M10.2 19.4 L9 22"/><path d="M16 15.5 L16.5 23"/><path class="derby-sock" d="M16.3 20.5 L16.5 23"/></g>' +
-        '<g class="derby-legs derby-legs-front"><path d="M22 14.5 L26 22"/><path class="derby-sock" d="M25 19 L26 22"/><path d="M25 13.5 L31 20"/><path class="derby-sock" d="M29.2 18 L31 20"/></g>' +
-        '<ellipse class="derby-body" cx="16.5" cy="12.5" rx="9" ry="4.8"/>' +
-        '<ellipse class="derby-accent" cx="22.4" cy="14.2" rx="2" ry="2.4"/>' +
-        '<path class="derby-stripe" d="M11.5 8.8 C11 10.2 11 11.6 11.6 13 M15.2 8 C14.7 9.8 14.7 11.6 15.3 13.4 M19 8.4 C18.6 10 18.6 11.4 19.1 13"/>' +
-        '<circle class="derby-body" cx="27.5" cy="8.8" r="4"/>' +
-        '<path class="derby-body" d="M24.2 6.4 L23.8 2 L27 4.6 Z"/>' +
-        '<path class="derby-body" d="M28.6 4.6 L31.4 2.4 L31.2 6.6 Z"/>' +
-        '<path class="derby-accent" d="M25 5.8 L24.7 3.4 L26.4 5 Z"/>' +
-        '<path class="derby-accent" d="M29 5 L30.8 3.6 L30.7 6.2 Z"/>' +
-        '<ellipse class="derby-accent" cx="29.8" cy="10.6" rx="2.2" ry="1.6"/>' +
-        '<path class="derby-stripe" d="M26.8 5.4 L27 6.8 M28.6 5 L28.9 6.4"/>' +
-        '<circle class="derby-nose" cx="30.8" cy="10.2" r="0.6"/>' +
-        '<circle class="derby-eye" cx="29.1" cy="8.3" r="0.8"/>' +
-        '<path class="derby-whisker" d="M31.5 10 L36 9 M31.5 10.8 L36 11.8"/>' +
-        derbyJockeySvg_(0, 0);
+        derbyLegsSvg_("cat", ["hf", "ff"]) +
+        '<g class="derby-torso" style="transform-origin:18px 11px">' +
+          '<path class="derby-tail-line" d="M8 11 C3.5 10.5 2 6 4 3.2"/>' +
+          '<path class="derby-stripe" d="M3.4 7.2 L5.3 6.6 M3.2 4.8 L5 5.4"/>' +
+          '<ellipse class="derby-body" cx="16.5" cy="11.2" rx="9" ry="4.2"/>' +
+          '<ellipse class="derby-accent" cx="22.4" cy="13" rx="2" ry="2.4"/>' +
+          '<path class="derby-stripe" d="M11.5 8.8 C11 10.2 11 11.6 11.6 13 M15.2 8 C14.7 9.8 14.7 11.6 15.3 13.4 M19 8.4 C18.6 10 18.6 11.4 19.1 13"/>' +
+          '<circle class="derby-body" cx="27.5" cy="8.8" r="4"/>' +
+          '<path class="derby-body" d="M24.2 6.4 L23.8 2 L27 4.6 Z"/>' +
+          '<path class="derby-body" d="M28.6 4.6 L31.4 2.4 L31.2 6.6 Z"/>' +
+          '<path class="derby-accent" d="M25 5.8 L24.7 3.4 L26.4 5 Z"/>' +
+          '<path class="derby-accent" d="M29 5 L30.8 3.6 L30.7 6.2 Z"/>' +
+          '<ellipse class="derby-accent" cx="29.8" cy="10.6" rx="2.2" ry="1.6"/>' +
+          '<path class="derby-stripe" d="M26.8 5.4 L27 6.8 M28.6 5 L28.9 6.4"/>' +
+          '<circle class="derby-nose" cx="30.8" cy="10.2" r="0.6"/>' +
+          '<circle class="derby-eye" cx="29.1" cy="8.3" r="0.8"/>' +
+          '<path class="derby-whisker" d="M31.5 10 L36 9 M31.5 10.8 L36 11.8"/>' +
+          derbyJockeySvg_(0, 0.5) +
+        '</g>' +
+        derbyLegsSvg_("cat", ["hn", "fn"]);
     } else if (species === "snake") {
+      const bodyD = derbySnakeBodyPath_(0);
       art =
         '<g class="derby-snake-legs derby-legs derby-legs-back"><path d="M12 16 L9 22"/><path d="M16 16.5 L16.5 22.5"/></g>' +
         '<g class="derby-snake-legs derby-legs derby-legs-front"><path d="M23 15.5 L27 22"/><path d="M27 14.5 L32 20.5"/></g>' +
-        '<path class="derby-snake-body" d="M2.5 19 C5 12 9 22 13 16.5 C17 11 21 21 25 15.5 C28 11.5 31 15 34 12.5"/>' +
-        '<path class="derby-snake-bands" d="M2.5 19 C5 12 9 22 13 16.5 C17 11 21 21 25 15.5 C28 11.5 31 15 34 12.5"/>' +
-        '<ellipse class="derby-body" cx="33.8" cy="11" rx="3.4" ry="2.5"/>' +
-        '<ellipse class="derby-accent" cx="33.8" cy="12.1" rx="2.4" ry="1.1"/>' +
-        '<path class="derby-tongue" d="M36.8 10.6 L38.8 10 M36.8 10.6 L38.8 11.5"/>' +
-        '<circle class="derby-eye" cx="34.2" cy="10" r="0.7"/>' +
-        derbyJockeySvg_(0.5, 3.5);
+        '<g class="derby-torso" style="transform-origin:20px 14px">' +
+          `<path class="derby-snake-body" d="${bodyD}"/>` +
+          `<path class="derby-snake-bands" d="${bodyD}"/>` +
+          '<ellipse class="derby-body" cx="33.8" cy="11" rx="3.4" ry="2.5"/>' +
+          '<ellipse class="derby-accent" cx="33.8" cy="12.1" rx="2.4" ry="1.1"/>' +
+          '<path class="derby-tongue" d="M36.8 10.6 L38.8 10 M36.8 10.6 L38.8 11.5"/>' +
+          '<circle class="derby-eye" cx="34.2" cy="10" r="0.7"/>' +
+          derbyJockeySvg_(0.5, 3.5) +
+        '</g>';
     } else if (species === "tortoise") {
       art =
-        '<g class="derby-legs derby-legs-back"><path d="M11 18.6 L10 22.4"/><path d="M16 18.8 L16.8 22.6"/></g>' +
-        '<g class="derby-legs derby-legs-front"><path d="M27 18.4 L27.8 22.4"/><path d="M31.5 17.8 L33 21.6"/></g>' +
-        '<path class="derby-accent" d="M5 15.5 L1.8 17 L6 17.2 Z"/>' +
-        '<path class="derby-body" d="M6 16.5 C6 10.5 12 7 20 7 C28 7 34 10.5 34 16.5 Z"/>' +
-        '<rect class="derby-accent derby-shell-rim" x="4.5" y="16" width="31" height="3.2" rx="1.6" opacity=".95"/>' +
-        '<path class="derby-shell-lines" d="M12 10 C14 12 14.5 14 13.5 16.4 M20 7.4 C20 11 20 13.5 20 16.4 M28 10 C26 12 25.5 14 26.5 16.4 M8 13 C12 11.5 16 12.5 20 12.5 C24 12.5 28 11.5 32 13.5"/>' +
-        '<path class="derby-accent" d="M33.5 13.4 C34.8 11.6 37.8 11.6 38.6 13.6 C39.2 15.6 37.4 17.4 35.2 17.2 L33.2 16.8 Z"/>' +
-        '<circle class="derby-eye" cx="36.2" cy="13.4" r="0.7"/>' +
-        derbyJockeySvg_(0, -0.5);
+        derbyLegsSvg_("tortoise", ["hf", "ff"]) +
+        '<g class="derby-torso" style="transform-origin:20px 16px">' +
+          '<path class="derby-accent" d="M5 15.5 L1.8 17 L6 17.2 Z"/>' +
+          '<path class="derby-body" d="M6 16.5 C6 10.5 12 7 20 7 C28 7 34 10.5 34 16.5 Z"/>' +
+          '<rect class="derby-accent derby-shell-rim" x="4.5" y="16" width="31" height="3.2" rx="1.6" opacity=".95"/>' +
+          '<path class="derby-shell-lines" d="M12 10 C14 12 14.5 14 13.5 16.4 M20 7.4 C20 11 20 13.5 20 16.4 M28 10 C26 12 25.5 14 26.5 16.4 M8 13 C12 11.5 16 12.5 20 12.5 C24 12.5 28 11.5 32 13.5"/>' +
+          '<path class="derby-accent" d="M33.5 13.4 C34.8 11.6 37.8 11.6 38.6 13.6 C39.2 15.6 37.4 17.4 35.2 17.2 L33.2 16.8 Z"/>' +
+          '<circle class="derby-eye" cx="36.2" cy="13.4" r="0.7"/>' +
+          derbyJockeySvg_(0, -0.5) +
+        '</g>' +
+        derbyLegsSvg_("tortoise", ["hn", "fn"]);
     } else {
-      // horse (default) — articulated rig, posed by derbyGaitPose_ while racing
+      // horse (default)
       art =
-        derbyHorseLegSvg_("hf", 11.6, -7) + derbyHorseLegSvg_("ff", 21.4, 6) +
-        '<g class="derby-torso">' +
+        derbyLegsSvg_("horse", ["hf", "ff"]) +
+        '<g class="derby-torso" style="transform-origin:19px 11.5px">' +
           '<g class="derby-tail"><path d="M8 10 C4 8 2 11 1 17 C3.5 14.8 6 13.8 9 13 Z"/></g>' +
           '<ellipse class="derby-body" cx="16" cy="10.8" rx="9" ry="4.2"/>' +
           '<path class="derby-body" d="M21 11 L26 6 L30 4 L34 6 L33 8.5 L29 8 L25 15 Z"/>' +
@@ -606,7 +702,7 @@
           '<circle class="derby-eye" cx="31.2" cy="6.2" r="0.75"/>' +
           derbyJockeySvg_(0, 0) +
         '</g>' +
-        derbyHorseLegSvg_("hn", 14.8, 0) + derbyHorseLegSvg_("fn", 24.2, 0);
+        derbyLegsSvg_("horse", ["hn", "fn"]);
     }
     return '<svg class="derby-animal-svg" viewBox="0 0 40 24" aria-hidden="true">' + art + '</svg>';
   }
@@ -615,94 +711,137 @@
     const c = esc(inkColor ? "var(--ink, #ffffff)" : h.color);
     return `<span class="derby-mini" data-species="${esc(h.species)}" style="--c:${c};--c2:${inkColor ? c : esc(h.accent || "#ffffff")};--c3:${inkColor ? c : esc(h.detail || "#333333")}">${derbyAnimalSvg_(h.species)}</span>`;
   }
-  // ======================= gallop physics (distance-locked 2-bone IK) =======================
-  function derbyHorseRig_(el) {
+  // ======================= gait physics (distance-locked 2-bone IK) =======================
+  function derbyAnimalRig_(el) {
     if (!el) return null;
     if (el._derbyRig !== undefined) return el._derbyRig;
+    const species = el.getAttribute("data-species") || "horse";
+    const g = DERBY_GAIT[species];
     const svg = el.querySelector(".derby-animal-svg");
     const torso = svg ? svg.querySelector(".derby-torso") : null;
     let rig = null;
-    if (torso) {
-      rig = { torso: torso, legs: [] };
-      svg.querySelectorAll(".derby-leg").forEach(g => {
-        const key = g.getAttribute("data-leg");
-        const cfg = DERBY_HORSE_RIG.legs[key];
-        const shin = g.querySelector(".derby-shin");
+    if (g && svg && torso && g.kind === "ik") {
+      rig = { kind: "ik", g: g, torso: torso, legs: [] };
+      svg.querySelectorAll(".derby-leg").forEach(dom => {
+        const key = dom.getAttribute("data-leg");
+        const cfg = g.legs[key];
+        const shin = dom.querySelector(".derby-shin");
         if (!cfg || !shin) return;
-        rig.legs.push({
-          cfg: cfg, g: g, shin: shin, hipY: +g.getAttribute("data-hy"),
-          lu: DERBY_HORSE_RIG.lu, ll: DERBY_HORSE_RIG.ll
-        });
+        rig.legs.push({ cfg: cfg, g: dom, shin: shin });
       });
+    } else if (g && svg && torso && g.kind === "snake") {
+      rig = {
+        kind: "snake", g: g, torso: torso,
+        body: svg.querySelector(".derby-snake-body"),
+        bands: svg.querySelector(".derby-snake-bands")
+      };
     }
     el._derbyRig = rig;
     return rig;
   }
   function derbyGaitRest_(el) {
-    const rig = derbyHorseRig_(el);
+    const rig = derbyAnimalRig_(el);
     if (!rig) return;
     rig.torso.style.transform = "";
+    if (rig.kind === "snake") {
+      const d = derbySnakeBodyPath_(0);
+      if (rig.body) rig.body.setAttribute("d", d);
+      if (rig.bands) rig.bands.setAttribute("d", d);
+      return;
+    }
     rig.legs.forEach(leg => { leg.g.style.transform = ""; leg.shin.style.transform = ""; });
   }
+  // Cyclic keyframe curve with cosine easing between keys: [[phase, value], ...] starting at 0.
+  function derbyCurveVal_(keys, p) {
+    const n = keys.length;
+    for (let i = 0; i < n; i++) {
+      const a = keys[i], b = keys[(i + 1) % n];
+      let p0 = a[0], p1 = b[0], pp = p;
+      if (p1 <= p0) p1 += 1;
+      if (pp < p0) pp += 1;
+      if (pp >= p0 && pp <= p1) {
+        const t = (pp - p0) / ((p1 - p0) || 1);
+        const s = 0.5 - 0.5 * Math.cos(Math.PI * t);
+        return a[1] + (b[1] - a[1]) * s;
+      }
+    }
+    return keys[0][1];
+  }
   function derbyGaitPose_(rig, phase) {
-    const R = DERBY_HORSE_RIG;
+    const g = rig.g;
     const TAU = Math.PI * 2;
-    const dy = R.bounceMean + R.bounceAmp * Math.cos(TAU * (phase - R.bouncePhase));
-    const pitch = -R.pitchAmp * Math.cos(TAU * (phase - R.pitchPhase));
-    rig.torso.style.transform = "translateY(" + dy.toFixed(2) + "px) rotate(" + pitch.toFixed(2) + "deg)";
+    const dy = g.bounce.keys ? derbyCurveVal_(g.bounce.keys, phase)
+      : g.bounce.mean + g.bounce.amp * Math.cos(TAU * (phase - g.bounce.phase));
+    const pitch = g.pitch.keys ? derbyCurveVal_(g.pitch.keys, phase)
+      : -g.pitch.amp * Math.cos(TAU * (phase - g.pitch.phase));
+    const dyTxt = dy.toFixed(2);
+    rig.torso.style.transform = "translateY(" + dyTxt + "px) rotate(" + pitch.toFixed(2) + "deg)";
     for (let i = 0; i < rig.legs.length; i++) {
       const leg = rig.legs[i], cfg = leg.cfg;
       const travel = cfg.dxTouch - cfg.dxLift;
-      const duty = travel / R.strideUnits;
+      const duty = travel / g.strideUnits;
       let q = phase - cfg.offset;
       q -= Math.floor(q);
-      let dx, lift = 0;
+      let dx, lift = 0, swinging = false, env = 0;
       if (q < duty) {
-        // Stance: the hoof slides back under the body at ground speed, so it stays planted.
+        // Stance: the foot slides back under the body at ground speed, so it stays planted.
         dx = cfg.dxTouch - travel * (q / duty);
       } else {
         // Swing: front legs snap forward then drop; hind legs sweep under the belly.
+        swinging = true;
         const v = (q - duty) / (1 - duty);
         const e = cfg.fold < 0 ? 1 - Math.pow(1 - v, 2.4) : v * v * (3 - 2 * v);
         dx = cfg.dxLift + travel * e;
         lift = cfg.lift * Math.pow(Math.sin(Math.PI * v), 0.75);
+        env = Math.sin(Math.PI * v);
       }
-      // Hoof target relative to its hip, then two-bone IK (hip + knee) to reach it.
-      let down = R.groundY - leg.hipY - dy - lift;
+      // Foot target relative to its hip, then two-bone IK (hip + knee) to reach it. Hopping rigs
+      // tuck relative to the airborne body instead of reaching for the ground, blending back to
+      // the ground target at lift-off and touch-down so the feet never pop.
+      let down = g.groundY - cfg.hy - dy - lift;
+      if (swinging && g.swingRelative) down = g.groundY - cfg.hy - lift - dy * (1 - Math.pow(env, 0.5));
       let r = Math.hypot(dx, down);
-      const rMax = leg.lu + leg.ll - 0.03;
-      const rMin = Math.abs(leg.lu - leg.ll) + 0.4;
+      const rMax = cfg.lu + cfg.ll - 0.03;
+      const rMin = Math.abs(cfg.lu - cfg.ll) + 0.4;
       if (r > rMax) { const k = rMax / r; dx *= k; down *= k; r = rMax; }
       else if (r < rMin) { const k = rMin / Math.max(r, 0.001); dx *= k; down *= k; r = rMin; }
       const phi = Math.atan2(-dx, down);
-      const cosA = (leg.lu * leg.lu + r * r - leg.ll * leg.ll) / (2 * leg.lu * r);
+      const cosA = (cfg.lu * cfg.lu + r * r - cfg.ll * cfg.ll) / (2 * cfg.lu * r);
       const alpha = Math.acos(Math.max(-1, Math.min(1, cosA)));
       const thetaU = phi + cfg.fold * alpha;
-      const kx = -leg.lu * Math.sin(thetaU), ky = leg.lu * Math.cos(thetaU);
+      const kx = -cfg.lu * Math.sin(thetaU), ky = cfg.lu * Math.cos(thetaU);
       let thetaK = Math.atan2(-(dx - kx), down - ky) - thetaU;
       thetaK = Math.atan2(Math.sin(thetaK), Math.cos(thetaK));
-      leg.g.style.transform = "rotate(" + (thetaU * 57.29578).toFixed(1) + "deg)";
+      leg.g.style.transform = "translateY(" + dyTxt + "px) rotate(" + (thetaU * 57.29578).toFixed(1) + "deg)";
       leg.shin.style.transform = "rotate(" + (thetaK * 57.29578).toFixed(1) + "deg)";
     }
   }
-  // Ground distance (px) a runner has covered, ignoring pack wobble/lane shifts so the stride
-  // never runs backwards when the camera or runner speed changes. Keeps advancing after the wire.
-  function derbyHorseGroundDist_(r, t, camP, G) {
-    const R = DERBY_HORSE_RIG;
-    const scroll = camP * G.D * 3.2 * R.groundScroll;
+  function derbySnakePose_(rig, distUnits) {
+    const g = rig.g;
+    const d = derbySnakeBodyPath_(distUnits);
+    if (rig.body) rig.body.setAttribute("d", d);
+    if (rig.bands) rig.bands.setAttribute("d", d);
+    const wob = Math.sin((Math.PI * 2 / g.waveLen) * distUnits);
+    rig.torso.style.transform = "translateY(" + (g.torsoAmp * wob).toFixed(2) + "px) rotate(" + (-g.pitchAmp * wob).toFixed(2) + "deg)";
+  }
+  // Ground distance (px) a runner has covered, ignoring pack wobble/lane shifts so gaits never
+  // run backwards when the camera or runner speed changes. Keeps advancing after the wire.
+  function derbyGroundDist_(r, t, camP, G) {
+    const scroll = camP * G.D * 3.2 * DERBY_GROUND_SCROLL;
     if (t <= r.finish) {
       const u = Math.max(0, Math.min(1, t / r.finish));
       const warped = r.warp ? Math.pow(u, r.warp) : u;
       return warped * G.D + scroll - camP * G.D;
     }
     const camPfin = Math.min(1, r.finish / DERBY_CONFIG.raceDurationMs);
-    const atWire = G.D + camPfin * G.D * 3.2 * R.groundScroll - camPfin * G.D;
+    const atWire = G.D + camPfin * G.D * 3.2 * DERBY_GROUND_SCROLL - camPfin * G.D;
     return atWire + ((t - r.finish) / 1000) * (DERBY_CONFIG.exitSpeed || 165);
   }
-  function derbyDriveHorseGait_(el, groundDist) {
-    const rig = derbyHorseRig_(el);
+  function derbyDriveGait_(el, groundDist) {
+    const rig = derbyAnimalRig_(el);
     if (!rig) return;
-    const stridePx = DERBY_HORSE_RIG.strideUnits * DERBY_HORSE_RIG.pxPerUnit;
+    if (rig.kind === "snake") { derbySnakePose_(rig, groundDist / DERBY_PX_PER_UNIT); return; }
+    const stridePx = rig.g.strideUnits * DERBY_PX_PER_UNIT;
     let p = groundDist / stridePx;
     p -= Math.floor(p);
     derbyGaitPose_(rig, p);
@@ -872,7 +1011,7 @@
           const x = Math.max(16, G.startX + (rawU * 0.9 - camP) * G.D + wob + shift);
           r.lastX = x;
           el.style.transform = "translate(" + x.toFixed(1) + "px,0px)";
-          derbyDriveHorseGait_(el, rawU * 0.9 * G.D + camP * G.D * (3.2 * DERBY_HORSE_RIG.groundScroll - 1));
+          derbyDriveGait_(el, rawU * 0.9 * G.D + camP * G.D * (3.2 * DERBY_GROUND_SCROLL - 1));
           return;
         }
         if (r.bx == null) {
@@ -904,7 +1043,7 @@
           const x = Math.max(16, G.startX + (rawU - camP) * G.D + wob + shift);
           r.lastX = x;
           el.style.transform = "translate(" + x.toFixed(1) + "px,0px)";
-          derbyDriveHorseGait_(el, rawU * G.D + camP * G.D * (3.2 * DERBY_HORSE_RIG.groundScroll - 1));
+          derbyDriveGait_(el, rawU * G.D + camP * G.D * (3.2 * DERBY_GROUND_SCROLL - 1));
           return;
         }
         if (derbyRace.fightMeetX == null) {
@@ -945,7 +1084,7 @@
           const x = Math.max(16, G.startX + (rawU - camP) * G.D + wob + shift);
           r.lastX = x;
           el.style.transform = "translate(" + x.toFixed(1) + "px,0px)";
-          derbyDriveHorseGait_(el, rawU * G.D + camP * G.D * (3.2 * DERBY_HORSE_RIG.groundScroll - 1));
+          derbyDriveGait_(el, rawU * G.D + camP * G.D * (3.2 * DERBY_GROUND_SCROLL - 1));
           return;
         }
         if (r.bx == null) {
@@ -991,7 +1130,7 @@
       const yOff = (r.chaseDog && t <= r.finish) ? 9 + 3 * Math.sin(t / 100 + r.phase) : 0;
       el.style.transform = "translate(" + x.toFixed(1) + "px," + yOff.toFixed(1) + "px)";
       el.classList.toggle("winner", r.horse.id === derbyRace.winnerId && t >= r.finish);
-      derbyDriveHorseGait_(el, derbyHorseGroundDist_(r, t, camP, G));
+      derbyDriveGait_(el, derbyGroundDist_(r, t, camP, G));
     });
     derbyRenderProgress_(t);
     if (derbyResult && derbyResult.orderTimes) derbyRenderOrder_(t);
