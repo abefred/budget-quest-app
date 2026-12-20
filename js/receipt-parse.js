@@ -335,7 +335,8 @@
       const words = line.toLowerCase().split(/[^a-z]+/).filter(Boolean);
       return words.length >= 2 && words.every(w => headerWords.indexOf(w) !== -1);
     };
-    const cleanMerchant = s => String(s || "").replace(/^[^A-Za-z0-9]+|[^A-Za-z0-9).&'-]+$/g, "").replace(/\s+/g, " ").trim();
+    // OCR often glues a brand to the next word ("KFCCyberjaya"); split an all-caps run from a Capitalised word.
+    const cleanMerchant = s => String(s || "").replace(/^[^A-Za-z0-9]+|[^A-Za-z0-9).&'-]+$/g, "").replace(/([A-Z]{2,})([A-Z][a-z]{2,})/g, "$1 $2").replace(/\s+/g, " ").trim();
     const plausibleMerchant = (s, maxLen) => {
       const raw = String(s || "").trim();
       if (!raw || raw.length < 2 || raw.length > (maxLen || 70)) return "";

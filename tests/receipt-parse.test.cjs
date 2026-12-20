@@ -22,6 +22,11 @@ const OPTIONS = {
 
 const CASES = [
   {
+    name: "OCR-glued brand and branch name is split into words",
+    file: "kfc-glued-name.txt", today: "2026-12-20",
+    expect: { merchant: "KFC Cyberjaya 2" }
+  },
+  {
     name: "KFC service-tax line is ignored and food falls back to Food & Dining",
     file: "kfc-service-tax.txt", today: "2026-12-20",
     expect: { amount: 13.49, date: "2026-12-20", merchant: "KFC Cyberjaya 2", category: "Food & Dining", item: "Dining Out & Takeaways", payment: null }
