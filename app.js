@@ -60,10 +60,10 @@
     }));
     document.querySelectorAll("[data-privacy-toggle]").forEach(b => b.addEventListener("click", togglePrivacy));
     applyPrivacy();
-    $("searchBtn").addEventListener("click", () => showTab(tab === "search" ? (prevTab || "log") : "search"));
-    $("searchBackBtn").addEventListener("click", () => showTab(prevTab || "log"));
-    $("settingsBtn").addEventListener("click", () => showTab(tab === "settings" ? (prevTab || "log") : "settings"));
-    $("settingsBackBtn").addEventListener("click", () => showTab(prevTab || "log"));
+    $("searchBtn").addEventListener("click", () => { if (tab === "search") navBack_(prevTab || "log"); else navTab_("search"); });
+    $("searchBackBtn").addEventListener("click", () => navBack_(prevTab || "log"));
+    $("settingsBtn").addEventListener("click", () => { if (tab === "settings") navBack_(prevTab || "log"); else navTab_("settings"); });
+    $("settingsBackBtn").addEventListener("click", () => navBack_(prevTab || "log"));
     $("refreshBtn").addEventListener("click", () => { toast("Refreshing…", { ms: 1200 }); refreshAll(true); });
     $("toast").addEventListener("click", () => $("toast").classList.remove("show"));
     document.addEventListener("click", e => {
@@ -461,7 +461,7 @@
     $("editBillsBtn").addEventListener("click", () => openItemsEditor("game", false));
     $("addBillsBtn").addEventListener("click", () => openItemsEditor("game", true));
     $("settingsItemsBtn").addEventListener("click", () => openItemsEditor("settings", false));
-    $("itemsBackBtn").addEventListener("click", () => { if (itemsEd) showTab(itemsEd.back || "game"); else showTab("game"); });
+    $("itemsBackBtn").addEventListener("click", () => navBack_(itemsEd ? (itemsEd.back || "game") : "game"));
     $("itemsSaveBtn").addEventListener("click", itemsSave);
     $("itemsReloadBtn").addEventListener("click", itemsReload);
     $("itemsEditor").addEventListener("click", e => {
@@ -568,6 +568,7 @@
     };
     // Tapping a bottom tab button slides the views the same way a committed swipe does.
     function tabSelect_(name) {
+      if (isOverlayTab_(tab)) { navBack_(name); return; } // leaving Settings/Search/Items for a main tab
       const fi = MAIN_TABS.indexOf(tab), ti = MAIN_TABS.indexOf(name);
       if (fi === -1 || ti === -1 || fi === ti) { showTab(name); return; }
       if (swipeAnimating) return;

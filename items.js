@@ -129,7 +129,7 @@
       msg: "", msgKind: "", saving: false, stale: false, warnKey: "", discardArmed: false,
       leaving: false, openOther: false, openMore: false, addAfterLoad: !!addBill
     };
-    showTab("items");
+    navTab_("items");
     loadItemsEditor();
   }
 

@@ -470,3 +470,80 @@
     if (name === "items") renderItemsEditor();
   }
 
+  // Overlay screens (Settings, Search, Bills & items) push in from the right and slide back out
+  // to the right when closing, while the screen underneath eases slightly left and dims. Only
+  // transform/opacity animate; reduced-motion and plain tab-to-tab moves switch instantly.
+  const isOverlayTab_ = n => n === "search" || n === "settings" || n === "items";
+  let overlayNavAnimating = false;
+  function navTab_(name, back) {
+    if (name === tab) { showTab(name); return; }
+    if (overlayNavAnimating) return;
+    const from = tab;
+    if ((!isOverlayTab_(from) && !isOverlayTab_(name)) || reducedMotion()) { showTab(name); return; }
+    // Leaving Bills & items with unsaved changes must still go through showTab's discard guard,
+    // and the items view only exists once openItemsEditor() has initialised it.
+    if ((name === "items" && !itemsEd) ||
+        (from === "items" && name !== "items" && itemsEd && itemsDirty() && !itemsEd.leaving)) {
+      showTab(name); return;
+    }
+    const oldV = $("view-" + from), newV = $("view-" + name), views = $("views"), dock = $("logDock");
+    if (!oldV || !newV || !views) { showTab(name); return; }
+    const width = views.clientWidth || window.innerWidth;
+    const dur = 240;
+    const opening = !back;
+    const fromIsLog = from === "log", toIsLog = name === "log";
+    window.scrollTo(0, 0);
+    newV.hidden = false;
+    newV.classList.add("swipe-drag");
+    if (toIsLog && dock) dock.hidden = false;
+    [oldV, newV, dock].forEach(el => { if (el) { el.style.transition = "none"; el.style.willChange = "transform, opacity"; } });
+    // Opening: the new overlay starts off to the right and the current screen stays put until
+    // the transition runs. Closing: the overlay starts on top (z-index) and slides out right,
+    // while the screen underneath starts slightly left and faded in.
+    if (!opening) { oldV.style.position = "relative"; oldV.style.zIndex = "2"; }
+    oldV.style.opacity = "1";
+    oldV.style.transform = "translate3d(0,0,0)";
+    newV.style.opacity = opening ? "1" : "0";
+    newV.style.transform = opening ? `translate3d(${width}px,0,0)` : "translate3d(-24px,0,0)";
+    if (dock && (fromIsLog || toIsLog)) {
+      // Log dock fades/slides down as Log leaves; eases back up when returning to Log.
+      const away = fromIsLog;
+      dock.style.opacity = away ? "1" : "0";
+      dock.style.transform = away ? "translate3d(0,0,0)" : "translate3d(0,14px,0)";
+    }
+    void views.offsetWidth; // commit start positions so the transition runs from them
+    overlayNavAnimating = true;
+    const ease = "cubic-bezier(0.22, 0.61, 0.36, 1)";
+    const tf = `transform ${dur}ms ${ease}, opacity ${dur}ms ${ease}`;
+    oldV.style.transition = tf;
+    newV.style.transition = tf;
+    if (dock && (fromIsLog || toIsLog)) dock.style.transition = tf;
+    if (opening) {
+      oldV.style.transform = "translate3d(-24px,0,0)";
+      oldV.style.opacity = "0";
+      newV.style.transform = "translate3d(0,0,0)";
+    } else {
+      oldV.style.transform = `translate3d(${width}px,0,0)`;
+      newV.style.transform = "translate3d(0,0,0)";
+      newV.style.opacity = "1";
+    }
+    if (dock && (fromIsLog || toIsLog)) {
+      if (fromIsLog) { dock.style.opacity = "0"; dock.style.transform = "translate3d(0,14px,0)"; }
+      else { dock.style.opacity = "1"; dock.style.transform = "translate3d(0,0,0)"; }
+    }
+    setTimeout(() => {
+      const reset = el => {
+        if (!el) return;
+        el.style.transition = ""; el.style.transform = ""; el.style.opacity = "";
+        el.style.willChange = ""; el.style.position = ""; el.style.zIndex = "";
+      };
+      reset(oldV); reset(newV); reset(dock);
+      newV.classList.remove("swipe-drag");
+      overlayNavAnimating = false;
+      const ae = document.activeElement;
+      if (ae && ae.blur) ae.blur();
+      showTab(name);
+    }, dur + 20);
+  }
+  function navBack_(name) { navTab_(name, true); }
+
