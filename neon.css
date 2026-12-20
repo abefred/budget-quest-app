@@ -64,7 +64,6 @@
   --n-hero-deep: #342b84;
   --n-hero-win: #ffffff;
   --n-hero-win2: #67e8f9;
-  --n-hero-cat: #221c58;
   --n-hero-cloud: rgba(255, 255, 255, 0.55);
   --n-hero-cloud2: rgba(196, 181, 253, 0.4);
   --n-hero-moon: #ffd0f1;
@@ -141,7 +140,6 @@
     --n-hero-deep: #0b1027;
     --n-hero-win: #67e8f9;
     --n-hero-win2: #ff4fd8;
-    --n-hero-cat: #070b18;
     --n-hero-cloud: rgba(46, 30, 96, 0.65);
     --n-hero-cloud2: rgba(120, 58, 160, 0.35);
     --n-hero-moon: #ff9bed;
@@ -183,12 +181,6 @@
 .neon-hero .nh-deep { fill: var(--n-hero-deep); }
 .neon-hero .nh-win { fill: var(--n-hero-win); opacity: 0.85; }
 .neon-hero .nh-win2 { fill: var(--n-hero-win2); opacity: 0.95; }
-.neon-hero .nh-cat-body { fill: var(--n-hero-cat); stroke: url(#nhCatRim); stroke-width: 1.15; stroke-linejoin: round; stroke-linecap: round; }
-.neon-hero .nh-cat-tail { fill: var(--n-hero-cat); stroke: url(#nhCatRim); stroke-width: 0.95; stroke-linejoin: round; stroke-linecap: round; filter: url(#nhCatGlow); }
-.neon-hero .nh-cat-ears { fill: none; stroke: url(#nhCatRim); stroke-width: 0.6; stroke-linecap: round; opacity: 0.9; }
-.neon-hero .nh-cat-contour { fill: none; stroke: var(--n-purple); stroke-width: 0.55; opacity: 0.55; stroke-linecap: round; }
-.neon-hero .nh-cat-paw { fill: var(--n-hero-cat); stroke: url(#nhCatRim); stroke-width: 0.8; stroke-linejoin: round; }
-.neon-hero .nh-tail { transform-box: view-box; transform-origin: 322.5px 137.3px; animation: nhTail 11s ease-in-out infinite; }
 .neon-hero .nh-cloud { fill: var(--n-hero-cloud); }
 .neon-hero .nh-cloud2 { fill: var(--n-hero-cloud2); }
 .neon-hero .nh-ledge { fill: var(--n-hero-deep); }
@@ -219,15 +211,6 @@
 @keyframes nhBreathe { from { opacity: 0.3; } to { opacity: 0.95; } }
 @keyframes nhBeacon { 0%, 100% { opacity: 0.2; } 45%, 55% { opacity: 1; } }
 @keyframes nhSignPulse { 0%, 100% { opacity: 0.35; } 45%, 60% { opacity: 0.95; } }
-/* The rooftop cat keeps still most of the cycle, then gives its tail a couple of soft swishes. */
-@keyframes nhTail {
-  0%, 66%, 100% { transform: rotate(0deg); }
-  72% { transform: rotate(-7deg); }
-  78% { transform: rotate(5deg); }
-  84% { transform: rotate(-3.5deg); }
-  90% { transform: rotate(2deg); }
-  96% { transform: rotate(0deg); }
-}
 /* 138px clears the skyline hero. Any banner above main (reauth / update) pushes main down by its
    own height, so subtract it to keep the first card in the same spot instead of leaving a big gap. */
 :root[data-theme="neon"] main { position: relative; z-index: 1; padding-top: max(12px, calc(138px - var(--top-banner-h, 0px))); }
