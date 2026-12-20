@@ -284,8 +284,9 @@ html.reorder-drag body { cursor: grabbing; }
 .desc-field input { padding-right: 58px; }
 .desc-clear { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); width: 34px; height: 34px; padding: 0; display: flex; align-items: center; justify-content: center; border: none; border-radius: 50%; background: transparent; color: var(--muted); font-size: 22px; font-weight: 700; line-height: 1; cursor: pointer; }
 .desc-clear:hover, .desc-clear:active { background: var(--soft); color: var(--text); }
-/* Cute paw prints that walk across empty Amount and note fields: each paw steps in one after
-   another, alternating left/right, then the trail fades out. Hidden once the field has text. */
+/* Cute paw prints that walk leftwards across empty Amount and note fields: each sideways-pointing
+   paw steps in one after another from right to left, alternating above/below the line, then the
+   trail fades out. Hidden once the field has text. */
 .paw-steps { position: absolute; z-index: 1; pointer-events: none; display: block; }
 .paw-steps i {
   position: absolute; display: block; opacity: 0; background-color: var(--accent);
@@ -296,24 +297,24 @@ html.reorder-drag body { cursor: grabbing; }
 }
 .amt-box .paw-steps { left: 46px; top: 50%; width: 82px; height: 28px; transform: translateY(-50%); }
 .amt-box .paw-steps i { width: 15px; height: 15px; }
-.amt-box .paw-steps i:nth-child(1) { left: 0; top: 10px; --i: 0; --rot: -12deg; }
-.amt-box .paw-steps i:nth-child(2) { left: 17px; top: 2px; --i: 1; --rot: 12deg; }
-.amt-box .paw-steps i:nth-child(3) { left: 34px; top: 10px; --i: 2; --rot: -12deg; }
-.amt-box .paw-steps i:nth-child(4) { left: 51px; top: 2px; --i: 3; --rot: 12deg; }
-.amt-box .paw-steps i:nth-child(5) { left: 68px; top: 10px; --i: 4; --rot: -12deg; }
+.amt-box .paw-steps i:nth-child(1) { left: 0; top: 10px; --i: 4; --rot: -100deg; }
+.amt-box .paw-steps i:nth-child(2) { left: 17px; top: 2px; --i: 3; --rot: -80deg; }
+.amt-box .paw-steps i:nth-child(3) { left: 34px; top: 10px; --i: 2; --rot: -100deg; }
+.amt-box .paw-steps i:nth-child(4) { left: 51px; top: 2px; --i: 1; --rot: -80deg; }
+.amt-box .paw-steps i:nth-child(5) { left: 68px; top: 10px; --i: 0; --rot: -100deg; }
 .desc-field .paw-steps { right: 8px; top: 50%; width: 48px; height: 26px; transform: translateY(-50%); }
 .desc-field .paw-steps i { width: 11px; height: 11px; }
-.desc-field .paw-steps i:nth-child(1) { left: 0; top: 9px; --i: 0; --rot: -12deg; }
-.desc-field .paw-steps i:nth-child(2) { left: 12px; top: 3px; --i: 1; --rot: 12deg; }
-.desc-field .paw-steps i:nth-child(3) { left: 24px; top: 9px; --i: 2; --rot: -12deg; }
-.desc-field .paw-steps i:nth-child(4) { left: 36px; top: 3px; --i: 3; --rot: 12deg; }
+.desc-field .paw-steps i:nth-child(1) { left: 0; top: 9px; --i: 3; --rot: -100deg; }
+.desc-field .paw-steps i:nth-child(2) { left: 12px; top: 3px; --i: 2; --rot: -80deg; }
+.desc-field .paw-steps i:nth-child(3) { left: 24px; top: 9px; --i: 1; --rot: -100deg; }
+.desc-field .paw-steps i:nth-child(4) { left: 36px; top: 3px; --i: 0; --rot: -80deg; }
 .amt-box:has(.f-amt:not(:placeholder-shown)) .paw-steps,
 .desc-field:has(.f-desc:not(:placeholder-shown)) .paw-steps { display: none; }
 @keyframes pawStep {
-  0%, 56% { opacity: 0; transform: translate(-5px, 4px) rotate(var(--rot, 0deg)) scale(0.82); }
-  64% { opacity: 0.5; transform: translate(0, 0) rotate(var(--rot, 0deg)) scale(1); }
-  78% { opacity: 0.44; transform: translate(1px, -1px) rotate(var(--rot, 0deg)) scale(1); }
-  90%, 100% { opacity: 0; transform: translate(5px, -3px) rotate(var(--rot, 0deg)) scale(0.95); }
+  0%, 56% { opacity: 0; transform: translate(5px, 4px) rotate(var(--rot, -90deg)) scale(0.82); }
+  64% { opacity: 0.5; transform: translate(0, 0) rotate(var(--rot, -90deg)) scale(1); }
+  78% { opacity: 0.44; transform: translate(-1px, -1px) rotate(var(--rot, -90deg)) scale(1); }
+  90%, 100% { opacity: 0; transform: translate(-5px, -3px) rotate(var(--rot, -90deg)) scale(0.95); }
 }
 .amt-box.field-missing { border-color: var(--danger); box-shadow: 0 0 0 3px var(--danger-soft); }
 .cat-grid.field-missing, .items-chips.field-missing, .f-chips.field-missing { outline: 2px solid var(--danger); outline-offset: 3px; }
