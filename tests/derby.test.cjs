@@ -4,6 +4,7 @@ const assert = require("node:assert/strict");
 const derby = require("../js/derby.js");
 
 const C = derby.DERBY_CONFIG;
+const E = derby.DERBY_EVENTS;
 const H = C.horses;
 const byId = id => H.find(h => h.id === id);
 const ALL_IDS = H.map(h => h.id);
@@ -23,14 +24,13 @@ function prng(seed) {
   };
 }
 
-check("config defaults match the mixed-species oval plan", () => {
+check("config defaults match the mixed-species accident plan", () => {
   assert.equal(C.welcomeCoins, 500);
   assert.equal(C.grantCoins, 100);
   assert.equal(C.grantIntervalMs, 10 * 60 * 1000);
   assert.equal(C.maxCoins, 2000);
   assert.deepEqual(C.stakes, [10, 25, 50, 100]);
   assert.equal(C.raceDurationMs, 20000);
-  assert.equal(C.laps, 2);
   assert.equal(C.historySize, 5);
   assert.equal(C.horses.length, 6);
   assert.equal(C.horses.reduce((s, h) => s + h.weight, 0), 100);
@@ -39,13 +39,51 @@ check("config defaults match the mixed-species oval plan", () => {
   assert.deepEqual(species, ["cat", "dog", "horse", "rabbit", "snake", "tortoise"]);
   for (const h of H) {
     assert.ok(h.id && h.name && h.speciesName && h.icon && /^#[0-9a-f]{6}$/i.test(h.color));
-    assert.ok(h.weight > 0);
+    assert.ok(h.weight >= 0);
   }
-  // Heavier (faster) animals are listed first.
+  // Heavier (faster) animals are listed first, and the tortoise can never win on speed alone.
   for (let i = 1; i < H.length; i++) assert.ok(H[i - 1].weight >= H[i].weight);
+  assert.equal(byId("boba").weight, 0);
+  for (const id of ["mochi", "pepper", "biscuit", "noodle", "midnight"]) assert.ok(byId(id).weight > 0);
 });
 
-check("fifteen pair probabilities sum to 1 and every pair pays ~94% RTP", () => {
+check("accident config and scenario probabilities are sane", () => {
+  for (const k of ["jet", "legs", "chase", "explosion"]) assert.ok(E[k] > 0 && E[k] < 1, k);
+  assert.ok(E.jetWeight > byId("boba").weight);
+  assert.ok(E.legsWeight > byId("midnight").weight);
+  assert.ok(E.chaseRabbitWeight > byId("biscuit").weight);
+  assert.ok(E.chaseDogWeight < byId("pepper").weight);
+  const list = derby.derbyScenarios_(H);
+  assert.equal(list.length, 56); // 2^3 flags x (no explosion + 6 targets)
+  const sum = list.reduce((s, x) => s + x.prob, 0);
+  assert.ok(Math.abs(sum - 1) < 1e-9, "scenario sum " + sum);
+  // Sampling: high random -> nothing happens.
+  const quiet = derby.derbyScenario_(H, () => 0.99);
+  assert.equal(quiet.jet, false);
+  assert.equal(quiet.legs, false);
+  assert.equal(quiet.chase, false);
+  assert.equal(quiet.explodedNum, 0);
+  assert.deepEqual(quiet.weights, H.map(h => h.weight));
+  // Sampling: low random -> everything fires; target #1 explodes.
+  const crazy = derby.derbyScenario_(H, () => 0);
+  assert.equal(crazy.jet, true);
+  assert.equal(crazy.legs, true);
+  assert.equal(crazy.chase, true);
+  assert.equal(crazy.explodedNum, 1);
+  assert.equal(crazy.weights[0], 0);
+  assert.equal(crazy.weights[H.findIndex(h => h.species === "tortoise")], E.jetWeight);
+  assert.equal(crazy.weights[H.findIndex(h => h.species === "snake")], E.legsWeight);
+  assert.equal(crazy.weights[H.findIndex(h => h.species === "rabbit")], E.chaseRabbitWeight);
+  assert.equal(crazy.weights[H.findIndex(h => h.species === "dog")], E.chaseDogWeight);
+  // Explosion target is uniform from the next random draw.
+  const vals = [0.99, 0.99, 0.99, 0.1, 0.4];
+  let k = 0;
+  const boom = derby.derbyScenario_(H, () => vals[k++]);
+  assert.equal(boom.explodedNum, 3); // floor(0.4 * 6) + 1
+  assert.equal(boom.weights[2], 0);
+});
+
+check("fifteen event-weighted pair probabilities sum to 1 and pay ~94% RTP", () => {
   let sum = 0, count = 0;
   for (let i = 0; i < H.length; i++) {
     for (let j = i + 1; j < H.length; j++) {
@@ -61,9 +99,15 @@ check("fifteen pair probabilities sum to 1 and every pair pays ~94% RTP", () => 
   }
   assert.equal(count, 15);
   assert.ok(Math.abs(sum - 1) < 1e-9, "pair probability sum " + sum);
-  assert.equal(derby.derbyPairPayout_(10, H, byId("mochi"), byId("pepper")), 48);
-  assert.equal(derby.derbyPairPayout_(25, H, byId("mochi"), byId("pepper")), 119);
-  assert.equal(derby.derbyPairPayout_(100, H, byId("midnight"), byId("boba")), 13800);
+  assert.equal(derby.derbyPairPayout_(10, H, byId("mochi"), byId("pepper")), 56);
+  assert.equal(derby.derbyPairPayout_(25, H, byId("mochi"), byId("pepper")), 141);
+  assert.equal(derby.derbyPairPayout_(10, H, byId("midnight"), byId("boba")), 1073);
+  assert.equal(derby.derbyPairPayout_(100, H, byId("midnight"), byId("boba")), 10726);
+  // The tortoise always loses without its jet accident.
+  const noJet = Object.assign({}, E, { jet: 0 });
+  assert.equal(derby.derbyPairProb_(H, H[0], byId("boba"), noJet), 0);
+  assert.equal(derby.derbyPairProb_(H, byId("midnight"), byId("boba"), noJet), 0);
+  assert.ok(derby.derbyPairProb_(H, H[0], byId("boba")) > 0);
 });
 
 check("pair keys sort by runner number and resolve back to runners", () => {
@@ -78,28 +122,37 @@ check("pair keys sort by runner number and resolve back to runners", () => {
   assert.equal(derby.derbyPairByKey_(H, ""), null);
 });
 
-check("finish order samples weighted without replacement", () => {
-  const first = derby.derbyFinishOrder_(H, () => 0).map(h => h.id);
-  assert.deepEqual(first, ALL_IDS);
-  const last = derby.derbyFinishOrder_(H, () => 0.9999).map(h => h.id);
-  assert.deepEqual(last, ALL_IDS.slice().reverse());
+check("finish order samples weighted without replacement; tortoise is always last on base speed", () => {
+  assert.deepEqual(derby.derbyFinishOrder_(H, () => 0).map(h => h.id), ALL_IDS);
+  const slowest = derby.derbyFinishOrder_(H, () => 0.9999).map(h => h.id);
+  assert.deepEqual(slowest, ["midnight", "noodle", "biscuit", "pepper", "mochi", "boba"]);
+  const equal = derby.derbyFinishOrder_(H, () => 0.9999, [1, 1, 1, 1, 1, 1]).map(h => h.id);
+  assert.deepEqual(equal, ALL_IDS.slice().reverse());
   const rnd = prng(12345);
   for (let k = 0; k < 200; k++) {
     const ord = derby.derbyFinishOrder_(H, rnd);
     assert.equal(ord.length, H.length);
     assert.equal(new Set(ord.map(h => h.id)).size, H.length);
+    assert.equal(ord[ord.length - 1].id, "boba");
   }
 });
 
-check("simulated top-two pairs match the odds probabilities", () => {
+check("simulated accidents + finishes match the event-weighted pair odds", () => {
   const rnd = prng(20261220);
   const counts = {};
   const N = 40000;
+  let tortoiseTop2WithoutJet = 0;
   for (let k = 0; k < N; k++) {
-    const ord = derby.derbyFinishOrder_(H, rnd);
-    const key = derby.derbyPairKey_(H, ord[0], ord[1]);
+    const sc = derby.derbyScenario_(H, rnd);
+    const order = derby.derbyFinishOrder_(H, rnd, sc.weights);
+    const exploded = sc.explodedNum ? H[sc.explodedNum - 1] : null;
+    const finishers = exploded ? order.filter(h => h !== exploded) : order;
+    assert.ok(finishers.length >= 5);
+    const key = derby.derbyPairKey_(H, finishers[0], finishers[1]);
     counts[key] = (counts[key] || 0) + 1;
+    if (!sc.jet && (finishers[0].species === "tortoise" || finishers[1].species === "tortoise")) tortoiseTop2WithoutJet++;
   }
+  assert.equal(tortoiseTop2WithoutJet, 0);
   for (let i = 0; i < H.length; i++) {
     for (let j = i + 1; j < H.length; j++) {
       const key = (i + 1) + "-" + (j + 1);
@@ -129,7 +182,7 @@ check("free coin refill works every 10 minutes, accumulates offline and respects
   assert.equal(s.lastGrantAt, tFull);
 });
 
-check("settling pair win/loss adjusts coins, record and last-5 history", () => {
+check("settling pair win/loss (with or without an exploded runner) updates coins and history", () => {
   const s = { coins: 500, races: 0, wins: 0, history: [] };
   const payout = derby.derbyPairPayout_(25, H, byId("mochi"), byId("pepper"));
   // Finish order: Pepper then Mochi -> top two are 1-2 in either order.
@@ -143,8 +196,8 @@ check("settling pair win/loss adjusts coins, record and last-5 history", () => {
   assert.equal(s.wins, 1);
   assert.deepEqual(s.history, ["1-2"]);
 
-  // Wrong pair loses the stake.
-  const lose = derby.derbySettle_(s, "1-3", 25, ["mochi", "pepper", "biscuit", "noodle", "midnight", "boba"], C);
+  // Wrong pair loses the stake; an exploded runner is simply absent from orderIds.
+  const lose = derby.derbySettle_(s, "1-3", 25, ["mochi", "pepper", "biscuit", "noodle", "boba"], C);
   assert.equal(lose.won, false);
   assert.equal(lose.top2, "1-2");
   assert.equal(lose.payout, 0);
