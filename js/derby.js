@@ -17,6 +17,9 @@
     // Per-race form: each runner's base speed weight is multiplied by 1 ± formSwing, so the
     // odds board genuinely changes every race.
     formSwing: 0.18,
+    // After a race result is shown (and any win screen dismissed), the next race starts
+    // automatically with the freshly rolled odds unless the player starts changing their bet.
+    autoNextMs: 3000,
     // Pacing windows as a fraction of the race: calm opening, hazard window (with a telegraph
     // before any accident), wind-down, then a clean final sprint.
     phases: { quietUntil: 0.28, hazardUntil: 0.72, sprintStart: 0.85, telegraphMs: 600 },
@@ -291,6 +294,8 @@
   let derbyInited = false;
   let derbyTimer = 0;
   let derbyWinTimer = 0;
+  let derbyAutoTimer = 0;
+  let derbyAutoAt = 0;
 
   function derbyLoad_() {
     const raw = load(DERBY_KEY, null);
@@ -649,10 +654,40 @@
       el.style.transform = "translate(" + x.toFixed(1) + "px," + yOff.toFixed(1) + "px)";
     });
   }
+  function derbyClearAuto_() {
+    if (derbyAutoTimer) { clearTimeout(derbyAutoTimer); derbyAutoTimer = 0; }
+    derbyAutoAt = 0;
+  }
+  function derbyScheduleAuto_(delay) {
+    derbyClearAuto_();
+    if (derbyRacing) return;
+    const view = $("view-derby");
+    if (view && view.hidden) return;
+    const wait = Math.max(400, typeof delay === "number" ? delay : (DERBY_CONFIG.autoNextMs || 3000));
+    derbyAutoAt = Date.now() + wait;
+    derbyAutoTimer = setTimeout(() => {
+      derbyAutoTimer = 0;
+      derbyAutoAt = 0;
+      if (!derbyRacing && derbyState) {
+        const v = $("view-derby");
+        if (!v || !v.hidden) derbyStartRace_();
+      }
+      derbyUpdateUI_();
+    }, wait);
+  }
   function derbyHideWin_() {
+    derbyClearAuto_();
     if (derbyWinTimer) { clearTimeout(derbyWinTimer); derbyWinTimer = 0; }
     const box = $("derbyWin");
     if (box) { box.hidden = true; box.classList.remove("show"); }
+  }
+  // Closing the win screen schedules the next race automatically; changing the bet cancels it.
+  function derbyWinDismiss_() {
+    derbyHideWin_();
+    if (derbyResult && !derbyRacing) {
+      derbyScheduleAuto_();
+      derbyUpdateUI_();
+    }
   }
   function derbyShowWin_(res) {
     if (!res || !res.won) return;
@@ -822,13 +857,13 @@
     const backBtn = $("derbyBackBtn");
     if (backBtn) backBtn.addEventListener("click", () => { derbyHideWin_(); if (typeof navBack_ === "function") navBack_("game"); });
     const collectBtn = $("derbyWinCollect");
-    if (collectBtn) collectBtn.addEventListener("click", derbyHideWin_);
+    if (collectBtn) collectBtn.addEventListener("click", derbyWinDismiss_);
     const againBtn = $("derbyWinAgain");
     if (againBtn) againBtn.addEventListener("click", () => { derbyHideWin_(); derbyStartRace_(); });
     const winBox = $("derbyWin");
-    if (winBox) winBox.addEventListener("click", e => { if (e.target === winBox) derbyHideWin_(); });
+    if (winBox) winBox.addEventListener("click", e => { if (e.target === winBox) derbyWinDismiss_(); });
     document.addEventListener("keydown", e => {
-      if (e.key === "Escape" && winBox && !winBox.hidden) derbyHideWin_();
+      if (e.key === "Escape" && winBox && !winBox.hidden) derbyWinDismiss_();
     });
     window.addEventListener("resize", derbyResize_);
 
@@ -862,7 +897,12 @@
       if (track) track.classList.remove("racing");
       derbyRenderFrame_(derbyRace.maxFinish + 120, derbyGeometry_());
       derbyRenderOrder_();
-      if (derbyResult.won && !derbyResult.celebrated) derbyScheduleWin_(derbyResult, 0);
+      if (derbyResult.won && !derbyResult.celebrated) {
+        derbyScheduleWin_(derbyResult, 0);
+      } else {
+        derbyScheduleAuto_();
+        derbyUpdateUI_();
+      }
     } else {
       derbyResetScene_();
     }
@@ -940,7 +980,12 @@
     if (btn) {
       const canRace = !derbyRacing && !!pickPair && derbyStake > 0 && derbyStake <= derbyState.coins;
       btn.disabled = !canRace;
-      btn.textContent = derbyRacing ? "🏇 Racing…" : (derbyResult ? "🏁 Race again" : "🏁 Start race");
+      const autoLeft = !derbyRacing && derbyAutoAt ? Math.max(0, Math.ceil((derbyAutoAt - Date.now()) / 1000)) : 0;
+      btn.textContent = derbyRacing
+        ? "🏇 Racing…"
+        : (derbyResult
+          ? (autoLeft ? "🏁 Race again · " + autoLeft + "s" : "🏁 Race again")
+          : (autoLeft ? "🏁 Start race · " + autoLeft + "s" : "🏁 Start race"));
     }
 
     const msg = $("derbyMsg");
@@ -1106,13 +1151,17 @@
       // Roll fresh form for the next race, just like a new "NEW ODDS" board.
       derbyForm = derbyRollForm_(cfg.horses);
       derbyBuildBoard_();
-      derbyUpdateUI_();
+      const view = $("view-derby");
+      const visible = !view || !view.hidden;
       if (res.won) {
-        const view = $("view-derby");
-        if (!view || !view.hidden) {
+        derbyUpdateUI_();
+        if (visible) {
           const fast = typeof reducedMotion === "function" && reducedMotion();
           derbyScheduleWin_(derbyResult, fast ? 0 : 650);
         }
+      } else {
+        if (visible) derbyScheduleAuto_();
+        derbyUpdateUI_();
       }
     };
 
