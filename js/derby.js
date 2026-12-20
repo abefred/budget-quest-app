@@ -651,7 +651,8 @@
 
       const rawU = Math.max(0, Math.min(1, t / r.finish));
       const warped = r.warp ? Math.pow(rawU, r.warp) : rawU;
-      const wob = 15 * Math.sin(rawU * Math.PI * 2 * r.freq + r.phase) * Math.sin(rawU * Math.PI);
+      const wobAmp = r.horse.species === "tortoise" ? 5 : (r.horse.species === "snake" ? 9 : 15);
+      const wob = wobAmp * Math.sin(rawU * Math.PI * 2 * r.freq + r.phase) * Math.sin(rawU * Math.PI);
       // Every finisher reaches the finish line (startX) at its own finish time; the camera stops
       // once the winner crosses, the rest cross after, then everyone keeps galloping off-screen right.
       let x = Math.max(16, G.startX + (warped - camP) * G.D + wob);
@@ -1038,14 +1039,17 @@
     const G = derbyGeometry_();
     const exitPx = Math.max(80, G.W + 64 - G.startX);
     const exitMs = (exitPx / (cfg.exitSpeed || 165)) * 1000;
-    const gaps = [0, 90, 400, 680, 950, 1220];
+    // Finishing gaps scale with the race length so slower runners visibly trail:
+    // 1st -> 2nd is ~0.6–1.0% of the race, down to the last runner ~12.5–12.8% later.
+    const gapBases = [0, 0.006, 0.022, 0.048, 0.082, 0.125];
     const finishTimes = {};
     finishers.forEach((h, place) => {
-      const base = gaps[Math.min(place, gaps.length - 1)];
-      finishTimes[h.id] = duration + base + (place === 0 ? 0 : Math.random() * (place === 1 ? 140 : 70));
+      const base = gapBases[Math.min(place, gapBases.length - 1)] * duration;
+      const jitter = place === 0 ? 0 : Math.random() * duration * (place === 1 ? 0.004 : 0.003);
+      finishTimes[h.id] = duration + base + jitter;
     });
     const topGapMs = finishers.length > 1 ? finishTimes[finishers[1].id] - duration : Infinity;
-    const photoFinish = topGapMs <= 160;
+    const photoFinish = topGapMs <= duration * 0.008;
     const maxFinish = finishers.reduce((m, h) => Math.max(m, finishTimes[h.id]), duration);
     const endT = maxFinish + exitMs + 250; // short beat after the last runner leaves the screen
     const horseIdx = derbySpeciesIdx_(cfg.horses, "horse");
