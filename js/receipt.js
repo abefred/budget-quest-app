@@ -450,8 +450,8 @@
         <div class="chips f-chips"></div>
         <input type="hidden" class="f-method" value="">
       </div>
-      <input type="file" accept="image/*" capture="environment" class="f-receipt-scan" hidden>
-      <input type="file" accept="image/*,application/pdf" class="f-receipt-gallery" hidden>`;
+      <input type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif" capture="environment" class="f-receipt-scan" hidden>
+      <input type="file" accept="image/jpeg,image/png,image/webp,image/gif,image/heic,image/heif,application/pdf" class="f-receipt-gallery" hidden>`;
 
     const dateInp = card.querySelector(".f-date");
     const dateTxt = card.querySelector(".dc-text");
