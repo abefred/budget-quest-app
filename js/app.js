@@ -443,8 +443,9 @@
       if (inp) { inp.value = ""; inp.click(); }
     };
     $("ocrPromptScan").addEventListener("click", () => pickOcrInput(ocrPromptCtx, ".f-receipt-scan", "scan")); // direct camera, no chooser
-    $("ocrPromptPick").addEventListener("click", () => pickOcrInput(ocrPromptCtx, ".f-receipt-gallery", "scan"));
-    $("ocrPromptAttach").addEventListener("click", () => pickOcrInput(ocrPromptCtx, ".f-receipt-gallery", "attach"));
+    $("ocrPromptPhoto").addEventListener("click", () => pickOcrInput(ocrPromptCtx, ".f-receipt-photo", "scan")); // photo-only picker (no camcorder)
+    $("ocrPromptPdf").addEventListener("click", () => pickOcrInput(ocrPromptCtx, ".f-receipt-pdf", "scan")); // PDF-only file picker (no camera apps)
+    $("ocrPromptAttach").addEventListener("click", () => pickOcrInput(ocrPromptCtx, ".f-receipt-pdf", "attach"));
     $("ocrPromptCancel").addEventListener("click", closeOcrPrompt);
     $("ocrPrompt").addEventListener("click", e => { if (e.target.id === "ocrPrompt") closeOcrPrompt(); });
     document.addEventListener("keydown", e => {

@@ -451,7 +451,8 @@
         <input type="hidden" class="f-method" value="">
       </div>
       <input type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif" capture="environment" class="f-receipt-scan" hidden>
-      <input type="file" accept="image/jpeg,image/png,image/webp,image/gif,image/heic,image/heif,application/pdf" class="f-receipt-gallery" hidden>`;
+      <input type="file" accept="image/*" class="f-receipt-photo" hidden>
+      <input type="file" accept="application/pdf" class="f-receipt-pdf" hidden>`;
 
     const dateInp = card.querySelector(".f-date");
     const dateTxt = card.querySelector(".dc-text");
@@ -483,8 +484,9 @@
 
     // Hidden receipt pickers (the visible trigger is the camera button in the dock; Google mode only).
     const receiptScan = card.querySelector(".f-receipt-scan");
-    const receiptGallery = card.querySelector(".f-receipt-gallery");
-    [receiptScan, receiptGallery].forEach(inp => inp.addEventListener("change", () => {
+    const receiptPhoto = card.querySelector(".f-receipt-photo");
+    const receiptPdf = card.querySelector(".f-receipt-pdf");
+    [receiptScan, receiptPhoto, receiptPdf].forEach(inp => inp.addEventListener("change", () => {
       const file = inp.files && inp.files[0];
       inp.value = "";
       if (!file) return;

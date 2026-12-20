@@ -701,14 +701,15 @@
     <div class="modal" id="ocrPrompt" hidden role="dialog" aria-modal="true" aria-labelledby="ocrPromptTitle">
       <div class="modal-box ocr-prompt-box">
         <h3 id="ocrPromptTitle">Scan receipt with OCR?</h3>
-        <p>Take a photo, or choose a receipt photo or PDF. Budget Quest will read it on this device and try to fill in the amount, date, shop and payment method. You can check and edit everything before saving.</p>
+        <p>Take a photo, choose a photo, or choose a PDF. Budget Quest will read it on this device and try to fill in the amount, date, shop and payment method. You can check and edit everything before saving.</p>
         <p class="ocr-prompt-privacy">🔒 The receipt stays private — a photo or PDF only goes to your Google Drive, never to a server.</p>
         <p class="muted small" id="ocrPromptTime">First scan downloads the on-device reader (up to ~40 MB) and can take up to 30 seconds. Later scans are faster.</p>
         <div class="modal-actions">
           <button id="ocrPromptScan" type="button" class="btn primary">Take photo</button>
-          <button id="ocrPromptPick" type="button" class="btn soft">Choose photo / PDF</button>
+          <button id="ocrPromptPhoto" type="button" class="btn soft">Choose photo</button>
+          <button id="ocrPromptPdf" type="button" class="btn soft">Choose PDF</button>
         </div>
-        <button id="ocrPromptAttach" type="button" class="link-btn ocr-prompt-cancel">Attach file without scanning</button>
+        <button id="ocrPromptAttach" type="button" class="link-btn ocr-prompt-cancel">Attach PDF without scanning</button>
         <button id="ocrPromptCancel" type="button" class="link-btn ocr-prompt-cancel">Cancel</button>
       </div>
     </div>

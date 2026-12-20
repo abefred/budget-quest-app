@@ -275,6 +275,7 @@ html.reorder-drag body { cursor: grabbing; }
 .ocr-prompt-box p { margin: 0 0 10px; font-size: 14px; line-height: 1.45; }
 .ocr-prompt-privacy { background: var(--ok-soft); color: var(--ok-soft-text); border-radius: 8px; padding: 8px 10px; font-weight: 600; }
 .ocr-prompt-cancel { display: block; margin: 10px auto 0; }
+.ocr-prompt-box .modal-actions .btn { padding: 12px 4px; font-size: 13px; }
 .receipt-pill { border: 1px solid var(--border); background: var(--field); color: var(--text); border-radius: 999px; padding: 1px 5px; font-size: 10px; cursor: pointer; vertical-align: middle; margin-left: 6px; }
 .tx-item[data-edit] .receipt-pill { cursor: pointer; }
 .note-toggle { width: 100%; margin: 0 0 12px; background: transparent; border: 1px dashed var(--border); border-radius: 10px; padding: 11px 12px; font: inherit; font-size: 14.5px; font-weight: 600; color: var(--muted); text-align: left; cursor: pointer; }
