@@ -580,9 +580,15 @@
         </div>
         <div class="derby-stage">
           <div class="derby-track" id="derbyTrack" aria-hidden="true"></div>
-          <button id="derbyRaceBtn" type="button" class="btn primary derby-cta">🎯 Place Bet</button>
+          <div class="derby-start" id="derbyStart">
+            <span class="derby-start-sign"><span class="derby-cta-lights" aria-hidden="true"><i></i><i></i><i></i></span>Starting line</span>
+            <div class="derby-start-housing">
+              <button id="derbyRaceBtn" type="button" class="derby-cta"><span class="derby-cta-main"><span class="derby-cta-label" id="derbyCtaLabel">🎯 Place Bet</span><span class="derby-cta-go" aria-hidden="true">▶</span></span><span class="derby-cta-sub" id="derbyCtaSub" aria-hidden="true">Tap to pick</span></button>
+            </div>
+          </div>
         </div>
         <div class="derby-progress" id="derbyProgress" hidden aria-hidden="true"></div>
+        <div class="derby-clock" id="derbyClock" hidden aria-hidden="true"><span class="derby-clock-dial"></span><span class="derby-clock-text"><span class="derby-clock-label">Race clock</span><span class="derby-clock-time" id="derbyClockTime">0:00</span></span></div>
         <div class="card derby-game-card" id="derbyCard">
           <div class="derby-board-head">
             <span class="derby-board-title">New odds<button type="button" class="derby-info" id="derbyHowInfo" aria-label="How Paw Derby works" aria-controls="derbyHow" aria-expanded="true">?</button></span>

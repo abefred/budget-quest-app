@@ -756,6 +756,20 @@
       dot.style.left = "4%";
     });
   }
+  // Stylized race stopwatch on the left side of the track: the gold ring drains and the race time
+  // counts down, turning warm orange for the final five seconds.
+  function derbyUpdateClock_(elapsed, total) {
+    const box = $("derbyClock");
+    if (!box || box.hidden) return;
+    const rem = Math.max(0, total - elapsed);
+    const frac = total > 0 ? Math.max(0, Math.min(1, rem / total)) : 0;
+    box.style.setProperty("--p", (frac * 360).toFixed(1) + "deg");
+    box.classList.toggle("final", rem <= 5000);
+    const secs = Math.ceil(rem / 1000);
+    const txt = Math.floor(secs / 60) + ":" + String(secs % 60).padStart(2, "0");
+    const timeEl = $("derbyClockTime");
+    if (timeEl && timeEl.textContent !== txt) timeEl.textContent = txt;
+  }
   function derbyRenderFrame_(t, G) {
     if (!derbyRace) return;
     G = G || derbyGeometry_();
@@ -1097,29 +1111,6 @@
     const topH = tb ? tb.getBoundingClientRect().height : 0;
     const vr = view.getBoundingClientRect();
     if (vr.top < topH - 1) derbyPageScrollTo_(vr.top + window.pageYOffset - topH - 4);
-  }
-  // Starting a race collapses the odds board; frame the live race + result card between the
-  // top bar and the tab bar in one smooth move instead of letting the scroll clamp jump.
-  function derbyScrollLiveIntoView_() {
-    const view = $("view-derby"), card = $("derbyCard");
-    if (!view || view.hidden || !card) return;
-    const tb = document.querySelector(".topbar"), tab = document.querySelector(".tabbar");
-    const topH = tb ? tb.getBoundingClientRect().height : 0;
-    const tabH = tab ? tab.getBoundingClientRect().height : 0;
-    const vh = window.innerHeight || document.documentElement.clientHeight || 0;
-    const vr = view.getBoundingClientRect(), cr = card.getBoundingClientRect();
-    if (vr.top >= topH - 1 && cr.bottom <= vh - tabH + 1) return; // already framed
-    const docTop = vr.top + window.pageYOffset;
-    const contentH = cr.bottom - vr.top;
-    const track = $("derbyTrack");
-    const trackOffset = track ? track.getBoundingClientRect().top - vr.top : 0;
-    // Keep the header visible unless the screen is so short that the live card would lose more
-    // than a line or two; then slide up just enough to keep the track + card + controls in view.
-    const avail = vh - topH - tabH;
-    const fitTop = contentH > avail + 20 ? Math.min(topH + 4, (vh - tabH - 4) - contentH) : topH + 4;
-    const trackTop = topH + 6 - trackOffset; // never let the track slide under the top bar
-    const desiredViewTop = Math.max(fitTop, trackTop);
-    derbyPageScrollTo_(docTop - desiredViewTop);
   }
   function derbyHideWin_() {
     if (derbyWinTimer) { clearTimeout(derbyWinTimer); derbyWinTimer = 0; }
@@ -1734,26 +1725,47 @@
     });
 
     const btn = $("derbyRaceBtn");
+    const canRace = !!pickPair && derbyStake > 0 && derbyStake <= derbyState.coins;
+    const sub = $("derbyCtaSub");
+    const setSub = txt => { if (sub) { sub.textContent = txt || ""; sub.hidden = !txt; } };
+    let gateMode = "idle";
     if (btn) {
-      btn.classList.remove("invite", "playing", "result");
+      btn.classList.remove("invite", "playing", "result", "place");
+      const label = $("derbyCtaLabel");
+      const setLabel = txt => { if (label) label.textContent = txt; else btn.textContent = txt; };
       if (derbyResult) {
         btn.disabled = false;
-        btn.textContent = "🔄 New Odds";
+        setLabel("🔄 New Odds");
+        setSub("");
         btn.setAttribute("aria-label", "Reset the race with new odds");
         btn.classList.add("result");
+        gateMode = "result";
       } else if (derbyRacing) {
+        // The gate opens and slides away; the race clock below the track takes over.
         btn.disabled = true;
-        btn.textContent = "🏇 Racing…";
+        setLabel("🏁 Start Race");
+        setSub("And they're off!");
         btn.removeAttribute("aria-label");
         btn.classList.add("playing");
+        gateMode = "racing";
       } else {
-        const canRace = !!pickPair && derbyStake > 0 && derbyStake <= derbyState.coins;
         btn.disabled = pickPair ? !canRace : derbyState.coins < cfg.stakes[0];
-        btn.textContent = pickPair ? "🏁 Start Race" : "🎯 Place Bet";
+        setLabel(pickPair ? "🏁 Start Race" : "🎯 Place Bet");
+        setSub(pickPair ? "Tap to start" : "Tap to pick");
         btn.classList.toggle("invite", canRace);
+        btn.classList.toggle("place", !pickPair);
         btn.removeAttribute("aria-label");
       }
     }
+    const gateEl = $("derbyStart");
+    if (gateEl) {
+      gateEl.classList.toggle("out", gateMode === "racing");
+      gateEl.classList.toggle("invite", gateMode === "idle" && canRace);
+      gateEl.classList.toggle("place", gateMode === "idle" && !pickPair);
+      gateEl.classList.toggle("result", gateMode === "result");
+    }
+    const clockEl = $("derbyClock");
+    if (clockEl) clockEl.hidden = !derbyRacing;
 
     const msg = $("derbyMsg");
     if (msg) {
@@ -1969,7 +1981,6 @@
     derbyRenderFrame_(0, G);
     derbyRenderProgress_(0);
     derbyUpdateUI_();
-    derbyScrollLiveIntoView_();
 
     const finish = () => {
       derbyStopAfter_();
@@ -2068,10 +2079,25 @@
       if (e <= slowStart + slowedWall) return Math.min(cutT, slowStart + (e - slowStart) * slowRate);
       return Math.min(cutT, slowEnd + (e - slowStart - slowedWall));
     };
+    // Wall-clock length of the race (the event-roulette slow-mo and photo-finish slow motion
+    // included), so the stopwatch counts down to 0:00 right as the result lands.
+    const photoInv = u => {
+      if (!photoFinish || u <= slowStart) return u;
+      if (u <= slowEnd) return slowStart + (u - slowStart) / slowRate;
+      return slowStart + slowedWall + (u - slowEnd);
+    };
+    const wallInv = u => {
+      if (!(reveal && rvWall > 0) || u <= rvAt) return u;
+      if (u <= rvAt + rvRace) return rvAt + (u - rvAt) / rvRate;
+      return rvAt + rvWall + (u - rvAt - rvRace);
+    };
+    const totalWall = Math.max(1, wallInv(photoInv(cutT)));
+    derbyUpdateClock_(0, totalWall);
     const start = performance.now();
     const frame = nowTs => {
       const elapsed = Math.max(0, nowTs - start);
       const t = raceTime(elapsed);
+      derbyUpdateClock_(elapsed, totalWall);
       derbyRevealFrame_(elapsed);
       derbyRenderFrame_(t, G);
       if (t < cutT) requestAnimationFrame(frame);
