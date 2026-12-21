@@ -562,7 +562,8 @@ html.reorder-drag body { cursor: grabbing; }
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='130' height='22' viewBox='0 0 130 22'%3E%3Cellipse cx='24' cy='18' rx='13' ry='7' fill='%2316733c'/%3E%3Cellipse cx='19' cy='15' rx='6' ry='4' fill='%232fb865'/%3E%3Ccircle cx='29' cy='13' r='2' fill='%23f87171'/%3E%3Ccircle cx='34' cy='16' r='1.6' fill='%23fde047'/%3E%3Cellipse cx='58' cy='20' rx='8' ry='3.5' fill='%231b7f42'/%3E%3Ccircle cx='58' cy='17' r='1.8' fill='%23f8fafc'/%3E%3Cellipse cx='95' cy='19' rx='10' ry='5' fill='%231b7f42'/%3E%3Cellipse cx='91' cy='16' rx='5' ry='3' fill='%232aa35b'/%3E%3Ccircle cx='101' cy='17' r='1.8' fill='%23f472b6'/%3E%3C/svg%3E");
 }
 .derby-runner { position: absolute; left: 0; top: 50px; width: 48px; height: 28px; z-index: 10; pointer-events: none; will-change: transform; transform-origin: center; --dust: rgba(255, 238, 214, 0.85); }
-.derby-runner::before { content: ""; position: absolute; left: 5px; right: 5px; bottom: -4px; height: 7px; border-radius: 50%; pointer-events: none; background: radial-gradient(ellipse at center, rgba(45, 28, 10, 0.42), rgba(45, 28, 10, 0) 72%); }
+/* Contact shadow sits on the sprite's ground line (y = 106/112 of the cell = 26.5px in the 28px box). */
+.derby-runner::before { content: ""; position: absolute; left: 3px; right: 3px; bottom: -2px; height: 7px; border-radius: 50%; pointer-events: none; background: radial-gradient(ellipse at center, rgba(28, 16, 4, 0.62) 0, rgba(28, 16, 4, 0.42) 42%, rgba(28, 16, 4, 0) 76%); }
 .derby-runner.airborne::before { display: none; }
 .derby-runner.fighting::before, .derby-runner.buck-on::before { opacity: 0; }
 .derby-dust { position: absolute; left: 1px; bottom: -5px; width: 14px; height: 8px; pointer-events: none; z-index: 0; opacity: 0; }

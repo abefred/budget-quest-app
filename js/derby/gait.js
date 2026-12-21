@@ -96,7 +96,7 @@
       rig.appliedLift = lift;
       rig.el.style.setProperty("--bounce", lift ? "-" + lift.toFixed(1) + "px" : "0px");
       const shade = Math.min(1, lift / 6);
-      rig.el.style.setProperty("--shadow-x", (1 - shade * 0.3).toFixed(2));
-      rig.el.style.setProperty("--shadow-o", (1 - shade * 0.35).toFixed(2));
+      rig.el.style.setProperty("--shadow-x", (1 - shade * 0.22).toFixed(2));
+      rig.el.style.setProperty("--shadow-o", (1 - shade * 0.25).toFixed(2));
     }
   }
