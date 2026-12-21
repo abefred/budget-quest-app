@@ -674,7 +674,10 @@
           <span class="derby-biome-badge" id="derbyBiomeBadge" aria-hidden="true"></span>
         </div>
         <div class="derby-progress" id="derbyProgress" hidden aria-hidden="true"></div>
-        <div class="derby-clock" id="derbyClock" hidden aria-hidden="true"><span class="derby-clock-dial"></span><span class="derby-clock-text"><span class="derby-clock-label">Race clock</span><span class="derby-clock-time" id="derbyClockTime">0:00</span></span></div>
+        <div class="derby-clock-row" id="derbyClockRow" hidden>
+          <div class="derby-clock" id="derbyClock" hidden aria-hidden="true"><span class="derby-clock-dial"></span><span class="derby-clock-text"><span class="derby-clock-label">Race clock</span><span class="derby-clock-time" id="derbyClockTime">0:00</span></span></div>
+          <button type="button" class="derby-forfeit" id="derbyForfeitBtn" hidden>🏳️ Forfeit</button>
+        </div>
         <div class="card derby-game-card" id="derbyCard">
           <div class="derby-summary" id="derbySummary">
             <div class="derby-summary-left">
@@ -685,6 +688,10 @@
               <span class="derby-summary-pay-label">Potential payout</span>
               <span class="derby-summary-pay-val"><span class="derby-summary-ret derby-summary-none">—</span></span>
             </div>
+          </div>
+          <div class="derby-stakes-row" id="derbyStakesRow">
+            <span class="derby-label">Bet</span>
+            <div class="derby-stakes" id="derbyStakes" role="group" aria-label="Bet amount"></div>
           </div>
           <div class="derby-winners" id="derbyWinners">
             <button type="button" class="derby-winners-btn" id="derbyWinnersBtn" aria-expanded="false" aria-controls="derbyWinnersList">
@@ -716,10 +723,6 @@
           </div>
           <div class="derby-why" id="derbyWhyBody" hidden>Odds follow each pair's real chance — favourites pay less, longshots pay more. 🌍 The track biome (▲/▼ boosts, clean-track chance and its signature hazard) and ⚡ event accidents &amp; disasters are already built in, so payouts average about 94% of every stake.</div>
           <div class="derby-board" id="derbyBoard" role="group" aria-label="Odds board — pick a pair"></div>
-          <div class="derby-stakes-row">
-            <span class="derby-label">Bet</span>
-            <div class="derby-stakes" id="derbyStakes" role="group" aria-label="Bet amount"></div>
-          </div>
           <div class="derby-msg" id="derbyMsg" role="status" aria-live="polite"></div>
           <div class="derby-week" id="derbyWeek"></div>
           <div class="derby-how open" id="derbyHow">

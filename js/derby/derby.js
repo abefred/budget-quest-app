@@ -1200,6 +1200,8 @@
   let derbyWinCountTimer = 0; // payout count-up timer (+10 ticks) in the win dialog
   let derbyWinCountRes = null; // result whose payout is currently counting up, or null
   let derbyAfterRaf = 0; // post-result play-out loop so stragglers still finish behind the result
+  let derbyRaceRaf = 0; // active race-loop requestAnimationFrame id (cancelled on forfeit)
+  let derbyForfeitTimer = 0; // two-tap confirm timer for the mid-race Forfeit button
   let derbyWhyOpen = false; // "Why these odds?" note is open (not persisted)
   let derbyWinnersOpen = false; // expanded "Last 5 winners" list (not persisted)
 
@@ -2359,6 +2361,63 @@
   function derbyStopAfter_() {
     if (derbyAfterRaf) { cancelAnimationFrame(derbyAfterRaf); derbyAfterRaf = 0; }
   }
+  function derbyStopRaceLoop_() {
+    if (derbyRaceRaf) { cancelAnimationFrame(derbyRaceRaf); derbyRaceRaf = 0; }
+  }
+  function derbyResetForfeit_() {
+    if (derbyForfeitTimer) { clearTimeout(derbyForfeitTimer); derbyForfeitTimer = 0; }
+    const btn = $("derbyForfeitBtn");
+    if (btn) {
+      btn.classList.remove("armed");
+      btn.textContent = "🏳️ Forfeit";
+      btn.setAttribute("aria-label", "Forfeit this race");
+    }
+  }
+  // Mid-race Forfeit: first tap arms the button, a second tap within ~2.6s abandons the race,
+  // forfeits the held stake and starts a fresh round (new cast/biome/odds).
+  function derbyForfeitClick_() {
+    if (!derbyRacing) return;
+    if (derbyForfeitTimer) { derbyForfeitRace_(); return; }
+    const btn = $("derbyForfeitBtn");
+    if (btn) {
+      btn.classList.add("armed");
+      btn.textContent = "Tap again to forfeit";
+      btn.setAttribute("aria-label", "Tap again to forfeit this race");
+    }
+    derbyForfeitTimer = setTimeout(() => {
+      derbyForfeitTimer = 0;
+      if (!derbyRacing) return;
+      if (btn) {
+        btn.classList.remove("armed");
+        btn.textContent = "🏳️ Forfeit";
+        btn.setAttribute("aria-label", "Forfeit this race");
+      }
+    }, 2600);
+  }
+  function derbyForfeitRace_() {
+    if (!derbyRacing || !derbyState) return;
+    const stake = derbyRace && derbyRace.bet && Number(derbyRace.bet.stake) > 0
+      ? Number(derbyRace.bet.stake) : 0;
+    derbyStopRaceLoop_();
+    derbyStopAfter_();
+    derbyRacing = false;
+    derbyResetForfeit_();
+    derbyHideReveal_();
+    // The held stake is forfeited: no payout, recorded as a lost race in the weekly net.
+    derbyState.pendingStake = 0;
+    const wk = derbyWeekKey_(Date.now());
+    if (derbyState.weekKey !== wk) { derbyState.weekKey = wk; derbyState.weekNet = 0; }
+    derbyState.weekNet = (derbyState.weekNet || 0) - stake;
+    derbyState.races = (derbyState.races || 0) + 1;
+    if (derbyState.races === 1) derbyState.howOpen = false;
+    derbySave_();
+    derbyResult = null;
+    derbyRace = null;
+    derbyPickIds = [];
+    derbyPickBottomIds = [];
+    derbyNewRound_(); // rolls a fresh cast, biome (not the forfeited one) and odds
+    if (typeof toast === "function") toast("🏳️ Race forfeited — stake lost. New track rolled!", { ms: 2600 });
+  }
   function derbyClearTrackConfetti_() {
     const box = $("derbyTrackConfetti");
     if (box) box.innerHTML = "";
@@ -2476,6 +2535,8 @@
   function derbyResetScene_() {
     if (!derbyInited) return;
     derbyStopAfter_();
+    derbyStopRaceLoop_();
+    derbyResetForfeit_();
     derbyHideWin_();
     derbyHideReveal_();
     const track = $("derbyTrack");
@@ -2822,6 +2883,8 @@
     if (backBtn) backBtn.addEventListener("click", () => { derbyHideWin_(); if (typeof navBack_ === "function") navBack_("game"); });
     const collectBtn = $("derbyWinCollect");
     if (collectBtn) collectBtn.addEventListener("click", derbyWinDismiss_);
+    const forfeitBtn = $("derbyForfeitBtn");
+    if (forfeitBtn) forfeitBtn.addEventListener("click", derbyForfeitClick_);
     const winBox = $("derbyWin");
     if (winBox) winBox.addEventListener("click", e => { if (e.target === winBox) derbyWinDismiss_(); });
     document.addEventListener("keydown", e => {
@@ -3142,6 +3205,13 @@
     }
     const clockEl = $("derbyClock");
     if (clockEl) clockEl.hidden = !derbyRacing;
+    const clockRowEl = $("derbyClockRow");
+    if (clockRowEl) clockRowEl.hidden = !derbyRacing;
+    const forfeitEl = $("derbyForfeitBtn");
+    if (forfeitEl) {
+      forfeitEl.hidden = !derbyRacing;
+      if (!derbyRacing && (derbyForfeitTimer || forfeitEl.classList.contains("armed"))) derbyResetForfeit_();
+    }
 
     const msg = $("derbyMsg");
     if (msg) {
@@ -3665,15 +3735,17 @@
     derbyUpdateClock_(0, totalWall);
     const start = performance.now();
     const frame = nowTs => {
+      derbyRaceRaf = 0;
+      if (!derbyRacing) return;
       const elapsed = Math.max(0, nowTs - start);
       const t = raceTime(elapsed);
       derbyUpdateClock_(elapsed, totalWall);
       derbyRevealFrame_(elapsed);
       derbyRenderFrame_(t, G);
-      if (t < cutT) requestAnimationFrame(frame);
+      if (t < cutT) derbyRaceRaf = requestAnimationFrame(frame);
       else finish();
     };
-    requestAnimationFrame(frame);
+    derbyRaceRaf = requestAnimationFrame(frame);
   }
 
   if (typeof module !== "undefined" && module.exports) {
