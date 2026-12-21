@@ -1449,7 +1449,6 @@
         `<span class="derby-roster-pic"><span class="derby-roster-face">${derbyPortraitImg_(h, "derby-roster-img")}${derbyMiniSvg_(h, true)}</span>` +
         `<span class="derby-roster-num">${num}</span></span>` +
         `${derbyBiomeModHtml_(h, "derby-mod")}` +
-        `<span class="derby-roster-name">${esc(h.name)}</span>` +
         `<span class="derby-roster-mark" aria-hidden="true">✓</span></button>`;
     }).join("");
   }
@@ -1552,8 +1551,13 @@
       if (pair) {
         const idKey = derbyBetId_(derbyMarket, pair.key);
         if (derbyFindBet_(idKey)) {
-          arr.length = 0;
-          derbyNotice = "That pair is already in the bet slip.";
+          // Already in the slip: don't add, keep the first racer selected so another partner
+          // can be chosen, and buzz the phone as feedback.
+          arr.pop();
+          derbyNotice = "That pair is already in the bet slip — pick another racer.";
+          if (typeof navigator !== "undefined" && navigator.vibrate) {
+            try { navigator.vibrate([20]); } catch (e) {}
+          }
         } else if (!derbyAddBet_(derbyMarket, pair)) {
           arr.pop(); // couldn't afford / unavailable: keep the first racer selected
         } else {
@@ -1582,7 +1586,8 @@
     const an = a ? derbyHorseNum_(cast, a) : "?";
     const bn = b ? derbyHorseNum_(cast, b) : "?";
     const pairTxt = an + "-" + bn;
-    const names = (a ? (a.icon || "") + " " + a.name : "?") + " & " + (b ? (b.icon || "") + " " + b.name : "?");
+    const names = (a ? a.name : "?") + " & " + (b ? b.name : "?");
+    const emojis = ((a && a.icon) || "") + ((b && b.icon) || "");
     const oddsTxt = derbyOddsText_(Number(bet.oddsRaw) || 0);
     const out = outcomeById ? outcomeById[bet.id] : null;
     const coins = derbyState ? derbyState.coins : 0;
@@ -1604,11 +1609,11 @@
       `<button type="button" class="derby-slip-del" data-bet-del="${esc(bet.id)}" aria-label="Remove bet ${esc(pairTxt)}">×</button>`;
     const payoutTxt = out ? (out.payout > 0 ? out.payout : 0) : derbyBetReturn_(bet);
     const rowState = out ? (out.won ? " is-won" : out.push ? " is-push" : " is-lost") : (busy ? " is-running" : "");
-    return `<div class="derby-slip-row${rowState}" data-bet-id="${esc(bet.id)}">` +
+    return `<div class="derby-slip-row${rowState}" data-bet-id="${esc(bet.id)}" title="${esc(names)}">` +
       `<div class="derby-slip-main">` +
         `<span class="derby-slip-tag">${bet.market === "bottom" ? "🐢 Last 2" : "⭐ Top 2"}</span>` +
         `<span class="derby-slip-pair">${esc(pairTxt)}</span>` +
-        `<span class="derby-slip-names">${esc(names)}</span>` +
+        `<span class="derby-slip-names" aria-hidden="true">${esc(emojis)}</span>` +
         `<span class="derby-slip-odds">${esc(oddsTxt)}</span>` +
         controls +
       `</div>` +
