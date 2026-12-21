@@ -1272,7 +1272,7 @@
     if (card) card.addEventListener("click", e => {
       if (derbyRacing) return;
       const t = e.target;
-      const howBtn = t && t.closest ? t.closest("#derbyHowBtn") : null;
+      const howBtn = t && t.closest ? t.closest("#derbyHowBtn, #derbyHowInfo") : null;
       if (howBtn && derbyState) {
         derbyState.howOpen = !derbyState.howOpen;
         derbySave_();
@@ -1399,7 +1399,10 @@
       el.title = "Paw Coins · refill cap " + capTxt;
     });
     const cardEl = $("derbyCard");
-    if (cardEl) cardEl.classList.toggle("derby-live", derbyRacing || !!derbyResult);
+    if (cardEl) {
+      cardEl.classList.toggle("derby-live", derbyRacing || !!derbyResult);
+      cardEl.classList.toggle("derby-racing", derbyRacing);
+    }
     const progEl = $("derbyProgress");
     if (progEl) progEl.hidden = !derbyRacing;
     const weekEl = $("derbyWeek");
@@ -1417,8 +1420,9 @@
     if (howEl) {
       const open = !!derbyState.howOpen;
       howEl.classList.toggle("open", open);
-      const hb = $("derbyHowBtn"), hbody = $("derbyHowBody");
+      const hb = $("derbyHowBtn"), hbody = $("derbyHowBody"), hi = $("derbyHowInfo");
       if (hb) hb.setAttribute("aria-expanded", open ? "true" : "false");
+      if (hi) hi.setAttribute("aria-expanded", open ? "true" : "false");
       if (hbody) hbody.hidden = !open;
     }
 
