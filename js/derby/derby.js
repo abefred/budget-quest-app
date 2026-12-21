@@ -1763,6 +1763,8 @@
       gateEl.classList.toggle("invite", gateMode === "idle" && canRace);
       gateEl.classList.toggle("place", gateMode === "idle" && !pickPair);
       gateEl.classList.toggle("result", gateMode === "result");
+      const art = gateEl.querySelector(".gate-art");
+      if (art) art.classList.toggle("is-armed", gateMode === "idle" && canRace);
     }
     const clockEl = $("derbyClock");
     if (clockEl) clockEl.hidden = !derbyRacing;

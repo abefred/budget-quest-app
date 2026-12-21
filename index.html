@@ -581,8 +581,93 @@
         <div class="derby-stage">
           <div class="derby-track" id="derbyTrack" aria-hidden="true"></div>
           <div class="derby-start" id="derbyStart">
-            <span class="derby-start-sign"><span class="derby-cta-lights" aria-hidden="true"><i></i><i></i><i></i></span>Starting line</span>
             <div class="derby-start-housing">
+              <svg class="gate-art" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 260 170" preserveAspectRatio="xMidYMid meet" aria-hidden="true" focusable="false">
+                <defs>
+                  <linearGradient id="gh-steel" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0" stop-color="#8d9bb3"/>
+                    <stop offset=".45" stop-color="#5f6e88"/>
+                    <stop offset="1" stop-color="#37425a"/>
+                  </linearGradient>
+                  <linearGradient id="gh-gold" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0" stop-color="#ffe39a"/>
+                    <stop offset=".5" stop-color="#f2b441"/>
+                    <stop offset="1" stop-color="#b47a1c"/>
+                  </linearGradient>
+                  <linearGradient id="gh-well" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0" stop-color="#141a2b"/>
+                    <stop offset="1" stop-color="#262f47"/>
+                  </linearGradient>
+                  <linearGradient id="gh-barrel" x1="0" y1="0" x2="1" y2="0">
+                    <stop offset="0" stop-color="#2c3550"/>
+                    <stop offset=".35" stop-color="#b7c3d8"/>
+                    <stop offset="1" stop-color="#2c3550"/>
+                  </linearGradient>
+                  <radialGradient id="gh-rivet" cx=".35" cy=".3" r=".75">
+                    <stop offset="0" stop-color="#fff6d6"/>
+                    <stop offset=".45" stop-color="#e3b04e"/>
+                    <stop offset="1" stop-color="#7a4f12"/>
+                  </radialGradient>
+                  <radialGradient id="gh-lamp-on" cx=".4" cy=".35" r=".7">
+                    <stop offset="0" stop-color="#fffbe6"/>
+                    <stop offset=".5" stop-color="#ffd35a"/>
+                    <stop offset="1" stop-color="#e08a14"/>
+                  </radialGradient>
+                  <radialGradient id="gh-glow-grad" cx=".5" cy=".5" r=".5">
+                    <stop offset="0" stop-color="#ffd35a" stop-opacity=".85"/>
+                    <stop offset=".5" stop-color="#ffb02e" stop-opacity=".28"/>
+                    <stop offset="1" stop-color="#ffb02e" stop-opacity="0"/>
+                  </radialGradient>
+                  <pattern id="gh-check" width="12" height="12" patternUnits="userSpaceOnUse">
+                    <rect width="12" height="12" fill="#f6f7fb"/>
+                    <rect width="6" height="6" fill="#161b2c"/>
+                    <rect x="6" y="6" width="6" height="6" fill="#161b2c"/>
+                  </pattern>
+                  <clipPath id="gh-clip-top"><rect x="22" y="36" width="216" height="12" rx="3"/></clipPath>
+                  <clipPath id="gh-clip-bot"><rect x="22" y="146" width="216" height="12" rx="3"/></clipPath>
+                  <g id="gh-rivet-g">
+                    <circle r="4.2" fill="#1a2033" opacity=".55" cy="1"/>
+                    <circle r="3.6" fill="url(#gh-rivet)"/>
+                    <circle r="3.6" fill="none" stroke="#7a4f12" stroke-width=".6" opacity=".7"/>
+                    <path d="M-1.6 -1.2 L1.6 1.2" stroke="#7a4f12" stroke-width=".7" opacity=".55" stroke-linecap="round"/>
+                  </g>
+                  <g id="gh-hinge-g">
+                    <rect x="-24" y="-13" width="26" height="26" rx="4" fill="url(#gh-steel)" stroke="#1d2438" stroke-width="1.5"/>
+                    <use href="#gh-rivet-g" x="-16" y="-6.5"/>
+                    <use href="#gh-rivet-g" x="-16" y="6.5"/>
+                    <rect x="-1" y="-16" width="10" height="32" rx="3" fill="url(#gh-barrel)" stroke="#1d2438" stroke-width="1"/>
+                    <path d="M-1 -5.5 H9 M-1 5.5 H9" stroke="#1d2438" stroke-width="1" opacity=".75"/>
+                  </g>
+                </defs>
+                <ellipse cx="130" cy="166" rx="112" ry="4" fill="#000" opacity=".28"/>
+                <rect x="6" y="26" width="248" height="138" rx="26" fill="#1a2033"/>
+                <rect x="8" y="28" width="244" height="134" rx="24" fill="url(#gh-steel)"/>
+                <rect x="8" y="28" width="244" height="134" rx="24" fill="none" stroke="url(#gh-gold)" stroke-width="4"/>
+                <path d="M26 33 H234" stroke="#fff" stroke-opacity=".28" stroke-width="1.5" stroke-linecap="round"/>
+                <g clip-path="url(#gh-clip-top)"><rect x="22" y="36" width="216" height="12" fill="url(#gh-check)"/></g>
+                <rect x="22" y="36" width="216" height="12" rx="3" fill="none" stroke="#1a2033" stroke-width="1.5"/>
+                <g clip-path="url(#gh-clip-bot)"><rect x="22" y="146" width="216" height="12" fill="url(#gh-check)"/></g>
+                <rect x="22" y="146" width="216" height="12" rx="3" fill="none" stroke="#1a2033" stroke-width="1.5"/>
+                <rect x="24" y="54" width="196" height="86" rx="20" fill="url(#gh-well)" stroke="#10152a" stroke-width="3"/>
+                <rect x="24" y="54" width="196" height="86" rx="20" fill="none" stroke="#fff" stroke-opacity=".12" stroke-width="1" transform="translate(0 1.5)"/>
+                <rect x="224" y="54" width="22" height="86" rx="6" fill="#2a3249" opacity=".55"/>
+                <use href="#gh-hinge-g" x="246" y="78"/>
+                <use href="#gh-hinge-g" x="246" y="116"/>
+                <use href="#gh-rivet-g" x="15" y="42"/><use href="#gh-rivet-g" x="245" y="42"/>
+                <use href="#gh-rivet-g" x="15" y="152"/><use href="#gh-rivet-g" x="245" y="152"/>
+                <use href="#gh-rivet-g" x="15" y="97"/>
+                <g>
+                  <path d="M62 30 L70 6 H190 L198 30 Z" fill="#1a2033"/>
+                  <path d="M65 29 L72 9 H188 L195 29 Z" fill="#2b3552" stroke="url(#gh-gold)" stroke-width="2.5" stroke-linejoin="round"/>
+                  <text x="130" y="23" text-anchor="middle" font-family="'Arial Black','Segoe UI',system-ui,sans-serif" font-weight="900" font-size="11" letter-spacing=".6" fill="#ffd77a" textLength="104" lengthAdjust="spacingAndGlyphs">STARTING LINE</text>
+                </g>
+                <g id="gh-lamps">
+                  <g class="gh-lamp"><rect x="34" y="16" width="8" height="12" rx="2" fill="#2a3249"/><circle class="gh-glow" cx="38" cy="14" r="15" fill="url(#gh-glow-grad)"/><circle cx="38" cy="14" r="6" fill="url(#gh-lamp-on)" stroke="#7a4f12" stroke-width="1"/><circle cx="36" cy="12" r="1.8" fill="#fff" opacity=".8"/></g>
+                  <g class="gh-lamp"><rect x="52" y="16" width="8" height="12" rx="2" fill="#2a3249"/><circle class="gh-glow" cx="56" cy="14" r="15" fill="url(#gh-glow-grad)"/><circle cx="56" cy="14" r="6" fill="url(#gh-lamp-on)" stroke="#7a4f12" stroke-width="1"/><circle cx="54" cy="12" r="1.8" fill="#fff" opacity=".8"/></g>
+                  <g class="gh-lamp"><rect x="200" y="16" width="8" height="12" rx="2" fill="#2a3249"/><circle class="gh-glow" cx="204" cy="14" r="15" fill="url(#gh-glow-grad)"/><circle cx="204" cy="14" r="6" fill="url(#gh-lamp-on)" stroke="#7a4f12" stroke-width="1"/><circle cx="202" cy="12" r="1.8" fill="#fff" opacity=".8"/></g>
+                  <g class="gh-lamp"><rect x="218" y="16" width="8" height="12" rx="2" fill="#2a3249"/><circle class="gh-glow" cx="222" cy="14" r="15" fill="url(#gh-glow-grad)"/><circle cx="222" cy="14" r="6" fill="url(#gh-lamp-on)" stroke="#7a4f12" stroke-width="1"/><circle cx="220" cy="12" r="1.8" fill="#fff" opacity=".8"/></g>
+                </g>
+              </svg>
               <button id="derbyRaceBtn" type="button" class="derby-cta"><span class="derby-cta-main"><span class="derby-cta-label" id="derbyCtaLabel">🎯 Place Bet</span><span class="derby-cta-go" aria-hidden="true">▶</span></span><span class="derby-cta-sub" id="derbyCtaSub" aria-hidden="true">Tap to pick</span></button>
             </div>
           </div>
