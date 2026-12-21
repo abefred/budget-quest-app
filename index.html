@@ -571,12 +571,14 @@
       <section id="view-derby" class="view" hidden>
         <div class="search-head derby-head">
           <button id="derbyBackBtn" type="button" class="icon-btn plain" aria-label="Back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
-          <h2 class="derby-title">🐾 Paw Derby</h2>
+          <div class="derby-head-titles">
+            <h2 class="derby-title">🐾 Paw Derby <button type="button" class="derby-info derby-head-info" id="derbyHowInfo" aria-label="How Paw Derby works" aria-controls="derbyHow" aria-expanded="false">?</button></h2>
+            <span class="derby-head-sub" id="derbyRecordPage">No races yet</span>
+          </div>
           <span class="derby-wallet derby-wallet-page" id="derbyWalletPage" title="Paw Coins">🐾 500</span>
         </div>
         <div class="derby-meta derby-meta-page">
           <span id="derbyRefillPage">Paw Coins: next +100 in 10:00</span>
-          <span id="derbyRecordPage"></span>
         </div>
         <div class="derby-stage">
           <div class="derby-track" id="derbyTrack" aria-hidden="true"></div>
@@ -678,35 +680,15 @@
           <div class="derby-clock" id="derbyClock" hidden aria-hidden="true"><span class="derby-clock-dial"></span><span class="derby-clock-text"><span class="derby-clock-label">Race clock</span><span class="derby-clock-time" id="derbyClockTime">0:00</span></span></div>
           <button type="button" class="derby-forfeit" id="derbyForfeitBtn" hidden>🏳️ Forfeit</button>
         </div>
+        <div class="derby-winners" id="derbyWinners">
+          <button type="button" class="derby-winners-btn" id="derbyWinnersBtn" aria-expanded="false" aria-controls="derbyWinnersList">
+            <span class="derby-winners-ico" aria-hidden="true">🏆</span>
+            <span class="derby-history" id="derbyHistory">Last 5 winners: —</span>
+            <span class="derby-winners-chev" aria-hidden="true">▾</span>
+          </button>
+          <ol class="derby-winners-list" id="derbyWinnersList" hidden></ol>
+        </div>
         <div class="card derby-game-card" id="derbyCard">
-          <div class="derby-slip open" id="derbySlip">
-            <div class="derby-slip-head">
-              <button type="button" class="derby-slip-toggle" id="derbySlipToggle" aria-expanded="true" aria-controls="derbySlipBody">
-                <span class="derby-slip-title">🧾 Bet slip <span class="derby-slip-count" id="derbySlipCount">0</span></span>
-                <span class="derby-slip-totals" id="derbySlipTotals">Tap a pair to add a bet</span>
-                <span class="derby-slip-chev" aria-hidden="true">▾</span>
-              </button>
-            </div>
-            <div class="derby-slip-body" id="derbySlipBody">
-              <div class="derby-slip-empty" id="derbySlipEmpty">Tap a pair on the odds board, or tap two racers — the bet lands here at your default stake.</div>
-              <div class="derby-slip-rows" id="derbySlipRows"></div>
-            </div>
-            <div class="derby-stakes-row" id="derbyStakesRow">
-              <span class="derby-label">Default bet</span>
-              <div class="derby-stakes" id="derbyStakes" role="group" aria-label="Default bet per pick"></div>
-            </div>
-          </div>
-          <div class="derby-winners" id="derbyWinners">
-            <button type="button" class="derby-winners-btn" id="derbyWinnersBtn" aria-expanded="false" aria-controls="derbyWinnersList">
-              <span class="derby-winners-ico" aria-hidden="true">🏆</span>
-              <span class="derby-history" id="derbyHistory">Last 5 winners: —</span>
-              <span class="derby-winners-chev" aria-hidden="true">▾</span>
-            </button>
-            <ol class="derby-winners-list" id="derbyWinnersList" hidden></ol>
-          </div>
-          <div class="derby-board-head">
-            <span class="derby-board-title">New odds<button type="button" class="derby-info" id="derbyHowInfo" aria-label="How Paw Derby works" aria-controls="derbyHow" aria-expanded="true">?</button></span>
-          </div>
           <div class="derby-market-tabs" id="derbyMarketTabs" role="group" aria-label="Bet type">
             <button type="button" class="derby-market-tab on" data-market="pair" aria-pressed="true">
               <span class="derby-market-ico" aria-hidden="true">⭐</span>
@@ -726,15 +708,19 @@
           <div class="derby-why" id="derbyWhyBody" hidden>Odds follow each pair's real chance — favourites pay less, longshots pay more. 🌍 The track biome (▲/▼ boosts, clean-track chance and its signature hazard) and ⚡ event accidents &amp; disasters are already built in, so payouts average about 94% of every stake.</div>
           <div class="derby-board" id="derbyBoard" role="group" aria-label="Odds board — pick a pair"></div>
           <div class="derby-biome" id="derbyBiome" aria-live="polite"></div>
+          <div class="derby-amount" id="derbyAmount">
+            <span class="derby-amount-label">New pick amount</span>
+            <div class="derby-stakes" id="derbyStakes" role="group" aria-label="Default bet per pick"></div>
+          </div>
           <div class="derby-msg" id="derbyMsg" role="status" aria-live="polite"></div>
           <div class="derby-week" id="derbyWeek"></div>
-          <div class="derby-how open" id="derbyHow">
-            <button type="button" class="derby-how-btn" id="derbyHowBtn" aria-expanded="true" aria-controls="derbyHowBody">
+          <div class="derby-how" id="derbyHow">
+            <button type="button" class="derby-how-btn" id="derbyHowBtn" aria-expanded="false" aria-controls="derbyHowBody">
               <span class="derby-how-title">How it works</span>
               <span class="derby-how-peek">Build a bet slip — top two or bottom two</span>
               <span class="derby-how-chev" aria-hidden="true">▾</span>
             </button>
-            <ul class="derby-board-foot" id="derbyHowBody">
+            <ul class="derby-board-foot" id="derbyHowBody" hidden>
               <li><strong>Add to the slip:</strong> tap a pair on the odds board, or tap two racers on the roster. Each lands at your <strong>default bet</strong>; fine-tune with −/+ (±10), then <strong>Start Race</strong> places them all. Added pairs lock until deleted.</li>
               <li>⭐ <strong>1st &amp; 2nd</strong>: they finish top two, either order. 🐢 <strong>Last &amp; 2nd Last</strong>: they finish bottom two, either order. Mix both markets in one slip — every bet settles on its own.</li>
               <li>🌍 <strong>Biomes</strong> boost (▲ +25%, tortoise ×2.5) or hamper (▼ −20%) species and set the track's risk — Desert cacti, Rocky rockfalls, Snow ice slides, Wetland floods &amp; mud pits — all priced into the odds.</li>
@@ -742,6 +728,20 @@
             </ul>
           </div>
           <div class="derby-note muted small">Just for fun — Paw Coins ≠ XP and stay separate from XP, streaks and your Sheet.</div>
+        </div>
+        <div class="derby-slip" id="derbySlip" aria-label="Bet slip">
+          <div class="derby-slip-head">
+            <button type="button" class="derby-slip-toggle" id="derbySlipToggle" aria-expanded="false" aria-controls="derbySlipBody">
+              <span class="derby-slip-grip" aria-hidden="true"></span>
+              <span class="derby-slip-title">🧾 Bet slip <span class="derby-slip-count" id="derbySlipCount">0</span></span>
+              <span class="derby-slip-totals" id="derbySlipTotals">Tap a pair to add a bet</span>
+              <span class="derby-slip-chev" aria-hidden="true">▴</span>
+            </button>
+          </div>
+          <div class="derby-slip-body" id="derbySlipBody" hidden>
+            <div class="derby-slip-empty" id="derbySlipEmpty">Tap a pair on the odds board, or tap two racers — the bet lands here at your current pick amount.</div>
+            <div class="derby-slip-rows" id="derbySlipRows"></div>
+          </div>
         </div>
         <div class="derby-win" id="derbyWin" hidden role="dialog" aria-modal="true" aria-labelledby="derbyWinTitle">
           <div class="derby-win-confetti" id="derbyWinConfetti" aria-hidden="true"></div>

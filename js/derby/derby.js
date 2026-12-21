@@ -1256,7 +1256,7 @@
   let derbyPickBottomIds = []; // last & 2nd last pick, in tap order (0–2 racer ids)
   let derbyDefaultBet = DERBY_CONFIG.stakes[0]; // default stake for newly added slip rows
   let derbyBets = []; // bet slip rows: { id, market, key, aId, bId, stake, oddsRaw }
-  let derbySlipOpen = true; // bet slip body expanded
+  let derbySlipOpen = false; // bottom bet-slip sheet expanded (peek bar by default)
   let derbyNotice = ""; // transient helper/error line shown in the status message
   let derbyRacing = false;
   let derbyLiveHoldH = 0; // view height held while the card is collapsed mid-race, so the page never scroll-clamps
@@ -1295,7 +1295,7 @@
     if (!isFinite(weekNet)) weekNet = 0;
     if (weekKey !== wk) { weekKey = wk; weekNet = 0; }
     const races = Math.max(0, Math.floor(Number(s.races) || 0));
-    const howOpen = typeof s.howOpen === "boolean" ? s.howOpen : races === 0;
+    const howOpen = typeof s.howOpen === "boolean" ? s.howOpen : false;
     return {
       coins: Math.floor(coins),
       lastGrantAt: last,
@@ -1623,6 +1623,16 @@
       `</div>` +
     `</div>`;
   }
+  function derbySlipSig_(cast, busy, displayBets) {
+    const coinsNow = derbyState ? derbyState.coins : 0;
+    return [
+      busy ? "b" : "i", coinsNow,
+      cast.map(h => h.id).join(","),
+      displayBets.map(b => b.id + ":" + b.stake + ":" + (Number(b.oddsRaw) || 0) + ":" + b.aId + ":" + b.bId).join("|"),
+      derbyResult && Array.isArray(derbyResult.bets)
+        ? derbyResult.bets.map(r => r.id + ":" + (r.won ? "w" : r.push ? "p" : "l") + ":" + r.payout).join("|") : ""
+    ].join("~");
+  }
   function derbySlipLiveBets_() {
     // Mid-race and in the result the slip shows the snapshot of bets that were placed.
     if ((derbyRacing || derbyResult) && derbyRace && Array.isArray(derbyRace.bets) && derbyRace.bets.length) return derbyRace.bets;
@@ -1660,7 +1670,15 @@
     const emptyEl = $("derbySlipEmpty");
     if (emptyEl) emptyEl.hidden = n > 0;
     const rowsEl = $("derbySlipRows");
-    if (rowsEl) rowsEl.innerHTML = displayBets.map(b => derbySlipRowHtml_(b, cast, busy, outcomeById)).join("");
+    if (rowsEl) {
+      // Only rebuild rows when something actually changed, so the 1s tick never interrupts a
+      // press-and-hold stepper or a tap in progress.
+      const sig = derbySlipSig_(cast, busy, displayBets);
+      if (rowsEl.dataset.sig !== sig) {
+        rowsEl.dataset.sig = sig;
+        rowsEl.innerHTML = displayBets.map(b => derbySlipRowHtml_(b, cast, busy, outcomeById)).join("");
+      }
+    }
     slipEl.classList.toggle("open", derbySlipOpen);
     slipEl.classList.toggle("has-bets", n > 0);
     slipEl.classList.toggle("is-busy", busy);
@@ -1697,6 +1715,8 @@
       const inc = row.querySelector("[data-bet-inc]");
       if (inc) inc.disabled = derbyTotalStake_() + 10 > (derbyState ? derbyState.coins : 0);
     }
+    const rowsElNow = $("derbySlipRows");
+    if (rowsElNow) rowsElNow.dataset.sig = derbySlipSig_(derbyCast_(), derbyRacing || !!derbyResult, derbySlipLiveBets_());
     derbySyncSlipTotalsDom_();
     derbyUpdateSlipCta_();
     const msgEl = $("derbyMsg");
@@ -1718,7 +1738,12 @@
       const label = $("derbyCtaLabel");
       if (label) label.textContent = hasBets ? "🏁 Start Race" : "🎯 Pick a Bet";
       const sub = $("derbyCtaSub");
-      if (sub) { sub.textContent = hasBets ? "Tap to start" : "Tap a pair to add"; sub.hidden = false; }
+      if (sub) {
+        sub.textContent = hasBets
+          ? derbyBets.length + " bet" + (derbyBets.length === 1 ? "" : "s") + " · " + totalStake + " 🐾"
+          : "Tap a pair to add";
+        sub.hidden = false;
+      }
     }
     const gateEl = $("derbyStart");
     if (gateEl) {
@@ -2472,7 +2497,7 @@
     derbyPickIds = [];
     derbyPickBottomIds = [];
     derbyNotice = "";
-    derbySlipOpen = true;
+    derbySlipOpen = false;
     derbyStopBetHold_();
     // Fresh round: shuffle the roster into new numbers, roll a new track biome (never the one
     // just raced on, so New Odds always brings a fresh track) and new form.
@@ -3118,11 +3143,9 @@
     derbyApplyGrant_(derbyState, Date.now());
     derbySave_(); // also clears any interrupted-race pending stake
 
-    const card = $("derbyCard");
-    if (card) card.addEventListener("click", e => {
+    const viewRoot = $("view-derby");
+    if (viewRoot) viewRoot.addEventListener("click", e => {
       const t = e.target;
-      const slipToggle = t && t.closest ? t.closest("#derbySlipToggle") : null;
-      if (slipToggle) { derbySlipOpen = !derbySlipOpen; derbyRenderSlip_(); return; }
       if (derbyRacing) return;
       const howBtn = t && t.closest ? t.closest("#derbyHowBtn, #derbyHowInfo") : null;
       if (howBtn && derbyState) {
@@ -3150,23 +3173,6 @@
       const whyBtn = t && t.closest ? t.closest("#derbyWhyBtn") : null;
       if (whyBtn && derbyState) {
         derbyWhyOpen = !derbyWhyOpen;
-        derbyUpdateUI_();
-        return;
-      }
-      const betDel = t && t.closest ? t.closest("[data-bet-del]") : null;
-      if (betDel) {
-        if (derbyResult) return;
-        if (derbyDeleteBet_(betDel.dataset.betDel)) derbyUpdateUI_();
-        return;
-      }
-      const betStep = t && t.closest ? t.closest("[data-bet-inc], [data-bet-dec]") : null;
-      if (betStep) {
-        if (derbyResult) return;
-        if (derbyHoldFired) { derbyHoldFired = false; return; }
-        const id = betStep.dataset.betInc || betStep.dataset.betDec;
-        const dir = betStep.dataset.betInc ? 10 : -10;
-        const bet = derbyFindBet_(id);
-        if (bet && derbyAdjustBet_(id, dir)) derbyRefreshSlipRow_(bet);
         derbyUpdateUI_();
         return;
       }
@@ -3211,9 +3217,34 @@
         return;
       }
     });
-    // Press-and-hold repeats the slip stake steppers quickly.
-    if (card) {
-      card.addEventListener("pointerdown", e => {
+    // Bottom bet sheet: its own handlers since it lives outside the scrolling card.
+    const slipEl = $("derbySlip");
+    if (slipEl) {
+      slipEl.addEventListener("click", e => {
+        const t = e.target;
+        const toggle = t && t.closest ? t.closest("#derbySlipToggle") : null;
+        if (toggle) { derbySlipOpen = !derbySlipOpen; derbyRenderSlip_(); return; }
+        if (derbyRacing) return;
+        const betDel = t && t.closest ? t.closest("[data-bet-del]") : null;
+        if (betDel) {
+          if (derbyResult) return;
+          if (derbyDeleteBet_(betDel.dataset.betDel)) derbyUpdateUI_();
+          return;
+        }
+        const betStep = t && t.closest ? t.closest("[data-bet-inc], [data-bet-dec]") : null;
+        if (betStep) {
+          if (derbyResult) return;
+          if (derbyHoldFired) { derbyHoldFired = false; return; }
+          const id = betStep.dataset.betInc || betStep.dataset.betDec;
+          const dir = betStep.dataset.betInc ? 10 : -10;
+          const bet = derbyFindBet_(id);
+          if (bet && derbyAdjustBet_(id, dir)) derbyRefreshSlipRow_(bet);
+          derbyUpdateUI_();
+          return;
+        }
+      });
+      // Press-and-hold repeats the slip stake steppers quickly.
+      slipEl.addEventListener("pointerdown", e => {
         const btn = e.target && e.target.closest ? e.target.closest("[data-bet-inc], [data-bet-dec]") : null;
         if (!btn || btn.disabled || derbyRacing || derbyResult) return;
         derbyHoldFired = false;
@@ -3235,7 +3266,7 @@
           }, 85);
         }, 380);
       });
-      ["pointerup", "pointercancel", "pointerleave"].forEach(ev => card.addEventListener(ev, () => {
+      ["pointerup", "pointercancel", "pointerleave"].forEach(ev => slipEl.addEventListener(ev, () => {
         derbyStopBetHold_();
         if (derbyHoldFired) setTimeout(() => { derbyHoldFired = false; }, 60);
       }));
@@ -3443,9 +3474,11 @@
     const biomeBadge = $("derbyBiomeBadge");
     if (biomeBadge) {
       const B = derbyBiome_(derbyBiome);
-      const txt = B.icon + " " + B.name;
+      const prof = derbyBiomeEventProfile_(derbyBiome);
+      const cleanPct = Math.round(prof.cleanChance * 100);
+      const txt = B.icon + " " + B.name + " · " + (B.hazard ? "⚠ " + B.hazard : "No modifiers") + " · " + cleanPct + "% clean";
       if (biomeBadge.textContent !== txt) biomeBadge.textContent = txt;
-      biomeBadge.title = B.name + " track — " + (B.note || "");
+      biomeBadge.title = B.name + " track — " + (B.note || "") + " · " + cleanPct + "% clean races";
     }
     const goalEl = $("derbyGoal");
     if (goalEl) goalEl.textContent = isBottom
@@ -3471,10 +3504,16 @@
     }
     const board = $("derbyBoard");
     if (board) {
+      const firstSelHorse = selIds.length === 1 ? derbyCastHorse_(selIds[0], cast) : null;
+      const firstSelNum = firstSelHorse ? cast.indexOf(firstSelHorse) + 1 : 0;
       board.querySelectorAll("[data-pick]").forEach(b => {
         const added = !!derbyFindBet_(derbyBetId_(derbyMarket, b.dataset.pick));
+        const parts = String(b.dataset.pick || "").split("-");
+        const hasFirst = firstSelNum > 0 && (Number(parts[0]) === firstSelNum || Number(parts[1]) === firstSelNum);
         b.classList.remove("on");
         b.classList.toggle("added", added);
+        b.classList.toggle("cand", !busy && !added && firstSelNum > 0 && hasFirst);
+        b.classList.toggle("dim", !busy && firstSelNum > 0 && !hasFirst);
         b.setAttribute("aria-pressed", "false");
         b.disabled = busy || added;
       });
@@ -3530,7 +3569,7 @@
       } else {
         btn.disabled = hasBets ? !canRace : derbyState.coins < cfg.stakes[0];
         setLabel(hasBets ? "🏁 Start Race" : "🎯 Pick a Bet");
-        setSub(hasBets ? "Tap to start" : "Tap a pair to add");
+        setSub(hasBets ? derbyBets.length + " bet" + (derbyBets.length === 1 ? "" : "s") + " · " + totalStake + " 🐾" : "Tap a pair to add");
         btn.classList.toggle("invite", canRace);
         btn.classList.toggle("place", !hasBets);
         btn.removeAttribute("aria-label");
@@ -3612,6 +3651,7 @@
     derbyHideWin_();
     derbyResult = null;
     derbyNotice = "";
+    derbySlipOpen = false; // fold the sheet to its peek bar while the race runs
     derbyStopBetHold_();
     // Capture the full view height before the live card collapses it (only needed when scrolled).
     const viewEl = $("view-derby");
@@ -4030,6 +4070,7 @@
         celebrated: false,
         message: resultMsg
       };
+      derbySlipOpen = true; // unfold the sheet so every bet's outcome is visible
       derbyRenderOrder_();
       if (res.won) derbyPopWallet_();
       const view = $("view-derby");
