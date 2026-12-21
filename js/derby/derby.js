@@ -22,8 +22,8 @@
     reveal: {
       line: 0.32,          // lap fraction where the event trigger line sits
       slowRate: 0.12,      // race-time speed during the roulette (heavy slow-mo, never full stop)
-      spinMs: 1300,        // wall time the card roulette flickers before landing
-      holdMs: 700,         // wall time the landed card stays before normal speed resumes
+      spinMs: 1500,        // wall time the card roulette flickers before landing
+      holdMs: 1800,        // wall time the landed card stays before normal speed resumes
       steps: 12,           // number of card switches during the spin
       preEventSpeed: 0.8   // warped runners run at this fraction of pace until their event fires
     },
@@ -1068,16 +1068,17 @@
     if (fromResult) derbyScrollBoardIntoView_();
     else derbyScrollViewTopIfClipped_();
   }
-  // After a result, New odds brings the whole board + explainer + stake + Start block into view
-  // in one move, so there is no hunting/scrolling around the Start button.
+  // After a result, New odds brings the track + start button + odds board into view in one move,
+  // so there is no hunting/scrolling around the Place Bet / Start Race button.
   function derbyScrollBoardIntoView_() {
     const view = $("view-derby"), card = $("derbyCard"), board = $("derbyBoard");
+    const stage = document.querySelector(".derby-stage");
     if (!view || view.hidden || !card) return;
     const tb = document.querySelector(".topbar");
     const topH = tb ? tb.getBoundingClientRect().height : 0;
-    const target = board && board.getBoundingClientRect().height
-      ? board.getBoundingClientRect().top
-      : card.getBoundingClientRect().top;
+    const target = stage && stage.getBoundingClientRect().height
+      ? stage.getBoundingClientRect().top
+      : (board && board.getBoundingClientRect().height ? board.getBoundingClientRect().top : card.getBoundingClientRect().top);
     const vh = window.innerHeight || document.documentElement.clientHeight || 0;
     const maxScroll = Math.max(0, document.documentElement.scrollHeight - vh);
     const y = Math.min(maxScroll, target + window.pageYOffset - topH - 6);
@@ -1455,7 +1456,7 @@
       `<span class="derby-stall" style="top:${DERBY_LANE_TOP + i * DERBY_LANE_GAP}px;left:${i * 5}px"></span>`
     ).join("");
     const runners = cfg.horses.map((h, i) =>
-      `<span class="derby-runner" data-runner="${esc(h.id)}" data-species="${esc(h.species)}" style="--c:${esc(h.color)};--c2:${esc(h.accent || "#ffffff")};--c3:${esc(h.detail || "#333333")};--ink:${esc(derbyInkFor_(h.color))};--d:${(i * -0.06).toFixed(2)}s;top:${DERBY_LANE_TOP + i * DERBY_LANE_GAP}px;z-index:${10 + i}">` +
+      `<span class="derby-runner" data-runner="${esc(h.id)}" data-species="${esc(h.species)}" style="--c:${esc(h.color)};--c2:${esc(h.accent || "#ffffff")};--c3:${esc(h.detail || "#333333")};--ink:${esc(derbyInkFor_(h.color))};--d:${(i * -0.06).toFixed(2)}s;--fid:${(i * 0.37).toFixed(2)}s;top:${DERBY_LANE_TOP + i * DERBY_LANE_GAP}px;z-index:${10 + i}">` +
       `<span class="derby-dust" aria-hidden="true"></span>` +
       `<span class="derby-animal">${derbyRunnerArtHtml_(h)}</span>` +
       `<span class="derby-num">${i + 1}</span><span class="derby-warn" aria-hidden="true">!</span><span class="derby-crown" aria-hidden="true">👑</span></span>`
@@ -1545,10 +1546,22 @@
         derbyUpdateUI_();
         return;
       }
-      if (t && t.closest && t.closest("#derbyRaceBtn")) {
-        if (derbyResult) derbyNewRound_();
-        else derbyStartRace_();
+    });
+    // The main call-to-action lives on the empty left side of the track (outside the card).
+    const raceBtn = $("derbyRaceBtn");
+    if (raceBtn) raceBtn.addEventListener("click", () => {
+      if (derbyRacing || !derbyState) return;
+      if (derbyResult) { derbyNewRound_(); return; }
+      const added = derbyApplyGrant_(derbyState, Date.now());
+      if (added > 0) derbySave_();
+      if (!derbyPick || !derbyPairByKey_(DERBY_CONFIG.horses, derbyPick)) {
+        // Nothing picked yet: point the player at the odds board.
+        derbyUpdateUI_();
+        const board = $("derbyBoard");
+        if (board && typeof fxClass_ === "function") fxClass_(board, "derby-board-nudge", 620);
+        return;
       }
+      derbyStartRace_();
     });
     const playBtn = $("derbyPlayBtn");
     if (playBtn) playBtn.addEventListener("click", () => { if (typeof navTab_ === "function") navTab_("derby"); });
@@ -1697,6 +1710,15 @@
       board.querySelectorAll("[data-hdr]").forEach(h => {
         h.classList.toggle("on", pickNums.indexOf(h.dataset.hdr) >= 0);
       });
+      board.classList.toggle("has-pick", !!pickPair);
+    }
+    // At the gate, light up the picked animals so the selection is obvious on the track too.
+    const trackEl = $("derbyTrack");
+    if (trackEl && !derbyRacing && !derbyResult) {
+      const pickedIds = pickPair ? [pickPair.a.id, pickPair.b.id] : [];
+      trackEl.querySelectorAll(".derby-runner").forEach(el => {
+        el.classList.toggle("picked", pickedIds.indexOf(el.dataset.runner) >= 0);
+      });
     }
     const stakesEl = $("derbyStakes");
     if (stakesEl) stakesEl.querySelectorAll("[data-stake]").forEach(b => {
@@ -1709,14 +1731,22 @@
 
     const btn = $("derbyRaceBtn");
     if (btn) {
+      btn.classList.remove("invite", "playing", "result");
       if (derbyResult) {
         btn.disabled = false;
-        btn.textContent = "🔄 New odds";
+        btn.textContent = "🔄 New Odds";
         btn.setAttribute("aria-label", "Reset the race with new odds");
+        btn.classList.add("result");
+      } else if (derbyRacing) {
+        btn.disabled = true;
+        btn.textContent = "🏇 Racing…";
+        btn.removeAttribute("aria-label");
+        btn.classList.add("playing");
       } else {
-        const canRace = !derbyRacing && !!pickPair && derbyStake > 0 && derbyStake <= derbyState.coins;
-        btn.disabled = !canRace;
-        btn.textContent = derbyRacing ? "🏇 Racing…" : "🏁 Start race";
+        const canRace = !!pickPair && derbyStake > 0 && derbyStake <= derbyState.coins;
+        btn.disabled = pickPair ? !canRace : derbyState.coins < cfg.stakes[0];
+        btn.textContent = pickPair ? "🏁 Start Race" : "🎯 Place Bet";
+        btn.classList.toggle("invite", canRace);
         btn.removeAttribute("aria-label");
       }
     }
@@ -1735,7 +1765,7 @@
       } else if (!pickPair) {
         msg.textContent = derbyState.coins < cfg.stakes[0]
           ? "Out of Paw Coins — a free +" + cfg.grantCoins + " refill is on its way."
-          : "Pick two numbers on the odds board, then start the race.";
+          : "Pick two numbers on the odds board to place your bet.";
       } else if (!derbyStake || derbyStake > derbyState.coins) {
         msg.textContent = "Not enough Paw Coins yet — free +" + cfg.grantCoins + " refill in " + derbyFormatMs_(derbyState.lastGrantAt + cfg.grantIntervalMs - Date.now()) + ".";
       } else {
