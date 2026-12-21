@@ -70,7 +70,7 @@
     if (badge) { badge.hidden = !(has || busy); badge.textContent = busy ? "…" : "✓"; }
     const label = busy ? (card._scanStatus || "Preparing receipt…")
       : has ? "Receipt attached — view, replace or remove"
-      : off ? "Receipts need a connection" : "Add receipt";
+      : off ? "Receipts need a connection" : "Attach receipt";
     btn.setAttribute("aria-label", label);
     btn.title = label;
     if (st && txt) {
@@ -403,7 +403,7 @@
       const parsed = Object.assign(parseReceiptText(res.text, null, res.confs), matchReceiptCategory_(res.text, opts));
       const filled = applyParsedReceipt(card, parsed);
       if (filled.length) card._scanned = true;
-      if (filled.length) card._receiptError = "Read from receipt: " + filled.join(", ") + " filled — check before saving.";
+      if (filled.length) card._receiptError = "Read from receipt: " + filled.join(", ") + " filled — check before logging it.";
       else if (parsed.amount == null && !parsed.date && !parsed.merchant) card._receiptError = "Couldn't read the receipt — enter the details manually.";
       else card._receiptError = "Read the receipt, but those fields already have values.";
       refreshCardReceipt_(card);
@@ -601,24 +601,34 @@
     bar.innerHTML = pills.join("") + `<span class="bb-total">${n} ${n === 1 ? "entry" : "entries"} · ${rm(sum)}</span>`;
   }
 
+  function cardKind_(card) {
+    if (!card) return "expense";
+    const catEl = card.querySelector(".f-cat");
+    return entryKind_((catEl && catEl.value) || "", card.dataset.kind);
+  }
+
   function updateSaveLabel() {
     renderBatchBar();
     updateReceiptButton_();
     if (saveLock) return;
     const b = $("saveBtn");
     if (!b) return;
-    const rows = pageCards().map(readCard).filter(d => !d.blank);
-    const sum = rows.reduce((s, d) => s + d.amt, 0);
+    const cards = pageCards().map(card => ({ card: card, d: readCard(card) }));
+    const filled = cards.filter(x => !x.d.blank);
+    const sum = filled.reduce((s, x) => s + x.d.amt, 0);
+    const cur = cards[Math.min(pageIdx, cards.length - 1)] || cards[0];
+    const kinds = filled.length ? filled.map(x => cardKind_(x.card)) : (cur ? [cardKind_(cur.card)] : []);
+    const v = entryVerb_(kinds);
     // Save stays clickable even with no amount yet: tapping it runs validation and the error motion
     // shakes the card and marks what's missing, instead of the button sitting disabled with no feedback.
     b.disabled = false;
     if (!(sum > 0)) {
       b.classList.remove("save-long");
-      b.textContent = "Save";
+      b.textContent = v.verb;
       return;
     }
-    const label = (rows.length === 1 ? "Save · " : "Save " + rows.length + " · ") + rm(sum);
-    b.textContent = "💾 " + label;
+    const label = (filled.length === 1 ? v.verb + " · " : v.verb + " " + filled.length + " · ") + rm(sum);
+    b.textContent = v.icon + " " + label;
     b.classList.toggle("save-long", label.length > 14); // shrink long totals so the centred camera button leaves room
   }
 
@@ -776,7 +786,7 @@
         window.scrollTo(0, 0);
         fxClass_(withPhotos[0].x.card, "fx-err", 420);
         fxClass_($("saveBtn"), "fx-err-btn", 430);
-        logMsg("Receipt upload needs a connection. Reconnect, or remove the receipt to save offline.", "err");
+        logMsg("Receipt upload needs a connection. Reconnect, or remove the receipt to log it offline.", "err");
         return;
       }
       if (saveLock) return;
@@ -803,7 +813,7 @@
         for (const id of uploaded) await driveTrashReceipt_(id);
         if (handleAuth(err)) {
           fxClass_($("saveBtn"), "fx-err-btn", 430);
-          logMsg("Google sign-in expired. Tap \"Sign in again\" above, then save again. Nothing was saved yet.", "err");
+          logMsg("Google sign-in expired. Tap \"Sign in again\" above, then try again. Nothing was logged yet.", "err");
           return;
         }
         const failed = withPhotos[Math.min(uploaded.length, withPhotos.length - 1)].x;
@@ -811,12 +821,13 @@
         window.scrollTo(0, 0);
         fxClass_(failed.card, "fx-err", 420);
         fxClass_($("saveBtn"), "fx-err-btn", 430);
-        logMsg("Couldn't upload the receipt: " + (err && err.message ? err.message : friendlyError(err)) + " Nothing was saved. Try again or remove the receipt.", "err");
+        logMsg("Couldn't upload the receipt: " + (err && err.message ? err.message : friendlyError(err)) + " Nothing was logged. Try again or remove the receipt.", "err");
         return;
       }
     }
 
-    lockSave();
+    const saveVerb = entryVerb_(targets.map(x => cardKind_(x.card)));
+    lockSave(saveVerb);
     entries.forEach(e => {
       lastUsed[e.expenseItem] = { method: e.method };
       catCount[e.category] = (catCount[e.category] || 0) + 1;
@@ -838,22 +849,22 @@
     if (tab === "dashboard") renderDashboard();
 
     if (offline()) {
-      toast(`📴 Saved on your phone · ${queue.filter(q => !q.error).length} waiting to sync`, { ms: 4000 });
+      toast(`📴 ${saveVerb.past} · ${queue.filter(q => !q.error).length} waiting to sync`, { ms: 4000 });
     } else {
-      toast(`<div class="t-line">✅ Saved</div><div class="t-sub">Syncing to your Sheet…</div>`, { ms: 3000 }); // instant; XP replaces it when the server answers
+      toast(`<div class="t-line">✅ ${saveVerb.past}</div><div class="t-sub">Syncing to your Sheet…</div>`, { ms: 3000 }); // instant; XP replaces it when the server answers
       if (navigator.vibrate) navigator.vibrate(15);
     }
     await flushQueue(false);
   }
 
-  // Entries are already safe in the local queue once Save is pressed, so the lock only has to
+  // Entries are already safe in the local queue once the button is pressed, so the lock only has to
   // outlast a double tap; the sync pill shows the server round trip.
-  function lockSave() {
+  function lockSave(v) {
     const b = $("saveBtn");
     saveLock = true;
     b.disabled = true;
     b.classList.remove("save-long");
-    b.textContent = "Saved ✓"; // matches the "Saved / Syncing…" toast; the pill shows the real sync state
+    b.textContent = ((v && v.past) || "Saved") + " ✓"; // matches the verb toast; the pill shows the real sync state
     setTimeout(() => { saveLock = false; b.disabled = false; updateSaveLabel(); }, 900);
   }
 

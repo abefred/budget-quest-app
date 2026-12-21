@@ -79,6 +79,23 @@
     return c ? c.name : "";
   }
 
+  // Action verbs for the Log form: an expense is spent, income is collected, a transfer moves money.
+  // A mixed batch falls back to the neutral "Log".
+  function entryKind_(category, kind) {
+    if (kind === "income" || isIncomeCat(category)) return "income";
+    if (isTransferCat(category)) return "transfer";
+    return "expense";
+  }
+  function entryVerb_(kinds) {
+    const set = (kinds || []).filter((k, i, a) => k && a.indexOf(k) === i);
+    if (set.length === 1) {
+      if (set[0] === "income") return { verb: "Collect", past: "Collected", icon: "💵" };
+      if (set[0] === "transfer") return { verb: "Transfer", past: "Transferred", icon: "🔁" };
+      return { verb: "Spend", past: "Spent", icon: "💸" };
+    }
+    return { verb: "Log", past: "Logged", icon: "📒" };
+  }
+
   // The three tiles: the two most-logged categories, plus either the last pick from "More"
   // or the third most-logged. Fresh installs fall back to Settings order.
   // Everyday categories (Food, Transport...) before bills (Housing, Loans...) until real usage reorders them.

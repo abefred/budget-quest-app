@@ -382,7 +382,7 @@
     $("searchInput").addEventListener("input", () => { clearTimeout(searchTimer); searchTimer = setTimeout(runSearch, 400); });
     $("searchInput").addEventListener("keydown", e => { if (e.key === "Enter") runSearch(); });
 
-    $("e-cat").addEventListener("change", e => fillItems(e.target.value, ""));
+    $("e-cat").addEventListener("change", e => { fillItems(e.target.value, ""); updateEditKind_(); });
     $("saveEditBtn").addEventListener("click", saveEdit);
     $("delBtn").addEventListener("click", deleteEntry);
     $("cancelEditBtn").addEventListener("click", requestCloseEdit);

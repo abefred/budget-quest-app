@@ -252,6 +252,14 @@
     b.classList.remove("armed");
   }
 
+  // The Edit modal wording follows the entry: a spend edits as an expense, income keeps its own label.
+  function updateEditKind_() {
+    const kind = entryKind_($("e-cat").value, "");
+    const title = $("editTitle"), lbl = $("e-itemLabel");
+    if (title) title.textContent = kind === "income" ? "Edit income" : kind === "transfer" ? "Edit transfer" : "Edit expense";
+    if (lbl) lbl.textContent = kind === "income" ? "Income Item" : "Expense Item";
+  }
+
   function openEdit(row) {
     const r = rowIndex[row];
     if (!r || !opts) return;
@@ -263,6 +271,7 @@
     const edescClear = $("e-descClear");
     if (edescClear) edescClear.hidden = !$("e-desc").value;
     fillSelect($("e-cat"), orderedCategories_().map(c => c.name), r.category);
+    updateEditKind_();
     fillItems(r.category, r.expenseItem);
     fillSelect($("e-method"), orderedMethods_(), r.method, true, v => methodIcon(v) + " " + methodLabel(v));
     if (editReceipt) {
@@ -383,7 +392,7 @@
       afterEdit();
     } catch (e) {
       if (newReceiptId) driveTrashReceipt_(newReceiptId);
-      failEdit(snap, "save that change", e);
+      failEdit(snap, "update that entry", e);
     }
   }
 

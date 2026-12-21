@@ -410,7 +410,7 @@
     del.hidden = !existing;
     del.textContent = "Delete";
     del.classList.remove("armed");
-    $("itemOkBtn").textContent = existing ? "Save item" : "Add item";
+    $("itemOkBtn").textContent = existing ? "Update item" : "Add item";
     itemTypeHint();
     $("itemModal").hidden = false;
     setTimeout(() => { try { $("i-cat").focus(); } catch (e) {} }, 50);

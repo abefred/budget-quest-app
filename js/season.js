@@ -332,7 +332,7 @@
   function showReward(g) {
     if (!g) return;
     const lines = [];
-    lines.push(g.xpGained > 0 ? `<div class="t-xp">+${g.xpGained} XP</div>` : `<div class="t-line">✅ Saved</div>`);
+    lines.push(g.xpGained > 0 ? `<div class="t-xp">+${g.xpGained} XP</div>` : `<div class="t-line">✅ ${esc(g.verbPast || "Saved")}</div>`);
     if (g.leveledUp) lines.push(`<div class="t-line">🎉 LEVEL UP! Lv ${g.level} · ${esc(g.title)}</div>`);
     (g.newBadges || []).forEach(b => lines.push(`<div class="t-line">${esc(b.icon)} Badge unlocked: ${esc(b.name)}</div>`));
     const bn = g.bonus || {};

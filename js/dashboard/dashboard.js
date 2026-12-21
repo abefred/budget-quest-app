@@ -413,7 +413,7 @@
     if (!inc) {
       body.innerHTML = `<div class="cf-head">${esc(rmv(exp))} spent</div>` +
         '<div class="cf-sub">No income logged this month yet.</div>' +
-        '<button type="button" class="btn soft block cf-cta" data-act="log-income">Log your income</button>';
+        '<button type="button" class="btn soft block cf-cta" data-act="log-income">Collect income</button>';
       return;
     }
     const net = inc - exp, tot = inc + exp;

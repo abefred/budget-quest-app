@@ -26,6 +26,7 @@
     renderPill();
     let totalXp = 0, savedAny = false, lastGame = null, leveled = false, badges = [], lastState = null;
     const bonus = { chest: 0, early: 0, onTime: 0, receipts: 0 };
+    const savedKinds = [];
     let scans = 0;
     try {
       while (true) {
@@ -40,10 +41,13 @@
         });
         const accepted = new Set(res.accepted || []);
         scans += batch.filter(q => accepted.has(q.id) && q.scanned && q.receiptFileId).length;
-        batch.filter(q => accepted.has(q.id)).forEach(q => justSaved.push({ t: Date.now(), r: {
-          row: null, pending: false, id: q.id, date: q.date, category: q.category, expenseItem: q.expenseItem,
-          description: descOf(q), method: q.method, amount: Number(q.amount), loggedAt: loggedAtWall_(q.loggedAt),
-          receipt: q.receiptFileId || "" } }));
+        batch.filter(q => accepted.has(q.id)).forEach(q => {
+          savedKinds.push(entryKind_(q.category, ""));
+          justSaved.push({ t: Date.now(), r: {
+            row: null, pending: false, id: q.id, date: q.date, category: q.category, expenseItem: q.expenseItem,
+            description: descOf(q), method: q.method, amount: Number(q.amount), loggedAt: loggedAtWall_(q.loggedAt),
+            receipt: q.receiptFileId || "" } });
+        });
         queue = queue.filter(q => !accepted.has(q.id));
         (res.rejected || []).forEach(rj => {
           const q = queue.find(x => x.id === rj.id);
@@ -63,7 +67,10 @@
         if (!(res.accepted || []).length && !(res.rejected || []).length) break;
       }
       if (savedAny && lastGame) {
-        showReward(Object.assign({}, lastGame, { xpGained: totalXp, leveledUp: leveled, newBadges: badges, bonus: bonus, scans: scans }));
+        showReward(Object.assign({}, lastGame, {
+          xpGained: totalXp, leveledUp: leveled, newBadges: badges, bonus: bonus, scans: scans,
+          verbPast: entryVerb_(savedKinds).past
+        }));
       } else if (manual) {
         toast("✅ All synced");
       }
