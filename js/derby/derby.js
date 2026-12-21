@@ -926,6 +926,19 @@
   }
 
   // ======================= straight close-up scene =======================
+  // Subtle camera pass for the side-scroller: mid-race the whole world leans gently into a
+  // left-then-right bend over a small crest, then settles straight again before the photo finish.
+  // Returns lean (deg), lift (px) and the overscan zoom that keeps the rotated corners covered.
+  function derbyCamPose_(camP) {
+    const u = (Math.max(0, Math.min(1, camP)) - 0.45) / 0.40;
+    if (!(u > 0 && u < 1)) return { r: 0, y: 0, s: 1 };
+    const env = Math.sin(u * Math.PI);
+    return {
+      r: env * Math.sin(u * Math.PI * 2) * 1.2,
+      y: -env * 2,
+      s: 1 + env * 0.07
+    };
+  }
   function derbyGeometry_() {
     const track = $("derbyTrack");
     const W = track && track.clientWidth ? track.clientWidth : 340;
@@ -1018,8 +1031,9 @@
     const trackEl = $("derbyTrack");
     const slow = !!(derbyRace.photoFinish && derbyRace.slowStart != null &&
       t >= derbyRace.slowStart && t < derbyRace.slowEnd);
+    const sprinting = derbyPhaseAt_(camP) === "sprint" && !derbyResult;
     if (trackEl) {
-      trackEl.classList.toggle("sprint", derbyPhaseAt_(camP) === "sprint" && !derbyResult);
+      trackEl.classList.toggle("sprint", sprinting);
       trackEl.classList.toggle("slowmo", slow);
       if (slow && !derbyResult) {
         const photoEl = $("derbyPhoto");
@@ -1037,6 +1051,14 @@
           photoEl.hidden = false;
         }
       }
+    }
+    const worldEl = $("derbyWorld");
+    if (worldEl) {
+      const fast = typeof reducedMotion === "function" && reducedMotion();
+      const pose = derbyRacing && !derbyResult && !fast ? derbyCamPose_(camP) : { r: 0, y: 0, s: 1 };
+      worldEl.style.setProperty("--cam-r", pose.r.toFixed(2) + "deg");
+      worldEl.style.setProperty("--cam-y", pose.y.toFixed(2) + "px");
+      worldEl.style.setProperty("--cam-s", (pose.s * (sprinting ? 1.035 : 1)).toFixed(3));
     }
     const evEl = $("derbyEvent");
     if (evEl) {
@@ -2576,6 +2598,6 @@
       derbyRunnerProgress_, derbyLineCrossMs_, derbyTriggerAt_, DERBY_CARD_FACES, DERBY_REVEAL_DECK,
       derbyRevealOutcome_, derbyRevealSequence_, derbyRevealCardIndex_,
       derbyBottom2ProbWeights_, derbyBottom2Prob_, derbyBottom2Odds_, derbyBottom2Payout_,
-      derbyShuffleCast_, derbyMigrateHistory_
+      derbyShuffleCast_, derbyMigrateHistory_, derbyCamPose_
     };
   }

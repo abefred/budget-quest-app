@@ -831,6 +831,28 @@ check("fresh rounds shuffle the roster into new numbers without changing odds", 
   assert.equal(derby.derbyPairKey_(cast, cast[0], cast[1]), "1-2");
 });
 
+check("camera pass stays straight outside mid-race, stays subtle, and its zoom hides the tilted corners", () => {
+  for (const p of [0, 0.1, 0.3, 0.4, 0.449, 0.851, 0.9, 1]) {
+    const pose = derby.derbyCamPose_(p);
+    assert.deepEqual(pose, { r: 0, y: 0, s: 1 }, "straight at camP " + p);
+  }
+  let maxR = 0, maxY = 0, maxS = 1;
+  for (let i = 0; i <= 400; i++) {
+    const p = i / 400;
+    const { r, y, s } = derby.derbyCamPose_(p);
+    maxR = Math.max(maxR, Math.abs(r));
+    maxY = Math.max(maxY, Math.abs(y));
+    maxS = Math.max(maxS, s);
+    assert.ok(s >= 1, "zoom never shrinks the world");
+    // Widest track card is 560px x 252px; rotating about the centre lifts the corner by sin(r) * 280.
+    const lift = Math.abs(Math.sin(r * Math.PI / 180)) * 280 + Math.abs(y);
+    assert.ok(lift <= (s - 1) * (252 / 2) + 0.01, "corners stay covered at camP " + p.toFixed(3) + " (lift " + lift.toFixed(2) + ", overscan " + ((s - 1) * 126).toFixed(2) + ")");
+  }
+  assert.ok(maxR > 0.4 && maxR <= 1.2, "lean peaks gently at " + maxR.toFixed(2) + " deg");
+  assert.ok(maxY > 0.5 && maxY <= 2, "lift peaks gently at " + maxY.toFixed(2) + " px");
+  assert.ok(maxS > 1.02 && maxS <= 1.07, "overscan peaks at " + maxS.toFixed(3));
+});
+
 if (failed) {
   console.error("\n" + failed + " Paw Derby check(s) failed.");
   process.exit(1);
