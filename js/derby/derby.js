@@ -441,12 +441,16 @@
     if (biome && typeof biome === "object" && biome.mods) return biome;
     return DERBY_BIOMES[biome] || DERBY_BIOMES.meadow;
   }
-  // Roll this round's track biome uniformly from DERBY_BIOME_ORDER.
-  function derbyRollBiome_(rand) {
+  // Roll this round's track biome uniformly from DERBY_BIOME_ORDER. Passing `avoid` (the
+  // previous round's biome) excludes it so every new round visibly changes track.
+  function derbyRollBiome_(rand, avoid) {
     const r = typeof rand === "function" ? rand : Math.random;
-    const n = DERBY_BIOME_ORDER.length;
+    const pool = avoid && DERBY_BIOME_ORDER.indexOf(avoid) >= 0
+      ? DERBY_BIOME_ORDER.filter(id => id !== avoid)
+      : DERBY_BIOME_ORDER;
+    const n = pool.length;
     const idx = Math.min(n - 1, Math.floor(Math.max(0, Math.min(0.999999999, Number(r()) || 0)) * n));
-    return DERBY_BIOME_ORDER[idx];
+    return pool[idx];
   }
   // Biome weight multiplier for a runner (by species). Unknown species default to 1.
   function derbyBiomeMod_(horse, biome) {
@@ -2115,9 +2119,10 @@
     derbyRace = null;
     // After a finished race, clear both picks so the player starts fresh on the new board.
     if (fromResult) { derbyPickIds = []; derbyPickBottomIds = []; }
-    // Fresh round: shuffle the roster into new numbers, roll a new track biome and new form.
+    // Fresh round: shuffle the roster into new numbers, roll a new track biome (never the one
+    // just raced on, so New Odds always brings a fresh track) and new form.
     derbyCastOrder = derbyShuffleCast_(derbyCastOrder);
-    derbyBiome = derbyRollBiome_();
+    derbyBiome = derbyRollBiome_(Math.random, derbyBiome);
     derbyForm = derbyRollForm_(derbyCast_());
     derbySyncBiome_();
     derbySyncTrackCast_();

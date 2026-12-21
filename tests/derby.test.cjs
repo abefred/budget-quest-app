@@ -98,6 +98,16 @@ check("biomes match the agreed modifier table and roll fairly", () => {
   assert.equal(derby.derbyRollBiome_(() => 0.5), "rocky");
   assert.equal(derby.derbyRollBiome_(() => 0.7), "snow");
   assert.equal(derby.derbyRollBiome_(() => 0.9999), "wetland");
+  // Passing the previous biome as `avoid` excludes it, so New Odds always changes the track.
+  for (const prev of derby.DERBY_BIOME_ORDER) {
+    const pool = derby.DERBY_BIOME_ORDER.filter(id => id !== prev);
+    assert.equal(pool.length, 4);
+    assert.equal(derby.derbyRollBiome_(() => 0, prev), pool[0]);
+    assert.equal(derby.derbyRollBiome_(() => 0.9999, prev), pool[3]);
+    for (let i = 0; i < 50; i++) assert.notEqual(derby.derbyRollBiome_(prng(prev.length * 97 + i), prev), prev);
+  }
+  // An unknown/absent avoid value falls back to the full five-biome pool.
+  assert.equal(derby.derbyRollBiome_(() => 0.5, "nope"), "rocky");
   const rnd = prng(31337);
   const counts = {};
   for (let k = 0; k < 20000; k++) { const b = derby.derbyRollBiome_(rnd); counts[b] = (counts[b] || 0) + 1; }
