@@ -680,6 +680,12 @@
             <span class="derby-history" id="derbyHistory">Last 5 winners: —</span>
           </div>
           <div class="derby-board" id="derbyBoard" role="group" aria-label="Odds board — pick a pair"></div>
+          <div class="derby-stakes-row">
+            <span class="derby-label">Bet</span>
+            <div class="derby-stakes" id="derbyStakes" role="group" aria-label="Bet amount"></div>
+          </div>
+          <div class="derby-msg" id="derbyMsg" role="status" aria-live="polite"></div>
+          <div class="derby-week" id="derbyWeek"></div>
           <div class="derby-how open" id="derbyHow">
             <button type="button" class="derby-how-btn" id="derbyHowBtn" aria-expanded="true" aria-controls="derbyHowBody">
               <span class="derby-how-title">How it works</span>
@@ -688,12 +694,6 @@
             </button>
             <div class="derby-board-foot" id="derbyHowBody">Pick two numbers — if they finish <strong>1st &amp; 2nd in either order</strong>, you win. Returns include your stake.<br>When the pack crosses the <strong>⚡ EVENT</strong> line, a card roulette reveals the race's fate — about 3 in 10 races have an accident, and the odds already price that in.</div>
           </div>
-          <div class="derby-stakes-row">
-            <span class="derby-label">Bet</span>
-            <div class="derby-stakes" id="derbyStakes" role="group" aria-label="Bet amount"></div>
-          </div>
-          <div class="derby-msg" id="derbyMsg" role="status" aria-live="polite"></div>
-          <div class="derby-week" id="derbyWeek"></div>
           <div class="derby-note muted small">Just for fun — Paw Coins are separate from XP, streaks and your Sheet.</div>
         </div>
         <div class="derby-win" id="derbyWin" hidden role="dialog" aria-modal="true" aria-labelledby="derbyWinTitle">
