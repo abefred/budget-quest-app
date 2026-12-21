@@ -1789,9 +1789,19 @@
       const t = e.target;
       const howBtn = t && t.closest ? t.closest("#derbyHowBtn, #derbyHowInfo") : null;
       if (howBtn && derbyState) {
-        derbyState.howOpen = !derbyState.howOpen;
+        // The "?" beside New Odds jumps to the help at the bottom, so it always opens it.
+        const viaInfo = howBtn.id === "derbyHowInfo";
+        derbyState.howOpen = viaInfo ? true : !derbyState.howOpen;
         derbySave_();
         derbyUpdateUI_();
+        if (viaInfo) {
+          const howEl = $("derbyHow");
+          if (howEl && typeof howEl.scrollIntoView === "function") {
+            const reduce = typeof reducedMotion === "function" && reducedMotion();
+            try { howEl.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "center" }); }
+            catch (err) { howEl.scrollIntoView(); }
+          }
+        }
         return;
       }
       const marketBtn = t && t.closest ? t.closest("[data-market]") : null;
