@@ -14,8 +14,19 @@
     maxCoins: 2000,
     stakes: [10, 25, 50, 100],
     rtp: 0.94, // expected return: 94% of staked coins paid back over time
-    raceDurationMs: 16000,
+    raceDurationMs: 22000,
     historySize: 5,
+    // Event line + card roulette: once the whole pack has crossed the trigger line, race time
+    // crawls in slow motion while a Mario-Kart-style card roulette flickers through every
+    // accident type and clear, landing on the outcome already rolled for this race.
+    reveal: {
+      line: 0.32,          // lap fraction where the event trigger line sits
+      slowRate: 0.12,      // race-time speed during the roulette (heavy slow-mo, never full stop)
+      spinMs: 1300,        // wall time the card roulette flickers before landing
+      holdMs: 700,         // wall time the landed card stays before normal speed resumes
+      steps: 12,           // number of card switches during the spin
+      preEventSpeed: 0.8   // warped runners run at this fraction of pace until their event fires
+    },
     // Per-race form: each runner's base speed weight is multiplied by 1 ± formSwing, so the
     // odds board genuinely changes every race.
     formSwing: 0.18,
@@ -60,6 +71,22 @@
     superJumpWeight: 52
   };
   const DERBY_ACCIDENT_TYPES = ["jet", "legs", "chase", "superjump", "explosion", "buck", "fight", "rabbitStop", "mouse", "fetch"];
+  // Card faces flickered by the event-line roulette. The landed card uses the same icon/title
+  // plus a one-line detail naming the runner(s) involved.
+  const DERBY_CARD_FACES = {
+    clean: { icon: "✅", title: "Clear track!" },
+    jet: { icon: "🚀", title: "Jet pack!" },
+    legs: { icon: "🦵", title: "Legs!" },
+    chase: { icon: "🐇", title: "Rabbit chase!" },
+    superjump: { icon: "🦘", title: "Super jump!" },
+    explosion: { icon: "💥", title: "Explosion!" },
+    buck: { icon: "🤠", title: "Rider bucked!" },
+    fight: { icon: "💢", title: "Brawl!" },
+    rabbitStop: { icon: "🛑", title: "Sudden stop!" },
+    mouse: { icon: "🐭", title: "Mouse chase!" },
+    fetch: { icon: "🎾", title: "Ball chase!" }
+  };
+  const DERBY_REVEAL_DECK = ["clean"].concat(DERBY_ACCIDENT_TYPES);
   const DERBY_KEY = "bq.derby";
   const DERBY_LANE_TOP = 50;
   const DERBY_LANE_GAP = 28;
@@ -85,6 +112,130 @@
     if (p < ph.hazardUntil) return "hazard";
     if (p < ph.sprintStart) return "winddown";
     return "sprint";
+  }
+  // Warped runners (jet pack, snake legs, super jump) run a little below their finishing pace
+  // until their accident fires, then surge to the line at the same pre-rolled finish time. The
+  // early lag is gentle enough that they stay on screen and cross the event line with the pack.
+  function derbyPreEventSpeed_() {
+    const rv = DERBY_CONFIG.reveal || {};
+    const p = Number(rv.preEventSpeed);
+    return p > 0 && p < 1 ? p : 0.8;
+  }
+  // Lap progress for a runner at race time t (1 at its own finish; past the finish it keeps
+  // climbing at the runner's own finishing pace so the progress bar keeps the true order).
+  function derbyRunnerProgress_(r, t) {
+    if (!r) return 0;
+    const fin = r.finish > 0 ? r.finish : (r.time > 0 ? r.time : 0);
+    if (!(fin > 0)) return 0;
+    const tt = Math.max(0, Number(t) || 0);
+    if (tt >= fin) return tt / fin;
+    if (!r.warp) return tt / fin;
+    const pre = derbyPreEventSpeed_();
+    const ev = r.eventAt > 0 ? Math.min(fin, r.eventAt) : 0;
+    if (ev <= 0 || ev >= fin) return tt / fin;
+    if (tt <= ev) return (tt / fin) * pre;
+    const p0 = (ev / fin) * pre;
+    return p0 + ((1 - p0) * (tt - ev)) / (fin - ev);
+  }
+  // Race time at which a runner's progress curve reaches `line` (used for the event trigger
+  // line: the slow-motion pause begins once every runner has crossed it).
+  function derbyLineCrossMs_(r, line) {
+    if (!r) return 0;
+    const fin = r.finish > 0 ? r.finish : (r.time > 0 ? r.time : 0);
+    if (!(fin > 0)) return 0;
+    const L = Math.max(0, Math.min(1, Number(line) || 0));
+    const pre = derbyPreEventSpeed_();
+    const ev = r.warp && r.eventAt > 0 ? Math.min(fin, r.eventAt) : 0;
+    if (r.warp && ev > 0 && ev < fin) {
+      const p0 = (ev / fin) * pre;
+      if (L <= p0) return (L * fin) / pre;
+      return ev + ((L - p0) * (fin - ev)) / (1 - p0);
+    }
+    return r.warp ? (L * fin) / pre : L * fin;
+  }
+  function derbyTriggerAt_(runners, line) {
+    const rv = DERBY_CONFIG.reveal || {};
+    const L = line > 0 ? line : (rv.line > 0 ? rv.line : 0.32);
+    let at = 0;
+    (runners || []).forEach(r => {
+      const c = derbyLineCrossMs_(r, L);
+      if (c > at) at = c;
+    });
+    return at;
+  }
+  // Landing card for the event-line roulette: which twist the pre-rolled scenario produces.
+  function derbyRevealOutcome_(horses, scenario) {
+    const sc = scenario || { type: "clean" };
+    const list = Array.isArray(horses) ? horses : [];
+    const bySpecies = sp => list.find(h => h.species === sp);
+    const nm = h => (h && h.name) || "";
+    const type = DERBY_CARD_FACES[sc.type] ? sc.type : "clean";
+    const face = DERBY_CARD_FACES[type];
+    const out = { type: type, accident: type !== "clean", icon: face.icon, title: face.title, sub: "" };
+    if (type === "jet") {
+      const h = bySpecies("tortoise");
+      out.sub = nm(h) ? nm(h) + " blasts off!" : "The tortoise blasts off!";
+    } else if (type === "legs") {
+      const h = bySpecies("snake");
+      out.sub = nm(h) ? nm(h) + " sprouts legs!" : "The snake sprouts legs!";
+    } else if (type === "chase") {
+      const r = bySpecies("rabbit"), d = bySpecies("dog");
+      out.sub = nm(r) && nm(d) ? nm(r) + " bolts, " + nm(d) + " chases!" : "Rabbit bolts, dog chases!";
+    } else if (type === "superjump") {
+      const h = bySpecies("rabbit");
+      out.sub = nm(h) ? nm(h) + " bounds ahead!" : "The rabbit bounds ahead!";
+    } else if (type === "explosion") {
+      const i = Math.max(0, Math.min(list.length - 1, (Number(sc.explodedNum) || 1) - 1));
+      const h = list[i];
+      out.sub = nm(h) ? nm(h) + " is blown out!" : "A runner is blown out!";
+    } else if (type === "buck") {
+      const h = bySpecies("horse");
+      out.sub = nm(h) ? nm(h) + " throws the rider!" : "The horse throws its rider!";
+    } else if (type === "fight") {
+      const d = bySpecies("dog"), c = bySpecies("cat");
+      out.sub = nm(d) && nm(c) ? nm(d) + " & " + nm(c) + " brawl!" : "Cat and dog brawl!";
+    } else if (type === "rabbitStop") {
+      const h = bySpecies("rabbit");
+      out.sub = nm(h) ? nm(h) + " freezes near the line!" : "The rabbit freezes near the line!";
+    } else if (type === "mouse") {
+      const h = bySpecies("cat");
+      out.sub = nm(h) ? nm(h) + " chases a mouse!" : "The cat chases a mouse!";
+    } else if (type === "fetch") {
+      const h = bySpecies("dog");
+      out.sub = nm(h) ? nm(h) + " chases the ball!" : "The dog chases the ball!";
+    } else {
+      out.sub = "No accident — full speed ahead!";
+    }
+    return out;
+  }
+  // Card types shown during the spin (length steps + 1; the last entry is always the outcome).
+  function derbyRevealSequence_(outcomeType, steps, startIdx) {
+    const deck = DERBY_REVEAL_DECK;
+    const n = deck.length;
+    const out = DERBY_CARD_FACES[outcomeType] ? outcomeType : "clean";
+    const count = Math.max(1, Math.floor(Number(steps) || 12));
+    let idx = ((Math.floor(Number(startIdx) || 0) % n) + n) % n;
+    const seq = [];
+    for (let k = 0; k < count; k++) {
+      seq.push(deck[idx]);
+      idx = (idx + 1) % n;
+    }
+    if (seq[seq.length - 1] === out) {
+      // The landing card must always be a change, so nudge the last spin card off the outcome.
+      let j = idx;
+      while (deck[j] === out) j = (j + 1) % n;
+      seq[seq.length - 1] = deck[j];
+    }
+    seq.push(out);
+    return seq;
+  }
+  // Which card index (0..steps) is showing at normalized spin time u (0..1). The swap schedule
+  // decelerates: rapid blur early, slow readable flickers right before the outcome lands.
+  function derbyRevealCardIndex_(u, steps) {
+    const n = Math.max(1, Math.floor(Number(steps) || 12));
+    const uu = Math.max(0, Math.min(1, Number(u) || 0));
+    if (uu >= 1) return n;
+    return Math.min(n - 1, Math.floor(Math.pow(uu, 1 / 1.7) * n));
   }
   function derbyRelLum_(hex) {
     const m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(String(hex || ""));
@@ -384,10 +535,10 @@
       if (r.exploded) score = Math.min(1, t / r.time) * 0.9;
       else if (r.fight || r.buck || r.rabbitStop || r.mouse || r.fetch) score = Math.min(1, t / r.time);
       else {
-        // Score uses the same warped progress as the on-track position (jet/legs runners lag then
-        // surge), so the progress dots always rank runners in the same order they appear on track.
-        const u = t / r.finish;
-        score = r.warp ? Math.pow(u, r.warp) : u;
+        // Score uses the same progress curve as the on-track position (jet/legs/super-jump
+        // runners lag gently then surge after their event), so the progress dots always rank
+        // runners in the same order they appear on track.
+        score = derbyRunnerProgress_(r, t);
         done = t >= r.finish;
       }
       return { id: r.horse ? r.horse.id : "", out: out, score: score, done: done, finish: r.finish || r.time || 0 };
@@ -539,7 +690,13 @@
   function derbyGeometry_() {
     const track = $("derbyTrack");
     const W = track && track.clientWidth ? track.clientWidth : 340;
-    return { W: W, startX: Math.max(48, Math.round(W * 0.56)), D: Math.max(460, Math.round(W * 2.4)) };
+    // Track distance scales with the race duration so the on-screen running speed (and the
+    // distance-locked sprite cadence) stays the same as when a race was 16s.
+    const scale = (DERBY_CONFIG.raceDurationMs || 16000) / 16000;
+    return {
+      W: W, startX: Math.max(48, Math.round(W * 0.56)),
+      D: Math.max(Math.round(460 * scale), Math.round(W * 2.4 * scale))
+    };
   }
   function derbySetScroll_(camP, G) {
     const scroll = camP * G.D * 3.2;
@@ -638,6 +795,17 @@
       } else if (!evEl.hidden) evEl.hidden = true;
     }
     derbyUpdateHazards_(camP, G);
+    const trig = $("derbyTrigger");
+    if (trig) {
+      const lineP = (DERBY_CONFIG.reveal && DERBY_CONFIG.reveal.line) || 0.32;
+      const tx = G.startX + (lineP - camP) * G.D;
+      if (tx < -40 || tx > G.W + 40) {
+        trig.style.visibility = "hidden";
+      } else {
+        trig.style.visibility = "visible";
+        trig.style.transform = "translate(" + tx.toFixed(1) + "px,0px)";
+      }
+    }
     const post = $("derbyPost");
     if (post) post.style.transform = "translateX(" + (G.startX - 8 + (1 - camP) * G.D * 0.55).toFixed(1) + "px)";
     const gate = $("derbyGate");
@@ -861,7 +1029,7 @@
       }
 
       const rawU = Math.max(0, Math.min(1, t / r.finish));
-      const warped = r.warp ? Math.pow(rawU, r.warp) : rawU;
+      const warped = Math.max(0, Math.min(1, derbyRunnerProgress_(r, t)));
       const wobAmp = r.horse.species === "tortoise" ? 5 : (r.horse.species === "snake" ? 9 : 15);
       const wob = wobAmp * Math.sin(rawU * Math.PI * 2 * r.freq + r.phase) * Math.sin(rawU * Math.PI);
       // Every finisher reaches the finish line (startX) at its own finish time; the camera stops
@@ -1084,10 +1252,77 @@
     derbyAfterRaf = requestAnimationFrame(step);
   }
 
+  // Event-line roulette: driven by wall-clock elapsed time in the race loop. Shows a card
+  // flickering through every accident type and clear, then pops the pre-rolled outcome and
+  // holds it while race time crawls underneath.
+  function derbyRevealFrame_(elapsed) {
+    const race = derbyRace;
+    const track = $("derbyTrack");
+    const box = $("derbyReveal");
+    const rv = race && race.reveal;
+    if (!rv || !box) return;
+    const wall = rv.spinMs + rv.holdMs;
+    const dt = elapsed - rv.at;
+    if (dt < 0 || dt >= wall) {
+      if (!box.hidden) box.hidden = true;
+      if (track) track.classList.remove("reveal");
+      return;
+    }
+    if (track) track.classList.add("reveal");
+    const spinning = dt < rv.spinMs;
+    let type, landed;
+    if (spinning && rv.spinMs > 0) {
+      const idx = derbyRevealCardIndex_(dt / rv.spinMs, rv.steps);
+      type = rv.seq[Math.min(idx, rv.steps - 1)];
+      landed = false;
+    } else {
+      type = rv.outcome.type;
+      landed = true;
+    }
+    const key = type + (landed ? "|land" : "|spin");
+    if (box.dataset.card !== key) {
+      box.dataset.card = key;
+      const icoEl = $("derbyRevealIco"), titleEl = $("derbyRevealTitle"), subEl = $("derbyRevealSub");
+      if (spinning && rv.spinMs > 0) {
+        const face = DERBY_CARD_FACES[type] || DERBY_CARD_FACES.clean;
+        if (icoEl) icoEl.textContent = face.icon;
+        if (titleEl) titleEl.textContent = face.title;
+        if (subEl) subEl.textContent = "Spinning…";
+      } else {
+        if (icoEl) icoEl.textContent = rv.outcome.icon;
+        if (titleEl) titleEl.textContent = rv.outcome.title;
+        if (subEl) subEl.textContent = rv.outcome.sub;
+      }
+    }
+    box.hidden = false;
+    box.classList.toggle("spinning", !landed);
+    box.classList.toggle("landed", landed);
+    box.classList.toggle("clean", landed && !rv.outcome.accident);
+    box.classList.toggle("accident", landed && rv.outcome.accident);
+    if (landed && !rv.landed) {
+      rv.landed = true;
+      if (rv.outcome.accident && typeof navigator !== "undefined" && navigator.vibrate) {
+        try { navigator.vibrate(30); } catch (e) {}
+      }
+    }
+  }
+  function derbyHideReveal_() {
+    if (derbyRace && derbyRace.reveal) derbyRace.reveal.landed = false;
+    const box = $("derbyReveal");
+    if (box) {
+      box.hidden = true;
+      box.classList.remove("spinning", "landed", "clean", "accident");
+      delete box.dataset.card;
+    }
+    const track = $("derbyTrack");
+    if (track) track.classList.remove("reveal");
+  }
+
   function derbyResetScene_() {
     if (!derbyInited) return;
     derbyStopAfter_();
     derbyHideWin_();
+    derbyHideReveal_();
     const track = $("derbyTrack");
     if (track) track.classList.remove("racing", "sprint", "slowmo");
     const G = derbyGeometry_();
@@ -1127,6 +1362,12 @@
     if (toyEl) toyEl.style.display = "none";
     const post = $("derbyPost");
     if (post) post.style.transform = "translateX(" + (G.startX - 8 + G.D * 0.55).toFixed(1) + "px)";
+    const trig = $("derbyTrigger");
+    if (trig) {
+      const lineP = (DERBY_CONFIG.reveal && DERBY_CONFIG.reveal.line) || 0.32;
+      trig.style.visibility = "hidden";
+      trig.style.transform = "translate(" + (G.startX + lineP * G.D).toFixed(1) + "px,0px)";
+    }
     const gate = $("derbyGate");
     if (gate) gate.style.transform = "translateX(" + (G.startX + 50).toFixed(1) + "px)";
     derbySetScroll_(0, G);
@@ -1219,9 +1460,9 @@
       `<span class="derby-animal">${derbyRunnerArtHtml_(h)}</span>` +
       `<span class="derby-num">${i + 1}</span><span class="derby-warn" aria-hidden="true">!</span><span class="derby-crown" aria-hidden="true">👑</span></span>`
     ).join("");
-    const hazards = `<span class="derby-hazard hz-cone" data-hp="0.36"></span>` +
-      `<span class="derby-hazard hz-puddle" data-hp="0.50"></span>` +
-      `<span class="derby-hazard hz-cone" data-hp="0.64"></span>`;
+    const hazards = `<span class="derby-hazard hz-cone" data-hp="0.46"></span>` +
+      `<span class="derby-hazard hz-puddle" data-hp="0.58"></span>` +
+      `<span class="derby-hazard hz-cone" data-hp="0.70"></span>`;
     track.innerHTML = `
       <div class="derby-world" id="derbyWorld">
         <div class="derby-layer derby-far" id="derbyFar"></div>
@@ -1232,6 +1473,7 @@
         <div class="derby-layer derby-near" id="derbyNear"></div>
         <div class="derby-gate" id="derbyGate">${gateStalls}</div>
         <div class="derby-post" id="derbyPost"></div>
+        <div class="derby-trigger" id="derbyTrigger" aria-hidden="true"><span class="derby-trigger-lab">⚡ EVENT</span></div>
         ${hazards}
         ${runners}
         <span class="derby-flyer" id="derbyRider" aria-hidden="true"><svg viewBox="0 0 16 18" aria-hidden="true"><circle cx="8" cy="5" r="3.4" fill="#f6d7b0" stroke="#5b4636" stroke-width=".6"/><path d="M4.6 4.2 C5.2 1 10.8 1 11.4 4.2 Z" fill="#1e293b"/><path d="M3.4 15.4 C4 10.4 12 10.4 12.6 15.4 Z" fill="#f8fafc" stroke="#334155" stroke-width=".7"/></svg></span>
@@ -1245,7 +1487,15 @@
       <div class="derby-winner-card" id="derbyWinnerCard" hidden aria-hidden="true"></div>
       <div class="derby-track-confetti" id="derbyTrackConfetti" aria-hidden="true"></div>
       <div class="derby-photo" id="derbyPhoto" hidden>📸 Photo finish!</div>
-      <div class="derby-event" id="derbyEvent" hidden></div>`;
+      <div class="derby-event" id="derbyEvent" hidden></div>
+      <div class="derby-reveal" id="derbyReveal" hidden aria-hidden="true">
+        <span class="derby-reveal-tag">⚡ Event roulette</span>
+        <div class="derby-reveal-card">
+          <span class="derby-reveal-ico" id="derbyRevealIco">✅</span>
+          <span class="derby-reveal-title" id="derbyRevealTitle">Clear track!</span>
+          <span class="derby-reveal-sub" id="derbyRevealSub"></span>
+        </div>
+      </div>`;
     const progEl = $("derbyProgress");
     if (progEl) {
       progEl.innerHTML = cfg.horses.map((h, i) =>
@@ -1576,14 +1826,6 @@
     } else if (scenario.fight && dogIdx >= 0 && catIdx >= 0) {
       eventText = "💢 " + cfg.horses[dogIdx].name + " & " + cfg.horses[catIdx].name + " stopped to fight!";
     }
-    const ph = cfg.phases;
-    const lead = ph.telegraphMs || 600;
-    const minAt = duration * ph.quietUntil + lead;
-    const maxAt = Math.max(minAt, duration * ph.hazardUntil - 600);
-    // The rabbit's sudden stop is a late-race heartbreak: it happens after the hazard window,
-    // just short of the line, so the rest of the pack visibly sweeps past it.
-    let accidentAt = scenario.type === "clean" ? 0 : minAt + Math.random() * (maxAt - minAt);
-    if (scenario.rabbitStop) accidentAt = duration * (0.86 + Math.random() * 0.05);
     const runners = cfg.horses.map(h => {
       const el = track ? track.querySelector('.derby-runner[data-runner="' + h.id + '"]') : null;
       const art = el ? el.querySelector(".derby-animal") : null;
@@ -1612,7 +1854,8 @@
         horse: h, laneIdx: idx, laneShift: DERBY_LANE_SHIFT[idx] || 0, el: el, art: art,
         finish: isDNF ? 0 : finishTimes[h.id],
         exploded: isExp,
-        eventAt: involved ? accidentAt : 0,
+        involved: involved,
+        eventAt: 0, // filled in once the event-line trigger time is known (below)
         time: isExp ? duration * (0.85 + Math.random() * 0.15)
           : isRabbitStop ? duration * 0.97
           : isMouse ? duration * 1.06
@@ -1637,12 +1880,41 @@
         bx: null, lastX: null
       };
     });
+    // Event-line pause: race time crawls while the card roulette plays once the last runner
+    // has crossed the trigger line. Accidents are scheduled after the roulette releases the
+    // race (and after their telegraph), so the reveal always comes first.
+    const rvCfg = cfg.reveal || {};
+    const rvLine = rvCfg.line > 0 ? rvCfg.line : 0;
+    const triggerAt = rvLine ? derbyTriggerAt_(runners, rvLine) : 0;
+    const rvSpin = rvCfg.spinMs > 0 ? rvCfg.spinMs : 0;
+    const rvHold = rvCfg.holdMs > 0 ? rvCfg.holdMs : 0;
+    const rvSlow = rvCfg.slowRate > 0 && rvCfg.slowRate < 1 ? rvCfg.slowRate : 0.12;
+    const rvSteps = Math.max(1, Math.floor(rvCfg.steps) || 12);
+    const revealWall = rvSpin + rvHold;
+    const releaseAt = triggerAt + revealWall * rvSlow;
+    const ph = cfg.phases;
+    const lead = ph.telegraphMs || 600;
+    const minAt = Math.max(duration * ph.quietUntil + lead, rvLine ? releaseAt + lead + 180 : 0);
+    const maxAt = Math.max(minAt, duration * ph.hazardUntil - 600);
+    // The rabbit's sudden stop is a late-race heartbreak: it happens after the hazard window,
+    // just short of the line, so the rest of the pack visibly sweeps past it.
+    let accidentAt = scenario.type === "clean" ? 0 : minAt + Math.random() * (maxAt - minAt);
+    if (scenario.rabbitStop) accidentAt = duration * (0.86 + Math.random() * 0.05);
+    runners.forEach(r => { r.eventAt = r.involved ? accidentAt : 0; });
+    const outcome = derbyRevealOutcome_(cfg.horses, scenario);
+    const reveal = rvLine ? {
+      line: rvLine, at: triggerAt, slowRate: rvSlow, spinMs: rvSpin, holdMs: rvHold, steps: rvSteps,
+      outcome: outcome,
+      seq: derbyRevealSequence_(outcome.type, rvSteps, Math.floor(Math.random() * DERBY_REVEAL_DECK.length)),
+      landed: false
+    } : null;
     derbyRace = {
       runners: runners, maxFinish: plan.maxFinish, cutT: cutT, endT: endT, scenario: scenario,
       explodedHorse: explodedHorse, fightMeetX: null, fightCamP0: 0, rider: null, photoFinish: photoFinish,
       slowStart: plan.slowStart, slowEnd: plan.slowEnd, slowRate: plan.slowRate,
       winnerId: finishers[0].id, winnerFinish: finishTimes[finishers[0].id],
       eventText: eventText, eventAt: accidentAt,
+      reveal: reveal,
       bet: { key: pickPair.key, stake: stake, payout: lockedPayout, aName: pickPair.a.name, bName: pickPair.b.name },
       pickIds: [pickPair.a.id, pickPair.b.id]
     };
@@ -1651,10 +1923,11 @@
         el.style.opacity = "";
         el.style.visibility = "";
       });
-      track.classList.remove("racing", "sprint", "slowmo");
+      track.classList.remove("racing", "sprint", "slowmo", "reveal");
       void track.offsetWidth;
       track.classList.add("racing");
     }
+    derbyHideReveal_();
     const evStart = $("derbyEvent");
     if (evStart) evStart.hidden = true;
     derbyClearTrackConfetti_();
@@ -1666,6 +1939,7 @@
 
     const finish = () => {
       derbyStopAfter_();
+      derbyHideReveal_();
       derbyRacing = false;
       const res = derbySettle_(derbyState, pickPair.key, stake, finishers.map(h => h.id), cfg, raceForm);
       derbyState.pendingStake = 0;
@@ -1739,19 +2013,32 @@
     };
 
     if (typeof reducedMotion === "function" && reducedMotion()) { finish(); return; }
+    // Event roulette: at the trigger line wall time keeps running while race time crawls at
+    // slowRate, then normal speed resumes. Photo finishes get the same treatment later on.
+    const rvWall = reveal ? reveal.spinMs + reveal.holdMs : 0;
+    const rvAt = reveal ? reveal.at : 0;
+    const rvRate = reveal ? reveal.slowRate : 1;
+    const rvRace = rvWall * rvRate;
     // Photo finishes get a slow-motion approach and crossing, then a short beat before the cut.
     const slowRate = plan.slowRate;
     const slowStart = plan.slowStart;
     const slowEnd = plan.slowEnd;
     const slowedWall = photoFinish ? (slowEnd - slowStart) / slowRate : 0;
     const raceTime = elapsed => {
-      if (!photoFinish || elapsed <= slowStart) return Math.min(elapsed, cutT);
-      if (elapsed <= slowStart + slowedWall) return Math.min(cutT, slowStart + (elapsed - slowStart) * slowRate);
-      return Math.min(cutT, slowEnd + (elapsed - slowStart - slowedWall));
+      let e = elapsed;
+      if (reveal && rvWall > 0 && e > rvAt) {
+        if (e < rvAt + rvWall) e = rvAt + (e - rvAt) * rvRate;
+        else e = rvAt + rvRace + (e - rvAt - rvWall);
+      }
+      if (!photoFinish || e <= slowStart) return Math.min(e, cutT);
+      if (e <= slowStart + slowedWall) return Math.min(cutT, slowStart + (e - slowStart) * slowRate);
+      return Math.min(cutT, slowEnd + (e - slowStart - slowedWall));
     };
     const start = performance.now();
     const frame = nowTs => {
-      const t = raceTime(nowTs - start);
+      const elapsed = Math.max(0, nowTs - start);
+      const t = raceTime(elapsed);
+      derbyRevealFrame_(elapsed);
       derbyRenderFrame_(t, G);
       if (t < cutT) requestAnimationFrame(frame);
       else finish();
@@ -1765,6 +2052,8 @@
       derbyPairProb_, derbyPairOdds_, derbyPairPayout_, derbyPairKey_, derbyPairByKey_,
       derbyDisplayOdds_, derbyOddsText_, derbyOddsTier_, derbyExitTravelMs_,
       derbyRollForm_, derbyFormBaseWeights_, derbyBuildScenario_, derbyScenarios_, derbyScenario_, derbyTop2Prob_,
-      derbyFinishOrder_, derbyApplyGrant_, derbySettle_, derbyWeekKey_, derbyRacePlan_, derbyProgressState_
+      derbyFinishOrder_, derbyApplyGrant_, derbySettle_, derbyWeekKey_, derbyRacePlan_, derbyProgressState_,
+      derbyRunnerProgress_, derbyLineCrossMs_, derbyTriggerAt_, DERBY_CARD_FACES, DERBY_REVEAL_DECK,
+      derbyRevealOutcome_, derbyRevealSequence_, derbyRevealCardIndex_
     };
   }

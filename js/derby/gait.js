@@ -73,8 +73,11 @@
   function derbyGroundDist_(r, t, camP, G) {
     const scroll = camP * G.D * 3.2 * DERBY_GROUND_SCROLL;
     if (t <= r.finish) {
-      const u = Math.max(0, Math.min(1, t / r.finish));
-      const warped = r.warp ? Math.pow(u, r.warp) : u;
+      // Same progress curve the renderer and progress dots use (warped runners lag gently,
+      // then surge after their event), so footfalls stay locked to actual on-track speed.
+      const warped = typeof derbyRunnerProgress_ === "function"
+        ? Math.max(0, Math.min(1, derbyRunnerProgress_(r, t)))
+        : Math.max(0, Math.min(1, t / r.finish));
       return warped * G.D + scroll - camP * G.D;
     }
     const camPfin = Math.min(1, r.finish / DERBY_CONFIG.raceDurationMs);

@@ -30,7 +30,7 @@ check("config defaults match the mixed-species accident plan", () => {
   assert.equal(C.grantIntervalMs, 10 * 60 * 1000);
   assert.equal(C.maxCoins, 2000);
   assert.deepEqual(C.stakes, [10, 25, 50, 100]);
-  assert.equal(C.raceDurationMs, 16000);
+  assert.equal(C.raceDurationMs, 22000);
   assert.equal(C.historySize, 5);
   assert.equal(C.horses.length, 6);
   assert.equal(C.horses.reduce((s, h) => s + h.weight, 0), 100);
@@ -462,6 +462,199 @@ check("odds tiers run cool-to-warm and finishers coast before exiting", () => {
   // By the cut (~700ms after the winner crosses) the winner has moved only ~31px at exitSpeed 165.
   const pxAtCut = (derby.derbyExitTravelMs_(700) / 1000) * 165;
   assert.ok(pxAtCut < 40, "winner travel at cut was " + pxAtCut);
+});
+
+check("event-line roulette config is sane for the 22s race", () => {
+  const rv = C.reveal;
+  assert.equal(rv.line, 0.32);
+  assert.equal(rv.slowRate, 0.12);
+  assert.equal(rv.spinMs, 1300);
+  assert.equal(rv.holdMs, 700);
+  assert.equal(rv.steps, 12);
+  assert.equal(rv.preEventSpeed, 0.8);
+  assert.ok(rv.line > 0 && rv.line < C.phases.hazardUntil);
+  assert.ok(rv.slowRate > 0 && rv.slowRate < 1);
+  assert.ok(rv.spinMs + rv.holdMs < 4000, "roulette slow-mo stays snappy in wall time");
+  // The reveal's race-time release lands well inside the hazard window, leaving room for an accident.
+  const releaseAt = C.raceDurationMs * rv.line + (rv.spinMs + rv.holdMs) * rv.slowRate;
+  const minAt = Math.max(C.raceDurationMs * C.phases.quietUntil + C.phases.telegraphMs, releaseAt + C.phases.telegraphMs + 180);
+  assert.ok(minAt < C.raceDurationMs * C.phases.hazardUntil);
+  assert.equal(derby.DERBY_CARD_FACES.clean.icon, "✅");
+  assert.deepEqual(derby.DERBY_REVEAL_DECK, ["clean"].concat(derby.DERBY_ACCIDENT_TYPES));
+  for (const k of derby.DERBY_REVEAL_DECK) {
+    assert.ok(derby.DERBY_CARD_FACES[k], k);
+    assert.ok(derby.DERBY_CARD_FACES[k].icon && derby.DERBY_CARD_FACES[k].title, k);
+  }
+});
+
+check("warped runners lag gently then surge to their pre-rolled finish time", () => {
+  const pre = C.reveal.preEventSpeed;
+  const plain = { finish: 20000, time: 20000, warp: false, eventAt: 0 };
+  assert.equal(derby.derbyRunnerProgress_(plain, 0), 0);
+  assert.equal(derby.derbyRunnerProgress_(plain, 10000), 0.5);
+  assert.equal(derby.derbyRunnerProgress_(plain, 20000), 1);
+  assert.equal(derby.derbyRunnerProgress_(plain, 30000), 1.5); // keeps climbing after the wire
+  assert.equal(derby.derbyRunnerProgress_(null, 1000), 0);
+  const warp = { finish: 20000, time: 20000, warp: true, eventAt: 12000 };
+  // Before the event: fraction of finishing pace.
+  assert.ok(Math.abs(derby.derbyRunnerProgress_(warp, 6000) - (6000 / 20000) * pre) < 1e-9);
+  // Continuous at the event time (no jump when the accident fires).
+  const before = derby.derbyRunnerProgress_(warp, 12000 - 1e-6);
+  const at = derby.derbyRunnerProgress_(warp, 12000);
+  assert.ok(Math.abs(before - at) < 1e-6);
+  assert.ok(Math.abs(at - (12000 / 20000) * pre) < 1e-9);
+  // Surges after the event at a faster pace and still hits exactly 1 at its finish time.
+  const p1 = derby.derbyRunnerProgress_(warp, 14000);
+  const p2 = derby.derbyRunnerProgress_(warp, 16000);
+  assert.ok(p1 > at && p2 > p1);
+  const p0 = (12000 / 20000) * pre;
+  assert.ok(Math.abs(p2 - (p0 + (1 - p0) * ((16000 - 12000) / (20000 - 12000)))) < 1e-9);
+  const preStep = derby.derbyRunnerProgress_(warp, 12000) - derby.derbyRunnerProgress_(warp, 10000);
+  assert.ok(p1 - at > preStep, "surge is faster than the pre-event pace");
+  assert.ok(Math.abs((p2 - p1) - (p1 - at)) < 1e-9, "post-event pace is constant");
+  assert.equal(derby.derbyRunnerProgress_(warp, 20000), 1);
+  // Without an event time, a warped runner just runs at its finishing pace.
+  const noEv = { finish: 20000, time: 20000, warp: true, eventAt: 0 };
+  assert.equal(derby.derbyRunnerProgress_(noEv, 10000), 0.5);
+  // DNF runners (time only, no finish) still progress off their timeout.
+  const dnf = { finish: 0, time: 17000, warp: false, eventAt: 9000 };
+  assert.equal(derby.derbyRunnerProgress_(dnf, 8500), 0.5);
+});
+
+check("event trigger line is where the last runner's progress reaches the line fraction", () => {
+  const L = C.reveal.line;
+  const pre = C.reveal.preEventSpeed;
+  const plain = { finish: 20000, time: 20000, warp: false, eventAt: 0 };
+  assert.equal(derby.derbyLineCrossMs_(plain, L), L * 20000);
+  assert.ok(Math.abs(derby.derbyRunnerProgress_(plain, derby.derbyLineCrossMs_(plain, L)) - L) < 1e-9);
+  const warp = { finish: 20000, time: 20000, warp: true, eventAt: 16000 };
+  // Event at 16000 -> progress at the event is 0.8*pre = 0.64, so the 0.32 line is crossed before it.
+  const crossEarly = derby.derbyLineCrossMs_(warp, L);
+  assert.ok(Math.abs(crossEarly - (L * 20000) / pre) < 1e-9);
+  assert.ok(crossEarly < 16000);
+  assert.ok(Math.abs(derby.derbyRunnerProgress_(warp, crossEarly) - L) < 1e-9);
+  // A line past the event point crosses on the surge segment.
+  const crossLate = derby.derbyLineCrossMs_(warp, 0.8);
+  assert.ok(crossLate > 16000 && crossLate < 20000);
+  assert.ok(Math.abs(derby.derbyRunnerProgress_(warp, crossLate) - 0.8) < 1e-6);
+  // Line fraction is clamped to [0, 1].
+  assert.equal(derby.derbyLineCrossMs_(plain, 5), 20000);
+  assert.equal(derby.derbyLineCrossMs_(plain, -1), 0);
+  // DNF runner (time only) crosses at its own pace.
+  assert.equal(derby.derbyLineCrossMs_({ finish: 0, time: 17000, warp: false, eventAt: 0 }, L), L * 17000);
+  assert.equal(derby.derbyLineCrossMs_(null, L), 0);
+  // The trigger fires when the WHOLE pack has crossed, i.e. the slowest crossing.
+  const runners = [
+    { finish: 18000, time: 18000, warp: false, eventAt: 0 },
+    { finish: 22500, time: 22500, warp: false, eventAt: 0 },
+    { finish: 21000, time: 21000, warp: true, eventAt: 18000 }
+  ];
+  const expect = Math.max.apply(null, runners.map(r => derby.derbyLineCrossMs_(r, L)));
+  assert.equal(derby.derbyTriggerAt_(runners, L), expect);
+  assert.equal(derby.derbyTriggerAt_(runners), expect); // defaults to config line
+  assert.equal(derby.derbyTriggerAt_([], 0.5), 0);
+});
+
+check("reveal outcome cards name the right twist and runners", () => {
+  const clean = derby.derbyRevealOutcome_(H, { type: "clean" });
+  assert.equal(clean.type, "clean");
+  assert.equal(clean.accident, false);
+  assert.equal(clean.icon, "✅");
+  assert.equal(clean.title, "Clear track!");
+  assert.ok(/No accident/.test(clean.sub));
+  const expectSub = [
+    ["jet", { type: "jet" }, "Boba blasts off!"],
+    ["legs", { type: "legs" }, "Midnight sprouts legs!"],
+    ["chase", { type: "chase" }, "Biscuit bolts, Pepper chases!"],
+    ["superjump", { type: "superjump" }, "Biscuit bounds ahead!"],
+    ["explosion", { type: "explosion", explodedNum: 3 }, "Biscuit is blown out!"],
+    ["buck", { type: "buck" }, "Mochi throws the rider!"],
+    ["fight", { type: "fight" }, "Pepper & Noodle brawl!"],
+    ["rabbitStop", { type: "rabbitStop" }, "Biscuit freezes near the line!"],
+    ["mouse", { type: "mouse" }, "Noodle chases a mouse!"],
+    ["fetch", { type: "fetch" }, "Pepper chases the ball!"]
+  ];
+  for (const [type, sc, sub] of expectSub) {
+    const o = derby.derbyRevealOutcome_(H, sc);
+    assert.equal(o.type, type);
+    assert.equal(o.accident, true);
+    assert.equal(o.icon, derby.DERBY_CARD_FACES[type].icon);
+    assert.equal(o.title, derby.DERBY_CARD_FACES[type].title);
+    assert.equal(o.sub, sub);
+  }
+  // Unknown or missing scenarios fall back to the clean card; empty rosters fall back to generic copy.
+  assert.equal(derby.derbyRevealOutcome_(H, { type: "nope" }).type, "clean");
+  assert.equal(derby.derbyRevealOutcome_(H, null).type, "clean");
+  const empty = derby.derbyRevealOutcome_([], { type: "jet" });
+  assert.equal(empty.type, "jet");
+  assert.ok(empty.sub.indexOf("tortoise") !== -1);
+  const noNum = derby.derbyRevealOutcome_(H, { type: "explosion" });
+  assert.equal(noNum.sub, "Mochi is blown out!"); // defaults to runner 1
+});
+
+check("card roulette sequence always lands on the outcome after a different card", () => {
+  const steps = C.reveal.steps;
+  const deck = derby.DERBY_REVEAL_DECK;
+  for (const out of deck) {
+    for (let start = 0; start < deck.length; start++) {
+      const seq = derby.derbyRevealSequence_(out, steps, start);
+      assert.equal(seq.length, steps + 1);
+      assert.equal(seq[steps], out);
+      assert.notEqual(seq[steps - 1], out, "landing card must differ from previous (" + out + ", start " + start + ")");
+      for (let k = 0; k < seq.length; k++) {
+        assert.ok(deck.indexOf(seq[k]) !== -1, "card " + seq[k] + " not on deck");
+        if (k) assert.notEqual(seq[k], seq[k - 1], "consecutive cards repeat");
+      }
+    }
+  }
+  // Small step counts and unknown outcomes stay well-formed.
+  const tiny = derby.derbyRevealSequence_("clean", 1, 0);
+  assert.deepEqual(tiny, ["jet", "clean"]);
+  assert.deepEqual(derby.derbyRevealSequence_("clean", 1, 0), derby.derbyRevealSequence_("clean", 1, 0));
+  assert.equal(derby.derbyRevealSequence_("bogus", 4, 0)[4], "clean");
+  // Negative start index wraps around instead of breaking.
+  const wrapped = derby.derbyRevealSequence_("jet", 4, -1);
+  assert.equal(wrapped.length, 5);
+  assert.equal(wrapped[4], "jet");
+});
+
+check("roulette card index decelerates across the spin and ends on the outcome", () => {
+  const steps = C.reveal.steps;
+  assert.equal(derby.derbyRevealCardIndex_(0, steps), 0);
+  assert.equal(derby.derbyRevealCardIndex_(1, steps), steps);
+  assert.equal(derby.derbyRevealCardIndex_(1.5, steps), steps);
+  assert.equal(derby.derbyRevealCardIndex_(-0.2, steps), 0);
+  let prev = -1;
+  let firstHalf = 0, secondHalf = 0;
+  for (let k = 0; k < 100; k++) {
+    const u = k / 100;
+    const idx = derby.derbyRevealCardIndex_(u, steps);
+    assert.ok(idx >= 0 && idx < steps);
+    assert.ok(idx >= prev, "index must not go backwards");
+    if (prev >= 0 && idx !== prev) {
+      if (u < 0.5) firstHalf += idx - prev; else secondHalf += idx - prev;
+    }
+    prev = idx;
+  }
+  assert.ok(firstHalf > secondHalf, "spin should slow down (first " + firstHalf + " vs second " + secondHalf + ")");
+  assert.ok(secondHalf > 0, "still changes in the second half");
+});
+
+check("progress dots rank warped runners by the same curve as the track", () => {
+  const runners = [
+    { horse: byId("mochi"), finish: 20000, time: 20000, warp: false, eventAt: 0 },
+    { horse: byId("boba"), finish: 21600, time: 21600, warp: true, eventAt: 14000 }
+  ];
+  // Before its event, the tortoise shows behind its finishing pace (as it does on track).
+  const early = derby.derbyProgressState_(runners, 6000);
+  const mochi = early.items.find(it => it.id === "mochi");
+  const boba = early.items.find(it => it.id === "boba");
+  assert.ok(Math.abs(mochi.score - 0.3) < 1e-9);
+  assert.ok(Math.abs(boba.score - (6000 / 21600) * C.reveal.preEventSpeed) < 1e-9);
+  // After crossing, every runner is done and still ordered by true finishing order.
+  const late = derby.derbyProgressState_(runners, 22000);
+  assert.deepEqual(late.active, ["mochi", "boba"]);
+  assert.ok(late.items.every(it => it.done));
 });
 
 if (failed) {
