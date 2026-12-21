@@ -679,19 +679,22 @@
           <button type="button" class="derby-forfeit" id="derbyForfeitBtn" hidden>🏳️ Forfeit</button>
         </div>
         <div class="card derby-game-card" id="derbyCard">
-          <div class="derby-summary" id="derbySummary">
-            <div class="derby-summary-left">
-              <div class="derby-summary-head">Selected <span class="derby-summary-count">0/2</span></div>
-              <div class="derby-summary-chips"><span class="derby-summary-empty">Tap two racers or a pair on the board</span></div>
+          <div class="derby-slip open" id="derbySlip">
+            <div class="derby-slip-head">
+              <button type="button" class="derby-slip-toggle" id="derbySlipToggle" aria-expanded="true" aria-controls="derbySlipBody">
+                <span class="derby-slip-title">🧾 Bet slip <span class="derby-slip-count" id="derbySlipCount">0</span></span>
+                <span class="derby-slip-totals" id="derbySlipTotals">Tap a pair to add a bet</span>
+                <span class="derby-slip-chev" aria-hidden="true">▾</span>
+              </button>
             </div>
-            <div class="derby-summary-pay">
-              <span class="derby-summary-pay-label">Potential payout</span>
-              <span class="derby-summary-pay-val"><span class="derby-summary-ret derby-summary-none">—</span></span>
+            <div class="derby-slip-body" id="derbySlipBody">
+              <div class="derby-slip-empty" id="derbySlipEmpty">Tap a pair on the odds board, or tap two racers — the bet lands here at your default stake.</div>
+              <div class="derby-slip-rows" id="derbySlipRows"></div>
             </div>
-          </div>
-          <div class="derby-stakes-row" id="derbyStakesRow">
-            <span class="derby-label">Bet</span>
-            <div class="derby-stakes" id="derbyStakes" role="group" aria-label="Bet amount"></div>
+            <div class="derby-stakes-row" id="derbyStakesRow">
+              <span class="derby-label">Default bet</span>
+              <div class="derby-stakes" id="derbyStakes" role="group" aria-label="Default bet per pick"></div>
+            </div>
           </div>
           <div class="derby-winners" id="derbyWinners">
             <button type="button" class="derby-winners-btn" id="derbyWinnersBtn" aria-expanded="false" aria-controls="derbyWinnersList">
@@ -728,14 +731,14 @@
           <div class="derby-how open" id="derbyHow">
             <button type="button" class="derby-how-btn" id="derbyHowBtn" aria-expanded="true" aria-controls="derbyHowBody">
               <span class="derby-how-title">How it works</span>
-              <span class="derby-how-peek">Pick 2, either order — top two or bottom two</span>
+              <span class="derby-how-peek">Build a bet slip — top two or bottom two</span>
               <span class="derby-how-chev" aria-hidden="true">▾</span>
             </button>
             <ul class="derby-board-foot" id="derbyHowBody">
-              <li>Pick <strong>two racers</strong> — on the roster or a pair on the odds board.</li>
-              <li>⭐ <strong>1st &amp; 2nd</strong>: they finish top two, either order. 🐢 <strong>Last &amp; 2nd Last</strong>: they finish bottom two, either order.</li>
+              <li><strong>Add to the slip:</strong> tap a pair on the odds board, or tap two racers on the roster. Each lands at your <strong>default bet</strong>; fine-tune with −/+ (±10), then <strong>Start Race</strong> places them all. Added pairs lock until deleted.</li>
+              <li>⭐ <strong>1st &amp; 2nd</strong>: they finish top two, either order. 🐢 <strong>Last &amp; 2nd Last</strong>: they finish bottom two, either order. Mix both markets in one slip — every bet settles on its own.</li>
               <li>🌍 <strong>Biomes</strong> boost (▲ +25%, tortoise ×2.5) or hamper (▼ −20%) species and set the track's risk — Desert cacti, Rocky rockfalls, Snow ice slides, Wetland floods &amp; mud pits — all priced into the odds.</li>
-              <li>⚡ <strong>Events</strong> (accidents, jet packs, and disasters like quakes, floods, tornadoes, lightning and bee swarms) are already priced in, and returns include your stake. <strong>New Odds</strong> reshuffles numbers + odds and clears both picks.</li>
+              <li>⚡ <strong>Events</strong> (accidents, jet packs, and disasters like quakes, floods, tornadoes, lightning and bee swarms) are already priced in, and returns include your stake. <strong>New Odds</strong> reshuffles numbers + odds, rolls a new track and clears the slip.</li>
             </ul>
           </div>
           <div class="derby-note muted small">Just for fun — Paw Coins ≠ XP and stay separate from XP, streaks and your Sheet.</div>

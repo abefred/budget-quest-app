@@ -993,6 +993,80 @@ check("signature hazard helpers: rockfall cap, ice grip factors and exact subset
   assert.deepEqual(sampledCactus.dnf, [2]);
 });
 
+check("bet slip settlement: multiple mixed-market bets settle independently with combined totals", () => {
+  const order = ["mochi", "pepper", "biscuit", "noodle", "midnight", "boba"];
+  const top2 = "1-2"; // Mochi & Pepper
+  const bottom2 = "5-6"; // Midnight & Boba
+  const bets = [
+    { id: "pair:" + top2, market: "pair", key: top2, stake: 10, aId: "mochi", bId: "pepper" },
+    { id: "pair:1-3", market: "pair", key: "1-3", stake: 20, aId: "mochi", bId: "biscuit" }, // loses
+    { id: "bottom:" + bottom2, market: "bottom", key: bottom2, stake: 25, aId: "midnight", bId: "boba" }
+  ];
+  const s = { coins: 900, races: 0, wins: 0, history: [] }; // 55 total stake already held
+  const res = derby.derbySettleSlip_(s, bets, order, C);
+  const payTop = derby.derbyPairPayout_(10, H, byId("mochi"), byId("pepper"));
+  const payBottom = derby.derbyBottom2Payout_(25, H, byId("midnight"), byId("boba"));
+  assert.equal(res.bets.length, 3);
+  assert.deepEqual(res.bets.map(b => b.won), [true, false, true]);
+  assert.equal(res.bets[0].payout, payTop);
+  assert.equal(res.bets[1].payout, 0);
+  assert.equal(res.bets[2].payout, payBottom);
+  assert.equal(res.totalStake, 55);
+  assert.equal(res.totalPayout, payTop + payBottom);
+  assert.equal(res.net, payTop + payBottom - 55);
+  assert.equal(res.won, true);
+  assert.equal(res.wonCount, 2);
+  assert.equal(res.pushCount, 0);
+  assert.equal(s.coins, 900 + payTop + payBottom);
+  assert.equal(s.races, 1);
+  assert.equal(s.wins, 1); // one race counts once even with two winning bets
+  assert.deepEqual(s.history, ["Mochi & Pepper"]);
+  assert.equal(res.top2, top2);
+  assert.equal(res.bottom2, bottom2);
+
+  // Biome and form are passed through to each row's payout.
+  const form = [1.15, 0.85, 1, 0.9, 1.1, 1];
+  const sDesert = { coins: 900, races: 0, wins: 0, history: [] };
+  const resDesert = derby.derbySettleSlip_(sDesert, bets, order, C, form, H, "desert");
+  assert.equal(resDesert.bets[0].payout, derby.derbyPairPayout_(10, H, byId("mochi"), byId("pepper"), C.rtp, form, "desert"));
+  assert.equal(resDesert.bets[2].payout, derby.derbyBottom2Payout_(25, H, byId("midnight"), byId("boba"), C.rtp, form, "desert"));
+
+  // All losing slips return nothing, still record one race and top-2 history, wins unchanged.
+  const l = { coins: 100, races: 2, wins: 1, history: ["X & Y"] };
+  const lose = derby.derbySettleSlip_(l, [
+    { id: "pair:3-4", market: "pair", key: "3-4", stake: 10, aId: "biscuit", bId: "noodle" },
+    { id: "bottom:1-2", market: "bottom", key: "1-2", stake: 10, aId: "mochi", bId: "pepper" }
+  ], order, C);
+  assert.equal(lose.won, false);
+  assert.equal(lose.totalPayout, 0);
+  assert.equal(lose.net, -20);
+  assert.equal(l.coins, 100);
+  assert.equal(l.races, 3);
+  assert.equal(l.wins, 1);
+  assert.equal(l.history[0], "Mochi & Pepper");
+  assert.equal(l.history.length, 2);
+
+  // Push row: with a low RTP the bottom pair's rounded payout is no better than the stake, so
+  // that row returns its stake while the losing row returns nothing.
+  const lowCfg = Object.assign({}, C, { rtp: 0.3 });
+  const p = { coins: 100, races: 0, wins: 0, history: [] };
+  const pushRes = derby.derbySettleSlip_(p, [
+    { id: "bottom:" + bottom2, market: "bottom", key: bottom2, stake: 25, aId: "midnight", bId: "boba" },
+    { id: "pair:1-3", market: "pair", key: "1-3", stake: 10, aId: "mochi", bId: "biscuit" }
+  ], order, lowCfg);
+  assert.equal(pushRes.bets[0].push, true);
+  assert.equal(pushRes.bets[0].won, false);
+  assert.equal(pushRes.bets[0].payout, 25);
+  assert.equal(pushRes.bets[1].payout, 0);
+  assert.equal(pushRes.won, false);
+  assert.equal(pushRes.pushCount, 1);
+  assert.equal(pushRes.totalPayout, 25);
+  assert.equal(pushRes.net, -10);
+  assert.equal(p.coins, 125);
+  assert.equal(p.wins, 0);
+  assert.equal(p.races, 1);
+});
+
 check("win payout ticker climbs in +10 steps, accelerates past 1,000 and lands exactly", () => {
   assert.equal(derby.derbyWinTickMs_(0), 75);
   assert.equal(derby.derbyWinTickMs_(990), 75);
