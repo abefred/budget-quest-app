@@ -587,6 +587,9 @@ html.reorder-drag body { cursor: grabbing; }
    (cell width 48px inside the 8x strip = 384px), riderless buck pose when the horse throws its rider. */
 .derby-sprite { background-repeat: no-repeat; background-position: center bottom; background-size: contain; background-image: var(--sprite-idle, none); }
 .derby-track.racing .derby-runner:not(.buck-on):not(.freeze-on) .derby-sprite { background-image: var(--sprite-run, none); background-size: 800% 100%; background-position: calc(var(--frame, 0) * -48px) 0; }
+/* Gait-driven body lift (set by derbyDriveGait_) and matching ground-shadow scale. */
+.derby-track.racing .derby-runner:not(.buck-on):not(.freeze-on):not(.airborne):not(.fighting) .derby-sprite { transform: translateY(var(--bounce, 0px)); }
+.derby-track.racing .derby-runner:not(.buck-on):not(.freeze-on):not(.airborne):not(.fighting)::before { transform: scaleX(var(--shadow-x, 1)); opacity: var(--shadow-o, 1); }
 .derby-runner.buck-on .derby-sprite { background-image: var(--sprite-buck, none); background-size: contain; background-position: center bottom; }
 /* Light rim on the darker coats (dog, snake, tortoise) keeps them legible on dirt and in packs. */
 .derby-runner[data-species="dog"] .derby-animal-svg,
