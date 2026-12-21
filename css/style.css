@@ -525,6 +525,12 @@ html.reorder-drag body { cursor: grabbing; }
 .derby-cta.playing { font-size: 11.5px; padding: 6px 11px; }
 .derby-cta.playing:disabled { opacity: 0.88; }
 .derby-cta:active { transform: translateY(-50%) scale(0.96); }
+/* CTA placement/transform changes are instant (the neon theme's button transition would otherwise
+   slide the button between the track and below it). */
+:root .derby-stage .btn.derby-cta { transition: none; }
+/* After the result, drop New Odds just below the track so it never covers the winner card on the left. */
+.derby-stage.derby-result .derby-cta { position: relative; left: auto; top: auto; display: block; margin: 10px auto 0; max-width: none; transform: none; }
+.derby-stage.derby-result .derby-cta:active { transform: scale(0.96); }
 .derby-world { position: absolute; inset: 0; transition: transform 0.45s ease; will-change: transform; }
 .derby-track.sprint .derby-world { transform: scale(1.035); }
 /* Photo-finish slow motion: crisp gold frame + vignette, and slower, fainter speed lines. */

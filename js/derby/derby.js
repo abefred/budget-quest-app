@@ -1666,6 +1666,10 @@
       cardEl.classList.toggle("derby-live", derbyRacing || !!derbyResult);
       cardEl.classList.toggle("derby-racing", derbyRacing);
     }
+    // After the result the winner card fills the left side of the track, so the New Odds button
+    // moves just below the track instead of overlapping it.
+    const stageEl = document.querySelector(".derby-stage");
+    if (stageEl) stageEl.classList.toggle("derby-result", !!derbyResult);
     const progEl = $("derbyProgress");
     if (progEl) progEl.hidden = !derbyRacing;
     const weekEl = $("derbyWeek");
