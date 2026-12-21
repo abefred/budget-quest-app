@@ -153,10 +153,14 @@ check("race phases: calm opening, hazard window with telegraph, wind-down, final
   assert.equal(derby.derbyPhaseAt_(1), "sprint");
 });
 
-check("accident config and scenario probabilities are sane (70% clean / 30% one accident)", () => {
-  assert.equal(E.cleanChance, 0.70);
-  assert.deepEqual(derby.DERBY_ACCIDENT_TYPES, ["jet", "legs", "chase", "superjump", "explosion", "buck", "fight", "rabbitStop", "mouse", "fetch", "quake", "hurricane", "tornado", "flood", "storm", "bees"]);
+check("accident config and scenario probabilities are sane (74% clean on Meadow / 26% one accident)", () => {
+  assert.equal(E.cleanChance, 0.70); // base fallback; Meadow overrides to 0.74 via biomeEvents
+  assert.deepEqual(derby.DERBY_ACCIDENT_TYPES, ["jet", "legs", "chase", "superjump", "explosion", "buck", "fight", "rabbitStop", "mouse", "fetch", "quake", "hurricane", "tornado", "flood", "storm", "bees", "cactus", "rockfall", "ice", "mud"]);
   for (const k of derby.DERBY_ACCIDENT_TYPES) assert.ok(E.accidentWeights[k] > 0, k);
+  const prof = derby.derbyBiomeEventProfile_("meadow");
+  assert.equal(prof.cleanChance, 0.74);
+  // Signature hazards never happen on Meadow (their profile weights are zero).
+  for (const k of derby.DERBY_SIGNATURE_TYPES) assert.equal(prof.weights[k], 0, k);
   assert.ok(E.jetWeight > byId("boba").weight);
   assert.ok(E.legsWeight > byId("midnight").weight);
   assert.ok(E.chaseRabbitWeight > byId("biscuit").weight);
@@ -168,19 +172,18 @@ check("accident config and scenario probabilities are sane (70% clean / 30% one 
   assert.ok(Math.abs(sum - 1) < 1e-9, "scenario sum " + sum);
   const clean = list.filter(s => s.type === "clean");
   assert.equal(clean.length, 1);
-  assert.ok(Math.abs(clean[0].prob - 0.70) < 1e-9);
+  assert.ok(Math.abs(clean[0].prob - 0.74) < 1e-9);
   assert.deepEqual(clean[0].weights, H.map(h => h.weight));
   assert.deepEqual(clean[0].dnf, []);
   const accidents = list.filter(s => s.type !== "clean");
-  assert.ok(Math.abs(accidents.reduce((s, x) => s + x.prob, 0) - 0.30) < 1e-9);
+  assert.ok(Math.abs(accidents.reduce((s, x) => s + x.prob, 0) - 0.26) < 1e-9);
   assert.equal(list.filter(s => s.type === "explosion").length, 6);
   // Every scenario leaves at least two runners able to finish, and each type's total probability
-  // matches its accident weight share.
-  const totalW = derby.DERBY_ACCIDENT_TYPES.reduce((s, k) => s + E.accidentWeights[k], 0);
+  // matches its Meadow-profile accident weight share.
   for (const sc of list) assert.ok(H.length - (sc.dnf || []).length >= 2, sc.type + " leaves <2 finishers");
   for (const k of derby.DERBY_ACCIDENT_TYPES) {
     const got = accidents.filter(s => s.type === k).reduce((s, x) => s + x.prob, 0);
-    const want = 0.30 * E.accidentWeights[k] / totalW;
+    const want = 0.26 * prof.weights[k] / prof.totalWeight;
     assert.ok(Math.abs(got - want) < 1e-9, k + " share " + got + " vs " + want);
   }
   assert.equal(list.filter(s => s.type === "quake").length, 57);
@@ -195,10 +198,10 @@ check("accident config and scenario probabilities are sane (70% clean / 30% one 
   assert.deepEqual(quiet.dnf, []);
   assert.deepEqual(quiet.weights, H.map(h => h.weight));
   const rollFor = type => {
-    const totalW = derby.DERBY_ACCIDENT_TYPES.reduce((s, k) => s + E.accidentWeights[k], 0);
-    let cum = E.cleanChance;
+    // Default (no `ev`) sampling uses the Meadow biome profile.
+    let cum = prof.cleanChance;
     for (const k of derby.DERBY_ACCIDENT_TYPES) {
-      const p = (1 - E.cleanChance) * E.accidentWeights[k] / totalW;
+      const p = (1 - prof.cleanChance) * prof.weights[k] / prof.totalWeight;
       if (k === type) return cum + p / 2;
       cum += p;
     }
@@ -346,10 +349,10 @@ check("disaster simulation matches the analytic scenario distribution", () => {
     const finishers = order.filter(h => !dnf.has(H.indexOf(h)));
     assert.ok(finishers.length >= 2, sc.type + " left " + finishers.length + " finishers");
   }
-  assert.ok(Math.abs(cleanCount / N - 0.70) < 0.015);
-  const totalW = derby.DERBY_ACCIDENT_TYPES.reduce((s, k) => s + E.accidentWeights[k], 0);
+  const prof = derby.derbyBiomeEventProfile_("meadow");
+  assert.ok(Math.abs(cleanCount / N - prof.cleanChance) < 0.015);
   for (const k of derby.DERBY_ACCIDENT_TYPES) {
-    const want = 0.30 * E.accidentWeights[k] / totalW;
+    const want = (1 - prof.cleanChance) * prof.weights[k] / prof.totalWeight;
     const got = (counts[k] || 0) / N;
     assert.ok(Math.abs(got - want) < 0.006, k + " simulated=" + got.toFixed(4) + " expected=" + want.toFixed(4));
   }
@@ -377,8 +380,8 @@ check("fifteen event-weighted pair probabilities sum to 1 and pay ~94% RTP", () 
   assert.ok(Math.abs(sum - 1) < 1e-9, "pair probability sum " + sum);
   assert.equal(derby.derbyPairPayout_(10, H, byId("mochi"), byId("pepper")), 51);
   assert.equal(derby.derbyPairPayout_(25, H, byId("mochi"), byId("pepper")), 127);
-  assert.equal(derby.derbyPairPayout_(10, H, byId("midnight"), byId("boba")), 1100);
-  assert.equal(derby.derbyPairPayout_(100, H, byId("midnight"), byId("boba")), 11000);
+  assert.equal(derby.derbyPairPayout_(10, H, byId("midnight"), byId("boba")), 1120);
+  assert.equal(derby.derbyPairPayout_(100, H, byId("midnight"), byId("boba")), 11200);
   // With its base weight of 4 the tortoise can place top two on speed alone (no jet needed),
   // though it is still the rank outsider; the jet still makes it much likelier.
   const cleanOnly = Object.assign({}, E, { cleanChance: 1 });
@@ -432,7 +435,7 @@ check("per-race form changes the odds board while keeping 70% clean and ~94% RTP
     const key = derby.derbyPairKey_(H, finishers[0], finishers[1]);
     counts[key] = (counts[key] || 0) + 1;
   }
-  assert.ok(Math.abs(cleanCount / N - 0.70) < 0.02);
+  assert.ok(Math.abs(cleanCount / N - 0.74) < 0.02);
   for (let i = 0; i < H.length; i++) {
     for (let j = i + 1; j < H.length; j++) {
       const key = (i + 1) + "-" + (j + 1);
@@ -497,7 +500,7 @@ check("simulated 70% clean / 30% accident races match the event-weighted pair od
   // events lift its overall top-two share to roughly a tenth of races (still a longshot).
   assert.ok(tortoiseTop2 / N > 0.03 && tortoiseTop2 / N < 0.16, "tortoise top-two share " + (tortoiseTop2 / N));
   const cleanShare = cleanCount / N;
-  assert.ok(Math.abs(cleanShare - 0.70) < 0.015, "clean share " + cleanShare.toFixed(4));
+  assert.ok(Math.abs(cleanShare - 0.74) < 0.015, "clean share " + cleanShare.toFixed(4));
   for (let i = 0; i < H.length; i++) {
     for (let j = i + 1; j < H.length; j++) {
       const key = (i + 1) + "-" + (j + 1);
@@ -780,7 +783,13 @@ check("reveal outcome cards name the right twist and runners", () => {
     ["flood", { type: "flood" }, "A wall of water sweeps in!"],
     ["storm", { type: "storm", dnf: [1, 3] }, "Pepper & Noodle are struck!"],
     ["storm", { type: "storm", dnf: [0] }, "Mochi is struck!"],
-    ["bees", { type: "bees", beeNum: 4 }, "Bees sting Noodle — off they bolt!"]
+    ["bees", { type: "bees", beeNum: 4 }, "Bees sting Noodle — off they bolt!"],
+    ["cactus", { type: "cactus", targetNum: 2 }, "Pepper backed into a cactus!"],
+    ["rockfall", { type: "rockfall", dnf: [2] }, "Biscuit gets flattened!"],
+    ["rockfall", { type: "rockfall", dnf: [0, 4] }, "Mochi & Midnight flattened!"],
+    ["ice", { type: "ice", dnf: [3] }, "Noodle slides out of control!"],
+    ["ice", { type: "ice", dnf: [1, 5] }, "Pepper & Boba slide out!"],
+    ["mud", { type: "mud", targetNum: 6 }, "Boba sank into a mud pit!"]
   ];
   for (const [type, sc, sub] of expectSub) {
     const o = derby.derbyRevealOutcome_(H, sc);
@@ -802,11 +811,131 @@ check("reveal outcome cards name the right twist and runners", () => {
   assert.equal(stormNone.sub, "Lightning strikes the track!");
   const tornadoNone = derby.derbyRevealOutcome_(H, { type: "tornado" });
   assert.equal(tornadoNone.sub, "The front-runner gets swept up!");
+  assert.equal(derby.derbyRevealOutcome_(H, { type: "rockfall", dnf: [] }).sub, "Boulders tumble down the track!");
+  assert.equal(derby.derbyRevealOutcome_(H, { type: "ice", dnf: [] }).sub, "Watch that ice!");
+  // Missing targetNum defaults to runner 1 (same convention as explosion).
+  assert.equal(derby.derbyRevealOutcome_(H, { type: "cactus" }).sub, "Mochi backed into a cactus!");
+  assert.equal(derby.derbyRevealOutcome_(H, { type: "mud" }).sub, "Mochi sank into a mud pit!");
+});
+
+check("biome event profiles set clean chances, signature hazards and card decks per track", () => {
+  const wantClean = { meadow: 0.74, desert: 0.70, rocky: 0.66, snow: 0.61, wetland: 0.64 };
+  const sig = { meadow: "", desert: "cactus", rocky: "rockfall", snow: "ice", wetland: "mud" };
+  const counts = { meadow: 165, desert: 171, rocky: 207, snow: 222, wetland: 171 };
+  for (const b of derby.DERBY_BIOME_ORDER) {
+    const prof = derby.derbyBiomeEventProfile_(b);
+    assert.equal(prof.cleanChance, wantClean[b], b + " clean chance");
+    // Exactly one signature hazard, and only on its home biome.
+    derby.DERBY_SIGNATURE_TYPES.forEach(k => {
+      assert.equal(prof.weights[k] > 0, k === sig[b], b + " signature " + k);
+    });
+    const list = derby.derbyScenarios_(H, null, null, b);
+    assert.equal(list.length, counts[b], b + " scenario count");
+    assert.ok(Math.abs(list.reduce((s, x) => s + x.prob, 0) - 1) < 1e-9, b + " scenario sum");
+    assert.ok(Math.abs(list.find(s => s.type === "clean").prob - wantClean[b]) < 1e-9, b + " clean prob");
+    for (const sc of list) assert.ok(H.length - (sc.dnf || []).length >= 2, b + " " + sc.type + " leaves <2");
+    // The roulette deck only holds cards possible on that track.
+    const deck = derby.derbyRevealDeck_(b);
+    derby.DERBY_SIGNATURE_TYPES.forEach(k => assert.equal(deck.indexOf(k) >= 0, k === sig[b], b + " deck " + k));
+    for (const k of deck) assert.ok(derby.DERBY_ACCIDENT_TYPES.indexOf(k) >= 0 || k === "clean", b + " deck card " + k);
+  }
+  // Suppressed / boosted weights are applied on top of the base accident weights.
+  const m = derby.derbyBiomeEventProfile_("meadow").weights;
+  assert.equal(m.bees, E.accidentWeights.bees * 1.6);
+  assert.equal(m.fetch, E.accidentWeights.fetch * 1.5);
+  assert.equal(m.quake, E.accidentWeights.quake * 0.5);
+  assert.equal(m.jet, E.accidentWeights.jet); // not listed -> x1
+  const w = derby.derbyBiomeEventProfile_("wetland").weights;
+  assert.equal(w.flood, E.accidentWeights.flood * 2.75);
+  assert.equal(w.quake, E.accidentWeights.quake * 0.35); // soft mud absorbs quakes
+  assert.equal(derby.derbyBiomeEventProfile_("rocky").weights.quake, E.accidentWeights.quake * 2.0);
+  assert.equal(derby.derbyBiomeEventProfile_("snow").weights.storm, E.accidentWeights.storm * 1.4);
+  assert.equal(derby.derbyBiomeEventProfile_("desert").weights.tornado, E.accidentWeights.tornado * 1.5);
+  // Custom event objects keep their exact supplied weights (no biome profile applied).
+  const custom = Object.assign({}, E, { cleanChance: 0.5 });
+  const cp = derby.derbyBiomeEventProfile_("snow", custom);
+  assert.equal(cp.cleanChance, 0.5);
+  assert.equal(cp.weights.ice, E.accidentWeights.ice);
+  assert.equal(cp.weights.cactus, E.accidentWeights.cactus);
+});
+
+check("signature hazard helpers: rockfall cap, ice grip factors and exact subsets", () => {
+  assert.deepEqual(derby.DERBY_SIGNATURE_TYPES, ["cactus", "rockfall", "ice", "mud"]);
+  const w = derby.derbyFormBaseWeights_(H, null, "rocky");
+  const rp = derby.derbyRockfallFallProbs_(w);
+  assert.ok(Math.abs(rp[0] - E.rockfall.floor) < 1e-9, "fastest horse at rockfall floor");
+  // Risk falls with weight: a heavier runner (higher share) is never more at risk than a lighter one.
+  for (let i = 0; i < H.length; i++) {
+    for (let j = 0; j < H.length; j++) {
+      if (w[i] > w[j] + 1e-9) assert.ok(rp[i] <= rp[j] + 1e-12, "speed ordering horse " + i + "/" + j);
+    }
+  }
+  assert.ok(rp[2] < rp[1], "Rocky rabbit (26.25) is safer than dog (20)");
+  assert.ok(rp[5] > rp[4] && rp[5] <= E.rockfall.cap);
+  const rSubs = derby.derbyRockfallSubsets_(w);
+  assert.ok(rSubs.length > 0 && rSubs.length < 57, "capped subsets");
+  assert.ok(rSubs.every(s => s.dnf.length <= E.rockfall.maxDnf));
+  assert.ok(Math.abs(rSubs.reduce((s, x) => s + x.prob, 0) - 1) < 1e-9);
+  // Ice slide: grip-based; rabbit & dog are safest, horse/snake/tortoise worst.
+  const ip = derby.derbyIceSlipProbs_(H);
+  assert.ok(Math.abs(ip[2] - E.ice.baseChance * E.ice.speciesFactor.rabbit) < 1e-9);
+  assert.ok(Math.abs(ip[1] - E.ice.baseChance * E.ice.speciesFactor.dog) < 1e-9);
+  assert.ok(ip[2] < ip[1] && ip[1] < ip[3] && ip[3] < ip[0] && ip[0] < ip[4] && ip[4] < ip[5]);
+  const iSubs = derby.derbyIceSubsets_(H);
+  assert.equal(iSubs.length, 57);
+  assert.ok(Math.abs(iSubs.reduce((s, x) => s + x.prob, 0) - 1) < 1e-9);
+  // Signature target hazards only touch their chosen runner.
+  const cactus = derby.derbyBuildScenario_(H, "cactus", 0, null, null, "desert", { targetNum: 4 });
+  assert.equal(cactus.cactus, true);
+  assert.deepEqual(cactus.dnf, [3]);
+  assert.equal(cactus.targetNum, 4);
+  assert.equal(cactus.weights[3], 0);
+  assert.ok(cactus.weights[0] > 0);
+  const mud = derby.derbyBuildScenario_(H, "mud", 0, null, null, "wetland", { targetNum: 6 });
+  assert.equal(mud.mud, true);
+  assert.deepEqual(mud.dnf, [5]);
+  assert.equal(mud.targetNum, 6);
+  // Sampling a signature target consumes one extra draw like bees.
+  const prof = derby.derbyBiomeEventProfile_("desert");
+  let cum = prof.cleanChance;
+  let rollVal = 0.999;
+  for (const k of derby.DERBY_ACCIDENT_TYPES) {
+    const p = (1 - prof.cleanChance) * prof.weights[k] / prof.totalWeight;
+    if (k === "cactus") { rollVal = cum + p / 2; break; }
+    cum += p;
+  }
+  const vals = [rollVal, 0.4];
+  let n = 0;
+  const sampledCactus = derby.derbyScenario_(H, () => vals[Math.min(n++, vals.length - 1)], null, null, "desert");
+  assert.equal(sampledCactus.type, "cactus");
+  assert.equal(sampledCactus.targetNum, 3); // floor(0.4 * 6) + 1
+  assert.deepEqual(sampledCactus.dnf, [2]);
+});
+
+check("win payout ticker climbs in +10 steps, accelerates past 1,000 and lands exactly", () => {
+  assert.equal(derby.derbyWinTickMs_(0), 75);
+  assert.equal(derby.derbyWinTickMs_(990), 75);
+  assert.equal(derby.derbyWinTickMs_(1000), 25);
+  assert.equal(derby.derbyWinCountStep_(0, 127), 10);
+  assert.equal(derby.derbyWinCountStep_(50, 51), 51); // remainder lands exactly
+  assert.equal(derby.derbyWinCountStep_(990, 1270), 1000);
+  assert.equal(derby.derbyWinCountStep_(1000, 1270), 1100);
+  assert.equal(derby.derbyWinCountStep_(1260, 1270), 1270);
+  assert.equal(derby.derbyWinCountStep_(127, 127), 127);
+  let shown = 0, ticks = 0;
+  while (shown < 127) { shown = derby.derbyWinCountStep_(shown, 127); ticks++; }
+  assert.equal(shown, 127);
+  assert.equal(ticks, 13); // 10,20,...,120 then +7
+  // A jackpot reaches 11,000 in 200 ticks (100 x +10, then 100 x +100) rather than 1,100 ticks.
+  shown = 0; ticks = 0;
+  while (shown < 11000) { shown = derby.derbyWinCountStep_(shown, 11000); ticks++; }
+  assert.equal(shown, 11000);
+  assert.equal(ticks, 200);
 });
 
 check("disaster DNF runners drop out of the progress bar once their event fires", () => {
   const base = { finish: 20000, time: 20000, warp: false, eventAt: 0, horse: byId("mochi") };
-  for (const flag of ["quakeFall", "floodSwept", "struck", "tornado"]) {
+  for (const flag of ["quakeFall", "floodSwept", "struck", "tornado", "rockfall", "ice", "cactus", "mud"]) {
     const runners = [
       Object.assign({}, base, { finish: 0, time: 18000, eventAt: 12000, [flag]: true }),
       Object.assign({}, base, { horse: byId("pepper") }),
@@ -920,11 +1049,11 @@ check("bottom-two pair probabilities sum to 1, price ~94% RTP and Boba pairs are
   assert.ok(bobaSum > 0.65 && bobaSum < 0.8, "Boba bottom-two chance " + bobaSum);
   const shortOdds = derby.derbyBottom2Odds_(H, byId("midnight"), byId("boba"));
   assert.ok(shortOdds > 2.3 && shortOdds < 3.2, "Midnight & Boba odds " + shortOdds);
-  assert.equal(derby.derbyOddsText_(shortOdds), "2.8×");
+  assert.equal(derby.derbyOddsText_(shortOdds), "2.7×");
   const longOdds = derby.derbyBottom2Odds_(H, byId("mochi"), byId("pepper"));
   assert.ok(longOdds > 100, "Mochi & Pepper odds " + longOdds);
   const pm = derby.derbyBottom2Prob_(H, byId("midnight"), byId("boba"));
-  assert.ok(Math.abs(pm - 0.339) < 0.005, "midnight & boba bottom-two p=" + pm);
+  assert.ok(Math.abs(pm - 0.3468) < 0.005, "midnight & boba bottom-two p=" + pm);
   // Form still keeps the distribution valid.
   const form = [1.15, 0.85, 1, 0.9, 1.1, 1];
   let sumF = 0;
@@ -972,10 +1101,10 @@ check("analytic bottom-two probabilities match simulated races", () => {
 
 check("settling the bottom-two market: win, loss and push keep coins and wins right", () => {
   const order = ["mochi", "pepper", "biscuit", "noodle", "midnight", "boba"];
-  // Win: Midnight & Boba are the last two (either order) at 2.8x.
+  // Win: Midnight & Boba are the last two (either order) at 2.7x.
   const w = { coins: 450, races: 0, wins: 0, history: [] };
   const payout = derby.derbyBottom2Payout_(50, H, byId("midnight"), byId("boba"));
-  assert.equal(payout, 50 * 2.8);
+  assert.equal(payout, 50 * 2.7);
   const win = derby.derbySettleBet_(w, { market: "bottom", key: "5-6" }, 50, order, C);
   assert.equal(win.matched, true);
   assert.equal(win.push, false);

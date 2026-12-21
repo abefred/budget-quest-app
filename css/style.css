@@ -1278,8 +1278,14 @@ html.reorder-drag body { cursor: grabbing; }
 .derby-biome-up { color: #15803d; }
 .derby-biome-down { color: #b91c1c; }
 .derby-biome-flat { color: var(--muted); font-weight: 600; }
+.derby-biome-risk { display: inline-flex; align-items: center; gap: 5px; margin-left: auto; padding-left: 4px; white-space: nowrap; font-size: 10px; font-weight: 700; }
+.derby-biome-hazard { color: #b45309; }
+.derby-biome-safe { color: #15803d; }
+.derby-biome-clean { color: var(--muted); font-weight: 600; }
 :root[data-theme="neon"] .derby-biome-up { color: #6ee7b7; }
 :root[data-theme="neon"] .derby-biome-down { color: #fda4af; }
+:root[data-theme="neon"] .derby-biome-hazard { color: #fdba74; }
+:root[data-theme="neon"] .derby-biome-safe { color: #6ee7b7; }
 .derby-mod { position: absolute; left: -3px; top: -3px; z-index: 3; display: inline-flex; align-items: center; justify-content: center; width: 15px; height: 15px; border-radius: 50%; font-size: 8px; font-weight: 900; line-height: 1; color: #fff; box-shadow: 0 0 0 1.5px var(--card), 0 1px 2px rgba(0, 0, 0, 0.35); pointer-events: none; }
 .derby-mod-up { background: #16a34a; }
 .derby-mod-down { background: #dc2626; }
@@ -1289,6 +1295,39 @@ html.reorder-drag body { cursor: grabbing; }
 .derby-hdr-mod-down { background: #dc2626; }
 .derby-biome-badge { position: absolute; top: 6px; right: 6px; z-index: 25; display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 999px; background: rgba(10, 15, 26, 0.72); color: #f8fafc; font-size: 9.5px; font-weight: 800; letter-spacing: 0.03em; line-height: 1.4; white-space: nowrap; pointer-events: none; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.3), 0 0 0 1px rgba(255, 255, 255, 0.18); }
 .derby-biome-badge:empty { display: none; }
+
+/* ---------- Biome track decor (scenery repeats with the ground scroll) ---------- */
+.derby-decor { top: 44px; height: 176px; z-index: 3; pointer-events: none; background-repeat: repeat-x; background-position: 0 100%; background-size: auto 86%; }
+.derby-track[data-biome="desert"] .derby-decor {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='120' viewBox='0 0 220 120'%3E%3Cg fill='%233f8a5c' stroke='%232f6a46' stroke-width='1.5'%3E%3Crect x='38' y='44' width='12' height='74' rx='6'/%3E%3Crect x='22' y='66' width='8' height='22' rx='4'/%3E%3Crect x='24' y='80' width='16' height='7' rx='3'/%3E%3Crect x='50' y='58' width='8' height='20' rx='4'/%3E%3Crect x='44' y='72' width='14' height='7' rx='3'/%3E%3Crect x='138' y='68' width='11' height='50' rx='5.5'/%3E%3Crect x='126' y='86' width='7' height='16' rx='3.5'/%3E%3Crect x='127' y='96' width='13' height='6' rx='3'/%3E%3Crect x='184' y='80' width='9' height='38' rx='4.5'/%3E%3C/g%3E%3Cg fill='%238a6b3f' opacity='.5'%3E%3Cellipse cx='95' cy='116' rx='12' ry='3'/%3E%3Cellipse cx='175' cy='116' rx='8' ry='2.5'/%3E%3C/g%3E%3C/svg%3E");
+}
+.derby-track[data-biome="meadow"] .derby-decor {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='110' viewBox='0 0 200 110'%3E%3Cg stroke='%232f8f4e' stroke-width='2' fill='none' stroke-linecap='round'%3E%3Cpath d='M20 108V88'/%3E%3Cpath d='M66 108V93'/%3E%3Cpath d='M122 108V86'/%3E%3Cpath d='M164 108V93'/%3E%3C/g%3E%3Cg%3E%3Ccircle cx='20' cy='84' r='4.5' fill='%23f472b6'/%3E%3Ccircle cx='20' cy='84' r='1.7' fill='%23fde047'/%3E%3Ccircle cx='66' cy='89' r='3.8' fill='%23fde047'/%3E%3Ccircle cx='66' cy='89' r='1.5' fill='%23f59e0b'/%3E%3Ccircle cx='122' cy='82' r='4.5' fill='%23e879f9'/%3E%3Ccircle cx='122' cy='82' r='1.7' fill='%23fef9c3'/%3E%3Ccircle cx='164' cy='89' r='3.8' fill='%23f8fafc'/%3E%3Ccircle cx='164' cy='89' r='1.5' fill='%23fbbf24'/%3E%3C/g%3E%3Cg stroke='%233f9a57' stroke-width='2' fill='none' stroke-linecap='round'%3E%3Cpath d='M92 108q2-8 5-10'/%3E%3Cpath d='M97 108q-1-6-4-8'/%3E%3Cpath d='M142 108q1-7 4-9'/%3E%3Cpath d='M146 108q0-5-3-7'/%3E%3C/g%3E%3C/svg%3E");
+}
+.derby-track[data-biome="meadow"] .derby-decor::before,
+.derby-track[data-biome="meadow"] .derby-decor::after {
+  content: "🦋"; position: absolute; top: 6px; left: 0; font-size: 15px; line-height: 1; opacity: 0.95;
+  filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.25)); animation: derby-butterfly 11s linear infinite; will-change: transform;
+}
+.derby-track[data-biome="meadow"] .derby-decor::after { content: "🦋"; top: 46px; font-size: 12px; animation-duration: 15s; animation-delay: -6s; }
+@keyframes derby-butterfly {
+  0% { transform: translate(-24px, 0) rotate(-8deg); }
+  25% { transform: translate(140px, -12px) rotate(8deg); }
+  50% { transform: translate(300px, 4px) rotate(-6deg); }
+  75% { transform: translate(450px, -9px) rotate(7deg); }
+  100% { transform: translate(600px, 0) rotate(-8deg); }
+}
+.derby-track[data-biome="rocky"] .derby-decor {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='100' viewBox='0 0 200 100'%3E%3Cg fill='%237d6d5d' stroke='%234f4338' stroke-width='2' stroke-linejoin='round'%3E%3Cpath d='M8 98L22 72L50 66L70 86L66 98Z'/%3E%3Cpath d='M94 98L102 82L128 78L144 94L140 98Z'/%3E%3Cpath d='M154 98L168 62L190 56L200 76V98Z'/%3E%3C/g%3E%3Cg fill='%23a89a88' opacity='.6'%3E%3Cpath d='M22 72L50 66L46 78L28 82Z'/%3E%3Cpath d='M102 82L128 78L122 87L106 89Z'/%3E%3C/g%3E%3Cg stroke='%234f4338' stroke-width='1.5' opacity='.6' fill='none'%3E%3Cpath d='M36 72l6 12-8 6M174 68l-8 10 8 8'/%3E%3C/g%3E%3C/svg%3E");
+}
+.derby-track[data-biome="snow"] .derby-decor {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='80' viewBox='0 0 200 80'%3E%3Cg fill='%23ffffff' opacity='.85'%3E%3Cellipse cx='40' cy='78' rx='48' ry='14'/%3E%3Cellipse cx='150' cy='78' rx='58' ry='16'/%3E%3C/g%3E%3Cg fill='%23bfe3f7' opacity='.85'%3E%3Cellipse cx='95' cy='72' rx='26' ry='6'/%3E%3Cellipse cx='185' cy='64' rx='14' ry='4'/%3E%3C/g%3E%3Cg fill='%23ffffff' opacity='.9'%3E%3Ccircle cx='30' cy='30' r='2'/%3E%3Ccircle cx='86' cy='18' r='1.6'/%3E%3Ccircle cx='140' cy='36' r='2'/%3E%3Ccircle cx='176' cy='14' r='1.5'/%3E%3C/g%3E%3C/svg%3E");
+  background-size: auto 62%;
+}
+.derby-track[data-biome="wetland"] .derby-decor {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='100' viewBox='0 0 180 100'%3E%3Cg stroke='%233f6b4a' stroke-width='2.5' fill='none' stroke-linecap='round'%3E%3Cpath d='M20 98V52'/%3E%3Cpath d='M28 98V60'/%3E%3Cpath d='M110 98V46'/%3E%3Cpath d='M120 98V58'/%3E%3C/g%3E%3Cg fill='%237c5a34'%3E%3Crect x='17' y='42' width='6' height='16' rx='3'/%3E%3Crect x='107' y='34' width='6' height='18' rx='3'/%3E%3C/g%3E%3Cg fill='%236fae7f' opacity='.85'%3E%3Cellipse cx='66' cy='92' rx='16' ry='5'/%3E%3Cellipse cx='156' cy='90' rx='13' ry='4'/%3E%3C/g%3E%3Cg stroke='%233f6b4a' stroke-width='2' fill='none' stroke-linecap='round'%3E%3Cpath d='M60 98q-6-10-12-12'/%3E%3Cpath d='M72 98q6-8 12-10'/%3E%3C/g%3E%3C/svg%3E");
+}
+:root[data-theme="neon"] .derby-decor { filter: brightness(0.72) saturate(0.85); opacity: 0.85; }
 
 /* ---------- Disaster on-track effects ---------- */
 .derby-fx { position: absolute; inset: 0; z-index: 8; pointer-events: none; display: none; }
@@ -1334,8 +1373,25 @@ html.reorder-drag body { cursor: grabbing; }
   background: #2b1a0d; clip-path: polygon(0 46%, 20% 18%, 40% 54%, 58% 12%, 76% 48%, 100% 34%, 79% 74%, 55% 96%, 37% 68%, 17% 100%);
   filter: drop-shadow(0 1px 0 rgba(255, 255, 255, 0.25));
 }
-.derby-runner.fallen .derby-dust, .derby-runner.swept .derby-dust, .derby-runner.struck .derby-dust, .derby-runner.tornado-on .derby-dust { animation: none !important; opacity: 0 !important; }
+.derby-runner.fallen .derby-dust, .derby-runner.swept .derby-dust, .derby-runner.struck .derby-dust, .derby-runner.tornado-on .derby-dust,
+.derby-runner.cactus-on .derby-dust, .derby-runner.mud-on .derby-dust, .derby-runner.rock-on .derby-dust, .derby-runner.ice-on .derby-dust { animation: none !important; opacity: 0 !important; }
 .derby-runner.struck .derby-sprite { filter: brightness(0.5) saturate(0.3) contrast(1.2); }
+/* Biome signature hazards: ice patches, boulders, dust/ice/mud overlays. */
+.derby-track.disaster-rockfall .derby-fx { display: block; background: linear-gradient(180deg, rgba(120, 100, 80, 0.28), rgba(90, 74, 58, 0.14)); }
+.derby-track.disaster-ice .derby-fx { display: block; background: linear-gradient(180deg, rgba(224, 244, 255, 0.38), rgba(125, 211, 252, 0.2)); }
+.derby-track.disaster-cactus .derby-fx { display: block; background: radial-gradient(ellipse at 50% 100%, rgba(190, 120, 40, 0.24), transparent 68%); }
+.derby-track.disaster-mud .derby-fx { display: block; background: radial-gradient(ellipse at 50% 108%, rgba(96, 66, 32, 0.52), transparent 70%); }
+.derby-ice {
+  position: absolute; left: 0; top: 0; width: 56px; height: 16px; margin: -8px 0 0 -28px; visibility: hidden; pointer-events: none; border-radius: 50%;
+  background: radial-gradient(ellipse at 50% 45%, rgba(240, 249, 255, 0.95) 0 30%, rgba(147, 197, 253, 0.75) 60%, rgba(147, 197, 253, 0) 78%);
+  filter: drop-shadow(0 1px 1px rgba(30, 64, 175, 0.25));
+}
+.derby-rock {
+  position: absolute; left: 0; top: 0; width: 28px; height: 24px; margin: -4px 0 0 -14px; visibility: hidden; pointer-events: none; will-change: transform, opacity;
+  background: radial-gradient(circle at 35% 30%, #b6b0a6 0 22%, #8a8378 40%, #5c554c 78%);
+  clip-path: polygon(18% 100%, 4% 58%, 26% 14%, 64% 6%, 92% 34%, 96% 78%, 78% 100%);
+  filter: drop-shadow(0 2px 2px rgba(0, 0, 0, 0.35));
+}
 .derby-funnel { position: absolute; left: 0; top: 0; width: 60px; height: 90px; z-index: 29; pointer-events: none; display: none; will-change: transform, opacity; }
 .derby-funnel svg { display: block; width: 100%; height: 100%; animation: derby-funnel-spin 0.4s ease-in-out infinite; filter: drop-shadow(0 3px 4px rgba(0, 0, 0, 0.35)); }
 @keyframes derby-funnel-spin { from { transform: skewX(-4deg); } 50% { transform: skewX(4deg); } to { transform: skewX(-4deg); } }
@@ -1367,7 +1423,7 @@ html.reorder-drag body { cursor: grabbing; }
   .derby-runner.picked::after { display: none; }
   .derby-runner.winner::after, .derby-runner.winner .derby-crown { animation: none; }
   .derby-event { animation: none; }
-  .derby-fx, .derby-funnel svg, .derby-bees i { animation: none; }
+  .derby-fx, .derby-funnel svg, .derby-bees i, .derby-decor::before, .derby-decor::after { animation: none; }
   .derby-track.racing.disaster-quake .derby-runner .derby-animal { animation: none; }
   .derby-reveal-card { animation: none; }
   .derby-track.reveal .derby-trigger::before { animation: none; }
