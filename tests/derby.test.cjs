@@ -1,7 +1,7 @@
 "use strict";
 // Paw Derby pure-logic checks: node tests/derby.test.cjs
 const assert = require("node:assert/strict");
-const derby = require("../js/derby.js");
+const derby = require("../js/derby/derby.js");
 
 const C = derby.DERBY_CONFIG;
 const E = derby.DERBY_EVENTS;
