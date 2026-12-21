@@ -950,11 +950,11 @@ html.reorder-drag body { cursor: grabbing; }
 .derby-winner-pic .derby-winner-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 35%; z-index: 1; border-radius: 50%; }
 .derby-winner-pic .derby-mini { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; }
 .derby-winner-name { font-size: 13px; font-weight: 900; color: #fff; line-height: 1.2; white-space: nowrap; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.5); }
-.derby-winner-card.winner-bottom { max-width: 128px; }
+.derby-winner-card.winner-bottom, .derby-winner-card.winner-two { max-width: 128px; }
 .derby-winner-pair { display: inline-flex; align-items: center; margin: 2px 0 3px; }
 .derby-winner-pair .derby-winner-pic { width: 54px; height: 54px; margin: 0; border-width: 2.5px; }
 .derby-winner-pair .derby-winner-pic + .derby-winner-pic { margin-left: -14px; }
-.derby-winner-card.winner-bottom .derby-winner-name { white-space: normal; text-align: center; font-size: 10.5px; line-height: 1.15; }
+.derby-winner-card.winner-bottom .derby-winner-name, .derby-winner-card.winner-two .derby-winner-name { white-space: normal; text-align: center; font-size: 10.5px; line-height: 1.15; }
 @keyframes derby-winner-card-pop { from { transform: translateY(-50%) scale(0.72); opacity: 0; } to { transform: translateY(-50%) scale(1); opacity: 1; } }
 .derby-track-confetti { position: absolute; inset: 0; z-index: 34; pointer-events: none; overflow: hidden; }
 /* Thin relative-position bar shown only while the race is running */
@@ -1173,8 +1173,10 @@ html.reorder-drag body { cursor: grabbing; }
 .derby-game-card.derby-live .derby-summary,
 .derby-game-card.derby-live .derby-note { display: none; }
 .derby-game-card.derby-live .derby-msg { min-height: 34px; margin-top: 10px; }
-/* Mid-race, the status card shrinks to just the bet line so the track stays the focus. */
-.derby-game-card.derby-racing .derby-msg { min-height: 0; margin-top: 0; font-size: 12.5px; }
+/* Mid-race, the card keeps the same selection summary (picks + payout) as the normal board. */
+.derby-game-card.derby-live.derby-racing .derby-summary { display: flex; margin-bottom: 0; }
+.derby-game-card.derby-racing .derby-chip-x { display: none; }
+.derby-game-card.derby-racing .derby-msg { display: none; }
 .derby-game-card.derby-racing .derby-week { display: none; }
 .derby-cell:active { transform: scale(0.95); }
 .derby-cell.on { background: var(--sel-soft); border-color: var(--sel); color: var(--sel-text); box-shadow: inset 0 0 0 1px var(--sel), 0 0 8px rgba(253, 224, 71, 0.55); font-weight: 900; }
@@ -1209,7 +1211,7 @@ html.reorder-drag body { cursor: grabbing; }
 .derby-stake.on { font-weight: 800; }
 .derby-stake:disabled { opacity: 0.42; cursor: not-allowed; }
 /* Selection summary: chips for the picks + live potential payout. */
-.derby-summary { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 0 6px; padding: 7px 9px; border: 1px solid var(--border); border-radius: 11px; background: var(--field); transition: border-color 0.15s ease, background-color 0.15s ease; }
+.derby-summary { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 0 8px; padding: 7px 9px; border: 1px solid var(--border); border-radius: 11px; background: var(--field); transition: border-color 0.15s ease, background-color 0.15s ease; }
 .derby-summary.is-complete { border-color: var(--sel); background: var(--sel-soft); }
 .derby-summary-left { flex: 1; min-width: 0; }
 .derby-summary-head { margin-bottom: 3px; font-size: 9.5px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }

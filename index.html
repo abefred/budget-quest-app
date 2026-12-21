@@ -675,6 +675,16 @@
         <div class="derby-progress" id="derbyProgress" hidden aria-hidden="true"></div>
         <div class="derby-clock" id="derbyClock" hidden aria-hidden="true"><span class="derby-clock-dial"></span><span class="derby-clock-text"><span class="derby-clock-label">Race clock</span><span class="derby-clock-time" id="derbyClockTime">0:00</span></span></div>
         <div class="card derby-game-card" id="derbyCard">
+          <div class="derby-summary" id="derbySummary">
+            <div class="derby-summary-left">
+              <div class="derby-summary-head">Selected <span class="derby-summary-count">0/2</span></div>
+              <div class="derby-summary-chips"><span class="derby-summary-empty">Tap two racers or a pair on the board</span></div>
+            </div>
+            <div class="derby-summary-pay">
+              <span class="derby-summary-pay-label">Potential payout</span>
+              <span class="derby-summary-pay-val"><span class="derby-summary-ret derby-summary-none">—</span></span>
+            </div>
+          </div>
           <div class="derby-winners" id="derbyWinners">
             <button type="button" class="derby-winners-btn" id="derbyWinnersBtn" aria-expanded="false" aria-controls="derbyWinnersList">
               <span class="derby-winners-ico" aria-hidden="true">🏆</span>
@@ -707,16 +717,6 @@
           <div class="derby-stakes-row">
             <span class="derby-label">Bet</span>
             <div class="derby-stakes" id="derbyStakes" role="group" aria-label="Bet amount"></div>
-          </div>
-          <div class="derby-summary" id="derbySummary">
-            <div class="derby-summary-left">
-              <div class="derby-summary-head">Selected <span class="derby-summary-count">0/2</span></div>
-              <div class="derby-summary-chips"><span class="derby-summary-empty">Tap two racers or a pair on the board</span></div>
-            </div>
-            <div class="derby-summary-pay">
-              <span class="derby-summary-pay-label">Potential payout</span>
-              <span class="derby-summary-pay-val"><span class="derby-summary-ret derby-summary-none">—</span></span>
-            </div>
           </div>
           <div class="derby-msg" id="derbyMsg" role="status" aria-live="polite"></div>
           <div class="derby-week" id="derbyWeek"></div>

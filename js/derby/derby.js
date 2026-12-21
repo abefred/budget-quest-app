@@ -1634,21 +1634,26 @@
         const isBottom = derbyResult.market === "bottom";
         const ord = derbyResult.order;
         const wn = isBottom ? ord[ord.length - 1] : ord[0];
-        const wn2 = isBottom && ord.length > 1 ? ord[ord.length - 2] : null;
+        const wn2 = ord.length > 1 ? (isBottom ? ord[ord.length - 2] : ord[1]) : null;
         const wh = cast[wn - 1];
         const wh2 = wn2 != null ? cast[wn2 - 1] : null;
-        const wkey = (isBottom ? "bottom:" : "who:") + (wn2 != null ? wn2 + ":" : "") + wn + ":" + (wh ? wh.id : "") + (wh2 ? ":" + wh2.id : "");
+        const pairMode = !!(wh && wh2);
+        const wkey = (isBottom ? "bottom:" : "top:") + wn + ":" + (wn2 != null ? wn2 + ":" : "") + (wh ? wh.id : "") + (wh2 ? ":" + wh2.id : "");
         if (wc.dataset.who !== wkey) {
           wc.dataset.who = wkey;
           wc.classList.toggle("winner-bottom", isBottom);
-          if (isBottom && wh && wh2) {
-            const pic = h =>
-              `<span class="derby-winner-pic" style="--c:${esc(h.color)};--c2:${esc(h.accent || "#ffffff")};--c3:${esc(h.detail || "#333333")}">${derbyPortraitImg_(h, "derby-winner-img")}${derbyMiniSvg_(h, false)}</span>`;
+          wc.classList.toggle("winner-two", pairMode);
+          const pic = h =>
+            `<span class="derby-winner-pic" style="--c:${esc(h.color)};--c2:${esc(h.accent || "#ffffff")};--c3:${esc(h.detail || "#333333")}">${derbyPortraitImg_(h, "derby-winner-img")}${derbyMiniSvg_(h, false)}</span>`;
+          if (pairMode) {
+            // Both markets show their two finishers: 2nd-last + last, or 1st + 2nd.
+            const a = isBottom ? wh2 : wh, b = isBottom ? wh : wh2;
+            const an = isBottom ? wn2 : wn, bn = isBottom ? wn : wn2;
             wc.innerHTML =
-              `<span class="derby-winner-crown" aria-hidden="true">🏁</span>` +
-              `<span class="derby-winner-tag">Last 2</span>` +
-              `<span class="derby-winner-pair">${pic(wh2)}${pic(wh)}</span>` +
-              `<span class="derby-winner-name">${wn2} · ${esc(wh2.name)} &amp; ${wn} · ${esc(wh.name)}</span>`;
+              `<span class="derby-winner-crown" aria-hidden="true">${isBottom ? "🏁" : "👑"}</span>` +
+              `<span class="derby-winner-tag">${isBottom ? "Last 2" : "Top 2"}</span>` +
+              `<span class="derby-winner-pair">${pic(a)}${pic(b)}</span>` +
+              `<span class="derby-winner-name">${an} · ${esc(a.name)} &amp; ${bn} · ${esc(b.name)}</span>`;
           } else if (!isBottom && wh) {
             wc.innerHTML =
               `<span class="derby-winner-crown" aria-hidden="true">👑</span>` +
@@ -2126,7 +2131,11 @@
           ? derbyBottom2Odds_(cast, curPair.a, curPair.b, cfg.rtp, derbyForm)
           : derbyPairOdds_(cast, curPair.a, curPair.b, cfg.rtp, derbyForm);
         oddsTxt = derbyOddsText_(pairOdds);
-        if (derbyStake > 0 && derbyStake <= derbyState.coins) {
+        // Mid-race the stake has already left the wallet, so show the payout locked at the gate.
+        const lockedBet = derbyRacing && derbyRace && derbyRace.bet ? derbyRace.bet : null;
+        if (lockedBet) {
+          retTxt = lockedBet.payout + " 🐾";
+        } else if (derbyStake > 0 && derbyStake <= derbyState.coins) {
           const ret = isBottom
             ? derbyBottom2Payout_(derbyStake, cast, curPair.a, curPair.b, cfg.rtp, derbyForm)
             : derbyPairPayout_(derbyStake, cast, curPair.a, curPair.b, cfg.rtp, derbyForm);
@@ -2196,13 +2205,8 @@
     if (msg) {
       msg.className = "derby-msg";
       if (derbyRacing) {
-        const bet = derbyRace && derbyRace.bet;
-        if (!bet) msg.textContent = "And they're off! 🏇💨";
-        else if (bet.market === "bottom") {
-          msg.textContent = "🏇 " + bet.stake + " 🐾 on " + bet.key + " (" + bet.aName + " & " + bet.bName + ") to finish last & 2nd last → returns " + bet.payout + " 🐾";
-        } else {
-          msg.textContent = "🏇 " + bet.stake + " 🐾 on " + bet.key + " (" + bet.aName + " & " + bet.bName + ") → returns " + bet.payout + " 🐾";
-        }
+        // The selection summary above carries the picks + payout during the race too.
+        msg.textContent = "And they're off! 🏇💨";
       } else if (derbyResult) {
         msg.textContent = derbyResult.message;
         msg.classList.add(derbyResult.won ? "win" : derbyResult.push ? "push" : "lose");
