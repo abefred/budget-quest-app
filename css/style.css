@@ -764,11 +764,29 @@ html.reorder-drag body { cursor: grabbing; }
 .derby-prog-dot.done { z-index: 3; }
 .derby-prog-dot.done::after { content: "✓"; position: absolute; right: -4px; top: -4px; width: 11px; height: 11px; border-radius: 50%; background: #16a34a; color: #fff; font-size: 7.5px; font-weight: 900; line-height: 11px; text-align: center; box-shadow: 0 0 0 1px #fff; z-index: 4; }
 .derby-prog-dot.out { opacity: 0.25; filter: grayscale(1); }
-.derby-runner.picked::after { content: ""; position: absolute; inset: -2px -2px; border-radius: 10px; border: 1.5px solid #fde047; box-shadow: 0 0 7px rgba(253, 224, 71, 0.75); pointer-events: none; z-index: 3; }
+/* Bet picks carry no outline box: a bright gold after-image plus twinkling sparkles trail
+   behind them mid-race, so it's easy to follow your two runners in the pack. */
 .derby-runner.picked .derby-num { box-shadow: 0 0 0 2px #fde047, 0 1px 1px rgba(0, 0, 0, 0.25); }
-/* Runners you bet on leave a soft gold echo trailing behind them mid-race, so it's easy to follow your pick. */
+.derby-track .derby-runner.picked { --dust: rgba(253, 224, 71, 0.95); }
 .derby-track.racing .derby-runner.picked:not(.winner):not(.buck-on):not(.freeze-on):not(.airborne):not(.fighting) .derby-animal-svg {
-  filter: drop-shadow(-2px 1px 2px rgba(253, 224, 71, 0.85)) drop-shadow(0 0 4px rgba(253, 224, 71, 0.7)) drop-shadow(0 0 1.3px rgba(20, 12, 4, 0.65));
+  filter: drop-shadow(-3px 1px 1.5px rgba(253, 224, 71, 0.95)) drop-shadow(-7px 1px 3px rgba(253, 224, 71, 0.5)) drop-shadow(0 0 4px rgba(253, 224, 71, 0.85)) drop-shadow(0 0 1.3px rgba(20, 12, 4, 0.65));
+}
+.derby-runner.picked::after {
+  content: ""; position: absolute; left: -24px; top: 1px; width: 28px; height: 24px; pointer-events: none; z-index: 2; opacity: 0;
+  background-repeat: no-repeat;
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M6 0 L7.5 4.5 L12 6 L7.5 7.5 L6 12 L4.5 7.5 L0 6 L4.5 4.5 Z' fill='%23fffbe0'/%3E%3C/svg%3E"),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M6 0 L7.5 4.5 L12 6 L7.5 7.5 L6 12 L4.5 7.5 L0 6 L4.5 4.5 Z' fill='%23fde047'/%3E%3C/svg%3E"),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M6 0 L7.5 4.5 L12 6 L7.5 7.5 L6 12 L4.5 7.5 L0 6 L4.5 4.5 Z' fill='%23ffffff'/%3E%3C/svg%3E");
+  background-size: 10px 10px, 7px 7px, 6px 6px;
+  background-position: 16px 4px, 4px 13px, 13px 16px;
+  filter: drop-shadow(0 0 3px rgba(253, 224, 71, 0.95));
+}
+.derby-track.racing .derby-runner.picked:not(.winner):not(.buck-on):not(.freeze-on):not(.airborne):not(.fighting)::after { animation: derby-pick-sparkle 0.62s ease-out infinite; }
+@keyframes derby-pick-sparkle {
+  0% { opacity: 0; transform: translate(6px, 1px) scale(0.7); }
+  25% { opacity: 1; }
+  100% { opacity: 0; transform: translate(-11px, -2px) scale(1.15); }
 }
 .derby-runner.winner .derby-num { box-shadow: 0 0 0 2px #fde047, 0 0 8px rgba(253, 224, 71, 0.85); }
 /* Winner cue as soon as the first runner crosses: gold ring, glow and crown follow them home. */
@@ -916,6 +934,7 @@ html.reorder-drag body { cursor: grabbing; }
   .derby-track.slowmo::after { animation: none; }
   .derby-track.slowmo::before { animation: none; opacity: 0; }
   .derby-dust { display: none; }
+  .derby-runner.picked::after { display: none; }
   .derby-runner.winner::after, .derby-runner.winner .derby-crown { animation: none; }
   .derby-event { animation: none; }
   .derby-winner-card { animation: none; }
