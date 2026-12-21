@@ -429,6 +429,104 @@
     const odds = derbyPairOdds_(horses, a, b, rtp, form);
     return Math.max(0, Math.round(stake * derbyDisplayOdds_(odds)));
   }
+  // Exact probability that `target` finishes LAST among the active (non-DNF) runners under
+  // weighted sampling without replacement. Subset DP over the other runners: dp[mask] is the
+  // chance exactly those runners were drawn before the target; reaching "all others drawn"
+  // means the target is the last finisher. Zero-weight runners (the tortoise) are handled by
+  // the same rule the race simulator uses (they are only drawn once all positive weights are gone).
+  function derbyLastProbWeights_(weights, active, target) {
+    const idxs = Array.isArray(active) ? active.filter(i => i >= 0 && i < weights.length) : weights.map((_, i) => i);
+    if (idxs.indexOf(target) < 0) return 0;
+    const others = idxs.filter(i => i !== target);
+    const m = others.length;
+    if (m === 0) return 1;
+    const wt = i => Math.max(0, Number(weights[i]) || 0);
+    const targetW = wt(target);
+    const states = 1 << m;
+    const dp = new Array(states).fill(0);
+    dp[0] = 1;
+    for (let mask = 0; mask < states; mask++) {
+      const p = dp[mask];
+      if (!p) continue;
+      let remSum = targetW;
+      let remCount = 1; // the target itself is still in the pool
+      for (let k = 0; k < m; k++) {
+        if (!(mask & (1 << k))) { remSum += wt(others[k]); remCount++; }
+      }
+      for (let k = 0; k < m; k++) {
+        if (mask & (1 << k)) continue;
+        const wk = wt(others[k]);
+        if (remSum > 0) {
+          if (wk > 0) dp[mask | (1 << k)] += p * (wk / remSum);
+        } else {
+          // Degenerate all-zero-weight pool: every remaining runner is equally likely.
+          dp[mask | (1 << k)] += p / remCount;
+        }
+      }
+    }
+    return Math.max(0, Math.min(1, dp[states - 1]));
+  }
+  // Event-weighted probability that `horse` finishes last (DNF runners are not "last").
+  function derbyLastProb_(horses, horse, ev, form) {
+    const target = horses.indexOf(horse);
+    if (target < 0) return 0;
+    const list = derbyScenarios_(horses, ev, form);
+    let p = 0;
+    for (let k = 0; k < list.length; k++) {
+      const sc = list[k];
+      const dnf = sc.dnf || [];
+      const active = [];
+      for (let i = 0; i < horses.length; i++) if (dnf.indexOf(i) < 0) active.push(i);
+      p += sc.prob * derbyLastProbWeights_(sc.weights, active, target);
+    }
+    return p;
+  }
+  function derbyLastOdds_(horses, horse, rtp, form) {
+    const r = typeof rtp === "number" ? rtp : DERBY_CONFIG.rtp;
+    const p = derbyLastProb_(horses, horse, null, form);
+    return p > 0 ? r / p : 0;
+  }
+  function derbyLastPayout_(stake, horses, horse, rtp, form) {
+    const odds = derbyLastOdds_(horses, horse, rtp, form);
+    return Math.max(0, Math.round(stake * derbyDisplayOdds_(odds)));
+  }
+  // Fisher-Yates shuffle of the roster for a fresh round. `prev` lets us avoid repeating the
+  // exact same order twice in a row (so New Odds always visibly reshuffles the numbers).
+  function derbyShuffleCast_(prev, rand) {
+    const r = typeof rand === "function" ? rand : Math.random;
+    const list = DERBY_CONFIG.horses.slice();
+    for (let i = list.length - 1; i > 0; i--) {
+      const j = Math.min(i, Math.floor(r() * (i + 1)));
+      const t = list[i]; list[i] = list[j]; list[j] = t;
+    }
+    const prevIds = Array.isArray(prev) ? prev.map(h => (h && typeof h === "object" ? h.id : h)) : [];
+    const same = prevIds.length === list.length && list.every((h, i) => h.id === prevIds[i]);
+    if (same && list.length > 1) {
+      const t = list[0]; list[0] = list[1]; list[1] = t;
+    }
+    return list;
+  }
+  // Saved history was once stored as number-pair keys ("1-2"). Shuffle makes numbers change
+  // every round, so history is stored and shown as racer names ("Mochi & Pepper"); migrate once.
+  function derbyMigrateHistory_(hist, horses) {
+    const roster = Array.isArray(horses) && horses.length ? horses : DERBY_CONFIG.horses;
+    const out = [];
+    (Array.isArray(hist) ? hist : []).forEach(k => {
+      if (typeof k !== "string") return;
+      const s = k.trim();
+      if (!s) return;
+      const m = /^(\d+)-(\d+)$/.exec(s);
+      if (m) {
+        let na = Number(m[1]), nb = Number(m[2]);
+        if (na > nb) { const t = na; na = nb; nb = t; }
+        const a = roster[na - 1], b = roster[nb - 1];
+        if (a && b && na !== nb) out.push(a.name + " & " + b.name);
+      } else {
+        out.push(s);
+      }
+    });
+    return out.slice(0, DERBY_CONFIG.historySize || 5);
+  }
   // Full finishing order by weighted sampling without replacement (first pick = winner).
   // Zero-weight runners are only picked once every positive-weight runner is gone.
   function derbyFinishOrder_(horses, rand, weights) {
@@ -464,27 +562,56 @@
   // the payout (0 on a loss, stake × odds on a win) and returns the profit/loss as `net`.
   // pickKey is the unordered pair the player chose; orderIds is the finishing order of the
   // survivors (first id = winner, second = runner-up); a DNF runner is absent from orderIds.
-  function derbySettle_(state, pickKey, stake, orderIds, cfg, form) {
+  // bet: { market: "pair", key: "1-2" } or { market: "last", id: "boba" }.
+  // `horses` is the round's cast (number order); defaults to the canonical roster.
+  // A matched bet whose rounded return is no better than the stake (the 1.0x tortoise "last"
+  // pick) is a push: the stake comes back, net 0, and it does not count as a win.
+  function derbySettleBet_(state, bet, stake, orderIds, cfg, form, horses) {
     const c = cfg || DERBY_CONFIG;
-    const horses = c.horses;
+    const roster = Array.isArray(horses) && horses.length ? horses : c.horses;
     const ids = Array.isArray(orderIds) ? orderIds : [];
-    const first = horses.find(h => h.id === ids[0]) || horses[0];
-    const second = horses.find(h => h.id === ids[1]) || horses.find(h => h !== first);
-    const top2 = derbyPairKey_(horses, first, second);
-    const won = pickKey === top2;
-    let payout = 0;
-    if (won) {
-      const p = derbyPairByKey_(horses, pickKey);
-      if (p) payout = derbyPairPayout_(stake, horses, p.a, p.b, c.rtp, form);
+    const first = roster.find(h => h.id === ids[0]) || roster[0];
+    const second = roster.find(h => h.id === ids[1]) || roster.find(h => h !== first);
+    const lastH = roster.find(h => h.id === ids[ids.length - 1]) || second || first;
+    const lastIdx = ids.length ? ids[ids.length - 1] : (lastH ? lastH.id : "");
+    const top2 = derbyPairKey_(roster, first, second);
+    const pTop = derbyPairByKey_(roster, top2);
+    const top2Names = pTop && pTop.a && pTop.b ? pTop.a.name + " & " + pTop.b.name : "";
+    const market = bet && bet.market === "last" ? "last" : "pair";
+    let matched = false;
+    let rawPay = 0;
+    if (market === "last") {
+      matched = !!bet && bet.id === lastIdx;
+      if (matched) {
+        const h = roster.find(x => x.id === bet.id);
+        if (h) rawPay = derbyLastPayout_(stake, roster, h, c.rtp, form);
+      }
+    } else {
+      matched = !!bet && bet.key === top2;
+      if (matched) {
+        const p = derbyPairByKey_(roster, bet.key);
+        if (p) rawPay = derbyPairPayout_(stake, roster, p.a, p.b, c.rtp, form);
+      }
     }
+    const push = matched && rawPay <= stake;
+    const payout = push ? stake : rawPay;
+    const won = matched && !push;
     const net = payout - stake;
     state.coins = Math.max(0, state.coins + payout);
     state.races = (state.races || 0) + 1;
     if (won) state.wins = (state.wins || 0) + 1;
     const hist = Array.isArray(state.history) ? state.history.slice() : [];
-    hist.unshift(top2);
+    hist.unshift(top2Names);
     state.history = hist.slice(0, c.historySize || 5);
-    return { won: won, payout: payout, net: net, top2: top2, order: ids.slice() };
+    return {
+      market: market, matched: matched, push: push, won: won, payout: payout, net: net,
+      top2: top2, top2Names: top2Names, lastId: lastIdx, order: ids.slice()
+    };
+  }
+  // Original pair-market entry point kept for callers/tests.
+  function derbySettle_(state, pickKey, stake, orderIds, cfg, form) {
+    const c = cfg || DERBY_CONFIG;
+    return derbySettleBet_(state, { market: "pair", key: pickKey }, stake, orderIds, c, form, c.horses);
   }
   // Local calendar week key (Monday start) for the weekly net line.
   function derbyWeekKey_(ts) {
@@ -552,7 +679,10 @@
   // ======================= state =======================
   let derbyState = null;
   let derbyForm = null; // per-race form multipliers; the board shows odds for the upcoming race
-  let derbyPick = "";
+  let derbyMarket = "pair"; // active tab: "pair" (1st & 2nd) or "last" (Loser)
+  let derbyCastOrder = null; // shuffled roster for this round (slot 0 = number 1); ids, art and weights move with it
+  let derbyPickIds = []; // pair-tab pick, in tap order (0–2 racer ids)
+  let derbyPickLast = ""; // loser-tab pick (0–1 racer id)
   let derbyStake = DERBY_CONFIG.stakes[0];
   let derbyRacing = false;
   let derbyLiveHoldH = 0; // view height held while the card is collapsed mid-race, so the page never scroll-clamps
@@ -575,9 +705,7 @@
     coins += refund;
     let last = Number(s.lastGrantAt);
     if (!isFinite(last) || last <= 0) last = Date.now();
-    const hist = Array.isArray(s.history)
-      ? s.history.filter(k => typeof k === "string" && /^\d-\d$/.test(k)).slice(0, DERBY_CONFIG.historySize || 5)
-      : [];
+    const hist = derbyMigrateHistory_(Array.isArray(s.history) ? s.history : []);
     const wk = derbyWeekKey_(Date.now());
     let weekKey = typeof s.weekKey === "string" ? s.weekKey : wk;
     let weekNet = Number(s.weekNet);
@@ -648,20 +776,127 @@
   function derbyPortraitImg_(h, cls) {
     return `<img class="${cls}" src="${esc(derbyPortraitSrc_(h))}" alt="" decoding="async" onerror="this.remove()">`;
   }
-  function derbyCalloutWinnerHtml_(h, prefix) {
-    const num = derbyHorseNum_(DERBY_CONFIG.horses, h);
+  function derbyCast_() {
+    return derbyCastOrder && derbyCastOrder.length ? derbyCastOrder : DERBY_CONFIG.horses;
+  }
+  function derbyCastHorse_(id, cast) {
+    const list = cast || derbyCast_();
+    return list.find(h => h.id === id) || null;
+  }
+  // The pair-tab pick resolved against the current cast (two distinct valid ids), or null.
+  function derbyCurrentPair_(cast) {
+    const list = cast || derbyCast_();
+    const ids = [];
+    (derbyPickIds || []).forEach(id => { if (ids.indexOf(id) < 0 && derbyCastHorse_(id, list)) ids.push(id); });
+    if (ids.length < 2) return null;
+    const a = derbyCastHorse_(ids[0], list), b = derbyCastHorse_(ids[1], list);
+    const p = derbyPairByKey_(list, derbyPairKey_(list, a, b));
+    if (!p) return null;
+    return { key: p.key, a: p.a, b: p.b, ids: [p.a.id, p.b.id], pickIds: ids };
+  }
+  function derbyCalloutWinnerHtml_(h, prefix, cast) {
+    const list = cast || derbyCast_();
+    const num = derbyHorseNum_(list, h);
     const label = (prefix || "") + num + " " + (h.icon || "") + " " + h.name + " wins";
     return `<img class="derby-callout-pic" src="${esc(derbyPortraitSrc_(h))}" alt="" onerror="this.remove()"><span>${esc(label)}</span>`;
+  }
+
+  // The character roster is the primary picker: every racer as a photo + name + current number.
+  function derbyBuildRoster_() {
+    const box = $("derbyRoster");
+    if (!box) return;
+    const cast = derbyCast_();
+    box.innerHTML = cast.map((h, i) => {
+      const num = i + 1;
+      const vars = `--c:${esc(h.color)};--c2:${esc(h.accent || "#ffffff")};--c3:${esc(h.detail || "#333333")};--ink:${esc(derbyInkFor_(h.color))}`;
+      return `<button type="button" class="derby-roster-card" data-roster-pick="${esc(h.id)}" aria-pressed="false"` +
+        ` aria-label="${esc(h.name)} the ${esc(h.speciesName)}, number ${num}" title="${esc(h.name)} · ${esc(h.speciesName)}" style="${vars}">` +
+        `<span class="derby-roster-pic"><span class="derby-roster-face">${derbyPortraitImg_(h, "derby-roster-img")}${derbyMiniSvg_(h, true)}</span>` +
+        `<span class="derby-roster-num">${num}</span></span>` +
+        `<span class="derby-roster-name">${esc(h.name)}</span>` +
+        `<span class="derby-roster-mark" aria-hidden="true">✓</span></button>`;
+    }).join("");
+  }
+  // Move each runner (and its progress dot) to the lane / number its racer got in the new cast.
+  function derbySyncTrackCast_() {
+    const cast = derbyCast_();
+    cast.forEach((h, i) => {
+      const el = document.querySelector('.derby-runner[data-runner="' + h.id + '"]');
+      if (el) {
+        el.style.top = (DERBY_LANE_TOP + i * DERBY_LANE_GAP) + "px";
+        el.style.zIndex = String(10 + i);
+        el.style.setProperty("--d", (i * -0.06).toFixed(2) + "s");
+        el.style.setProperty("--fid", (i * 0.37).toFixed(2) + "s");
+        const num = el.querySelector(".derby-num");
+        if (num) num.textContent = String(i + 1);
+      }
+      const dot = document.querySelector('.derby-prog-dot[data-prog-dot="' + h.id + '"]');
+      if (dot) {
+        const pn = dot.querySelector(".derby-prog-num");
+        if (pn) pn.textContent = String(i + 1);
+      }
+    });
+  }
+
+  function derbyToggleRacer_(id) {
+    const cast = derbyCast_();
+    if (!derbyCastHorse_(id, cast)) return;
+    if (derbyMarket === "last") {
+      derbyPickLast = derbyPickLast === id ? "" : id;
+    } else {
+      const at = derbyPickIds.indexOf(id);
+      if (at >= 0) derbyPickIds.splice(at, 1); // tapping a picked racer clears only that one
+      else {
+        derbyPickIds.push(id);
+        if (derbyPickIds.length > 2) derbyPickIds.shift(); // third pick replaces the earliest
+      }
+    }
+    derbyClearResult_();
+    derbyUpdateUI_();
+  }
+  function derbyHasPick_() {
+    if (derbyMarket === "last") return !!derbyCastHorse_(derbyPickLast, derbyCast_());
+    return !!derbyCurrentPair_(derbyCast_());
+  }
+  // Active tab's bet resolved against the current cast, or null when the tab has no complete pick.
+  function derbyActiveBet_(cast) {
+    const list = cast || derbyCast_();
+    if (derbyMarket === "last") {
+      const h = derbyCastHorse_(derbyPickLast, list);
+      return h ? { market: "last", id: h.id, horse: h } : null;
+    }
+    const cur = derbyCurrentPair_(list);
+    if (!cur) return null;
+    return { market: "pair", key: cur.key, a: cur.a, b: cur.b, ids: cur.ids, pickIds: cur.pickIds };
   }
 
   function derbyBuildBoard_() {
     const board = $("derbyBoard");
     if (!board) return;
-    const horses = DERBY_CONFIG.horses;
+    const horses = derbyCast_();
     const n = horses.length;
+    if (derbyMarket === "last") {
+      board.className = "derby-board derby-board-last";
+      board.setAttribute("aria-label", "Odds board — pick who finishes last");
+      board.innerHTML = horses.map((h, i) => {
+        const num = i + 1;
+        const odds = derbyLastOdds_(horses, h, DERBY_CONFIG.rtp, derbyForm);
+        const txt = derbyOddsText_(odds);
+        const tier = derbyOddsTier_(derbyDisplayOdds_(odds));
+        return `<button type="button" class="derby-cell derby-cell-last tier-${tier}" data-last-pick="${esc(h.id)}" aria-pressed="false"` +
+          ` aria-label="${esc(h.name)} the ${esc(h.speciesName)} to finish last, returns ${txt.replace("×", " times")}"` +
+          ` title="${esc(h.name)} ${esc(h.icon || "")} to finish last — returns ${txt}" style="--c:${esc(h.color)}">` +
+          `<span class="derby-cell-odds">${txt}</span>` +
+          `<span class="derby-cell-pair"><span class="derby-last-num">${num}</span>${esc(h.name)}</span></button>`;
+      }).join("");
+      board.classList.remove("has-pick");
+      return;
+    }
+    board.className = "derby-board";
+    board.setAttribute("aria-label", "Odds board — pick a pair");
     const hdr = num => {
       const h = horses[num - 1];
-      return `<span class="derby-hdr" data-hdr="${num}" style="--c:${esc(h.color)};--ink:${esc(derbyInkFor_(h.color))}" title="${esc(h.name)} · ${esc(h.speciesName)}">` +
+      return `<span class="derby-hdr" data-hdr="${num}" data-hdr-id="${esc(h.id)}" style="--c:${esc(h.color)};--ink:${esc(derbyInkFor_(h.color))}" title="${esc(h.name)} · ${esc(h.speciesName)}">` +
         `<span class="derby-hdr-ico" aria-hidden="true"><span class="derby-pic-wrap">${derbyPortraitImg_(h, "derby-pic")}${derbyMiniSvg_(h, true)}</span></span><span class="derby-hdr-num">${num}</span></span>`;
     };
     let html = '<span class="derby-corner" aria-hidden="true"></span>';
@@ -685,6 +920,7 @@
       }
     }
     board.innerHTML = html;
+    board.classList.remove("has-pick");
   }
 
   // ======================= straight close-up scene =======================
@@ -788,7 +1024,7 @@
         if (photoEl) {
           let wh = null;
           if (derbyRace.winnerId && t >= derbyRace.winnerFinish) {
-            wh = DERBY_CONFIG.horses.find(h => h.id === derbyRace.winnerId);
+            wh = derbyCast_().find(h => h.id === derbyRace.winnerId);
           }
           const ckey = wh ? "slow:" + wh.id : "slow";
           if (photoEl.dataset.callout !== ckey) {
@@ -1076,9 +1312,13 @@
     if (box) { box.hidden = true; box.classList.remove("show"); }
     derbyResult = null;
     derbyRace = null;
-    // After a finished race, clear the old pair so the player starts fresh on the new board.
-    if (fromResult) derbyPick = "";
-    derbyForm = derbyRollForm_(DERBY_CONFIG.horses);
+    // After a finished race, clear both picks so the player starts fresh on the new board.
+    if (fromResult) { derbyPickIds = []; derbyPickLast = ""; }
+    // Fresh round: shuffle the roster into new numbers and roll new form for that cast.
+    derbyCastOrder = derbyShuffleCast_(derbyCastOrder);
+    derbyForm = derbyRollForm_(derbyCast_());
+    derbySyncTrackCast_();
+    derbyBuildRoster_();
     derbyBuildBoard_();
     derbyResetScene_();
     derbyUpdateUI_();
@@ -1148,10 +1388,12 @@
       conf.innerHTML = html;
     }
     const first = res.first, second = res.second;
+    const isLast = res.market === "last";
+    const lastH = res.last || null;
     const facesEl = $("derbyWinFaces");
     let facesShown = false;
     if (facesEl) {
-      const list = [{ h: first, tag: "1st" }, { h: second, tag: "2nd" }].filter(x => x.h);
+      const list = (isLast ? [{ h: lastH, tag: "Last" }] : [{ h: first, tag: "1st" }, { h: second, tag: "2nd" }]).filter(x => x.h);
       if (list.length) {
         facesEl.innerHTML = list.map(x =>
           `<span class="derby-win-face"><span class="derby-win-face-pic" style="--c:${esc(x.h.color)};--c2:${esc(x.h.accent || "#ffffff")};--c3:${esc(x.h.detail || "#333333")}">` +
@@ -1172,8 +1414,10 @@
         pairEl.hidden = true;
       } else {
         pairEl.hidden = false;
-        pairEl.textContent = (first ? first.name + " " + (first.icon || "") : "") + " & " +
-          (second ? second.name + " " + (second.icon || "") : "") + " — 1st & 2nd";
+        pairEl.textContent = isLast
+          ? (lastH ? lastH.name + " " + (lastH.icon || "") : "") + " — Last place"
+          : (first ? first.name + " " + (first.icon || "") : "") + " & " +
+            (second ? second.name + " " + (second.icon || "") : "") + " — 1st & 2nd";
       }
     }
     const amtEl = $("derbyWinAmt");
@@ -1373,6 +1617,7 @@
     const el = $("derbyOrder");
     if (!el) return;
     const photo = $("derbyPhoto");
+    const cast = derbyCast_();
     const hasResult = !!(derbyResult && derbyResult.order && derbyResult.order.length);
     const wc = $("derbyWinnerCard");
     if (wc) {
@@ -1380,16 +1625,21 @@
         wc.hidden = true;
         if (wc.dataset.who) { delete wc.dataset.who; wc.innerHTML = ""; }
       } else {
-        const wn = derbyResult.order[0];
-        const wh = DERBY_CONFIG.horses[wn - 1];
-        const wkey = "who:" + wn + ":" + wh.id;
+        const isLast = derbyResult.market === "last";
+        const wn = isLast ? derbyResult.order[derbyResult.order.length - 1] : derbyResult.order[0];
+        const wh = cast[wn - 1];
+        const wkey = (isLast ? "last:" : "who:") + wn + ":" + (wh ? wh.id : "");
         if (wc.dataset.who !== wkey) {
           wc.dataset.who = wkey;
-          wc.innerHTML =
-            `<span class="derby-winner-crown" aria-hidden="true">👑</span>` +
-            `<span class="derby-winner-tag">Winner</span>` +
-            `<span class="derby-winner-pic" style="--c:${esc(wh.color)};--c2:${esc(wh.accent || "#ffffff")};--c3:${esc(wh.detail || "#333333")}">${derbyPortraitImg_(wh, "derby-winner-img")}${derbyMiniSvg_(wh, false)}</span>` +
-            `<span class="derby-winner-name">${wn} · ${esc(wh.name)}</span>`;
+          if (wh) {
+            wc.innerHTML =
+              `<span class="derby-winner-crown" aria-hidden="true">${isLast ? "🏁" : "👑"}</span>` +
+              `<span class="derby-winner-tag">${isLast ? "Last place" : "Winner"}</span>` +
+              `<span class="derby-winner-pic" style="--c:${esc(wh.color)};--c2:${esc(wh.accent || "#ffffff")};--c3:${esc(wh.detail || "#333333")}">${derbyPortraitImg_(wh, "derby-winner-img")}${derbyMiniSvg_(wh, false)}</span>` +
+              `<span class="derby-winner-name">${wn} · ${esc(wh.name)}</span>`;
+          } else {
+            wc.innerHTML = "";
+          }
         }
         wc.hidden = false;
       }
@@ -1400,11 +1650,11 @@
         if (photo.dataset.callout) { delete photo.dataset.callout; photo.textContent = "📸 Photo finish!"; }
       } else {
         const wn = derbyResult.order[0];
-        const wh = DERBY_CONFIG.horses[wn - 1];
-        const pkey = "res:" + (derbyResult.photo ? "p" : "n") + wn;
+        const wh = cast[wn - 1];
+        const pkey = "res:" + (derbyResult.photo ? "p" : "n") + wn + ":" + (wh ? wh.id : "");
         if (photo.dataset.callout !== pkey) {
           photo.dataset.callout = pkey;
-          photo.innerHTML = derbyCalloutWinnerHtml_(wh, derbyResult.photo ? "📸 Photo finish! " : "🏁 ");
+          photo.innerHTML = wh ? derbyCalloutWinnerHtml_(wh, derbyResult.photo ? "📸 Photo finish! " : "🏁 ", cast) : "";
         }
         photo.hidden = false;
       }
@@ -1422,7 +1672,8 @@
     if (el.dataset.key === key && el.innerHTML) return;
     el.dataset.key = key;
     let html = '<span class="derby-order-lab">FINISH</span>' + derbyResult.order.map((n, i) => {
-      const h = DERBY_CONFIG.horses[n - 1];
+      const h = cast[n - 1];
+      if (!h) return "";
       const crossed = flags.charAt(i) === "1";
       const ink = crossed ? derbyInkFor_(h.color) : h.color;
       return `<span class="derby-ord${i === 0 ? " first" : ""}${crossed ? "" : " pending"}" title="${esc(h.name)} · ${esc(h.speciesName)}" style="--c:${esc(h.color)};--ink:${esc(ink)}">` +
@@ -1430,7 +1681,7 @@
         `<span class="derby-ord-num">${n}</span></span>`;
     }).join("");
     (derbyResult.dnf || []).forEach(d => {
-      const h = DERBY_CONFIG.horses[d.num - 1];
+      const h = cast[d.num - 1];
       if (!h) return;
       const ico = d.reason === "explosion" ? "💥" : d.reason === "buck" ? "🤠"
         : d.reason === "rabbitStop" ? "🛑" : d.reason === "mouse" ? "🐭" : d.reason === "fetch" ? "🎾" : "💢";
@@ -1504,7 +1755,10 @@
         .map(h => `<span class="derby-entry-pic" title="${esc(h.name)}" style="--c:${esc(h.color)};--c2:${esc(h.accent || "#ffffff")};--c3:${esc(h.detail || "#333333")}">` +
           `${derbyPortraitImg_(h, "derby-entry-img")}${derbyMiniSvg_(h, false)}</span>`).join("");
     }
-    derbyForm = derbyRollForm_(cfg.horses);
+    derbyCastOrder = derbyShuffleCast_(null);
+    derbySyncTrackCast_();
+    derbyForm = derbyRollForm_(derbyCast_());
+    derbyBuildRoster_();
     derbyBuildBoard_();
     $("derbyStakes").innerHTML = cfg.stakes.map(s =>
       `<button type="button" class="chip derby-stake" data-stake="${s}">${s}</button>`
@@ -1524,12 +1778,41 @@
         derbyUpdateUI_();
         return;
       }
+      const marketBtn = t && t.closest ? t.closest("[data-market]") : null;
+      if (marketBtn) {
+        if (derbyResult) return;
+        const m = marketBtn.dataset.market === "last" ? "last" : "pair";
+        if (m !== derbyMarket) {
+          derbyMarket = m;
+          derbyBuildBoard_();
+          derbyUpdateUI_();
+        }
+        return;
+      }
+      const rosterBtn = t && t.closest ? t.closest("[data-roster-pick]") : null;
+      if (rosterBtn) {
+        if (derbyResult) return;
+        derbyToggleRacer_(rosterBtn.dataset.rosterPick);
+        return;
+      }
       const pickBtn = t && t.closest ? t.closest("[data-pick]") : null;
       if (pickBtn) {
         if (derbyResult) return;
-        derbyPick = derbyPick === pickBtn.dataset.pick ? "" : pickBtn.dataset.pick;
-        derbyClearResult_();
-        derbyUpdateUI_();
+        const cast = derbyCast_();
+        const p = derbyPairByKey_(cast, pickBtn.dataset.pick);
+        if (p) {
+          const cur = derbyCurrentPair_(cast);
+          if (cur && cur.key === p.key && derbyPickIds.length >= 2) derbyPickIds = [];
+          else derbyPickIds = [p.a.id, p.b.id];
+          derbyClearResult_();
+          derbyUpdateUI_();
+        }
+        return;
+      }
+      const lastBtn = t && t.closest ? t.closest("[data-last-pick]") : null;
+      if (lastBtn) {
+        if (derbyResult) return;
+        derbyToggleRacer_(lastBtn.dataset.lastPick);
         return;
       }
       const stakeBtn = t && t.closest ? t.closest("[data-stake]") : null;
@@ -1548,11 +1831,12 @@
       if (derbyResult) { derbyNewRound_(); return; }
       const added = derbyApplyGrant_(derbyState, Date.now());
       if (added > 0) derbySave_();
-      if (!derbyPick || !derbyPairByKey_(DERBY_CONFIG.horses, derbyPick)) {
-        // Nothing picked yet: point the player at the odds board.
+      if (!derbyHasPick_()) {
+        // Nothing picked yet: point the player at the roster and odds board.
         derbyUpdateUI_();
-        const board = $("derbyBoard");
-        if (board && typeof fxClass_ === "function") fxClass_(board, "derby-board-nudge", 620);
+        if (typeof fxClass_ === "function") {
+          ["derbyRoster", "derbyBoard"].forEach(id => { const el = $(id); if (el) fxClass_(el, "derby-board-nudge", 620); });
+        }
         return;
       }
       derbyStartRace_();
@@ -1707,27 +1991,62 @@
       else if (affordable.indexOf(derbyStake) === -1) derbyStake = affordable[affordable.length - 1];
     }
 
-    const pickPair = derbyPairByKey_(cfg.horses, derbyPick);
-    const pickNums = pickPair ? pickPair.key.split("-") : [];
+    const cast = derbyCast_();
+    const curPair = derbyMarket === "pair" ? derbyCurrentPair_(cast) : null;
+    const lastHorse = derbyMarket === "last" ? derbyCastHorse_(derbyPickLast, cast) : null;
+    const pickPair = curPair;
+    const selIds = [];
+    if (derbyMarket === "last") {
+      if (lastHorse) selIds.push(lastHorse.id);
+    } else {
+      (derbyPickIds || []).forEach(id => {
+        if (selIds.length < 2 && selIds.indexOf(id) < 0 && derbyCastHorse_(id, cast)) selIds.push(id);
+      });
+    }
+    const hasPick = derbyMarket === "last" ? !!lastHorse : !!curPair;
+    const busy = derbyRacing || !!derbyResult;
+    const card = $("derbyCard");
+    if (card) card.querySelectorAll("[data-market]").forEach(b => {
+      const on = b.dataset.market === derbyMarket;
+      b.classList.toggle("on", on);
+      b.setAttribute("aria-pressed", on ? "true" : "false");
+      b.disabled = busy;
+    });
+    const rosterEl = $("derbyRoster");
+    if (rosterEl) {
+      rosterEl.setAttribute("aria-label", derbyMarket === "last" ? "Racers — pick one to finish last" : "Racers — pick two to finish 1st & 2nd");
+      rosterEl.classList.toggle("has-pick", selIds.length > 0);
+      rosterEl.querySelectorAll("[data-roster-pick]").forEach(b => {
+        const on = selIds.indexOf(b.dataset.rosterPick) >= 0;
+        b.classList.toggle("on", on);
+        b.setAttribute("aria-pressed", on ? "true" : "false");
+        b.disabled = busy;
+      });
+    }
     const board = $("derbyBoard");
     if (board) {
       board.querySelectorAll("[data-pick]").forEach(b => {
-        const on = b.dataset.pick === derbyPick;
+        const on = derbyMarket === "pair" && !!curPair && b.dataset.pick === curPair.key;
         b.classList.toggle("on", on);
         b.setAttribute("aria-pressed", on ? "true" : "false");
-        b.disabled = derbyRacing || !!derbyResult;
+        b.disabled = busy;
+      });
+      board.querySelectorAll("[data-last-pick]").forEach(b => {
+        const on = derbyMarket === "last" && !!lastHorse && b.dataset.lastPick === lastHorse.id;
+        b.classList.toggle("on", on);
+        b.setAttribute("aria-pressed", on ? "true" : "false");
+        b.disabled = busy;
       });
       board.querySelectorAll("[data-hdr]").forEach(h => {
-        h.classList.toggle("on", pickNums.indexOf(h.dataset.hdr) >= 0);
+        h.classList.toggle("on", derbyMarket === "pair" && selIds.indexOf(h.dataset.hdrId) >= 0);
       });
-      board.classList.toggle("has-pick", !!pickPair);
+      board.classList.toggle("has-pick", selIds.length > 0);
     }
     // At the gate, light up the picked animals so the selection is obvious on the track too.
     const trackEl = $("derbyTrack");
     if (trackEl && !derbyRacing && !derbyResult) {
-      const pickedIds = pickPair ? [pickPair.a.id, pickPair.b.id] : [];
       trackEl.querySelectorAll(".derby-runner").forEach(el => {
-        el.classList.toggle("picked", pickedIds.indexOf(el.dataset.runner) >= 0);
+        el.classList.toggle("picked", selIds.indexOf(el.dataset.runner) >= 0);
       });
     }
     const stakesEl = $("derbyStakes");
@@ -1740,7 +2059,7 @@
     });
 
     const btn = $("derbyRaceBtn");
-    const canRace = !!pickPair && derbyStake > 0 && derbyStake <= derbyState.coins;
+    const canRace = hasPick && derbyStake > 0 && derbyStake <= derbyState.coins;
     const sub = $("derbyCtaSub");
     const setSub = txt => { if (sub) { sub.textContent = txt || ""; sub.hidden = !txt; } };
     let gateMode = "idle";
@@ -1764,11 +2083,11 @@
         btn.classList.add("playing");
         gateMode = "racing";
       } else {
-        btn.disabled = pickPair ? !canRace : derbyState.coins < cfg.stakes[0];
-        setLabel(pickPair ? "🏁 Start Race" : "🎯 Place Bet");
-        setSub(pickPair ? "Tap to start" : "Tap to pick");
+        btn.disabled = hasPick ? !canRace : derbyState.coins < cfg.stakes[0];
+        setLabel(hasPick ? "🏁 Start Race" : "🎯 Place Bet");
+        setSub(hasPick ? "Tap to start" : "Tap to pick");
         btn.classList.toggle("invite", canRace);
-        btn.classList.toggle("place", !pickPair);
+        btn.classList.toggle("place", !hasPick);
         btn.removeAttribute("aria-label");
       }
     }
@@ -1776,7 +2095,7 @@
     if (gateEl) {
       gateEl.classList.toggle("out", gateMode === "racing");
       gateEl.classList.toggle("invite", gateMode === "idle" && canRace);
-      gateEl.classList.toggle("place", gateMode === "idle" && !pickPair);
+      gateEl.classList.toggle("place", gateMode === "idle" && !hasPick);
       gateEl.classList.toggle("result", gateMode === "result");
       const art = gateEl.querySelector(".gate-art");
       if (art) art.classList.toggle("is-armed", gateMode === "idle" && canRace);
@@ -1789,20 +2108,35 @@
       msg.className = "derby-msg";
       if (derbyRacing) {
         const bet = derbyRace && derbyRace.bet;
-        msg.textContent = bet
-          ? "🏇 " + bet.stake + " 🐾 on " + bet.key + " (" + bet.aName + " & " + bet.bName + ") → returns " + bet.payout + " 🐾"
-          : "And they're off! 🏇💨";
+        if (!bet) msg.textContent = "And they're off! 🏇💨";
+        else if (bet.market === "last") {
+          msg.textContent = "🏇 " + bet.stake + " 🐾 on " + bet.name + " " + (bet.icon || "") + " to finish last → returns " + bet.payout + " 🐾";
+        } else {
+          msg.textContent = "🏇 " + bet.stake + " 🐾 on " + bet.key + " (" + bet.aName + " & " + bet.bName + ") → returns " + bet.payout + " 🐾";
+        }
       } else if (derbyResult) {
         msg.textContent = derbyResult.message;
-        msg.classList.add(derbyResult.won ? "win" : "lose");
-      } else if (!pickPair) {
-        msg.textContent = derbyState.coins < cfg.stakes[0]
-          ? "Out of Paw Coins — a free +" + cfg.grantCoins + " refill is on its way."
-          : "Pick two numbers on the odds board to place your bet.";
+        msg.classList.add(derbyResult.won ? "win" : derbyResult.push ? "push" : "lose");
+      } else if (!hasPick) {
+        if (derbyState.coins < cfg.stakes[0]) {
+          msg.textContent = "Out of Paw Coins — a free +" + cfg.grantCoins + " refill is on its way.";
+        } else if (derbyMarket === "pair" && selIds.length === 1) {
+          const h = derbyCastHorse_(selIds[0], cast);
+          msg.textContent = (h ? h.name + " picked" : "One runner picked") + " — choose one more runner to finish 1st & 2nd.";
+        } else if (derbyMarket === "last") {
+          msg.textContent = "Pick one runner to finish last — tap the roster or odds board.";
+        } else {
+          msg.textContent = "Pick two runners to finish 1st & 2nd — tap the roster or odds board.";
+        }
       } else if (!derbyStake || derbyStake > derbyState.coins) {
         msg.textContent = "Not enough Paw Coins yet — free +" + cfg.grantCoins + " refill in " + derbyFormatMs_(derbyState.lastGrantAt + cfg.grantIntervalMs - Date.now()) + ".";
+      } else if (derbyMarket === "last") {
+        const ret = derbyLastPayout_(derbyStake, cast, lastHorse, cfg.rtp, derbyForm);
+        msg.textContent = "Bet " + derbyStake + " 🐾 on " + lastHorse.name + " " + (lastHorse.icon || "") +
+          " finishing last — returns " + ret + " 🐾" +
+          (ret > derbyStake ? " (profit +" + (ret - derbyStake) + " 🐾)" : ret === derbyStake ? " (stake back)" : "");
       } else {
-        const ret = derbyPairPayout_(derbyStake, cfg.horses, pickPair.a, pickPair.b, cfg.rtp, derbyForm);
+        const ret = derbyPairPayout_(derbyStake, cast, pickPair.a, pickPair.b, cfg.rtp, derbyForm);
         msg.textContent = "Bet " + derbyStake + " 🐾 on " + pickPair.a.name + " " + (pickPair.a.icon || "") +
           " & " + pickPair.b.name + " " + (pickPair.b.icon || "") + " — returns " + ret + " 🐾 (profit +" +
           (ret - derbyStake) + " 🐾)";
@@ -1816,9 +2150,12 @@
     const cfg = DERBY_CONFIG;
     const added = derbyApplyGrant_(derbyState, Date.now());
     if (added > 0) derbySave_();
-    const pickPair = derbyPairByKey_(cfg.horses, derbyPick);
+    const cast = derbyCast_();
+    const market = derbyMarket === "last" ? "last" : "pair";
+    const pickPair = market === "pair" ? derbyCurrentPair_(cast) : null;
+    const lastPick = market === "last" ? derbyCastHorse_(derbyPickLast, cast) : null;
     const stake = derbyStake;
-    if (!pickPair) { derbyUpdateUI_(); return; }
+    if (market === "last" ? !lastPick : !pickPair) { derbyUpdateUI_(); return; }
     if (!stake || stake > derbyState.coins) { derbyUpdateUI_(); return; }
 
     derbyHideWin_();
@@ -1828,17 +2165,19 @@
     derbyLiveHoldH = viewEl && window.pageYOffset > 0 ? viewEl.offsetHeight : 0;
     derbyRacing = true;
     const duration = cfg.raceDurationMs;
-    if (!derbyForm) derbyForm = derbyRollForm_(cfg.horses);
+    if (!derbyForm || derbyForm.length !== cast.length) derbyForm = derbyRollForm_(cast);
     const raceForm = derbyForm.slice();
-    const lockedPayout = derbyPairPayout_(stake, cfg.horses, pickPair.a, pickPair.b, cfg.rtp, raceForm);
+    const lockedPayout = market === "last"
+      ? derbyLastPayout_(stake, cast, lastPick, cfg.rtp, raceForm)
+      : derbyPairPayout_(stake, cast, pickPair.a, pickPair.b, cfg.rtp, raceForm);
     // Hold the stake when the race starts; settlement returns the payout from here.
     derbyState.coins = Math.max(0, derbyState.coins - stake);
     derbyState.pendingStake = stake;
     derbySave_();
-    const scenario = derbyScenario_(cfg.horses, Math.random, null, raceForm);
-    const fullOrder = derbyFinishOrder_(cfg.horses, Math.random, scenario.weights);
+    const scenario = derbyScenario_(cast, Math.random, null, raceForm);
+    const fullOrder = derbyFinishOrder_(cast, Math.random, scenario.weights);
     const dnfSet = new Set(scenario.dnf || []);
-    const finishers = fullOrder.filter(h => !dnfSet.has(cfg.horses.indexOf(h)));
+    const finishers = fullOrder.filter(h => !dnfSet.has(cast.indexOf(h)));
     const track = $("derbyTrack");
     const G = derbyGeometry_();
     const exitPx = Math.max(80, G.W + 64 - G.startX);
@@ -1856,26 +2195,26 @@
     const photoFinish = plan.photoFinish;
     const cutT = plan.cutT;
     const endT = plan.endT;
-    const horseIdx = derbySpeciesIdx_(cfg.horses, "horse");
-    const dogIdx = derbySpeciesIdx_(cfg.horses, "dog");
-    const catIdx = derbySpeciesIdx_(cfg.horses, "cat");
-    const rabbitIdx = derbySpeciesIdx_(cfg.horses, "rabbit");
-    const explodedHorse = scenario.type === "explosion" ? cfg.horses[scenario.explodedNum - 1] : null;
-    const buckHorse = scenario.buck && horseIdx >= 0 ? cfg.horses[horseIdx] : null;
-    const rabbitHorse = rabbitIdx >= 0 && (scenario.superJump || scenario.rabbitStop) ? cfg.horses[rabbitIdx] : null;
-    const mouseCat = scenario.mouse && catIdx >= 0 ? cfg.horses[catIdx] : null;
-    const fetchDog = scenario.fetch && dogIdx >= 0 ? cfg.horses[dogIdx] : null;
+    const horseIdx = derbySpeciesIdx_(cast, "horse");
+    const dogIdx = derbySpeciesIdx_(cast, "dog");
+    const catIdx = derbySpeciesIdx_(cast, "cat");
+    const rabbitIdx = derbySpeciesIdx_(cast, "rabbit");
+    const explodedHorse = scenario.type === "explosion" ? cast[scenario.explodedNum - 1] : null;
+    const buckHorse = scenario.buck && horseIdx >= 0 ? cast[horseIdx] : null;
+    const rabbitHorse = rabbitIdx >= 0 && (scenario.superJump || scenario.rabbitStop) ? cast[rabbitIdx] : null;
+    const mouseCat = scenario.mouse && catIdx >= 0 ? cast[catIdx] : null;
+    const fetchDog = scenario.fetch && dogIdx >= 0 ? cast[dogIdx] : null;
     // Short on-track callout so an accident is never missed during the hazard window.
     let eventText = "";
     if (scenario.type === "jet") {
-      const h = cfg.horses[derbySpeciesIdx_(cfg.horses, "tortoise")];
+      const h = cast[derbySpeciesIdx_(cast, "tortoise")];
       if (h) eventText = "🚀 " + h.name + " hit the jet pack!";
     } else if (scenario.type === "legs") {
-      const h = cfg.horses[derbySpeciesIdx_(cfg.horses, "snake")];
+      const h = cast[derbySpeciesIdx_(cast, "snake")];
       if (h) eventText = "🦵 " + h.name + " sprouted legs!";
     } else if (scenario.type === "chase") {
-      const r = cfg.horses[derbySpeciesIdx_(cfg.horses, "rabbit")];
-      const d = cfg.horses[derbySpeciesIdx_(cfg.horses, "dog")];
+      const r = cast[derbySpeciesIdx_(cast, "rabbit")];
+      const d = cast[derbySpeciesIdx_(cast, "dog")];
       if (r && d) eventText = "🐇 " + r.name + " bolted — " + d.name + " gave chase!";
     } else if (scenario.superJump && rabbitHorse) {
       eventText = "🦘 " + rabbitHorse.name + " used Super Jump!";
@@ -1890,12 +2229,13 @@
     } else if (buckHorse) {
       eventText = "🤠 " + buckHorse.name + " threw its rider!";
     } else if (scenario.fight && dogIdx >= 0 && catIdx >= 0) {
-      eventText = "💢 " + cfg.horses[dogIdx].name + " & " + cfg.horses[catIdx].name + " stopped to fight!";
+      eventText = "💢 " + cast[dogIdx].name + " & " + cast[catIdx].name + " stopped to fight!";
     }
-    const runners = cfg.horses.map(h => {
+    const pickIds = market === "last" ? [lastPick.id] : [pickPair.a.id, pickPair.b.id];
+    const runners = cast.map(h => {
       const el = track ? track.querySelector('.derby-runner[data-runner="' + h.id + '"]') : null;
       const art = el ? el.querySelector(".derby-animal") : null;
-      const idx = cfg.horses.indexOf(h);
+      const idx = cast.indexOf(h);
       const isExp = h === explodedHorse;
       const isBuck = h === buckHorse;
       const isFight = !!scenario.fight && (h.species === "dog" || h.species === "cat");
@@ -1914,7 +2254,7 @@
       const superJump = scenario.superJump && isRabbit && !isDNF;
       const involved = isExp || isBuck || isFight || isRabbitStop || isMouse || isFetch || superJump || jet || legs || chaseDog || chaseRabbit;
       if (el) el.classList.remove("jet-on", "legs-on", "chase-on", "fighting", "buck-on", "telegraph", "airborne", "picked", "winner", "superjump-on", "freeze-on", "mouse-on", "fetch-on");
-      if (el && (h.id === pickPair.a.id || h.id === pickPair.b.id)) el.classList.add("picked");
+      if (el && pickIds.indexOf(h.id) >= 0) el.classList.add("picked");
       if (art) art.style.transform = "";
       return {
         horse: h, laneIdx: idx, laneShift: DERBY_LANE_SHIFT[idx] || 0, el: el, art: art,
@@ -1967,7 +2307,7 @@
     let accidentAt = scenario.type === "clean" ? 0 : minAt + Math.random() * (maxAt - minAt);
     if (scenario.rabbitStop) accidentAt = duration * (0.86 + Math.random() * 0.05);
     runners.forEach(r => { r.eventAt = r.involved ? accidentAt : 0; });
-    const outcome = derbyRevealOutcome_(cfg.horses, scenario);
+    const outcome = derbyRevealOutcome_(cast, scenario);
     const reveal = rvLine ? {
       line: rvLine, at: triggerAt, slowRate: rvSlow, spinMs: rvSpin, holdMs: rvHold, steps: rvSteps,
       outcome: outcome,
@@ -1981,8 +2321,10 @@
       winnerId: finishers[0].id, winnerFinish: finishTimes[finishers[0].id],
       eventText: eventText, eventAt: accidentAt,
       reveal: reveal,
-      bet: { key: pickPair.key, stake: stake, payout: lockedPayout, aName: pickPair.a.name, bName: pickPair.b.name },
-      pickIds: [pickPair.a.id, pickPair.b.id]
+      bet: market === "last"
+        ? { market: "last", id: lastPick.id, name: lastPick.name, icon: lastPick.icon || "", stake: stake, payout: lockedPayout }
+        : { market: "pair", key: pickPair.key, stake: stake, payout: lockedPayout, aName: pickPair.a.name, bName: pickPair.b.name },
+      pickIds: pickIds
     };
     if (track) {
       track.querySelectorAll(".derby-runner").forEach(el => {
@@ -2006,7 +2348,7 @@
       derbyStopAfter_();
       derbyHideReveal_();
       derbyRacing = false;
-      const res = derbySettle_(derbyState, pickPair.key, stake, finishers.map(h => h.id), cfg, raceForm);
+      const res = derbySettleBet_(derbyState, derbyRace.bet, stake, finishers.map(h => h.id), cfg, raceForm, cast);
       derbyState.pendingStake = 0;
       const wk = derbyWeekKey_(Date.now());
       if (derbyState.weekKey !== wk) { derbyState.weekKey = wk; derbyState.weekNet = 0; }
@@ -2015,21 +2357,24 @@
       if (derbyState.races === 1) derbyState.howOpen = false;
       derbySave_();
       if (typeof navigator !== "undefined" && navigator.vibrate) {
-        try { navigator.vibrate(res.won ? [40, 30, 80] : [55]); } catch (e) {}
+        try { navigator.vibrate(res.won ? [40, 30, 80] : res.push ? [25] : [55]); } catch (e) {}
       }
       const first = finishers[0], second = finishers[1];
-      const firstNum = derbyHorseNum_(cfg.horses, first);
-      const secondNum = derbyHorseNum_(cfg.horses, second);
+      const lastFin = finishers[finishers.length - 1];
+      const firstNum = derbyHorseNum_(cast, first);
+      const secondNum = derbyHorseNum_(cast, second);
+      const lastNum = derbyHorseNum_(cast, lastFin);
       const pairLabel = first.name + " " + (first.icon || "") + " & " + second.name + " " + (second.icon || "");
+      const lastLabel = lastFin.name + " " + (lastFin.icon || "");
       const dnfList = [];
-      if (explodedHorse) dnfList.push({ num: derbyHorseNum_(cfg.horses, explodedHorse), reason: "explosion" });
-      if (buckHorse) dnfList.push({ num: derbyHorseNum_(cfg.horses, buckHorse), reason: "buck" });
+      if (explodedHorse) dnfList.push({ num: derbyHorseNum_(cast, explodedHorse), reason: "explosion" });
+      if (buckHorse) dnfList.push({ num: derbyHorseNum_(cast, buckHorse), reason: "buck" });
       if (scenario.fight) {
         [dogIdx, catIdx].forEach(i => { if (i >= 0) dnfList.push({ num: i + 1, reason: "fight" }); });
       }
-      if (rabbitHorse && scenario.rabbitStop) dnfList.push({ num: derbyHorseNum_(cfg.horses, rabbitHorse), reason: "rabbitStop" });
-      if (mouseCat) dnfList.push({ num: derbyHorseNum_(cfg.horses, mouseCat), reason: "mouse" });
-      if (fetchDog) dnfList.push({ num: derbyHorseNum_(cfg.horses, fetchDog), reason: "fetch" });
+      if (rabbitHorse && scenario.rabbitStop) dnfList.push({ num: derbyHorseNum_(cast, rabbitHorse), reason: "rabbitStop" });
+      if (mouseCat) dnfList.push({ num: derbyHorseNum_(cast, mouseCat), reason: "mouse" });
+      if (fetchDog) dnfList.push({ num: derbyHorseNum_(cast, fetchDog), reason: "fetch" });
       dnfList.sort((a, b) => a.num - b.num);
       let prefix = "";
       if (explodedHorse) {
@@ -2037,7 +2382,7 @@
       } else if (buckHorse) {
         prefix = "🤠 " + buckHorse.name + " " + (buckHorse.icon || "") + " threw its rider! ";
       } else if (scenario.fight && dogIdx >= 0 && catIdx >= 0) {
-        const dh = cfg.horses[dogIdx], ch = cfg.horses[catIdx];
+        const dh = cast[dogIdx], ch = cast[catIdx];
         prefix = "💢 " + dh.name + " " + (dh.icon || "") + " & " + ch.name + " " + (ch.icon || "") + " stopped to fight! ";
       } else if (scenario.rabbitStop && rabbitHorse) {
         prefix = "🛑 " + rabbitHorse.name + " " + (rabbitHorse.icon || "") + " stopped dead near the line! ";
@@ -2046,26 +2391,37 @@
       } else if (scenario.fetch && fetchDog) {
         prefix = "🎾 " + fetchDog.name + " " + (fetchDog.icon || "") + " chased the ball! ";
       }
+      let resultMsg;
+      if (market === "last") {
+        const pickedLabel = lastPick.name + " " + (lastPick.icon || "");
+        const head = "Last place: " + lastNum + " (" + lastLabel + "). ";
+        if (res.push) resultMsg = prefix + "🏁 " + head + "Pick " + pickedLabel + " matched — stake " + stake + " 🐾 returned.";
+        else if (res.won) resultMsg = prefix + "🏆 " + head + "Pick " + pickedLabel + " matched — profit +" + res.net + " 🐾";
+        else resultMsg = prefix + "🏁 " + head + "Pick " + pickedLabel + " missed — lost " + stake + " 🐾.";
+      } else {
+        resultMsg = prefix + (res.won
+          ? "🏆 Actual " + firstNum + " → " + secondNum + " (" + pairLabel + "). Pick " + pickPair.key + " matched — profit +" + res.net + " 🐾"
+          : "🏁 Actual " + firstNum + " → " + secondNum + " (" + pairLabel + "). Pick " + pickPair.key + " missed — lost " + stake + " 🐾.");
+      }
       derbyResult = {
+        market: market, matched: res.matched, push: res.push,
         won: res.won,
         top2: res.top2,
-        order: finishers.map(h => derbyHorseNum_(cfg.horses, h)),
+        order: finishers.map(h => derbyHorseNum_(cast, h)),
         orderTimes: finishers.map(h => finishTimes[h.id]),
         dnf: dnfList,
         photo: photoFinish,
-        first: first, second: second, stake: stake, payout: res.payout, net: res.net,
+        first: first, second: second, last: lastFin, lastNum: lastNum,
+        stake: stake, payout: res.payout, net: res.net,
         celebrated: false,
-        message: prefix +
-          (res.won
-            ? "🏆 Actual " + firstNum + " → " + secondNum + " (" + pairLabel + "). Pick " + pickPair.key + " matched — profit +" + res.net + " 🐾"
-            : "🏁 Actual " + firstNum + " → " + secondNum + " (" + pairLabel + "). Pick " + pickPair.key + " missed — lost " + stake + " 🐾.")
+        message: resultMsg
       };
       derbyRenderOrder_();
       if (res.won) derbyPopWallet_();
       const view = $("view-derby");
       const visible = !view || !view.hidden;
       const fast = typeof reducedMotion === "function" && reducedMotion();
-      if (visible && !fast) derbyTrackConfetti_(); else derbyClearTrackConfetti_();
+      if (visible && !fast && res.won) derbyTrackConfetti_(); else derbyClearTrackConfetti_();
       derbyRenderFrame_(fast ? endT : cutT, G);
       if (track && fast) track.classList.remove("racing", "slowmo");
       derbyUpdateUI_();
@@ -2132,8 +2488,10 @@
       derbyPairProb_, derbyPairOdds_, derbyPairPayout_, derbyPairKey_, derbyPairByKey_,
       derbyDisplayOdds_, derbyOddsText_, derbyOddsTier_, derbyExitTravelMs_,
       derbyRollForm_, derbyFormBaseWeights_, derbyBuildScenario_, derbyScenarios_, derbyScenario_, derbyTop2Prob_,
-      derbyFinishOrder_, derbyApplyGrant_, derbySettle_, derbyWeekKey_, derbyRacePlan_, derbyProgressState_,
+      derbyFinishOrder_, derbyApplyGrant_, derbySettle_, derbySettleBet_, derbyWeekKey_, derbyRacePlan_, derbyProgressState_,
       derbyRunnerProgress_, derbyLineCrossMs_, derbyTriggerAt_, DERBY_CARD_FACES, DERBY_REVEAL_DECK,
-      derbyRevealOutcome_, derbyRevealSequence_, derbyRevealCardIndex_
+      derbyRevealOutcome_, derbyRevealSequence_, derbyRevealCardIndex_,
+      derbyLastProbWeights_, derbyLastProb_, derbyLastOdds_, derbyLastPayout_,
+      derbyShuffleCast_, derbyMigrateHistory_
     };
   }

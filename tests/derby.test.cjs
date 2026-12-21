@@ -350,7 +350,7 @@ check("settling pair win/loss (stake held up front) updates coins and history", 
   assert.equal(s.coins, 475 + payout);
   assert.equal(s.races, 1);
   assert.equal(s.wins, 1);
-  assert.deepEqual(s.history, ["1-2"]);
+  assert.deepEqual(s.history, ["Mochi & Pepper"]);
 
   // Wrong pair loses the held stake (no payout); an exploded runner is absent from orderIds.
   s.coins -= 25;
@@ -362,15 +362,15 @@ check("settling pair win/loss (stake held up front) updates coins and history", 
   assert.equal(s.coins, 500 - 25 + payout - 25);
   assert.equal(s.races, 2);
   assert.equal(s.wins, 1);
-  assert.deepEqual(s.history, ["1-2", "1-2"]);
+  assert.deepEqual(s.history, ["Mochi & Pepper", "Mochi & Pepper"]);
 
   // History keeps only the latest five results (newest first).
   for (let k = 0; k < 5; k++) {
     derby.derbySettle_(s, "1-2", 10, ["biscuit", "noodle", "mochi", "pepper", "midnight", "boba"], C);
   }
   assert.equal(s.history.length, 5);
-  assert.equal(s.history[0], "3-4");
-  assert.equal(s.history[4], "3-4");
+  assert.equal(s.history[0], "Biscuit & Noodle");
+  assert.equal(s.history[4], "Biscuit & Noodle");
 
   // Coins never go negative even if the state was somehow short.
   const broke = { coins: 0, races: 0, wins: 0, history: [] }; // 100 stake already held
@@ -655,6 +655,145 @@ check("progress dots rank warped runners by the same curve as the track", () => 
   const late = derby.derbyProgressState_(runners, 22000);
   assert.deepEqual(late.active, ["mochi", "boba"]);
   assert.ok(late.items.every(it => it.done));
+});
+
+check("loser (last place) probabilities sum to 1, price ~94% RTP and Boba is a 1.0x push", () => {
+  let sum = 0;
+  for (const h of H) {
+    const p = derby.derbyLastProb_(H, h);
+    assert.ok(p > 0 && p <= 1, h.id + " p=" + p);
+    sum += p;
+    const odds = derby.derbyLastOdds_(H, h);
+    const shown = derby.derbyDisplayOdds_(odds);
+    for (const stake of C.stakes) {
+      const payout = derby.derbyLastPayout_(stake, H, h);
+      assert.equal(payout, Math.round(stake * shown));
+      const ratio = (p * payout) / stake;
+      if (h.id === "boba") assert.equal(payout, stake); // 1.0x: matched bet just returns the stake
+      assert.ok(ratio > 0.925 && ratio < 0.965, h.id + " stake " + stake + " RTP=" + ratio);
+    }
+  }
+  assert.ok(Math.abs(sum - 1) < 1e-9, "last-place probability sum " + sum);
+  assert.equal(derby.derbyOddsText_(derby.derbyLastOdds_(H, byId("boba"))), "1.0×");
+  assert.ok(derby.derbyLastOdds_(H, byId("boba")) < 1); // true odds are just under even money
+  assert.ok(derby.derbyLastOdds_(H, byId("midnight")) > 40 && derby.derbyLastOdds_(H, byId("midnight")) < 50);
+  assert.ok(derby.derbyLastOdds_(H, byId("mochi")) > 300);
+  const pc = derby.derbyLastProb_(H, byId("midnight"));
+  assert.ok(Math.abs(pc - 0.0206) < 0.002, "midnight last p=" + pc);
+  // Form still keeps the distribution valid.
+  const form = [1.15, 0.85, 1, 0.9, 1.1, 1];
+  let sumF = 0;
+  for (const h of H) sumF += derby.derbyLastProb_(H, h, null, form);
+  assert.ok(Math.abs(sumF - 1) < 1e-9, "form last sum " + sumF);
+  // DNF runners can never finish last; everyone else shares the last-place chance.
+  const weights = [32, 25, 21, 14, 8, 0];
+  assert.equal(derby.derbyLastProbWeights_(weights, [1, 2, 3, 4, 5], 0), 0);
+  assert.ok(Math.abs(derby.derbyLastProbWeights_(weights, [0, 1, 2, 3, 4, 5], 5) - 1) < 1e-9);
+  // The clean race always leaves the tortoise last.
+  const cleanOnly = Object.assign({}, E, { cleanChance: 1 });
+  assert.equal(derby.derbyLastProb_(H, byId("boba"), cleanOnly), 1);
+  assert.equal(derby.derbyLastProb_(H, byId("mochi"), cleanOnly), 0);
+});
+
+check("analytic last-place probabilities match simulated races", () => {
+  const rnd = prng(424242);
+  const N = 40000;
+  const counts = {};
+  for (let k = 0; k < N; k++) {
+    const sc = derby.derbyScenario_(H, rnd);
+    const order = derby.derbyFinishOrder_(H, rnd, sc.weights);
+    const dnf = new Set(sc.dnf || []);
+    const finishers = order.filter(h => !dnf.has(H.indexOf(h)));
+    const last = finishers[finishers.length - 1];
+    assert.equal(dnf.has(H.indexOf(last)), false);
+    counts[last.id] = (counts[last.id] || 0) + 1;
+  }
+  for (const h of H) {
+    const freq = (counts[h.id] || 0) / N;
+    const p = derby.derbyLastProb_(H, h);
+    assert.ok(Math.abs(freq - p) < 0.008, h.id + " last simulated=" + freq.toFixed(4) + " expected=" + p.toFixed(4));
+  }
+});
+
+check("settling the loser market: win, loss and the 1.0x push keep coins and wins right", () => {
+  // Push: Boba finishes last at 1.0x — stake returned, net 0, not counted as a win.
+  const p = { coins: 475, races: 0, wins: 0, history: [] };
+  const push = derby.derbySettleBet_(p, { market: "last", id: "boba" }, 25,
+    ["mochi", "pepper", "biscuit", "noodle", "midnight", "boba"], C);
+  assert.equal(push.matched, true);
+  assert.equal(push.push, true);
+  assert.equal(push.won, false);
+  assert.equal(push.payout, 25);
+  assert.equal(push.net, 0);
+  assert.equal(p.coins, 500);
+  assert.equal(p.races, 1);
+  assert.equal(p.wins, 0);
+  assert.deepEqual(p.history, ["Mochi & Pepper"]);
+  assert.equal(push.lastId, "boba");
+
+  // Win: Midnight finishes last (Boba is not last) at 45.6x.
+  const w = { coins: 450, races: 0, wins: 0, history: [] };
+  const payout = derby.derbyLastPayout_(50, H, byId("midnight"));
+  assert.equal(payout, 50 * 45.6);
+  const win = derby.derbySettleBet_(w, { market: "last", id: "midnight" }, 50,
+    ["mochi", "pepper", "biscuit", "noodle", "boba", "midnight"], C);
+  assert.equal(win.matched, true);
+  assert.equal(win.push, false);
+  assert.equal(win.won, true);
+  assert.equal(win.payout, payout);
+  assert.equal(win.net, payout - 50);
+  assert.equal(w.coins, 450 + payout);
+  assert.equal(w.wins, 1);
+
+  // Loss: picked Mochi but Midnight finishes last.
+  const l = { coins: 450, races: 0, wins: 0, history: [] };
+  const lose = derby.derbySettleBet_(l, { market: "last", id: "mochi" }, 50,
+    ["mochi", "pepper", "biscuit", "noodle", "boba", "midnight"], C);
+  assert.equal(lose.matched, false);
+  assert.equal(lose.push, false);
+  assert.equal(lose.won, false);
+  assert.equal(lose.payout, 0);
+  assert.equal(lose.net, -50);
+  assert.equal(l.coins, 450);
+  assert.equal(l.wins, 0);
+
+  // Settling against a shuffled cast uses that cast's numbers for the pair market and history names.
+  const cast = derby.derbyShuffleCast_(null, prng(99));
+  const s = { coins: 475, races: 0, wins: 0, history: [] };
+  const res = derby.derbySettleBet_(s, { market: "pair", key: "1-2" }, 25,
+    [cast[0].id, cast[1].id, cast[2].id, cast[3].id, cast[4].id, cast[5].id], C, null, cast);
+  assert.equal(res.won, true);
+  assert.equal(s.history[0], cast[0].name + " & " + cast[1].name);
+});
+
+check("history migrates old number pairs once to racer names", () => {
+  const migrated = derby.derbyMigrateHistory_(["1-2", "3-4", "5-6", "Mochi & Pepper", "9-9", "", 42]);
+  assert.deepEqual(migrated, ["Mochi & Pepper", "Biscuit & Noodle", "Midnight & Boba", "Mochi & Pepper"]);
+  assert.deepEqual(derby.derbyMigrateHistory_(["6-1"]), ["Mochi & Boba"]);
+  const long = derby.derbyMigrateHistory_(["1-2", "1-2", "1-2", "1-2", "1-2", "1-2", "1-2"]);
+  assert.equal(long.length, C.historySize);
+  assert.deepEqual(derby.derbyMigrateHistory_(null), []);
+});
+
+check("fresh rounds shuffle the roster into new numbers without changing odds", () => {
+  const rnd = prng(5150);
+  for (let k = 0; k < 50; k++) {
+    const cast = derby.derbyShuffleCast_(null, rnd);
+    assert.deepEqual(cast.map(h => h.id).sort(), ALL_IDS.slice().sort());
+  }
+  // With the same random stream, a shuffle that matches the previous cast still changes order.
+  const fixed = () => 0.5;
+  const a = derby.derbyShuffleCast_(null, fixed);
+  const b = derby.derbyShuffleCast_(a, fixed);
+  assert.notDeepEqual(b.map(h => h.id), a.map(h => h.id));
+  // Pair and last-place odds follow the racer, not the slot.
+  const cast = derby.derbyShuffleCast_(null, prng(7));
+  for (const h of H) {
+    assert.ok(Math.abs(derby.derbyLastOdds_(cast, h) - derby.derbyLastOdds_(H, h)) < 1e-12);
+  }
+  const mochi = byId("mochi"), pepper = byId("pepper");
+  assert.ok(Math.abs(derby.derbyPairOdds_(cast, mochi, pepper) - derby.derbyPairOdds_(H, mochi, pepper)) < 1e-12);
+  assert.equal(derby.derbyPairKey_(cast, cast[0], cast[1]), "1-2");
 });
 
 if (failed) {
