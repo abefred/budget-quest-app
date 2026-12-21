@@ -246,7 +246,7 @@
     return '<svg class="derby-animal-svg" viewBox="0 0 40 24" aria-hidden="true">' + art + '</svg>';
   }
 
-  // Runner markup for the track: a 4-frame run strip (192x112 cells = 4x the 48x28 box),
+  // Runner markup for the track: an 8-frame run strip (192x112 cells = 4x the 48x28 box),
   // a standing idle pose for the gate, and the horse's riderless buck pose. CSS swaps the
   // background image by state and offsets the strip by --frame (set from ground distance).
   function derbyRunnerArtHtml_(h) {

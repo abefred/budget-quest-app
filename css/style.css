@@ -583,10 +583,10 @@ html.reorder-drag body { cursor: grabbing; }
 .derby-runner[data-species="tortoise"] { --dust-dur: 0.9s; }
 .derby-animal { position: absolute; inset: 0; pointer-events: none; }
 .derby-animal-svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; filter: drop-shadow(0 0 1.3px rgba(20, 12, 4, 0.65)) drop-shadow(0 1px 1px rgba(0, 0, 0, 0.35)); animation-delay: var(--d, 0s); transform-origin: center bottom; }
-/* On-track runner sprites: standing pose at the gate, 4-frame run strip while racing
-   (cell width 48px inside the 4x strip = 192px), riderless buck pose when the horse throws its rider. */
+/* On-track runner sprites: standing pose at the gate, 8-frame run strip while racing
+   (cell width 48px inside the 8x strip = 384px), riderless buck pose when the horse throws its rider. */
 .derby-sprite { background-repeat: no-repeat; background-position: center bottom; background-size: contain; background-image: var(--sprite-idle, none); }
-.derby-track.racing .derby-runner:not(.buck-on):not(.freeze-on) .derby-sprite { background-image: var(--sprite-run, none); background-size: 400% 100%; background-position: calc(var(--frame, 0) * -48px) 0; }
+.derby-track.racing .derby-runner:not(.buck-on):not(.freeze-on) .derby-sprite { background-image: var(--sprite-run, none); background-size: 800% 100%; background-position: calc(var(--frame, 0) * -48px) 0; }
 .derby-runner.buck-on .derby-sprite { background-image: var(--sprite-buck, none); background-size: contain; background-position: center bottom; }
 /* Light rim on the darker coats (dog, snake, tortoise) keeps them legible on dirt and in packs. */
 .derby-runner[data-species="dog"] .derby-animal-svg,

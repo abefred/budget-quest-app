@@ -1,15 +1,17 @@
 "use strict";
 /*! Budget Quest · © 2026 Abe Luther · MIT License */
 // derby/gait.js — Paw Derby gait animation: distance-locked sprite frame playback.
-// Each runner's .derby-sprite is a 4-frame run strip; the frame index follows the ground
+// Each runner's .derby-sprite is an 8-frame run strip; the frame index follows the ground
 // distance the runner has covered (not wall-clock time), so footfalls stay in step with
 // track speed and never run backwards when the camera or runner speed changes.
 // Loaded after art.js and before derby.js.
   // ======================= gait (distance-locked sprite frames) =======================
-  const DERBY_SPRITE_FRAMES = 4;
-  // Ground distance (CSS px) covered per full 4-frame run cycle, tuned per species so the
-  // cadence reads well at race speed (quick horse/dog/cat, long rabbit bound, slow tortoise).
-  const DERBY_SPRITE_STRIDE_PX = { horse: 64, dog: 54, cat: 52, rabbit: 62, tortoise: 80, snake: 70 };
+  const DERBY_SPRITE_FRAMES = 8;
+  // Ground distance (CSS px) covered per full 8-frame run cycle, tuned per species so the
+  // cadence matches each animal's natural rhythm at race speed (roughly 180 px/s on a phone:
+  // tortoise ~5 fps, snake ~9, rabbit ~10, cat/dog/horse ~12 — an 8-frame cycle at F fps
+  // covers speed * 8 / F px). Distance-locked, so cadence follows pace instead of wall-clock.
+  const DERBY_SPRITE_STRIDE_PX = { horse: 120, dog: 120, cat: 120, rabbit: 144, tortoise: 288, snake: 160 };
   function derbyAnimalRig_(el) {
     if (!el) return null;
     if (el._derbyRig !== undefined) return el._derbyRig;
@@ -19,7 +21,7 @@
     // start as a chorus line; because it's constant, frames stay distance-locked.
     const rig = sprite ? {
       sprite: sprite,
-      stridePx: DERBY_SPRITE_STRIDE_PX[species] || 56,
+      stridePx: DERBY_SPRITE_STRIDE_PX[species] || 120,
       off: Math.random(),
       applied: -1
     } : null;
