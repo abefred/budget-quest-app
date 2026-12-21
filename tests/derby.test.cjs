@@ -735,6 +735,77 @@ check("warped runners lag gently then surge to their pre-rolled finish time", ()
   assert.equal(derby.derbyRunnerProgress_(dnf, 8500), 0.5);
 });
 
+check("pacing profiles let clean runners catch up and overtake while final order stays fixed", () => {
+  const P = C.pace;
+  assert.ok(P.maxLead > 0 && P.maxRipple > 0);
+  assert.ok(2 * Math.PI * P.maxLead + 4 * Math.PI * P.maxRipple < 1, "pacing slope stays positive");
+  assert.deepEqual(derby.derbyRollPace_(() => 0), { a1: -P.maxLead, a2: -P.maxRipple });
+  assert.deepEqual(derby.derbyRollPace_(() => 0.5), { a1: 0, a2: 0 });
+  const hi = derby.derbyRollPace_(() => 0.999999);
+  assert.ok(Math.abs(hi.a1 - P.maxLead) < 1e-4 && Math.abs(hi.a2 - P.maxRipple) < 1e-4);
+  assert.equal(derby.derbyPacedProgress_(0, 0.02, 0.006), 0);
+  assert.equal(derby.derbyPacedProgress_(1, 0.02, 0.006), 1);
+  assert.equal(derby.derbyPacedProgress_(-1, 0.02, 0.006), 0);
+  assert.equal(derby.derbyPacedProgress_(2, 0.02, 0.006), 1);
+  // Strictly increasing across the whole parameter box (nobody ever runs backwards).
+  for (const a1 of [-P.maxLead, 0, P.maxLead]) {
+    for (const a2 of [-P.maxRipple, 0, P.maxRipple]) {
+      let prev = -1;
+      for (let s = 0; s <= 200; s++) {
+        const p = derby.derbyPacedProgress_(s / 200, a1, a2);
+        assert.ok(p > prev, "monotonic for " + a1 + "," + a2 + " at " + s);
+        prev = p;
+      }
+    }
+  }
+  // Winner (finish 22000, goes out fast then fades) vs 2nd (finish 22132, hangs back then surges):
+  // the 2nd-place runner can lead mid-race but is pipped at the line by the pre-rolled winner.
+  const front = { horse: byId("mochi"), finish: 22000, time: 22000, warp: false, paceA1: P.maxLead, paceA2: 0 };
+  const closer = { horse: byId("pepper"), finish: 22132, time: 22132, warp: false, paceA1: -P.maxLead, paceA2: 0 };
+  const pFrontEarly = derby.derbyRunnerProgress_(front, 2000);
+  const pCloserEarly = derby.derbyRunnerProgress_(closer, 2000);
+  assert.ok(pFrontEarly > pCloserEarly, "front-runner leads the opening");
+  const pFrontMid = derby.derbyRunnerProgress_(front, 20000);
+  const pCloserMid = derby.derbyRunnerProgress_(closer, 20000);
+  assert.ok(pCloserMid > pFrontMid, "closer catches up and overtakes before the line");
+  // Progress dots follow the same curve, so the running order really changes hands.
+  const early = derby.derbyProgressState_([front, closer], 2000).active;
+  const mid = derby.derbyProgressState_([front, closer], 20000).active;
+  assert.deepEqual(early, ["mochi", "pepper"]);
+  assert.deepEqual(mid, ["pepper", "mochi"]);
+  // At the winner's finish time it is back ahead; every runner still hits 1 exactly at its own finish.
+  assert.equal(derby.derbyRunnerProgress_(front, 22000), 1);
+  assert.ok(derby.derbyRunnerProgress_(closer, 22000) < 1, "closer has not crossed yet at the winner's finish");
+  assert.equal(derby.derbyRunnerProgress_(closer, 22132), 1);
+  // Trigger-line crossings stay exact for paced curves (bisection inverse).
+  for (const runner of [front, closer]) {
+    for (const L of [0.1, 0.32, 0.5, 0.8]) {
+      const at = derby.derbyLineCrossMs_(runner, L);
+      assert.ok(at > 0 && at < runner.finish);
+      assert.ok(Math.abs(derby.derbyRunnerProgress_(runner, at) - L) < 1e-6, "line " + L + " crossing");
+    }
+  }
+  // Randomised check: across many clean six-runner races with random pacing, no later finisher is
+  // ever ahead at an earlier finisher's wire time.
+  const rnd = prng(2027);
+  for (let k = 0; k < 200; k++) {
+    const runners = [];
+    for (let i = 0; i < H.length; i++) {
+      const fin = 22000 * (1 + i * 0.012) + (i ? rnd() * 30 : 0);
+      const pace = derby.derbyRollPace_(rnd);
+      runners.push({ horse: H[i], finish: fin, time: fin, warp: false, paceA1: pace.a1, paceA2: pace.a2 });
+    }
+    for (let i = 0; i < runners.length; i++) {
+      for (let j = i + 1; j < runners.length; j++) {
+        assert.ok(derby.derbyRunnerProgress_(runners[i], runners[i].finish) >
+          derby.derbyRunnerProgress_(runners[j], runners[i].finish), "final order preserved");
+      }
+    }
+    const sorted = runners.slice().sort((a, b) => a.finish - b.finish);
+    for (let i = 1; i < sorted.length; i++) assert.ok(sorted[i - 1].finish < sorted[i].finish);
+  }
+});
+
 check("event trigger line is where the last runner's progress reaches the line fraction", () => {
   const L = C.reveal.line;
   const pre = C.reveal.preEventSpeed;

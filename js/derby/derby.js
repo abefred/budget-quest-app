@@ -33,6 +33,10 @@
     // Per-race form: each runner's base speed weight is multiplied by 1 ± formSwing, so the
     // odds board genuinely changes every race.
     formSwing: 0.18,
+    // Pacing profiles: clean finishers get a smooth surge/dip curve (zero at the start and at the
+    // finish) so runners can lead early, get caught and overtake mid-race — the pre-rolled finish
+    // time and final order never change. Slopes stay positive while 2π·maxLead + 4π·maxRipple < 1.
+    pace: { maxLead: 0.02, maxRipple: 0.006 },
     // After crossing the finish line, runners keep galloping off the right side of the screen.
     exitSpeed: 165, // px per second
     // Pacing windows as a fraction of the race: calm opening, hazard window (with a telegraph
@@ -251,6 +255,29 @@
     const p = Number(rv.preEventSpeed);
     return p > 0 && p < 1 ? p : 0.8;
   }
+  // Roll a clean finisher's pacing profile: two smooth sine components that make a runner go out
+  // fast and fade (positive lead) or hang back and surge late (negative lead), plus a lighter
+  // double-frequency ripple. Both vanish at u=0 and u=1, so the rolled finish time and final
+  // order are untouched while mid-race positions can change hands.
+  function derbyRollPace_(rand) {
+    const r = typeof rand === "function" ? rand : Math.random;
+    const P = DERBY_CONFIG.pace || {};
+    const maxLead = Number(P.maxLead) > 0 ? Number(P.maxLead) : 0;
+    const maxRipple = Number(P.maxRipple) > 0 ? Number(P.maxRipple) : 0;
+    return {
+      a1: maxLead * (r() * 2 - 1),
+      a2: maxRipple * (r() * 2 - 1)
+    };
+  }
+  // Normalised paced progress for u = t / finish in [0,1]. Strictly increasing because the
+  // configured amplitudes keep P'(u) = 1 + 2π·a1·cos(2πu) + 4π·a2·cos(4πu) > 0.
+  function derbyPacedProgress_(u, a1, a2) {
+    const uu = Math.max(0, Math.min(1, Number(u) || 0));
+    const lead = Number(a1) || 0;
+    const ripple = Number(a2) || 0;
+    const p = uu + lead * Math.sin(2 * Math.PI * uu) + ripple * Math.sin(4 * Math.PI * uu);
+    return Math.max(0, Math.min(1, p));
+  }
   // Lap progress for a runner at race time t (1 at its own finish; past the finish it keeps
   // climbing at the runner's own finishing pace so the progress bar keeps the true order).
   function derbyRunnerProgress_(r, t) {
@@ -259,7 +286,12 @@
     if (!(fin > 0)) return 0;
     const tt = Math.max(0, Number(t) || 0);
     if (tt >= fin) return tt / fin;
-    if (!r.warp) return tt / fin;
+    if (!r.warp) {
+      const a1 = Number(r.paceA1) || 0;
+      const a2 = Number(r.paceA2) || 0;
+      if (!a1 && !a2) return tt / fin;
+      return derbyPacedProgress_(tt / fin, a1, a2);
+    }
     const pre = derbyPreEventSpeed_();
     const ev = r.eventAt > 0 ? Math.min(fin, r.eventAt) : 0;
     if (ev <= 0 || ev >= fin) return tt / fin;
@@ -274,14 +306,28 @@
     const fin = r.finish > 0 ? r.finish : (r.time > 0 ? r.time : 0);
     if (!(fin > 0)) return 0;
     const L = Math.max(0, Math.min(1, Number(line) || 0));
+    if (!r.warp) {
+      const a1 = Number(r.paceA1) || 0;
+      const a2 = Number(r.paceA2) || 0;
+      if (!(a1 || a2)) return L * fin;
+      if (L <= 0) return 0;
+      if (L >= 1) return fin;
+      // Monotonic curve: bisect for the crossing time.
+      let lo = 0, hi = fin;
+      for (let i = 0; i < 32; i++) {
+        const mid = (lo + hi) / 2;
+        if (derbyPacedProgress_(mid / fin, a1, a2) < L) lo = mid; else hi = mid;
+      }
+      return (lo + hi) / 2;
+    }
     const pre = derbyPreEventSpeed_();
-    const ev = r.warp && r.eventAt > 0 ? Math.min(fin, r.eventAt) : 0;
-    if (r.warp && ev > 0 && ev < fin) {
+    const ev = r.eventAt > 0 ? Math.min(fin, r.eventAt) : 0;
+    if (ev > 0 && ev < fin) {
       const p0 = (ev / fin) * pre;
       if (L <= p0) return (L * fin) / pre;
       return ev + ((L - p0) * (fin - ev)) / (1 - p0);
     }
-    return r.warp ? (L * fin) / pre : L * fin;
+    return (L * fin) / pre;
   }
   function derbyTriggerAt_(runners, line) {
     const rv = DERBY_CONFIG.reveal || {};
@@ -3294,6 +3340,10 @@
       if (el && pickIds.indexOf(h.id) >= 0) el.classList.add("picked");
       if (art) art.style.transform = "";
       const isLateDnf = isQuakeFall || isFloodSwept || isStruck || isTornado || isRockfall || isIce || isCactus || isMud;
+      // Clean finishers (and the non-warped chase pair) get a random pacing profile so the pack
+      // can close gaps and change order mid-race; warped runners keep their lag-then-surge curve.
+      const paced = !isDNF && !(superJump || jet || legs || bees);
+      const pace = paced ? derbyRollPace_() : null;
       return {
         horse: h, laneIdx: idx, laneShift: DERBY_LANE_SHIFT[idx] || 0, el: el, art: art,
         finish: isDNF ? 0 : finishTimes[h.id],
@@ -3325,6 +3375,7 @@
         flyVy: -(170 + Math.random() * 60),
         flySpin: (Math.random() < 0.5 ? -1 : 1) * (420 + Math.random() * 280),
         warp: superJump ? 2.0 : (jet ? 2.2 : (legs ? 1.8 : (bees ? 2.0 : 0))),
+        paceA1: pace ? pace.a1 : 0, paceA2: pace ? pace.a2 : 0,
         jet: jet, legs: legs, chase: chaseDog || chaseRabbit, chaseDog: chaseDog, chaseRabbit: chaseRabbit,
         phase: Math.random() * Math.PI * 2,
         freq: 3.2 + Math.random() * 2.6,
@@ -3641,6 +3692,6 @@
       derbyQuakeFallProbs_, derbyQuakeSubsets_, derbyFloodSweepProbs_, derbyFloodSubsets_,
       derbyStormSubsets_, derbyTornadoLeadIdx_, derbyTornadoSubsets_,
       derbyRockfallFallProbs_, derbyRockfallSubsets_, derbyIceSlipProbs_, derbyIceSubsets_,
-      derbyWinCountStep_, derbyWinTickMs_
+      derbyWinCountStep_, derbyWinTickMs_, derbyRollPace_, derbyPacedProgress_
     };
   }
