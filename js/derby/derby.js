@@ -2617,12 +2617,12 @@
     const box = $("derbyWin");
     if (box) { box.hidden = true; box.classList.remove("show"); }
   }
-  // Closing the win screen resets the race with fresh odds for a new round. A tap while the
-  // payout is still counting finishes the counter at the full amount first; the next tap collects.
+  // Closing the win screen only dismisses the popup: the race result and the per-bet slip stay
+  // on screen for review, and New Odds on the gate starts the next round when the player is ready.
+  // A tap while the payout is still counting finishes the counter at the full amount first.
   function derbyWinDismiss_() {
     if (derbyWinCountRes) { derbyWinCountFinish_(); return; }
     derbyHideWin_();
-    if (derbyResult && !derbyRacing) derbyNewRound_();
   }
   function derbyShowWin_(res) {
     if (!res || !res.won) return;
