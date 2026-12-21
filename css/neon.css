@@ -632,11 +632,22 @@
 :root[data-theme="neon"] .derby-hdr { box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.12), 0 0 8px rgba(34, 211, 238, 0.16); }
 :root[data-theme="neon"] .derby-hdr.on { box-shadow: 0 0 0 1.5px var(--field), 0 0 0 3.5px #fde047, 0 0 12px 3px rgba(253, 224, 71, 0.9); }
 :root[data-theme="neon"] .derby-cell { background: var(--n-chip); border-color: var(--n-line); }
-:root[data-theme="neon"] .derby-cell.tier-0 { background: rgba(34, 211, 238, 0.09); border-color: rgba(34, 211, 238, 0.30); }
-:root[data-theme="neon"] .derby-cell.tier-1 { background: rgba(52, 211, 153, 0.08); border-color: rgba(52, 211, 153, 0.28); }
-:root[data-theme="neon"] .derby-cell.tier-2 { background: rgba(250, 204, 21, 0.08); border-color: rgba(250, 204, 21, 0.28); }
-:root[data-theme="neon"] .derby-cell.tier-3 { background: rgba(251, 146, 60, 0.09); border-color: rgba(251, 146, 60, 0.30); }
-:root[data-theme="neon"] .derby-cell.tier-4 { background: rgba(244, 63, 94, 0.10); border-color: rgba(244, 63, 94, 0.32); }
+:root[data-theme="neon"] .derby-cell.tier-0 { background: rgba(34, 211, 238, 0.17); border-color: rgba(34, 211, 238, 0.46); }
+:root[data-theme="neon"] .derby-cell.tier-1 { background: rgba(52, 211, 153, 0.16); border-color: rgba(52, 211, 153, 0.44); }
+:root[data-theme="neon"] .derby-cell.tier-2 { background: rgba(250, 204, 21, 0.16); border-color: rgba(250, 204, 21, 0.44); }
+:root[data-theme="neon"] .derby-cell.tier-3 { background: rgba(251, 146, 60, 0.17); border-color: rgba(251, 146, 60, 0.46); }
+:root[data-theme="neon"] .derby-cell.tier-4 { background: rgba(244, 63, 94, 0.18); border-color: rgba(244, 63, 94, 0.48); }
+:root[data-theme="neon"] .derby-cell.tier-0 .derby-cell-odds { color: #0e7490; }
+:root[data-theme="neon"] .derby-cell.tier-1 .derby-cell-odds { color: #047857; }
+:root[data-theme="neon"] .derby-cell.tier-2 .derby-cell-odds { color: #a16207; }
+:root[data-theme="neon"] .derby-cell.tier-3 .derby-cell-odds { color: #c2410c; }
+:root[data-theme="neon"] .derby-cell.tier-4 .derby-cell-odds { color: #be123c; }
+:root[data-theme="neon"] .derby-winners,
+:root[data-theme="neon"] .derby-why,
+:root[data-theme="neon"] .derby-summary { background: var(--n-chip); border-color: var(--n-line); }
+:root[data-theme="neon"] .derby-summary.is-complete { background: rgba(34, 211, 238, 0.12); border-color: var(--n-cyan); box-shadow: inset 0 0 0 1px var(--n-cyan), 0 0 10px var(--n-glow); }
+:root[data-theme="neon"] .derby-chip { background: var(--n-chip); border-color: var(--n-line); }
+:root[data-theme="neon"] .derby-chip-num { box-shadow: 0 0 0 1.5px var(--n-chip); }
 :root[data-theme="neon"] .derby-market-tabs { background: var(--n-chip); border-color: var(--n-line); }
 :root[data-theme="neon"] .derby-market-tab.on { background: rgba(34, 211, 238, 0.14); border-color: var(--n-cyan); color: var(--head); box-shadow: inset 0 0 0 1px var(--n-cyan), 0 0 10px var(--n-glow); }
 :root[data-theme="neon"] .derby-roster-card { background: var(--n-chip); border-color: var(--n-line); }
@@ -645,6 +656,7 @@
 :root[data-theme="neon"] .derby-roster-mark { box-shadow: 0 0 0 1.5px var(--n-chip), 0 0 8px rgba(253, 224, 71, 0.8); }
 :root[data-theme="neon"] .derby-msg.push { background: var(--n-chip); }
 :root[data-theme="neon"] .derby-cell.on { background: rgba(34, 211, 238, 0.14); border-color: var(--n-cyan); color: var(--head); box-shadow: inset 0 0 0 1px var(--n-cyan), 0 0 10px var(--n-glow); }
+:root[data-theme="neon"] .derby-cell.on .derby-cell-odds { color: var(--head); }
 :root[data-theme="neon"] .derby-wallet { background: var(--n-chip); color: var(--head); border: 1px solid var(--n-line); }
 :root[data-theme="neon"] .derby-msg.win { background: rgba(16, 185, 129, 0.16); color: var(--ok-soft-text); }
 :root[data-theme="neon"] .derby-how { background: var(--n-chip); border-color: var(--n-line); }
@@ -806,4 +818,11 @@
   :root[data-theme="neon"] .derby-post::before { box-shadow: 0 1px 3px rgba(0, 0, 0, 0.45), 0 0 8px rgba(253, 224, 71, 0.5); }
   :root[data-theme="neon"] .derby-runner { --dust: rgba(255, 228, 204, 0.72); }
   :root[data-theme="neon"] .derby-stall { background: linear-gradient(180deg, #fde047 0 6px, transparent 6px), repeating-linear-gradient(180deg, #a5f3fc 0 6px, #3b4380 6px 8px); }
+  /* Night odds board: brighter heat-map figures so the tiers stay legible on navy. */
+  :root[data-theme="neon"] .derby-cell.tier-0 .derby-cell-odds { color: #67e8f9; }
+  :root[data-theme="neon"] .derby-cell.tier-1 .derby-cell-odds { color: #6ee7b7; }
+  :root[data-theme="neon"] .derby-cell.tier-2 .derby-cell-odds { color: #fde047; }
+  :root[data-theme="neon"] .derby-cell.tier-3 .derby-cell-odds { color: #fdba74; }
+  :root[data-theme="neon"] .derby-cell.tier-4 .derby-cell-odds { color: #fda4af; }
+  :root[data-theme="neon"] .derby-cell.on .derby-cell-odds { color: var(--head); }
 }

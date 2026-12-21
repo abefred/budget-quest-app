@@ -1050,12 +1050,17 @@ html.reorder-drag body { cursor: grabbing; }
 .derby-track-confetti .derby-confetti-piece { top: -20px; animation: derby-track-confetti-fall var(--dur, 2s) cubic-bezier(0.25, 0.5, 0.5, 1) var(--delay, 0s) 1 both; }
 .derby-track-confetti .derby-confetti-piece.streamer { border-radius: 999px; }
 @keyframes derby-track-confetti-fall { 0% { transform: translate3d(0, -20px, 0) rotate(0deg); opacity: 1; } 78% { opacity: 1; } 100% { transform: translate3d(var(--drift, 0px), 276px, 0) rotate(var(--spin, 540deg)); opacity: 0; } }
-/* Odds cells tint from cool favourites to warm longshots. */
-.derby-cell.tier-0 { background: rgba(6, 182, 212, 0.06); border-color: rgba(6, 182, 212, 0.26); }
-.derby-cell.tier-1 { background: rgba(16, 185, 129, 0.06); border-color: rgba(16, 185, 129, 0.25); }
-.derby-cell.tier-2 { background: rgba(234, 179, 8, 0.06); border-color: rgba(234, 179, 8, 0.25); }
-.derby-cell.tier-3 { background: rgba(249, 115, 22, 0.07); border-color: rgba(249, 115, 22, 0.28); }
-.derby-cell.tier-4 { background: rgba(244, 63, 94, 0.07); border-color: rgba(244, 63, 94, 0.30); }
+/* Odds cells heat-map from cool short prices to warm longshots (numbers stay the primary label). */
+.derby-cell.tier-0 { background: rgba(6, 182, 212, 0.16); border-color: rgba(6, 182, 212, 0.42); }
+.derby-cell.tier-1 { background: rgba(16, 185, 129, 0.15); border-color: rgba(16, 185, 129, 0.40); }
+.derby-cell.tier-2 { background: rgba(234, 179, 8, 0.17); border-color: rgba(234, 179, 8, 0.44); }
+.derby-cell.tier-3 { background: rgba(249, 115, 22, 0.17); border-color: rgba(249, 115, 22, 0.44); }
+.derby-cell.tier-4 { background: rgba(244, 63, 94, 0.17); border-color: rgba(244, 63, 94, 0.46); }
+.derby-cell.tier-0 .derby-cell-odds { color: #0e7490; }
+.derby-cell.tier-1 .derby-cell-odds { color: #047857; }
+.derby-cell.tier-2 .derby-cell-odds { color: #a16207; }
+.derby-cell.tier-3 .derby-cell-odds { color: #c2410c; }
+.derby-cell.tier-4 .derby-cell-odds { color: #be123c; }
 .derby-win-box { position: relative; z-index: 2; width: 100%; max-width: 330px; text-align: center; padding: 24px 18px 16px; border-radius: 20px; background: var(--card); box-shadow: 0 18px 50px rgba(0, 0, 0, 0.4), 0 0 0 1px var(--border); overflow: hidden; animation: derby-win-pop 0.38s cubic-bezier(0.2, 1.3, 0.4, 1); }
 .derby-win-box::before { content: ""; position: absolute; inset: 0; pointer-events: none; background: radial-gradient(circle at 50% -10%, rgba(251, 191, 36, 0.32), transparent 55%), radial-gradient(circle at 100% 100%, rgba(236, 72, 153, 0.16), transparent 55%); }
 .derby-win-box > * { position: relative; z-index: 1; }
@@ -1083,7 +1088,20 @@ html.reorder-drag body { cursor: grabbing; }
 .derby-board-title { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 800; letter-spacing: 0.09em; text-transform: uppercase; color: var(--muted); }
 .derby-info { display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; padding: 0; border: 1px solid var(--border); border-radius: 50%; background: var(--field); color: var(--text); font: inherit; font-size: 11px; font-weight: 800; line-height: 1; letter-spacing: 0; cursor: pointer; }
 .derby-info[aria-expanded="true"] { border-color: var(--sel); background: var(--sel-soft); color: var(--sel-text); }
-.derby-history { flex: 1; min-width: 0; text-align: right; font-size: 11.5px; font-weight: 700; color: var(--text); opacity: 0.84; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.derby-history { flex: 1; min-width: 0; font-size: 11.5px; font-weight: 700; color: var(--text); opacity: 0.84; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* Tappable Last 5 winners bar (expands into a full list). */
+.derby-winners { margin: 0 0 8px; border: 1px solid var(--border); border-radius: 10px; background: var(--field); overflow: hidden; }
+.derby-winners-btn { display: flex; align-items: center; gap: 6px; width: 100%; min-height: 36px; padding: 6px 10px; border: none; background: transparent; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.derby-winners-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: 8px; }
+.derby-winners-ico { flex: none; font-size: 13px; line-height: 1; }
+.derby-winners-chev { flex: none; font-size: 10px; line-height: 1; color: var(--muted); transition: transform 0.15s ease; }
+.derby-winners.open .derby-winners-chev { transform: rotate(180deg); }
+.derby-winners-list { margin: 0; padding: 0 10px 8px 30px; font-size: 12px; font-weight: 600; line-height: 1.35; color: var(--text); }
+.derby-winners-list[hidden] { display: none !important; }
+.derby-winners-list li { padding: 2px 0; }
+.derby-winners-list .derby-winners-none { list-style: none; margin-left: -18px; color: var(--muted); font-weight: 500; }
+/* Goal line under the market buttons: one plain sentence per market. */
+.derby-goal { margin: 0 0 6px; padding: 6px 9px; border-radius: 9px; background: var(--soft); color: var(--soft-text); font-size: 11.5px; font-weight: 700; line-height: 1.3; }
 /* Market tabs + character roster (primary picker) */
 .derby-market-tabs { display: flex; gap: 5px; padding: 4px; margin: 0 0 6px; border: 1px solid var(--border); border-radius: 14px; background: var(--field); }
 .derby-market-tab { flex: 1; display: flex; align-items: center; justify-content: center; gap: 7px; min-width: 0; min-height: 44px; padding: 6px 8px; border: 1px solid transparent; border-radius: 11px; background: transparent; color: var(--muted); font: inherit; text-align: left; cursor: pointer; transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease; }
@@ -1112,10 +1130,17 @@ html.reorder-drag body { cursor: grabbing; }
 .derby-roster-card:disabled { cursor: default; }
 .derby-roster.has-pick .derby-roster-card:not(.on):disabled { opacity: 0.45; }
 .derby-market-tabs.derby-board-nudge, .derby-roster.derby-board-nudge { animation: derby-board-nudge 0.6s ease; }
+/* Odds board caption: label + "Why these odds?" info, heat legend on the right. */
+.derby-board-meta { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 0 4px; }
+.derby-board-label { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; font-weight: 800; letter-spacing: 0.09em; text-transform: uppercase; color: var(--muted); }
+.derby-heat-legend { display: inline-flex; align-items: center; gap: 5px; font-size: 9.5px; font-weight: 700; color: var(--muted); white-space: nowrap; }
+.derby-heat-bar { flex: none; width: 34px; height: 7px; border-radius: 999px; background: linear-gradient(90deg, #06b6d4, #10b981 25%, #eab308 50%, #f97316 75%, #f43f5e); }
+.derby-why { margin: 0 0 6px; padding: 7px 9px; border: 1px solid var(--border); border-radius: 9px; background: var(--field); font-size: 12px; font-weight: 500; line-height: 1.4; color: var(--text); }
+.derby-why[hidden] { display: none !important; }
 .derby-board { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 3px; margin-bottom: 6px; }
-.derby-corner, .derby-blank { height: 34px; }
+.derby-corner, .derby-blank { height: 40px; }
 .derby-blank { visibility: hidden; }
-.derby-hdr { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0; height: 34px; border-radius: 7px; background: var(--c, var(--accent)); color: var(--ink, #fff); font-size: 11px; font-weight: 900; line-height: 1; font-variant-numeric: tabular-nums; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.12); transition: transform 0.12s ease, box-shadow 0.15s ease, opacity 0.15s ease, filter 0.15s ease; }
+.derby-hdr { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0; height: 40px; border-radius: 7px; background: var(--c, var(--accent)); color: var(--ink, #fff); font-size: 11px; font-weight: 900; line-height: 1; font-variant-numeric: tabular-nums; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.12); transition: transform 0.12s ease, box-shadow 0.15s ease, opacity 0.15s ease, filter 0.15s ease; }
 .derby-hdr-ico { display: flex; align-items: center; justify-content: center; height: 19px; line-height: 1; }
 .derby-pic-wrap { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 19px; height: 19px; border-radius: 50%; overflow: hidden; background: rgba(0, 0, 0, 0.12); box-shadow: 0 0 0 1.5px rgba(255, 255, 255, 0.72); }
 .derby-pic-wrap .derby-pic { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 35%; z-index: 1; border-radius: 50%; }
@@ -1129,18 +1154,23 @@ html.reorder-drag body { cursor: grabbing; }
   from { box-shadow: 0 0 0 1.5px var(--field), 0 0 0 3.5px #fde047, 0 0 8px 1px rgba(253, 224, 71, 0.7); }
   to { box-shadow: 0 0 0 1.5px var(--field), 0 0 0 3.5px #fde047, 0 0 16px 5px rgba(253, 224, 71, 0.95); }
 }
-.derby-cell { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; height: 34px; border: 1px solid var(--border); border-radius: 7px; background: var(--field); color: var(--text); font: inherit; font-size: 10.5px; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; cursor: pointer; padding: 0 1px; white-space: nowrap; transition: transform 0.1s ease, border-color 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, filter 0.15s ease; }
+.derby-cell { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; height: 40px; border: 1px solid var(--border); border-radius: 7px; background: var(--field); color: var(--text); font: inherit; font-size: 10.5px; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; cursor: pointer; padding: 0 1px; white-space: nowrap; transition: transform 0.1s ease, border-color 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, filter 0.15s ease; }
 .derby-cell-odds { font-size: 11px; font-weight: 800; line-height: 1; }
 .derby-cell-pair { font-size: 9px; font-weight: 700; line-height: 1; opacity: 0.92; letter-spacing: 0.02em; }
 .derby-cell.on .derby-cell-odds { font-weight: 900; }
 .derby-cell.on .derby-cell-pair { opacity: 0.96; }
 .derby-board.has-pick .derby-cell:not(.on) { opacity: 0.42; filter: saturate(0.5); }
+.derby-game-card.derby-live .derby-winners,
 .derby-game-card.derby-live .derby-board-head,
 .derby-game-card.derby-live .derby-market-tabs,
+.derby-game-card.derby-live .derby-goal,
 .derby-game-card.derby-live .derby-roster,
+.derby-game-card.derby-live .derby-board-meta,
+.derby-game-card.derby-live .derby-why,
 .derby-game-card.derby-live .derby-board,
 .derby-game-card.derby-live .derby-how,
 .derby-game-card.derby-live .derby-stakes-row,
+.derby-game-card.derby-live .derby-summary,
 .derby-game-card.derby-live .derby-note { display: none; }
 .derby-game-card.derby-live .derby-msg { min-height: 34px; margin-top: 10px; }
 /* Mid-race, the status card shrinks to just the bet line so the track stays the focus. */
@@ -1148,6 +1178,7 @@ html.reorder-drag body { cursor: grabbing; }
 .derby-game-card.derby-racing .derby-week { display: none; }
 .derby-cell:active { transform: scale(0.95); }
 .derby-cell.on { background: var(--sel-soft); border-color: var(--sel); color: var(--sel-text); box-shadow: inset 0 0 0 1px var(--sel), 0 0 8px rgba(253, 224, 71, 0.55); font-weight: 900; }
+.derby-cell.on .derby-cell-odds { color: var(--sel-text); }
 .derby-board.derby-board-nudge { animation: derby-board-nudge 0.6s ease; }
 @keyframes derby-board-nudge {
   0%, 100% { transform: translateX(0); }
@@ -1164,10 +1195,12 @@ html.reorder-drag body { cursor: grabbing; }
 .derby-how.open .derby-how-peek { display: none; }
 .derby-how-chev { flex: none; margin-left: auto; font-size: 11px; line-height: 1; color: var(--muted); transition: transform 0.15s ease; }
 .derby-how.open .derby-how-chev { transform: rotate(180deg); }
-.derby-board-foot { padding: 0 10px 9px; margin: 0; font-size: 13px; font-weight: 500; line-height: 1.45; color: var(--text); }
+.derby-board-foot { padding: 0 10px 9px; margin: 0; list-style: none; font-size: 13px; font-weight: 500; line-height: 1.45; color: var(--text); }
 .derby-board-foot[hidden] { display: none !important; }
-.derby-board-foot p { margin: 0 0 7px; }
-.derby-board-foot p:last-child { margin-bottom: 0; }
+.derby-board-foot p, .derby-board-foot li { position: relative; margin: 0 0 7px; }
+.derby-board-foot li { padding-left: 13px; }
+.derby-board-foot li::before { content: "•"; position: absolute; left: 1px; top: 0; color: var(--muted); font-weight: 800; }
+.derby-board-foot p:last-child, .derby-board-foot li:last-child { margin-bottom: 0; }
 .derby-board-foot strong { font-weight: 800; color: var(--text); }
 .derby-stakes-row { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
 .derby-label { font-size: 11.5px; font-weight: 700; color: var(--muted); flex: none; }
@@ -1175,6 +1208,32 @@ html.reorder-drag body { cursor: grabbing; }
 .derby-stake { flex: 1; padding: 7px 4px; font-size: 12.5px; text-align: center; }
 .derby-stake.on { font-weight: 800; }
 .derby-stake:disabled { opacity: 0.42; cursor: not-allowed; }
+/* Selection summary: chips for the picks + live potential payout. */
+.derby-summary { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 0 6px; padding: 7px 9px; border: 1px solid var(--border); border-radius: 11px; background: var(--field); transition: border-color 0.15s ease, background-color 0.15s ease; }
+.derby-summary.is-complete { border-color: var(--sel); background: var(--sel-soft); }
+.derby-summary-left { flex: 1; min-width: 0; }
+.derby-summary-head { margin-bottom: 3px; font-size: 9.5px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+.derby-summary.is-complete .derby-summary-head { color: var(--sel-text); }
+.derby-summary-count { font-variant-numeric: tabular-nums; }
+.derby-summary-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; min-height: 24px; padding: 2px 3px 3px 1px; }
+.derby-summary-empty { font-size: 11.5px; font-weight: 600; color: var(--muted); }
+.derby-chip { display: inline-flex; align-items: center; gap: 4px; padding: 2px 2px 2px 3px; border: 1px solid var(--border); border-radius: 999px; background: var(--card); color: var(--text); }
+.derby-chip-pic { position: relative; flex: none; width: 24px; height: 24px; }
+.derby-chip-face { position: absolute; inset: 0; display: inline-flex; align-items: center; justify-content: center; border-radius: 50%; overflow: hidden; background: var(--c, #64748b); box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.15); }
+.derby-chip-face img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 35%; z-index: 1; }
+.derby-chip-face .derby-mini { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; }
+.derby-chip-face .derby-animal-svg { filter: none; }
+.derby-chip-num { position: absolute; right: -4px; bottom: -4px; z-index: 2; display: inline-flex; align-items: center; justify-content: center; min-width: 13px; height: 13px; padding: 0 2px; border-radius: 999px; background: var(--c, var(--sel)); color: var(--ink, #fff); font-size: 8px; font-weight: 900; line-height: 1; box-shadow: 0 0 0 1.5px var(--card); font-variant-numeric: tabular-nums; }
+.derby-chip-name { font-size: 11.5px; font-weight: 800; line-height: 1; white-space: nowrap; }
+.derby-chip-x { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; padding: 0; border: none; border-radius: 50%; background: transparent; color: var(--muted); font: inherit; font-size: 15px; font-weight: 800; line-height: 1; cursor: pointer; }
+.derby-chip-x:active { background: var(--track); }
+.derby-summary-pay { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 1px; text-align: right; }
+.derby-summary-pay-label { font-size: 9.5px; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); white-space: nowrap; }
+.derby-summary-pay-val { display: inline-flex; align-items: baseline; gap: 4px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.derby-summary-odds { font-size: 12px; font-weight: 800; color: var(--text); }
+.derby-summary-arrow { font-size: 11px; color: var(--muted); }
+.derby-summary-ret { font-size: 15px; font-weight: 900; color: var(--sel-text); }
+.derby-summary-none { color: var(--muted); font-weight: 800; }
 .derby-msg { margin-top: 0; min-height: 18px; font-size: 13px; line-height: 1.4; color: var(--muted); text-align: center; }
 .derby-msg.win { color: var(--ok-soft-text); background: var(--ok-soft); border-radius: 8px; padding: 6px 8px; font-weight: 700; }
 .derby-msg.lose { color: var(--text); }

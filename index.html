@@ -675,9 +675,16 @@
         <div class="derby-progress" id="derbyProgress" hidden aria-hidden="true"></div>
         <div class="derby-clock" id="derbyClock" hidden aria-hidden="true"><span class="derby-clock-dial"></span><span class="derby-clock-text"><span class="derby-clock-label">Race clock</span><span class="derby-clock-time" id="derbyClockTime">0:00</span></span></div>
         <div class="card derby-game-card" id="derbyCard">
+          <div class="derby-winners" id="derbyWinners">
+            <button type="button" class="derby-winners-btn" id="derbyWinnersBtn" aria-expanded="false" aria-controls="derbyWinnersList">
+              <span class="derby-winners-ico" aria-hidden="true">🏆</span>
+              <span class="derby-history" id="derbyHistory">Last 5 winners: —</span>
+              <span class="derby-winners-chev" aria-hidden="true">▾</span>
+            </button>
+            <ol class="derby-winners-list" id="derbyWinnersList" hidden></ol>
+          </div>
           <div class="derby-board-head">
             <span class="derby-board-title">New odds<button type="button" class="derby-info" id="derbyHowInfo" aria-label="How Paw Derby works" aria-controls="derbyHow" aria-expanded="true">?</button></span>
-            <span class="derby-history" id="derbyHistory">Last 5 winners: —</span>
           </div>
           <div class="derby-market-tabs" id="derbyMarketTabs" role="group" aria-label="Bet type">
             <button type="button" class="derby-market-tab on" data-market="pair" aria-pressed="true">
@@ -689,28 +696,43 @@
               <span class="derby-market-text"><span class="derby-market-name">Last &amp; 2nd Last</span><span class="derby-market-sub">Pick Bottom 2</span></span>
             </button>
           </div>
+          <div class="derby-goal" id="derbyGoal">⭐ Pick 2 — win if they finish 1st &amp; 2nd, either order</div>
           <div class="derby-roster" id="derbyRoster" role="group" aria-label="Racers — pick two to finish 1st &amp; 2nd"></div>
+          <div class="derby-board-meta">
+            <span class="derby-board-label">Odds board<button type="button" class="derby-info" id="derbyWhyBtn" aria-label="Why these odds?" aria-controls="derbyWhyBody" aria-expanded="false">i</button></span>
+            <span class="derby-heat-legend" aria-hidden="true"><span>Lower odds</span><span class="derby-heat-bar"></span><span>Higher payout</span></span>
+          </div>
+          <div class="derby-why" id="derbyWhyBody" hidden>Odds follow each pair's real chance — favourites pay less, longshots pay more. ⚡ Event accidents are already built in, so payouts average about 94% of every stake.</div>
           <div class="derby-board" id="derbyBoard" role="group" aria-label="Odds board — pick a pair"></div>
           <div class="derby-stakes-row">
             <span class="derby-label">Bet</span>
             <div class="derby-stakes" id="derbyStakes" role="group" aria-label="Bet amount"></div>
+          </div>
+          <div class="derby-summary" id="derbySummary">
+            <div class="derby-summary-left">
+              <div class="derby-summary-head">Selected <span class="derby-summary-count">0/2</span></div>
+              <div class="derby-summary-chips"><span class="derby-summary-empty">Tap two racers or a pair on the board</span></div>
+            </div>
+            <div class="derby-summary-pay">
+              <span class="derby-summary-pay-label">Potential payout</span>
+              <span class="derby-summary-pay-val"><span class="derby-summary-ret derby-summary-none">—</span></span>
+            </div>
           </div>
           <div class="derby-msg" id="derbyMsg" role="status" aria-live="polite"></div>
           <div class="derby-week" id="derbyWeek"></div>
           <div class="derby-how open" id="derbyHow">
             <button type="button" class="derby-how-btn" id="derbyHowBtn" aria-expanded="true" aria-controls="derbyHowBody">
               <span class="derby-how-title">How it works</span>
-              <span class="derby-how-peek">Pick 2 for 1st &amp; 2nd, or 2 for last &amp; 2nd last</span>
+              <span class="derby-how-peek">Pick 2, either order — top two or bottom two</span>
               <span class="derby-how-chev" aria-hidden="true">▾</span>
             </button>
-            <div class="derby-board-foot" id="derbyHowBody">
-              <p>Pick <strong>two racers</strong> on the roster or a pair on the odds board — both do the same.</p>
-              <p><strong>1st &amp; 2nd</strong>: they finish in the top two, either order.<br><strong>Last &amp; 2nd Last</strong>: they finish bottom two, either order.</p>
-              <p>Each market keeps its own pick. <strong>New Odds</strong> clears both and reshuffles numbers + odds every round.</p>
-              <p>⚡ <strong>Events</strong>: about 3 in 10 races hit an accident — the odds already price it in. Returns include your stake.</p>
-            </div>
+            <ul class="derby-board-foot" id="derbyHowBody">
+              <li>Pick <strong>two racers</strong> — on the roster or a pair on the odds board.</li>
+              <li>⭐ <strong>1st &amp; 2nd</strong>: they finish top two, either order. 🐢 <strong>Last &amp; 2nd Last</strong>: they finish bottom two, either order.</li>
+              <li>⚡ <strong>Events</strong> (accidents, jet packs) are already priced into the odds, and returns include your stake. <strong>New Odds</strong> reshuffles numbers + odds and clears both picks.</li>
+            </ul>
           </div>
-          <div class="derby-note muted small">Just for fun — Paw Coins are separate from XP, streaks and your Sheet.</div>
+          <div class="derby-note muted small">Just for fun — Paw Coins ≠ XP and stay separate from XP, streaks and your Sheet.</div>
         </div>
         <div class="derby-win" id="derbyWin" hidden role="dialog" aria-modal="true" aria-labelledby="derbyWinTitle">
           <div class="derby-win-confetti" id="derbyWinConfetti" aria-hidden="true"></div>
