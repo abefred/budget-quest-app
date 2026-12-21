@@ -1076,6 +1076,8 @@
     if (box) { box.hidden = true; box.classList.remove("show"); }
     derbyResult = null;
     derbyRace = null;
+    // After a finished race, clear the old pair so the player starts fresh on the new board.
+    if (fromResult) derbyPick = "";
     derbyForm = derbyRollForm_(DERBY_CONFIG.horses);
     derbyBuildBoard_();
     derbyResetScene_();
