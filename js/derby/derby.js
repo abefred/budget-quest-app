@@ -1216,7 +1216,7 @@
     const runners = cfg.horses.map((h, i) =>
       `<span class="derby-runner" data-runner="${esc(h.id)}" data-species="${esc(h.species)}" style="--c:${esc(h.color)};--c2:${esc(h.accent || "#ffffff")};--c3:${esc(h.detail || "#333333")};--ink:${esc(derbyInkFor_(h.color))};--d:${(i * -0.06).toFixed(2)}s;top:${DERBY_LANE_TOP + i * DERBY_LANE_GAP}px;z-index:${10 + i}">` +
       `<span class="derby-dust" aria-hidden="true"></span>` +
-      `<span class="derby-animal">${h.species === "tortoise" ? '<span class="derby-jet" aria-hidden="true"></span>' : ''}${derbyAnimalSvg_(h.species)}</span>` +
+      `<span class="derby-animal">${derbyRunnerArtHtml_(h)}</span>` +
       `<span class="derby-num">${i + 1}</span><span class="derby-warn" aria-hidden="true">!</span><span class="derby-crown" aria-hidden="true">👑</span></span>`
     ).join("");
     const hazards = `<span class="derby-hazard hz-cone" data-hp="0.36"></span>` +

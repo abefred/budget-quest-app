@@ -583,6 +583,11 @@ html.reorder-drag body { cursor: grabbing; }
 .derby-runner[data-species="tortoise"] { --dust-dur: 0.9s; }
 .derby-animal { position: absolute; inset: 0; pointer-events: none; }
 .derby-animal-svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; filter: drop-shadow(0 0 1.3px rgba(20, 12, 4, 0.65)) drop-shadow(0 1px 1px rgba(0, 0, 0, 0.35)); animation-delay: var(--d, 0s); transform-origin: center bottom; }
+/* On-track runner sprites: standing pose at the gate, 4-frame run strip while racing
+   (cell width 48px inside the 4x strip = 192px), riderless buck pose when the horse throws its rider. */
+.derby-sprite { background-repeat: no-repeat; background-position: center bottom; background-size: contain; background-image: var(--sprite-idle, none); }
+.derby-track.racing .derby-runner:not(.buck-on):not(.freeze-on) .derby-sprite { background-image: var(--sprite-run, none); background-size: 400% 100%; background-position: calc(var(--frame, 0) * -48px) 0; }
+.derby-runner.buck-on .derby-sprite { background-image: var(--sprite-buck, none); background-size: contain; background-position: center bottom; }
 /* Light rim on the darker coats (dog, snake, tortoise) keeps them legible on dirt and in packs. */
 .derby-runner[data-species="dog"] .derby-animal-svg,
 .derby-runner[data-species="snake"] .derby-animal-svg,
@@ -604,8 +609,7 @@ html.reorder-drag body { cursor: grabbing; }
 .derby-animal-svg .derby-whisker { fill: none; stroke: rgba(70, 35, 10, 0.6); stroke-width: 0.55; stroke-linecap: round; }
 .derby-animal-svg .derby-tongue { fill: none; stroke: #e11d48; stroke-width: 0.7; stroke-linecap: round; }
 .derby-animal-svg .derby-eye, .derby-animal-svg .derby-nose { fill: #17120d; }
-/* Articulated gait rig: torso bounces/pitches as one group, each two-segment leg is posed by
-   derbyGaitPose_ (transform-origin is set inline on each torso/leg/shin from its pivot/joints). */
+/* Inline SVG icon geometry: torso/leg groups pivot around their inline transform-origin. */
 .derby-torso { transform-box: view-box; }
 .derby-leg, .derby-shin { transform-box: view-box; }
 .derby-animal-svg .derby-leg .derby-limb { fill: none; stroke: var(--c, #64748b); stroke-width: 2.3; stroke-linecap: round; }
@@ -626,6 +630,9 @@ html.reorder-drag body { cursor: grabbing; }
 .derby-legs-back, .derby-legs-front { transform-box: view-box; }
 .derby-legs-back { transform-origin: 14px 15px; }
 .derby-legs-front { transform-origin: 24px 14px; }
+/* Bonus snake legs are an SVG overlay on top of the snake sprite, revealed by legs-on. */
+.derby-snake-legs { display: none; position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; z-index: 2; }
+.derby-snake-legs .derby-legs path { fill: none; stroke: var(--c, #64748b); stroke-width: 2.4; stroke-linecap: round; }
 .derby-runner.legs-on .derby-snake-legs { display: block; }
 .derby-runner.buck-on .derby-jockey-g { display: none; }
 .derby-runner.fighting .derby-animal-svg { transform-origin: center bottom; }
@@ -653,7 +660,7 @@ html.reorder-drag body { cursor: grabbing; }
 /* Super-jump rabbit: golden glow while it soars ahead. */
 .derby-runner.superjump-on .derby-animal-svg { filter: drop-shadow(0 0 2px #fff7cc) drop-shadow(0 0 6px #fde047) drop-shadow(0 0 1.4px rgba(20, 12, 4, 0.65)); }
 .derby-jet {
-  display: none; position: absolute; left: -11px; top: 15px; width: 19px; height: 10px; pointer-events: none;
+  display: none; position: absolute; left: 0; top: 13px; width: 16px; height: 9px; pointer-events: none;
   border-radius: 50% 20% 20% 50%; transform-origin: right center;
   background: radial-gradient(ellipse at 80% 50%, #fff7cc 0 18%, #fde047 19% 42%, #f97316 43% 72%, rgba(220, 38, 38, 0) 74%);
 }
@@ -684,8 +691,8 @@ html.reorder-drag body { cursor: grabbing; }
 .derby-runner.jet-on { --body-dur: 0.16s; --leg-dur: 0.12s; --sprint-body: 0.14s; --sprint-leg: 0.1s; }
 .derby-runner.legs-on { --body-dur: 0.22s; --leg-dur: 0.15s; --sprint-body: 0.18s; --sprint-leg: 0.12s; }
 .derby-runner[data-species="dog"].chase-on { --body-dur: 0.2s; --leg-dur: 0.16s; }
-/* Body bounce and leg stride for every species come from the distance-locked gaits in JS
-   (derbyGaitPose_ / derbySnakePose_). Only the snake's bonus legs-on legs still use the CSS scissor. */
+/* Body bounce and leg stride come from the distance-locked sprite frame playback in JS
+   (derbyDriveGait_). Only the snake's bonus legs-on overlay legs use the CSS scissor. */
 .derby-track.racing .derby-legs-back { animation: derby-legs-a var(--leg-dur, 0.24s) ease-in-out infinite alternate; }
 .derby-track.racing .derby-legs-front { animation: derby-legs-b var(--leg-dur, 0.24s) ease-in-out infinite alternate; }
 .derby-track.racing .derby-runner.telegraph .derby-animal-svg { animation: derby-warn-shake 0.12s linear infinite alternate; }

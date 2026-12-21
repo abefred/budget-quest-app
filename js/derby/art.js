@@ -1,16 +1,12 @@
 "use strict";
 /*! Budget Quest · © 2026 Abe Luther · MIT License */
-// derby/art.js — Paw Derby racer art: the inline SVG shapes for every species (animal body, legs,
-// jockey, snake body) and the DERBY_GAIT rig parameters that js/derby/gait.js poses each frame.
-// Loaded before gait.js and derby.js.
-  // ======================= animal art (inline SVG, side view facing right) =======================
-  // Gait rigs for every racer. Quadrupeds use four two-segment legs posed each frame by
-  // derbyGaitPose_: stance feet move backward at ground speed (planted), swing feet fold and
-  // reach for the next contact, and the torso bounces/pitches with the stride. The snake uses a
-  // traveling body wave (derbySnakePose_) instead. All of it is driven by ground distance (see
-  // derbyDriveGait_), so stride cadence always matches how fast the runner is really moving.
+// derby/art.js — Paw Derby racer art: the on-track runners are sprite sheets (see
+// derbyRunnerArtHtml_ and assets/derby/sprites/), while the inline SVG shapes here draw the
+// small board/order/portrait silhouette icons (derbyMiniSvg_). Loaded before gait.js and derby.js.
+  // ======================= animal art (inline SVG icons, side view facing right) =======================
+  // Body-part geometry for the SVG silhouette icons; also keeps the runner proportions (leg pivot
+  // points, snake wave) in one place. The on-track runners use the PNG sprite strips instead.
   const DERBY_GROUND_SCROLL = 0.95; // matches the lane-guide ground layer factor in derbySetScroll_
-  const DERBY_PX_PER_UNIT = 7 / 6; // runner is 48x28px for a 40x24 viewBox -> 7/6 px per unit
   const DERBY_GAIT = {
     // Leg fields: hx/hy hip, lu/ll thigh+shin length, offset = stride fraction where stance starts,
     // dxTouch/dxLift = foot x relative to the hip at touch-down and lift-off, lift = peak swing
@@ -248,6 +244,25 @@
         derbyLegsSvg_("horse", ["hn", "fn"]);
     }
     return '<svg class="derby-animal-svg" viewBox="0 0 40 24" aria-hidden="true">' + art + '</svg>';
+  }
+
+  // Runner markup for the track: a 4-frame run strip (192x112 cells = 4x the 48x28 box),
+  // a standing idle pose for the gate, and the horse's riderless buck pose. CSS swaps the
+  // background image by state and offsets the strip by --frame (set from ground distance).
+  function derbyRunnerArtHtml_(h) {
+    // The url() lives in a custom property consumed by style.css, so browsers resolve it
+    // against the stylesheet (css/) — hence the ../ prefix.
+    const base = "../assets/derby/sprites/" + h.id;
+    const vars = `--sprite-run:url('${base}-run.png');--sprite-idle:url('${base}-idle.png');` +
+      (h.id === "mochi" ? `--sprite-buck:url('${base}-buck.png');` : "");
+    const jet = h.species === "tortoise" ? '<span class="derby-jet" aria-hidden="true"></span>' : "";
+    const legs = h.species === "snake"
+      ? '<svg class="derby-snake-legs" viewBox="0 0 40 24" aria-hidden="true">' +
+          '<g class="derby-legs derby-legs-back"><path d="M12 16 L9 22"/><path d="M16 16.5 L16.5 22.5"/></g>' +
+          '<g class="derby-legs derby-legs-front"><path d="M23 15.5 L27 22"/><path d="M27 14.5 L32 20.5"/></g>' +
+        '</svg>'
+      : "";
+    return jet + `<span class="derby-sprite derby-animal-svg" style="${vars}" aria-hidden="true"></span>` + legs;
   }
 
   function derbyMiniSvg_(h, inkColor) {
