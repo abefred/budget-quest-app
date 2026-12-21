@@ -1126,7 +1126,15 @@ html.reorder-drag body { cursor: grabbing; }
 .derby-board-title { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 800; letter-spacing: 0.09em; text-transform: uppercase; color: var(--muted); }
 .derby-info { display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; padding: 0; border: 1px solid var(--border); border-radius: 50%; background: var(--field); color: var(--text); font: inherit; font-size: 11px; font-weight: 800; line-height: 1; letter-spacing: 0; cursor: pointer; }
 .derby-info[aria-expanded="true"] { border-color: var(--sel); background: var(--sel-soft); color: var(--sel-text); }
-.derby-history { flex: 1; min-width: 0; font-size: 11.5px; font-weight: 700; color: var(--text); opacity: 0.84; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.derby-history { flex: 1; min-width: 0; display: block; font-size: 11.5px; font-weight: 700; color: var(--text); opacity: 0.84; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* Scrolling Last 5 winners ticker inside the tappable bar. */
+.derby-ticker { display: block; width: 100%; overflow: hidden; -webkit-mask-image: linear-gradient(90deg, #000 0, #000 90%, transparent 100%); mask-image: linear-gradient(90deg, #000 0, #000 90%, transparent 100%); }
+.derby-ticker-track { display: inline-flex; width: max-content; animation: derby-ticker-scroll var(--ticker-dur, 18s) linear infinite; will-change: transform; }
+.derby-ticker-copy { display: inline-block; padding-right: 34px; white-space: nowrap; }
+.derby-winners-btn:hover .derby-ticker-track,
+.derby-winners-btn:focus-visible .derby-ticker-track,
+.derby-winners.open .derby-ticker-track { animation-play-state: paused; }
+@keyframes derby-ticker-scroll { from { transform: translateX(0); } to { transform: translateX(-50%); } }
 /* Tappable Last 5 winners bar (expands into a full list). */
 .derby-winners { max-width: 560px; margin: 0 auto 10px; border: 1px solid var(--border); border-radius: 12px; background: var(--field); overflow: hidden; }
 .derby-winners-btn { display: flex; align-items: center; gap: 6px; width: 100%; min-height: 36px; padding: 6px 10px; border: none; background: transparent; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
@@ -1500,7 +1508,7 @@ html.reorder-drag body { cursor: grabbing; }
   .derby-runner.picked::after { display: none; }
   .derby-runner.winner::after, .derby-runner.winner .derby-crown { animation: none; }
   .derby-event { animation: none; }
-  .derby-fx, .derby-funnel svg, .derby-bees i, .derby-decor::before, .derby-decor::after { animation: none; }
+  .derby-fx, .derby-funnel svg, .derby-bees i, .derby-decor::before, .derby-decor::after, .derby-ticker-track { animation: none; }
   .derby-track.racing.disaster-quake .derby-runner .derby-animal { animation: none; }
   .derby-reveal-card { animation: none; }
   .derby-track.reveal .derby-trigger::before { animation: none; }

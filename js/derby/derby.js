@@ -1351,6 +1351,18 @@
     const h = derbyState && derbyState.history ? derbyState.history : [];
     return "Last 5 winners: " + (h.length ? h.join(" · ") : "—");
   }
+  // Scrolling ticker for the Last 5 winners bar: two identical copies loop seamlessly; duration
+  // scales with the text length so longer histories scroll at a readable pace.
+  function derbyHistoryTickerHtml_() {
+    const h = derbyState && derbyState.history ? derbyState.history : [];
+    if (!h.length) return esc("Last 5 winners: —");
+    const txt = "Last 5 winners: " + h.join("  •  ");
+    const dur = Math.max(14, Math.min(34, txt.length * 0.22)).toFixed(1);
+    return `<span class="derby-ticker" style="--ticker-dur:${dur}s"><span class="derby-ticker-track">` +
+      `<span class="derby-ticker-copy">${esc(txt)}</span>` +
+      `<span class="derby-ticker-copy" aria-hidden="true">${esc(txt)}</span>` +
+      `</span></span>`;
+  }
   // Hand-painted racer portraits (assets/derby/<id>.jpg). Every <img> falls back to the inline
   // species silhouette behind it if the file is missing or fails to load.
   function derbyPortraitSrc_(h) {
@@ -3422,7 +3434,14 @@
     const rec = derbyRecordText_();
     ["derbyRecord", "derbyRecordPage"].forEach(id => { const el = $(id); if (el) el.textContent = rec; });
     const histEl = $("derbyHistory");
-    if (histEl) histEl.textContent = derbyHistoryText_();
+    if (histEl) {
+      const hkey = (derbyState.history || []).join("|");
+      if (histEl.dataset.hkey !== hkey) {
+        histEl.dataset.hkey = hkey;
+        histEl.innerHTML = derbyHistoryTickerHtml_();
+        histEl.setAttribute("aria-label", derbyHistoryText_());
+      }
+    }
     const winnersEl = $("derbyWinners"), winnersBtn = $("derbyWinnersBtn"), winnersList = $("derbyWinnersList");
     if (winnersEl) winnersEl.classList.toggle("open", derbyWinnersOpen);
     if (winnersBtn) winnersBtn.setAttribute("aria-expanded", derbyWinnersOpen ? "true" : "false");
