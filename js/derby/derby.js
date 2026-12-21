@@ -555,6 +555,7 @@
   let derbyPick = "";
   let derbyStake = DERBY_CONFIG.stakes[0];
   let derbyRacing = false;
+  let derbyLiveHoldH = 0; // view height held while the card is collapsed mid-race, so the page never scroll-clamps
   let derbyResult = null; // { won, top2, order: [numbers], exploded: number, message }
   let derbyRace = null;   // { runners, maxFinish, scenario, explodedHorse }
   let derbyInited = false;
@@ -1661,6 +1662,18 @@
     // moves just below the track instead of overlapping it.
     const stageEl = document.querySelector(".derby-stage");
     if (stageEl) stageEl.classList.toggle("derby-result", !!derbyResult);
+    // The live/result card hides the odds board, which makes the page much shorter; if the player
+    // had scrolled down before tapping Start Race, the browser would clamp the scroll back to the
+    // top and the whole page would appear to jump. Hold the view height until the new round returns.
+    const viewEl = $("view-derby");
+    if (viewEl) {
+      const live = derbyRacing || !!derbyResult;
+      if (live && derbyLiveHoldH > 0) viewEl.style.minHeight = derbyLiveHoldH + "px";
+      else {
+        viewEl.style.minHeight = "";
+        if (!live) derbyLiveHoldH = 0;
+      }
+    }
     const progEl = $("derbyProgress");
     if (progEl) progEl.hidden = !derbyRacing;
     const weekEl = $("derbyWeek");
@@ -1808,6 +1821,9 @@
 
     derbyHideWin_();
     derbyResult = null;
+    // Capture the full view height before the live card collapses it (only needed when scrolled).
+    const viewEl = $("view-derby");
+    derbyLiveHoldH = viewEl && window.pageYOffset > 0 ? viewEl.offsetHeight : 0;
     derbyRacing = true;
     const duration = cfg.raceDurationMs;
     if (!derbyForm) derbyForm = derbyRollForm_(cfg.horses);
