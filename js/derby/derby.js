@@ -2509,7 +2509,6 @@
     derbyPickIds = [];
     derbyPickBottomIds = [];
     derbyNotice = "";
-    derbySlipOpen = false;
     derbyStopBetHold_();
     // Fresh round: shuffle the roster into new numbers, roll a new track biome (never the one
     // just raced on, so New Odds always brings a fresh track) and new form.
@@ -3670,7 +3669,7 @@
     derbyHideWin_();
     derbyResult = null;
     derbyNotice = "";
-    derbySlipOpen = false; // fold the sheet to its peek bar while the race runs
+    // Keep the bottom sheet's open/closed state exactly as the player left it across the race.
     derbyStopBetHold_();
     // Capture the full view height before the live card collapses it (only needed when scrolled).
     const viewEl = $("view-derby");
@@ -4089,7 +4088,6 @@
         celebrated: false,
         message: resultMsg
       };
-      derbySlipOpen = true; // unfold the sheet so every bet's outcome is visible
       derbyRenderOrder_();
       if (res.won) derbyPopWallet_();
       const view = $("view-derby");

@@ -1264,7 +1264,7 @@ html.reorder-drag body { cursor: grabbing; }
 .derby-stake:disabled { opacity: 0.42; cursor: not-allowed; }
 /* Fixed bottom bet sheet: compact peek bar by default, expands to scrollable rows without
    pushing or shifting the page content above it. */
-.derby-slip { position: fixed; left: 0; right: 0; bottom: calc(var(--tabh) + env(safe-area-inset-bottom) + 6px); z-index: 29; width: calc(100% - 16px); max-width: 560px; margin: 0 auto; border: 1px solid var(--border); border-radius: 18px; background: var(--card); box-shadow: 0 10px 28px rgba(0, 0, 0, 0.28), 0 0 0 1px rgba(0, 0, 0, 0.05); overflow: hidden; transition: border-color 0.15s ease, box-shadow 0.15s ease; }
+.derby-slip { position: fixed; left: 0; right: 0; bottom: calc(var(--tabh) + env(safe-area-inset-bottom) + 6px); z-index: 35; width: calc(100% - 16px); max-width: 560px; margin: 0 auto; border: 1px solid var(--border); border-radius: 18px; background: var(--card); box-shadow: 0 10px 28px rgba(0, 0, 0, 0.28), 0 0 0 1px rgba(0, 0, 0, 0.05); overflow: hidden; transition: border-color 0.15s ease, box-shadow 0.15s ease; }
 .derby-slip.has-bets { border-color: var(--sel); box-shadow: 0 10px 30px rgba(0, 0, 0, 0.32), 0 0 0 1px rgba(253, 224, 71, 0.28); }
 .derby-slip-toggle { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 3px 7px; width: 100%; padding: 4px 12px 8px; border: none; background: transparent; color: var(--text); font: inherit; text-align: left; cursor: pointer; -webkit-appearance: none; appearance: none; }
 .derby-slip-grip { grid-column: 1 / -1; justify-self: center; width: 36px; height: 4px; border-radius: 2px; background: var(--border); margin: 0 0 2px; }
