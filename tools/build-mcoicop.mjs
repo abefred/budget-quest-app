@@ -1,8 +1,8 @@
-// Tools: build js/mcoicop-data.js from the DOSM MCOICOP dictionary (CC BY 4.0).
+// Tools: build js/receipts/mcoicop-data.js from the DOSM MCOICOP dictionary (CC BY 4.0).
 // Usage:
 //   node tools/build-mcoicop.mjs                 # downloads the DOSM CSV
 //   node tools/build-mcoicop.mjs path/to.csv     # uses a local CSV copy
-// DO NOT edit js/mcoicop-data.js by hand; re-run this script instead.
+// DO NOT edit js/receipts/mcoicop-data.js by hand; re-run this script instead.
 import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
@@ -10,7 +10,7 @@ import { fileURLToPath } from "node:url";
 
 const SOURCE = "https://storage.dosm.gov.my/dictionaries/mcoicop.csv";
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
-const OUT = path.join(ROOT, "js", "mcoicop-data.js");
+const OUT = path.join(ROOT, "js", "receipts", "mcoicop-data.js");
 const csvPath = process.argv[2];
 
 // Minimal CSV parser: handles quoted fields, commas inside quotes, "" escapes and CRLF/LF.

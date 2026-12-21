@@ -1,8 +1,8 @@
 "use strict";
 // MCOICOP taxonomy + mapping checks: node tests/mcoicop.test.cjs
 const assert = require("node:assert/strict");
-const MCOICOP = require("../js/mcoicop-data.js");
-const map = require("../js/mcoicop-map.js");
+const MCOICOP = require("../js/receipts/mcoicop-data.js");
+const map = require("../js/receipts/mcoicop-map.js");
 
 let failed = 0;
 function check(label, fn) {

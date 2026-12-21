@@ -5,8 +5,8 @@
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
-const parser = require("../js/receipt-parse.js");
-const mcoicopMap = require("../js/mcoicop-map.js");
+const parser = require("../js/receipts/receipt-parse.js");
+const mcoicopMap = require("../js/receipts/mcoicop-map.js");
 globalThis.matchReceiptByMcoicop_ = mcoicopMap.matchReceiptByMcoicop_;
 
 const OPTIONS = {
