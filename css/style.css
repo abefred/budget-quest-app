@@ -950,6 +950,11 @@ html.reorder-drag body { cursor: grabbing; }
 .derby-winner-pic .derby-winner-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 35%; z-index: 1; border-radius: 50%; }
 .derby-winner-pic .derby-mini { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; }
 .derby-winner-name { font-size: 13px; font-weight: 900; color: #fff; line-height: 1.2; white-space: nowrap; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.5); }
+.derby-winner-card.winner-bottom { max-width: 128px; }
+.derby-winner-pair { display: inline-flex; align-items: center; margin: 2px 0 3px; }
+.derby-winner-pair .derby-winner-pic { width: 54px; height: 54px; margin: 0; border-width: 2.5px; }
+.derby-winner-pair .derby-winner-pic + .derby-winner-pic { margin-left: -14px; }
+.derby-winner-card.winner-bottom .derby-winner-name { white-space: normal; text-align: center; font-size: 10.5px; line-height: 1.15; }
 @keyframes derby-winner-card-pop { from { transform: translateY(-50%) scale(0.72); opacity: 0; } to { transform: translateY(-50%) scale(1); opacity: 1; } }
 .derby-track-confetti { position: absolute; inset: 0; z-index: 34; pointer-events: none; overflow: hidden; }
 /* Thin relative-position bar shown only while the race is running */
@@ -1108,11 +1113,6 @@ html.reorder-drag body { cursor: grabbing; }
 .derby-roster.has-pick .derby-roster-card:not(.on):disabled { opacity: 0.45; }
 .derby-market-tabs.derby-board-nudge, .derby-roster.derby-board-nudge { animation: derby-board-nudge 0.6s ease; }
 .derby-board { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 3px; margin-bottom: 6px; }
-.derby-board.derby-board-last { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; }
-.derby-cell-last { height: 44px; padding: 3px 4px; gap: 3px; }
-.derby-cell-last .derby-cell-odds { font-size: 13px; }
-.derby-cell-last .derby-cell-pair { display: inline-flex; align-items: center; gap: 3px; max-width: 100%; font-size: 10px; opacity: 0.88; }
-.derby-last-num { display: inline-flex; align-items: center; justify-content: center; flex: none; min-width: 13px; height: 13px; padding: 0 2px; border-radius: 999px; background: var(--c, var(--sel)); color: #fff; font-size: 8.5px; font-weight: 900; line-height: 1; text-shadow: 0 1px 1px rgba(0, 0, 0, 0.35); box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.16); }
 .derby-corner, .derby-blank { height: 34px; }
 .derby-blank { visibility: hidden; }
 .derby-hdr { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0; height: 34px; border-radius: 7px; background: var(--c, var(--accent)); color: var(--ink, #fff); font-size: 11px; font-weight: 900; line-height: 1; font-variant-numeric: tabular-nums; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.12); transition: transform 0.12s ease, box-shadow 0.15s ease, opacity 0.15s ease, filter 0.15s ease; }
