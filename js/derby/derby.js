@@ -2,10 +2,12 @@
 /*! Budget Quest · © 2026 Abe Luther · MIT License */
 // derby.js — local-only "Paw Derby" mini-game page: pick a pair of mixed-species runners on the
 // arcade odds board (1st & 2nd, or last & 2nd last), stake Paw Coins, then watch a close-up
-// side-scrolling race. Accidents
+// side-scrolling race. Each round rolls a track biome (Meadow, Desert, Rocky dirt, Snow, Wetland)
+// that boosts or hampers species. Accidents
 // (tortoise jet, snake legs, rabbit super jump, dog chase, explosion, buck, brawl, rabbit's late
-// stop, cat chasing a mouse, dog chasing a ball) really change the result and are priced into
-// the odds so every pair still returns ~94% over time. Paw Coins are free on a timer and never
+// stop, cat chasing a mouse, dog chasing a ball) and disasters (earthquake, hurricane, tornado,
+// flash flood, thunderstorm, bee swarm) really change the result and are priced into the odds so
+// every pair still returns ~94% over time. Paw Coins are free on a timer and never
 // touch XP, streaks or the Sheet.
 // Racer art (inline SVG) lives in js/derby/art.js and the gait animation in js/derby/gait.js.
   const DERBY_CONFIG = {
@@ -37,8 +39,8 @@
     // before any accident), wind-down, then a clean final sprint.
     phases: { quietUntil: 0.28, hazardUntil: 0.72, sprintStart: 0.85, telegraphMs: 600 },
     // Mixed-species lineup, fastest to slowest by base weight. Numbers on the board are the
-    // 1-based positions in this list. The tortoise has weight 0: it always loses unless an
-    // accident happens (its jet event, etc.).
+    // 1-based positions in this list. The tortoise has a small base weight (4): it is still a
+    // heavy longshot but its track-biome boosts and penalties now visibly move the odds.
     // color = main natural coat/shell color, accent = light markings, detail = dark markings.
     horses: [
       { id: "mochi", name: "Mochi", species: "horse", speciesName: "Horse", icon: "🐎", weight: 32, color: "#9b5228", accent: "#f5efe6", detail: "#3d2414" },
@@ -46,11 +48,38 @@
       { id: "biscuit", name: "Biscuit", species: "rabbit", speciesName: "Rabbit", icon: "🐇", weight: 21, color: "#f1eadf", accent: "#f0a3b4", detail: "#d8cbb8" },
       { id: "noodle", name: "Noodle", species: "cat", speciesName: "Cat", icon: "🐈", weight: 14, color: "#e18a2e", accent: "#fbe7c6", detail: "#b9651a" },
       { id: "midnight", name: "Midnight", species: "snake", speciesName: "Snake", icon: "🐍", weight: 8, color: "#1e8050", accent: "#d9e88a", detail: "#145c38" },
-      { id: "boba", name: "Boba", species: "tortoise", speciesName: "Tortoise", icon: "🐢", weight: 0, color: "#68742c", accent: "#9aa651", detail: "#3b4418" }
+      { id: "boba", name: "Boba", species: "tortoise", speciesName: "Tortoise", icon: "🐢", weight: 4, color: "#68742c", accent: "#9aa651", detail: "#3b4418" }
     ]
   };
+  // Track biomes: one rolls each round alongside the cast shuffle and form. Each biome scales
+  // species weights (built into every odds computation): +25% for a favoured species, -20% for
+  // a hampered one, 1 = unaffected. The tortoise is a biome specialist: its favoured biomes
+  // (Desert, Wetland) give it x2.5 instead, so the boost visibly moves the board.
+  const DERBY_BIOME_ORDER = ["meadow", "desert", "rocky", "snow", "wetland"];
+  const DERBY_BIOMES = {
+    meadow: {
+      id: "meadow", name: "Meadow", icon: "🌿", note: "Neutral ground — everyone at base speed",
+      mods: { horse: 1, dog: 1, rabbit: 1, cat: 1, snake: 1, tortoise: 1 }
+    },
+    desert: {
+      id: "desert", name: "Desert", icon: "🏜️", note: "Mustangs & desert natives shine; dogs and rabbits suffer",
+      mods: { horse: 1.25, dog: 0.8, rabbit: 1, cat: 1, snake: 1.25, tortoise: 2.5 }
+    },
+    rocky: {
+      id: "rocky", name: "Rocky dirt", icon: "🪨", note: "Trail horse, rabbit, cat thrive; dog, snake, tortoise struggle",
+      mods: { horse: 1.25, dog: 0.8, rabbit: 1.25, cat: 1.25, snake: 0.8, tortoise: 0.8 }
+    },
+    snow: {
+      id: "snow", name: "Snow", icon: "❄️", note: "Dogs and rabbits love the cold; horse, cat, snake, tortoise slow",
+      mods: { horse: 0.8, dog: 1.25, rabbit: 1.25, cat: 0.8, snake: 0.8, tortoise: 0.8 }
+    },
+    wetland: {
+      id: "wetland", name: "Wetland", icon: "🌾", note: "Dog, snake and marsh tortoise thrive; horse, rabbit, cat sink",
+      mods: { horse: 0.8, dog: 1.25, rabbit: 0.8, cat: 0.8, snake: 1.25, tortoise: 2.5 }
+    }
+  };
   // 70% of races are clean and follow base speed; 30% get exactly one accident, picked by
-  // the weights below. Accident chances are baked into the pair odds.
+  // the weights below. Accident chances (and the disaster sub-outcomes) are baked into the pair odds.
   const DERBY_EVENTS = {
     cleanChance: 0.70,
     accidentWeights: {
@@ -63,15 +92,45 @@
       superjump: 14, // rabbit springs into huge super jumps and bounds ahead
       rabbitStop: 10,// rabbit freezes just short of the line and everyone passes it (DNF)
       mouse: 12,     // cat spots a mouse and chases it instead of racing (DNF)
-      fetch: 12      // dog spots a ball and bolts after it instead of racing (DNF)
+      fetch: 12,     // dog spots a ball and bolts after it instead of racing (DNF)
+      quake: 12,     // earthquake: track cracks, slow runners fall in (DNF, speed-based)
+      hurricane: 10, // hurricane headwinds: light runners pushed back, heavy ones plough on (no DNF)
+      tornado: 10,   // tornado snatches the front-runner (highest weight) + optional second (DNF)
+      flood: 12,     // flash flood: stragglers and water-haters swept away (DNF, speed + swimmer)
+      storm: 12,     // thunderstorm: lightning strikes up to 2 random runners (DNF, pure luck)
+      bees: 10       // bee swarm: one random runner gets stung and bolts ahead (panic speed surge)
     },
     jetWeight: 70,
     legsWeight: 40,
     chaseRabbitWeight: 38,
     chaseDogWeight: 8,
-    superJumpWeight: 52
+    superJumpWeight: 52,
+    // Hurricane: species weight multipliers while the headwind blows (no DNFs).
+    hurricaneMods: { rabbit: 0.55, cat: 0.55, dog: 0.8, snake: 0.8, horse: 1.05, tortoise: 1.05 },
+    // Tornado: chance a second runner gets clipped alongside the snatched front-runner.
+    tornadoExtraChance: 0.15,
+    // Bee swarm: the stung runner's weight is set to this (panic sprint).
+    beeBoostWeight: 45,
+    // Earthquake: fall chance = clamp((threshold - share) * slope + floor, floor, cap).
+    quake: { threshold: 0.28, slope: 2.5, floor: 0.08, cap: 0.65 },
+    // Flash flood: sweep chance = clamp((threshold - share) * slope, floor, cap) * species factor.
+    flood: {
+      threshold: 0.30, slope: 2.2, floor: 0.05, cap: 0.8,
+      speciesFactor: { dog: 0.5, snake: 0.4, tortoise: 0.6, cat: 1.3, rabbit: 1.2, horse: 1.1 }
+    },
+    // Thunderstorm: each runner is struck independently with hitChance; at most maxStruck in total.
+    storm: { hitChance: 0.18, maxStruck: 2 },
+    // On-track slow-motion window for each disaster: race-time span (ms) at the given rate.
+    disasters: {
+      quake: { raceMs: 550, rate: 0.22 },
+      hurricane: { raceMs: 900, rate: 0.45 },
+      tornado: { raceMs: 650, rate: 0.4 },
+      flood: { raceMs: 800, rate: 0.5 },
+      storm: { raceMs: 350, rate: 0.35 },
+      bees: { raceMs: 650, rate: 0.55 }
+    }
   };
-  const DERBY_ACCIDENT_TYPES = ["jet", "legs", "chase", "superjump", "explosion", "buck", "fight", "rabbitStop", "mouse", "fetch"];
+  const DERBY_ACCIDENT_TYPES = ["jet", "legs", "chase", "superjump", "explosion", "buck", "fight", "rabbitStop", "mouse", "fetch", "quake", "hurricane", "tornado", "flood", "storm", "bees"];
   // Card faces flickered by the event-line roulette. The landed card uses the same icon/title
   // plus a one-line detail naming the runner(s) involved.
   const DERBY_CARD_FACES = {
@@ -85,7 +144,13 @@
     fight: { icon: "💢", title: "Brawl!" },
     rabbitStop: { icon: "🛑", title: "Sudden stop!" },
     mouse: { icon: "🐭", title: "Mouse chase!" },
-    fetch: { icon: "🎾", title: "Ball chase!" }
+    fetch: { icon: "🎾", title: "Ball chase!" },
+    quake: { icon: "🏚️", title: "Earthquake!" },
+    hurricane: { icon: "🌀", title: "Hurricane!" },
+    tornado: { icon: "🌪️", title: "Tornado!" },
+    flood: { icon: "🌊", title: "Flash flood!" },
+    storm: { icon: "⚡", title: "Thunderstorm!" },
+    bees: { icon: "🐝", title: "Bee swarm!" }
   };
   const DERBY_REVEAL_DECK = ["clean"].concat(DERBY_ACCIDENT_TYPES);
   const DERBY_KEY = "bq.derby";
@@ -204,6 +269,24 @@
     } else if (type === "fetch") {
       const h = bySpecies("dog");
       out.sub = nm(h) ? nm(h) + " chases the ball!" : "The dog chases the ball!";
+    } else if (type === "quake") {
+      out.sub = "Cracks split the track!";
+    } else if (type === "hurricane") {
+      out.sub = "Headwinds hit the pack!";
+    } else if (type === "tornado") {
+      const i = Array.isArray(sc.dnf) && sc.dnf.length ? sc.dnf[0] : -1;
+      const h = i >= 0 && list[i] ? list[i] : null;
+      out.sub = nm(h) ? nm(h) + " gets swept up!" : "The front-runner gets swept up!";
+    } else if (type === "flood") {
+      out.sub = "A wall of water sweeps in!";
+    } else if (type === "storm") {
+      const names = (Array.isArray(sc.dnf) ? sc.dnf : []).map(i => nm(list[i])).filter(Boolean);
+      out.sub = names.length >= 2 ? names[0] + " & " + names[1] + " are struck!"
+        : names.length === 1 ? names[0] + " is struck!" : "Lightning strikes the track!";
+    } else if (type === "bees") {
+      const i = Math.max(0, Math.min(list.length - 1, (Number(sc.beeNum) || 1) - 1));
+      const h = list[i];
+      out.sub = nm(h) ? "Bees sting " + nm(h) + " — off they bolt!" : "A runner gets stung and bolts!";
     } else {
       out.sub = "No accident — full speed ahead!";
     }
@@ -271,26 +354,174 @@
   function derbySpeciesIdx_(horses, species) {
     return horses.findIndex(h => h.species === species);
   }
-  // Roll this race's form multipliers: 1 ± formSwing for runners with base speed, 1 for the tortoise.
+  // Resolve a biome id (or object) to its definition; unknown/missing falls back to Meadow.
+  function derbyBiome_(biome) {
+    if (biome && typeof biome === "object" && biome.mods) return biome;
+    return DERBY_BIOMES[biome] || DERBY_BIOMES.meadow;
+  }
+  // Roll this round's track biome uniformly from DERBY_BIOME_ORDER.
+  function derbyRollBiome_(rand) {
+    const r = typeof rand === "function" ? rand : Math.random;
+    const n = DERBY_BIOME_ORDER.length;
+    const idx = Math.min(n - 1, Math.floor(Math.max(0, Math.min(0.999999999, Number(r()) || 0)) * n));
+    return DERBY_BIOME_ORDER[idx];
+  }
+  // Biome weight multiplier for a runner (by species). Unknown species default to 1.
+  function derbyBiomeMod_(horse, biome) {
+    const B = derbyBiome_(biome);
+    const sp = horse && typeof horse === "object" ? horse.species : horse;
+    const m = B.mods ? Number(B.mods[sp]) : 1;
+    return m > 0 ? m : 1;
+  }
+  // Roll this race's form multipliers: 1 ± formSwing for runners with base speed.
   function derbyRollForm_(horses, rand) {
     const r = typeof rand === "function" ? rand : Math.random;
     const sw = Number(DERBY_CONFIG.formSwing) > 0 ? Number(DERBY_CONFIG.formSwing) : 0;
     return horses.map(h => h.weight > 0 ? (1 - sw) + r() * sw * 2 : 1);
   }
-  function derbyFormBaseWeights_(horses, form) {
+  // Effective base weights: runner base weight × form multiplier × biome multiplier.
+  // `biome` is optional (defaults to Meadow = all 1) so existing callers keep working.
+  function derbyFormBaseWeights_(horses, form, biome) {
+    const B = derbyBiome_(biome);
+    const mods = B.mods || {};
     return horses.map((h, i) => {
       const mult = form && Number(form[i]) > 0 ? Number(form[i]) : 1;
-      return h.weight * mult;
+      const bm = Number(mods[h.species]) > 0 ? Number(mods[h.species]) : 1;
+      return h.weight * mult * bm;
     });
   }
+  // ---- disaster probability helpers (all return exact distributions over DNF subsets) ----
+  // Enumerate DNF subsets of n runners with a raw probability per subset, dropping subsets that
+  // leave fewer than `minSurvivors` finishers, then normalise so the list sums to 1.
+  function derbySubsetWeights_(n, probFn, minSurvivors) {
+    const minSurv = minSurvivors == null ? 2 : minSurvivors;
+    const out = [];
+    let total = 0;
+    for (let mask = 0; mask < (1 << n); mask++) {
+      const dnf = [];
+      for (let i = 0; i < n; i++) if (mask & (1 << i)) dnf.push(i);
+      if (n - dnf.length < minSurv) continue;
+      const p = probFn(mask, dnf);
+      if (!(p > 0)) continue;
+      out.push({ dnf: dnf, prob: p });
+      total += p;
+    }
+    if (total > 0) out.forEach(s => { s.prob = s.prob / total; });
+    return out;
+  }
+  // Earthquake: fall chance by weight share = clamp((threshold - share) * slope + floor, floor, cap).
+  function derbyQuakeFallProbs_(weights, ev) {
+    const E = ev || DERBY_EVENTS;
+    const Q = E.quake || DERBY_EVENTS.quake;
+    const ws = weights || [];
+    const total = ws.reduce((s, w) => s + Math.max(0, Number(w) || 0), 0);
+    return ws.map(w => {
+      const share = total > 0 ? Math.max(0, Number(w) || 0) / total : 0;
+      const p = (Q.threshold - share) * Q.slope + Q.floor;
+      return Math.max(Q.floor, Math.min(Q.cap, p));
+    });
+  }
+  function derbyQuakeSubsets_(weights, ev) {
+    const probs = derbyQuakeFallProbs_(weights, ev);
+    const n = probs.length;
+    return derbySubsetWeights_(n, mask => {
+      let p = 1;
+      for (let i = 0; i < n; i++) p *= (mask & (1 << i)) ? probs[i] : (1 - probs[i]);
+      return p;
+    }, 2);
+  }
+  // Flash flood: sweep chance by weight share, scaled by how well the species swims/handles water.
+  function derbyFloodSweepProbs_(horses, weights, ev) {
+    const E = ev || DERBY_EVENTS;
+    const F = E.flood || DERBY_EVENTS.flood;
+    const sf = F.speciesFactor || {};
+    const ws = weights || [];
+    const total = ws.reduce((s, w) => s + Math.max(0, Number(w) || 0), 0);
+    return (horses || []).map((h, i) => {
+      const share = total > 0 ? Math.max(0, Number(ws[i]) || 0) / total : 0;
+      const base = Math.max(F.floor, Math.min(F.cap, (F.threshold - share) * F.slope));
+      const fac = Number(sf[h.species]) > 0 ? Number(sf[h.species]) : 1;
+      return Math.max(0.02, Math.min(0.9, base * fac));
+    });
+  }
+  function derbyFloodSubsets_(horses, weights, ev) {
+    const probs = derbyFloodSweepProbs_(horses, weights, ev);
+    const n = probs.length;
+    return derbySubsetWeights_(n, mask => {
+      let p = 1;
+      for (let i = 0; i < n; i++) p *= (mask & (1 << i)) ? probs[i] : (1 - probs[i]);
+      return p;
+    }, 2);
+  }
+  function derbyStormConfig_(ev) {
+    const E = ev || DERBY_EVENTS;
+    const S = E.storm || DERBY_EVENTS.storm;
+    const p = Number(S.hitChance);
+    return {
+      p: p > 0 && p < 1 ? p : 0.18,
+      maxStruck: Math.max(0, Math.floor(Number(S.maxStruck) || 0))
+    };
+  }
+  // Thunderstorm: each runner struck independently with hitChance, capped at maxStruck in total;
+  // subsets of the same size are equally likely after conditioning on the cap.
+  function derbyStormSubsets_(n, ev) {
+    const count = Math.max(0, Math.floor(Number(n) || 0));
+    const S = derbyStormConfig_(ev);
+    return derbySubsetWeights_(count, (mask, dnf) => {
+      if (dnf.length > S.maxStruck) return 0;
+      const k = dnf.length;
+      return Math.pow(S.p, k) * Math.pow(1 - S.p, count - k);
+    }, 2);
+  }
+  // Tornado: always snatches the front-runner (highest weight, lowest index on ties); with
+  // tornadoExtraChance a second random runner is clipped too.
+  function derbyTornadoLeadIdx_(weights) {
+    const ws = weights || [];
+    let best = 0;
+    for (let i = 1; i < ws.length; i++) {
+      if ((Number(ws[i]) || 0) > (Number(ws[best]) || 0)) best = i;
+    }
+    return best;
+  }
+  function derbyTornadoSubsets_(n, weights, ev) {
+    const E = ev || DERBY_EVENTS;
+    const count = Math.max(0, Math.floor(Number(n) || 0));
+    if (!count) return [];
+    const lead = derbyTornadoLeadIdx_(weights);
+    const extra = Math.max(0, Math.min(1, Number(E.tornadoExtraChance) || 0));
+    const out = [{ dnf: [lead], prob: count > 1 ? 1 - extra : 1 }];
+    if (count > 1 && extra > 0) {
+      for (let i = 0; i < count; i++) {
+        if (i === lead) continue;
+        out.push({ dnf: [lead, i], prob: extra / (count - 1) });
+      }
+    }
+    return out;
+  }
+  // Pick one subset from a weighted list using a single random draw.
+  function derbyPickSubset_(subs, roll) {
+    const list = Array.isArray(subs) ? subs : [];
+    if (!list.length) return null;
+    let pick = Math.max(0, Math.min(0.999999999, Number(roll) || 0));
+    let chosen = list[list.length - 1];
+    for (let i = 0; i < list.length; i++) {
+      pick -= list[i].prob;
+      if (pick < 0) { chosen = list[i]; break; }
+    }
+    return chosen;
+  }
   // Build one scenario: type is "clean" or an accident key; explodedNum is 1-based for "explosion".
-  // DNF runners have weight 0 and are listed in dnf (0-based indices). `form` optionally scales base weights.
-  function derbyBuildScenario_(horses, type, explodedNum, ev, form) {
+  // DNF runners have weight 0 and are listed in dnf (0-based indices). `form` scales base weights,
+  // `biome` scales species weights, and `opts` supplies { dnf } for the disaster subset types or
+  // { beeNum } for the bee-swarm target (1-based).
+  function derbyBuildScenario_(horses, type, explodedNum, ev, form, biome, opts) {
     const E = ev || DERBY_EVENTS;
     const t = type || "clean";
-    const w = derbyFormBaseWeights_(horses, form);
+    const o = opts || {};
+    const w = derbyFormBaseWeights_(horses, form, biome);
     const dnf = [];
     let ex = 0;
+    let beeNum = 0;
     if (t === "jet") {
       const i = derbySpeciesIdx_(horses, "tortoise");
       if (i >= 0) w[i] = E.jetWeight;
@@ -324,12 +555,28 @@
     } else if (t === "fetch") {
       const i = derbySpeciesIdx_(horses, "dog");
       if (i >= 0) { w[i] = 0; dnf.push(i); }
+    } else if (t === "quake" || t === "flood" || t === "storm" || t === "tornado") {
+      (o.dnf || []).forEach(i => {
+        if (i >= 0 && i < horses.length && dnf.indexOf(i) < 0) { w[i] = 0; dnf.push(i); }
+      });
+    } else if (t === "hurricane") {
+      const hm = E.hurricaneMods || DERBY_EVENTS.hurricaneMods || {};
+      horses.forEach((h, i) => {
+        const m = Number(hm[h.species]);
+        if (m > 0) w[i] *= m;
+      });
+    } else if (t === "bees") {
+      beeNum = Math.max(1, Math.min(horses.length, Number(o.beeNum) || 1));
+      w[beeNum - 1] = Number(E.beeBoostWeight) > 0 ? Number(E.beeBoostWeight) : 45;
     }
     return {
       type: t, jet: t === "jet", legs: t === "legs", chase: t === "chase",
       buck: t === "buck", fight: t === "fight",
       superJump: t === "superjump", rabbitStop: t === "rabbitStop",
       mouse: t === "mouse", fetch: t === "fetch",
+      quake: t === "quake", hurricane: t === "hurricane", tornado: t === "tornado",
+      flood: t === "flood", storm: t === "storm", bees: t === "bees",
+      beeNum: t === "bees" ? beeNum : 0,
       explodedNum: t === "explosion" ? ex : 0,
       dnf: dnf, weights: w
     };
@@ -338,29 +585,50 @@
     const aw = (ev || DERBY_EVENTS).accidentWeights || {};
     return DERBY_ACCIDENT_TYPES.reduce((s, k) => s + Math.max(0, Number(aw[k]) || 0), 0);
   }
-  // All accident scenarios with their exact probabilities (for the given per-race form, if any).
-  function derbyScenarios_(horses, ev, form) {
+  // Disaster types whose outcome is a distribution over DNF subsets (same draw order as the sampler).
+  function derbyDisasterSubsets_(type, horses, baseWeights, ev) {
+    if (type === "quake") return derbyQuakeSubsets_(baseWeights, ev);
+    if (type === "flood") return derbyFloodSubsets_(horses, baseWeights, ev);
+    if (type === "storm") return derbyStormSubsets_(horses.length, ev);
+    if (type === "tornado") return derbyTornadoSubsets_(horses.length, baseWeights, ev);
+    return [];
+  }
+  // All accident scenarios with their exact probabilities (for the given per-race form/biome, if any).
+  function derbyScenarios_(horses, ev, form, biome) {
     const E = ev || DERBY_EVENTS;
     const list = [];
-    const clean = derbyBuildScenario_(horses, "clean", 0, E, form);
+    const clean = derbyBuildScenario_(horses, "clean", 0, E, form, biome);
     clean.prob = E.cleanChance;
     list.push(clean);
     const aw = E.accidentWeights || {};
     const totalW = derbyTotalAccidentWeight_(E);
     const acc = 1 - E.cleanChance;
     if (totalW > 0 && acc > 0) {
+      const baseWeights = derbyFormBaseWeights_(horses, form, biome);
       DERBY_ACCIDENT_TYPES.forEach(k => {
         const kw = Math.max(0, Number(aw[k]) || 0);
         if (!kw) return;
         const base = acc * kw / totalW;
         if (k === "explosion") {
           for (let ex = 1; ex <= horses.length; ex++) {
-            const sc = derbyBuildScenario_(horses, "explosion", ex, E, form);
+            const sc = derbyBuildScenario_(horses, "explosion", ex, E, form, biome);
+            sc.prob = base / horses.length;
+            list.push(sc);
+          }
+        } else if (k === "quake" || k === "flood" || k === "storm" || k === "tornado") {
+          derbyDisasterSubsets_(k, horses, baseWeights, E).forEach(sub => {
+            const sc = derbyBuildScenario_(horses, k, 0, E, form, biome, { dnf: sub.dnf });
+            sc.prob = base * sub.prob;
+            list.push(sc);
+          });
+        } else if (k === "bees") {
+          for (let b = 1; b <= horses.length; b++) {
+            const sc = derbyBuildScenario_(horses, "bees", 0, E, form, biome, { beeNum: b });
             sc.prob = base / horses.length;
             list.push(sc);
           }
         } else {
-          const sc = derbyBuildScenario_(horses, k, 0, E, form);
+          const sc = derbyBuildScenario_(horses, k, 0, E, form, biome);
           sc.prob = base;
           list.push(sc);
         }
@@ -369,13 +637,13 @@
     return list;
   }
   // Sample one race's accident scenario: clean, or exactly one accident.
-  function derbyScenario_(horses, rand, ev, form) {
+  function derbyScenario_(horses, rand, ev, form, biome) {
     const E = ev || DERBY_EVENTS;
     const r = typeof rand === "function" ? rand : Math.random;
     const roll = r();
     const aw = E.accidentWeights || {};
     const totalW = derbyTotalAccidentWeight_(E);
-    if (roll < E.cleanChance || totalW <= 0) return derbyBuildScenario_(horses, "clean", 0, E, form);
+    if (roll < E.cleanChance || totalW <= 0) return derbyBuildScenario_(horses, "clean", 0, E, form, biome);
     let pick = ((roll - E.cleanChance) / Math.max(1e-9, 1 - E.cleanChance)) * totalW;
     let type = "clean";
     for (let k = 0; k < DERBY_ACCIDENT_TYPES.length; k++) {
@@ -383,12 +651,21 @@
       pick -= Math.max(0, Number(aw[key]) || 0);
       if (pick < 0 && (Number(aw[key]) || 0) > 0) { type = key; break; }
     }
-    if (type === "clean") return derbyBuildScenario_(horses, "clean", 0, E, form);
+    if (type === "clean") return derbyBuildScenario_(horses, "clean", 0, E, form, biome);
+    const baseWeights = derbyFormBaseWeights_(horses, form, biome);
     if (type === "explosion") {
       const ex = Math.min(horses.length, Math.floor(r() * horses.length) + 1);
-      return derbyBuildScenario_(horses, "explosion", ex, E, form);
+      return derbyBuildScenario_(horses, "explosion", ex, E, form, biome);
     }
-    return derbyBuildScenario_(horses, type, 0, E, form);
+    if (type === "quake" || type === "flood" || type === "storm" || type === "tornado") {
+      const sub = derbyPickSubset_(derbyDisasterSubsets_(type, horses, baseWeights, E), r());
+      return derbyBuildScenario_(horses, type, 0, E, form, biome, { dnf: sub ? sub.dnf : [] });
+    }
+    if (type === "bees") {
+      const b = Math.min(horses.length, Math.floor(r() * horses.length) + 1);
+      return derbyBuildScenario_(horses, "bees", 0, E, form, biome, { beeNum: b });
+    }
+    return derbyBuildScenario_(horses, type, 0, E, form, biome);
   }
   // Probability that runners i and j finish 1st & 2nd in either order under the given weights.
   function derbyTop2Prob_(weights, i, j) {
@@ -399,17 +676,17 @@
     return (wi / total) * (wj / (total - wi)) + (wj / total) * (wi / (total - wj));
   }
   // Event-weighted probability that runners a and b are the winning pair (top two finishers).
-  function derbyPairProb_(horses, a, b, ev, form) {
+  function derbyPairProb_(horses, a, b, ev, form, biome) {
     const i = horses.indexOf(a), j = horses.indexOf(b);
     if (i < 0 || j < 0 || i === j) return 0;
-    const list = derbyScenarios_(horses, ev, form);
+    const list = derbyScenarios_(horses, ev, form, biome);
     let p = 0;
     for (let k = 0; k < list.length; k++) p += list[k].prob * derbyTop2Prob_(list[k].weights, i, j);
     return p;
   }
-  function derbyPairOdds_(horses, a, b, rtp, form) {
+  function derbyPairOdds_(horses, a, b, rtp, form, biome) {
     const r = typeof rtp === "number" ? rtp : DERBY_CONFIG.rtp;
-    return r / derbyPairProb_(horses, a, b, null, form);
+    return r / derbyPairProb_(horses, a, b, null, form, biome);
   }
   // Displayed odds are rounded to 1 decimal below 100 and whole numbers at 100+, and the payout
   // uses that same displayed number so stake × shown odds always matches the coins you get back.
@@ -426,8 +703,8 @@
     if (o <= 60) return 3;
     return 4;
   }
-  function derbyPairPayout_(stake, horses, a, b, rtp, form) {
-    const odds = derbyPairOdds_(horses, a, b, rtp, form);
+  function derbyPairPayout_(stake, horses, a, b, rtp, form, biome) {
+    const odds = derbyPairOdds_(horses, a, b, rtp, form, biome);
     return Math.max(0, Math.round(stake * derbyDisplayOdds_(odds)));
   }
   // Exact probability that runners a and b are the LAST TWO finishers (either order) among the
@@ -470,10 +747,10 @@
   }
   // Event-weighted probability that runners a and b are the bottom two (last & 2nd last) —
   // DNF runners are not part of the finishing order.
-  function derbyBottom2Prob_(horses, a, b, ev, form) {
+  function derbyBottom2Prob_(horses, a, b, ev, form, biome) {
     const i = horses.indexOf(a), j = horses.indexOf(b);
     if (i < 0 || j < 0 || i === j) return 0;
-    const list = derbyScenarios_(horses, ev, form);
+    const list = derbyScenarios_(horses, ev, form, biome);
     let p = 0;
     for (let k = 0; k < list.length; k++) {
       const sc = list[k];
@@ -484,13 +761,13 @@
     }
     return p;
   }
-  function derbyBottom2Odds_(horses, a, b, rtp, form) {
+  function derbyBottom2Odds_(horses, a, b, rtp, form, biome) {
     const r = typeof rtp === "number" ? rtp : DERBY_CONFIG.rtp;
-    const p = derbyBottom2Prob_(horses, a, b, null, form);
+    const p = derbyBottom2Prob_(horses, a, b, null, form, biome);
     return p > 0 ? r / p : 0;
   }
-  function derbyBottom2Payout_(stake, horses, a, b, rtp, form) {
-    const odds = derbyBottom2Odds_(horses, a, b, rtp, form);
+  function derbyBottom2Payout_(stake, horses, a, b, rtp, form, biome) {
+    const odds = derbyBottom2Odds_(horses, a, b, rtp, form, biome);
     return Math.max(0, Math.round(stake * derbyDisplayOdds_(odds)));
   }
   // Fisher-Yates shuffle of the roster for a fresh round. `prev` lets us avoid repeating the
@@ -570,7 +847,7 @@
   // `horses` is the round's cast (number order); defaults to the canonical roster.
   // A matched bet whose rounded return is no better than the stake is a push: the stake comes
   // back, net 0, and it does not count as a win.
-  function derbySettleBet_(state, bet, stake, orderIds, cfg, form, horses) {
+  function derbySettleBet_(state, bet, stake, orderIds, cfg, form, horses, biome) {
     const c = cfg || DERBY_CONFIG;
     const roster = Array.isArray(horses) && horses.length ? horses : c.horses;
     const ids = Array.isArray(orderIds) ? orderIds : [];
@@ -591,13 +868,13 @@
       matched = !!bet && !!bottom2 && bet.key === bottom2;
       if (matched) {
         const p = derbyPairByKey_(roster, bet.key);
-        if (p) rawPay = derbyBottom2Payout_(stake, roster, p.a, p.b, c.rtp, form);
+        if (p) rawPay = derbyBottom2Payout_(stake, roster, p.a, p.b, c.rtp, form, biome);
       }
     } else {
       matched = !!bet && bet.key === top2;
       if (matched) {
         const p = derbyPairByKey_(roster, bet.key);
-        if (p) rawPay = derbyPairPayout_(stake, roster, p.a, p.b, c.rtp, form);
+        if (p) rawPay = derbyPairPayout_(stake, roster, p.a, p.b, c.rtp, form, biome);
       }
     }
     const push = matched && rawPay <= stake;
@@ -616,9 +893,9 @@
     };
   }
   // Original pair-market entry point kept for callers/tests.
-  function derbySettle_(state, pickKey, stake, orderIds, cfg, form) {
+  function derbySettle_(state, pickKey, stake, orderIds, cfg, form, biome) {
     const c = cfg || DERBY_CONFIG;
-    return derbySettleBet_(state, { market: "pair", key: pickKey }, stake, orderIds, c, form, c.horses);
+    return derbySettleBet_(state, { market: "pair", key: pickKey }, stake, orderIds, c, form, c.horses, biome);
   }
   // Local calendar week key (Monday start) for the weekly net line.
   function derbyWeekKey_(ts) {
@@ -665,9 +942,9 @@
       let out = false;
       let done = false;
       let score = 0;
-      if ((r.exploded || r.fight || r.buck || r.rabbitStop || r.mouse || r.fetch) && t >= r.eventAt) out = true;
+      if ((r.exploded || r.fight || r.buck || r.rabbitStop || r.mouse || r.fetch || r.quakeFall || r.floodSwept || r.struck || r.tornado) && t >= r.eventAt) out = true;
       if (r.exploded) score = Math.min(1, t / r.time) * 0.9;
-      else if (r.fight || r.buck || r.rabbitStop || r.mouse || r.fetch) score = Math.min(1, t / r.time);
+      else if (r.fight || r.buck || r.rabbitStop || r.mouse || r.fetch || r.quakeFall || r.floodSwept || r.struck || r.tornado) score = Math.min(1, t / r.time);
       else {
         // Score uses the same progress curve as the on-track position (jet/legs/super-jump
         // runners lag gently then surge after their event), so the progress dots always rank
@@ -686,6 +963,7 @@
   // ======================= state =======================
   let derbyState = null;
   let derbyForm = null; // per-race form multipliers; the board shows odds for the upcoming race
+  let derbyBiome = "meadow"; // this round's track biome id (see DERBY_BIOMES); rolled each new round
   let derbyMarket = "pair"; // active market: "pair" (1st & 2nd) or "bottom" (last & 2nd last)
   let derbyCastOrder = null; // shuffled roster for this round (slot 0 = number 1); ids, art and weights move with it
   let derbyPickIds = []; // 1st & 2nd pick, in tap order (0–2 racer ids)
@@ -824,6 +1102,36 @@
     return `<img class="derby-callout-pic" src="${esc(derbyPortraitSrc_(h))}" alt="" onerror="this.remove()"><span>${esc(label)}</span>`;
   }
 
+  // Track-biome modifier badge for a runner on the current biome: ▲ boosted / ▼ hampered / null.
+  function derbyModBadge_(h, biome) {
+    const m = derbyBiomeMod_(h, biome == null ? derbyBiome : biome);
+    if (m > 1.0001) return { dir: "up", arrow: "▲", pct: "+" + Math.round((m - 1) * 100) + "%" };
+    if (m < 0.9999) return { dir: "down", arrow: "▼", pct: "−" + Math.round((1 - m) * 100) + "%" };
+    return null;
+  }
+  function derbyBiomeModHtml_(h, cls) {
+    const b = derbyModBadge_(h);
+    if (!b) return "";
+    return `<span class="${cls} ${cls}-${b.dir}" title="${esc(h.name)} is ${b.dir === "up" ? "boosted" : "hampered"} ${esc(b.pct)} on this track" aria-hidden="true">${b.arrow}</span>`;
+  }
+  function derbyBiomeChipHtml_() {
+    const B = derbyBiome_(derbyBiome);
+    const cast = derbyCast_();
+    const boosted = [], hampered = [];
+    cast.forEach(h => {
+      const b = derbyModBadge_(h);
+      if (!b) return;
+      const label = `${esc(h.icon || "")} ${esc(h.name)} ${esc(b.pct)}`;
+      if (b.dir === "up") boosted.push(label); else hampered.push(label);
+    });
+    return `<span class="derby-biome-tag"><span class="derby-biome-ico" aria-hidden="true">${B.icon}</span>` +
+      `<span class="derby-biome-name">${esc(B.name)} track</span></span>` +
+      `<span class="derby-biome-mods">` +
+        (boosted.length ? `<span class="derby-biome-up">▲ ${boosted.join(" · ")}</span>` : "") +
+        (hampered.length ? `<span class="derby-biome-down">▼ ${hampered.join(" · ")}</span>` : "") +
+        (!boosted.length && !hampered.length ? `<span class="derby-biome-flat">No biome modifiers</span>` : "") +
+      `</span>`;
+  }
   // The character roster is the primary picker: every racer as a photo + name + current number.
   function derbyBuildRoster_() {
     const box = $("derbyRoster");
@@ -832,10 +1140,13 @@
     box.innerHTML = cast.map((h, i) => {
       const num = i + 1;
       const vars = `--c:${esc(h.color)};--c2:${esc(h.accent || "#ffffff")};--c3:${esc(h.detail || "#333333")};--ink:${esc(derbyInkFor_(h.color))}`;
+      const badge = derbyModBadge_(h);
+      const modTxt = badge ? (badge.dir === "up" ? " · boosted " : " · hampered ") + badge.pct + " on this track" : "";
       return `<button type="button" class="derby-roster-card" data-roster-pick="${esc(h.id)}" aria-pressed="false"` +
-        ` aria-label="${esc(h.name)} the ${esc(h.speciesName)}, number ${num}" title="${esc(h.name)} · ${esc(h.speciesName)}" style="${vars}">` +
+        ` aria-label="${esc(h.name)} the ${esc(h.speciesName)}, number ${num}${esc(modTxt)}" title="${esc(h.name)} · ${esc(h.speciesName)}${esc(modTxt)}" style="${vars}">` +
         `<span class="derby-roster-pic"><span class="derby-roster-face">${derbyPortraitImg_(h, "derby-roster-img")}${derbyMiniSvg_(h, true)}</span>` +
         `<span class="derby-roster-num">${num}</span></span>` +
+        `${derbyBiomeModHtml_(h, "derby-mod")}` +
         `<span class="derby-roster-name">${esc(h.name)}</span>` +
         `<span class="derby-roster-mark" aria-hidden="true">✓</span></button>`;
     }).join("");
@@ -895,8 +1206,10 @@
     board.setAttribute("aria-label", isBottom ? "Odds board — pick the last two" : "Odds board — pick a pair");
     const hdr = num => {
       const h = horses[num - 1];
-      return `<span class="derby-hdr" data-hdr="${num}" data-hdr-id="${esc(h.id)}" style="--c:${esc(h.color)};--ink:${esc(derbyInkFor_(h.color))}" title="${esc(h.name)} · ${esc(h.speciesName)}">` +
-        `<span class="derby-hdr-ico" aria-hidden="true"><span class="derby-pic-wrap">${derbyPortraitImg_(h, "derby-pic")}${derbyMiniSvg_(h, true)}</span></span><span class="derby-hdr-num">${num}</span></span>`;
+      const badge = derbyModBadge_(h);
+      const modTxt = badge ? " · " + (badge.dir === "up" ? "boosted " : "hampered ") + badge.pct + " on this track" : "";
+      return `<span class="derby-hdr" data-hdr="${num}" data-hdr-id="${esc(h.id)}" style="--c:${esc(h.color)};--ink:${esc(derbyInkFor_(h.color))}" title="${esc(h.name)} · ${esc(h.speciesName)}${esc(modTxt)}">` +
+        `<span class="derby-hdr-ico" aria-hidden="true"><span class="derby-pic-wrap">${derbyPortraitImg_(h, "derby-pic")}${derbyMiniSvg_(h, true)}</span></span><span class="derby-hdr-num">${num}</span>${derbyBiomeModHtml_(h, "derby-hdr-mod")}</span>`;
     };
     let html = '<span class="derby-corner" aria-hidden="true"></span>';
     for (let j = n; j >= 2; j--) html += hdr(j);
@@ -907,8 +1220,8 @@
           const a = horses[i - 1], b = horses[j - 1];
           const key = i + "-" + j;
           const odds = isBottom
-            ? derbyBottom2Odds_(horses, a, b, DERBY_CONFIG.rtp, derbyForm)
-            : derbyPairOdds_(horses, a, b, DERBY_CONFIG.rtp, derbyForm);
+            ? derbyBottom2Odds_(horses, a, b, DERBY_CONFIG.rtp, derbyForm, derbyBiome)
+            : derbyPairOdds_(horses, a, b, DERBY_CONFIG.rtp, derbyForm, derbyBiome);
           const txt = derbyOddsText_(odds);
           const tier = derbyOddsTier_(derbyDisplayOdds_(odds));
           const finishTxt = isBottom ? "to finish last & 2nd last" : "";
@@ -1032,9 +1345,17 @@
     const slow = !!(derbyRace.photoFinish && derbyRace.slowStart != null &&
       t >= derbyRace.slowStart && t < derbyRace.slowEnd);
     const sprinting = derbyPhaseAt_(camP) === "sprint" && !derbyResult;
+    const fxType = derbyRace.fxType && derbyRace.fxStart != null && t >= derbyRace.fxStart && t < derbyRace.fxEnd ? derbyRace.fxType : "";
     if (trackEl) {
       trackEl.classList.toggle("sprint", sprinting);
       trackEl.classList.toggle("slowmo", slow);
+      trackEl.classList.toggle("disaster", !!fxType);
+      trackEl.classList.toggle("disaster-quake", fxType === "quake");
+      trackEl.classList.toggle("disaster-hurricane", fxType === "hurricane");
+      trackEl.classList.toggle("disaster-tornado", fxType === "tornado");
+      trackEl.classList.toggle("disaster-flood", fxType === "flood");
+      trackEl.classList.toggle("disaster-storm", fxType === "storm");
+      trackEl.classList.toggle("disaster-bees", fxType === "bees");
       if (slow && !derbyResult) {
         const photoEl = $("derbyPhoto");
         if (photoEl) {
@@ -1070,6 +1391,18 @@
       } else if (!evEl.hidden) evEl.hidden = true;
     }
     derbyUpdateHazards_(camP, G);
+    // Earthquake cracks stay in the ground (world-anchored by progress) once the quake hits.
+    const cracksNow = $("derbyCracks");
+    if (cracksNow) {
+      const showCracks = !!(derbyRace.quake && derbyRace.fxStart != null && t >= derbyRace.fxStart);
+      Array.prototype.forEach.call(cracksNow.children, el => {
+        const fu = Number(el.dataset.fu) || 0;
+        const x = G.startX + (fu - camP) * G.D;
+        if (!showCracks || x < -50 || x > G.W + 50) { el.style.visibility = "hidden"; return; }
+        el.style.visibility = "visible";
+        el.style.transform = "translate(" + x.toFixed(1) + "px," + (Number(el.dataset.y) || 0) + "px)";
+      });
+    }
     const trig = $("derbyTrigger");
     if (trig) {
       const lineP = (DERBY_CONFIG.reveal && DERBY_CONFIG.reveal.line) || 0.32;
@@ -1096,6 +1429,10 @@
     if (mouseEl) mouseEl.style.display = "none";
     const toyEl = $("derbyToy");
     if (toyEl) toyEl.style.display = "none";
+    const funnelEl = $("derbyFunnel");
+    if (funnelEl) funnelEl.style.display = "none";
+    const boltEl = $("derbyBolt");
+    if (boltEl) boltEl.style.display = "none";
 
     derbyRace.runners.forEach(r => {
       const el = r.el;
@@ -1106,6 +1443,7 @@
       if (r.legs && t >= r.eventAt) el.classList.add("legs-on");
       if (r.chase && t >= r.eventAt) el.classList.add("chase-on");
       if (r.superJump && t >= r.eventAt) el.classList.add("superjump-on");
+      if (r.bees && t >= r.eventAt) el.classList.add("bees-on");
 
       // Rabbit freezes just short of the line: runs normally until the late event, then stops dead.
       if (r.rabbitStop) {
@@ -1190,6 +1528,129 @@
         el.style.transform = "translate(" + dogX.toFixed(1) + "px," + dogY.toFixed(1) + "px)";
         el.style.visibility = dogX < -60 ? "hidden" : "";
         derbyDriveGait_(el, 60 + chase * 215);
+        return;
+      }
+
+      // Earthquake: runs normally until the quake, then trips and sinks into a crack (world-anchored).
+      if (r.quakeFall) {
+        if (t < r.eventAt) {
+          const rawU = Math.max(0, Math.min(1, t / r.time));
+          const wob = 12 * Math.sin(rawU * Math.PI * 2 * r.freq + r.phase) * Math.sin(rawU * Math.PI);
+          const x = Math.max(16, G.startX + (rawU - camP) * G.D);
+          r.lastX = x;
+          el.style.transform = "translate(" + x.toFixed(1) + "px," + (wob * 0.16).toFixed(1) + "px)";
+          derbyDriveGait_(el, rawU * G.D + camP * G.D * (3.2 * DERBY_GROUND_SCROLL - 1));
+          return;
+        }
+        if (r.bx == null) {
+          r.bx = r.lastX != null ? r.lastX : G.startX;
+          r.fallU = Math.max(0, Math.min(1, r.eventAt / r.time));
+          el.classList.add("fallen");
+          el.classList.remove("telegraph");
+          derbyGaitRest_(el);
+        }
+        const dt = Math.max(0, t - r.eventAt) / 1000;
+        const k = Math.min(1, dt / 0.55);
+        const x = G.startX + (r.fallU - camP) * G.D;
+        el.style.transform = "translate(" + x.toFixed(1) + "px," + (k * k * 20).toFixed(1) + "px) rotate(" + (k * 26).toFixed(1) + "deg)";
+        el.style.opacity = Math.max(0, 1 - Math.max(0, dt - 0.25) / 0.6).toFixed(2);
+        if (dt > 0.9) el.style.visibility = "hidden";
+        return;
+      }
+
+      // Flash flood: swept off their feet and carried back by the water (world-anchored).
+      if (r.floodSwept) {
+        if (t < r.eventAt) {
+          const rawU = Math.max(0, Math.min(1, t / r.time));
+          const wob = 12 * Math.sin(rawU * Math.PI * 2 * r.freq + r.phase) * Math.sin(rawU * Math.PI);
+          const x = Math.max(16, G.startX + (rawU - camP) * G.D);
+          r.lastX = x;
+          el.style.transform = "translate(" + x.toFixed(1) + "px," + (wob * 0.16).toFixed(1) + "px)";
+          derbyDriveGait_(el, rawU * G.D + camP * G.D * (3.2 * DERBY_GROUND_SCROLL - 1));
+          return;
+        }
+        if (r.bx == null) {
+          r.bx = r.lastX != null ? r.lastX : G.startX;
+          r.fallU = Math.max(0, Math.min(1, r.eventAt / r.time));
+          el.classList.add("swept");
+          el.classList.remove("telegraph");
+          derbyGaitRest_(el);
+        }
+        const dt = Math.max(0, t - r.eventAt) / 1000;
+        const x = G.startX + (r.fallU - camP) * G.D - 120 * dt;
+        const y = Math.sin(dt * 7 + r.phase) * 3.5 - Math.min(6, dt * 8);
+        el.style.transform = "translate(" + x.toFixed(1) + "px," + y.toFixed(1) + "px) rotate(" + (Math.sin(dt * 5 + r.phase) * 12).toFixed(1) + "deg)";
+        el.style.opacity = Math.max(0, 1 - Math.max(0, dt - 0.75) / 0.7).toFixed(2);
+        if (dt > 1.45 || x < -70) el.style.visibility = "hidden";
+        return;
+      }
+
+      // Thunderstorm: a lightning bolt strikes the runner, who topples and smokes (world-anchored).
+      if (r.struck) {
+        if (t < r.eventAt) {
+          const rawU = Math.max(0, Math.min(1, t / r.time));
+          const wob = 12 * Math.sin(rawU * Math.PI * 2 * r.freq + r.phase) * Math.sin(rawU * Math.PI);
+          const x = Math.max(16, G.startX + (rawU - camP) * G.D);
+          r.lastX = x;
+          el.style.transform = "translate(" + x.toFixed(1) + "px," + (wob * 0.16).toFixed(1) + "px)";
+          derbyDriveGait_(el, rawU * G.D + camP * G.D * (3.2 * DERBY_GROUND_SCROLL - 1));
+          return;
+        }
+        if (r.bx == null) {
+          r.bx = r.lastX != null ? r.lastX : G.startX;
+          r.fallU = Math.max(0, Math.min(1, r.eventAt / r.time));
+          el.classList.add("struck");
+          el.classList.remove("telegraph");
+          derbyGaitRest_(el);
+        }
+        const dt = Math.max(0, t - r.eventAt) / 1000;
+        const x = G.startX + (r.fallU - camP) * G.D;
+        const hop = -7 * Math.sin(Math.min(1, dt / 0.3) * Math.PI);
+        const spin = Math.min(1, dt / 0.22) * 84;
+        el.style.transform = "translate(" + x.toFixed(1) + "px," + hop.toFixed(1) + "px) rotate(" + spin.toFixed(1) + "deg)";
+        el.style.opacity = Math.max(0, 1 - Math.max(0, dt - 0.9) / 0.55).toFixed(2);
+        if (dt > 1.45) el.style.visibility = "hidden";
+        if (boltEl && dt <= 0.35) {
+          const laneTop = DERBY_LANE_TOP + r.laneIdx * DERBY_LANE_GAP;
+          boltEl.style.display = "block";
+          boltEl.style.transform = "translate(" + (x + 12).toFixed(1) + "px," + (laneTop - 72).toFixed(1) + "px)";
+          boltEl.style.opacity = (1 - dt / 0.35).toFixed(2);
+        }
+        return;
+      }
+
+      // Tornado: the funnel scoops the runner up, spinning them skyward and off-screen.
+      if (r.tornado) {
+        if (t < r.eventAt) {
+          const rawU = Math.max(0, Math.min(1, t / r.time));
+          const wob = 12 * Math.sin(rawU * Math.PI * 2 * r.freq + r.phase) * Math.sin(rawU * Math.PI);
+          const x = Math.max(16, G.startX + (rawU - camP) * G.D);
+          r.lastX = x;
+          el.style.transform = "translate(" + x.toFixed(1) + "px," + (wob * 0.16).toFixed(1) + "px)";
+          derbyDriveGait_(el, rawU * G.D + camP * G.D * (3.2 * DERBY_GROUND_SCROLL - 1));
+          return;
+        }
+        if (r.bx == null) {
+          r.bx = r.lastX != null ? r.lastX : G.startX;
+          r.fallU = Math.max(0, Math.min(1, r.eventAt / r.time));
+          el.classList.add("tornado-on");
+          el.classList.remove("telegraph");
+          derbyGaitRest_(el);
+        }
+        const dt = Math.max(0, t - r.eventAt) / 1000;
+        const x0 = G.startX + (r.fallU - camP) * G.D;
+        const x = x0 + Math.sin(dt * 10 + r.phase) * 14 + 26 * dt;
+        const y = -(140 + r.boostY) * dt + 90 * dt * dt;
+        const rot = -(Math.abs(r.spin) || 420) * dt;
+        el.style.transform = "translate(" + x.toFixed(1) + "px," + y.toFixed(1) + "px) rotate(" + rot.toFixed(1) + "deg)";
+        el.style.opacity = Math.max(0, 1 - dt / 1.0).toFixed(2);
+        if (dt > 1.1) el.style.visibility = "hidden";
+        if (funnelEl && !r.tornadoSecond) {
+          const laneTop = DERBY_LANE_TOP + r.laneIdx * DERBY_LANE_GAP;
+          funnelEl.style.display = "block";
+          funnelEl.style.transform = "translate(" + (x0 + 16 + Math.sin(dt * 6) * 8).toFixed(1) + "px," + (laneTop + 34).toFixed(1) + "px)";
+          funnelEl.style.opacity = Math.max(0, 1 - Math.max(0, dt - 0.55) / 0.5).toFixed(2);
+        }
         return;
       }
 
@@ -1326,6 +1787,13 @@
     derbyRenderProgress_(t);
     if (derbyResult && derbyResult.orderTimes) derbyRenderOrder_(t);
   }
+  // Push the current biome onto the track/stage so CSS can theme the scene.
+  function derbySyncBiome_() {
+    const track = $("derbyTrack");
+    if (track) track.dataset.biome = derbyBiome;
+    const stage = document.querySelector(".derby-stage");
+    if (stage) stage.dataset.biome = derbyBiome;
+  }
   // Reset to a fresh race: clear the result, put everyone back at the gate and roll new odds.
   // Triggered manually (the "New odds" button after a result, or dismissing the win screen).
   function derbyNewRound_() {
@@ -1338,9 +1806,11 @@
     derbyRace = null;
     // After a finished race, clear both picks so the player starts fresh on the new board.
     if (fromResult) { derbyPickIds = []; derbyPickBottomIds = []; }
-    // Fresh round: shuffle the roster into new numbers and roll new form for that cast.
+    // Fresh round: shuffle the roster into new numbers, roll a new track biome and new form.
     derbyCastOrder = derbyShuffleCast_(derbyCastOrder);
+    derbyBiome = derbyRollBiome_();
     derbyForm = derbyRollForm_(derbyCast_());
+    derbySyncBiome_();
     derbySyncTrackCast_();
     derbyBuildRoster_();
     derbyBuildBoard_();
@@ -1591,11 +2061,11 @@
     derbyHideWin_();
     derbyHideReveal_();
     const track = $("derbyTrack");
-    if (track) track.classList.remove("racing", "sprint", "slowmo");
+    if (track) track.classList.remove("racing", "sprint", "slowmo", "disaster", "disaster-quake", "disaster-hurricane", "disaster-tornado", "disaster-flood", "disaster-storm", "disaster-bees");
     const G = derbyGeometry_();
     if (track) {
       track.querySelectorAll(".derby-runner").forEach(el => {
-        el.classList.remove("jet-on", "legs-on", "chase-on", "fighting", "buck-on", "telegraph", "airborne", "picked", "winner", "superjump-on", "freeze-on", "mouse-on", "fetch-on");
+        el.classList.remove("jet-on", "legs-on", "chase-on", "fighting", "buck-on", "telegraph", "airborne", "picked", "winner", "superjump-on", "freeze-on", "mouse-on", "fetch-on", "fallen", "swept", "struck", "tornado-on", "bees-on");
         el.style.opacity = "";
         el.style.visibility = "";
         el.style.transform = "translate(" + G.startX + "px,0px)";
@@ -1604,6 +2074,12 @@
         derbyGaitRest_(el);
       });
     }
+    const cracksBox = $("derbyCracks");
+    if (cracksBox) cracksBox.innerHTML = "";
+    const funnel = $("derbyFunnel");
+    if (funnel) { funnel.style.display = "none"; funnel.style.opacity = ""; }
+    const bolt = $("derbyBolt");
+    if (bolt) { bolt.style.display = "none"; bolt.style.opacity = ""; }
     derbyUpdateHazards_(0, G);
     const photo = $("derbyPhoto");
     if (photo) {
@@ -1729,7 +2205,9 @@
       const h = cast[d.num - 1];
       if (!h) return;
       const ico = d.reason === "explosion" ? "💥" : d.reason === "buck" ? "🤠"
-        : d.reason === "rabbitStop" ? "🛑" : d.reason === "mouse" ? "🐭" : d.reason === "fetch" ? "🎾" : "💢";
+        : d.reason === "rabbitStop" ? "🛑" : d.reason === "mouse" ? "🐭" : d.reason === "fetch" ? "🎾"
+        : d.reason === "quake" ? "🕳️" : d.reason === "flood" ? "🌊" : d.reason === "storm" ? "⚡"
+        : d.reason === "tornado" ? "🌪️" : "💢";
       html += `<span class="derby-ord-boom" aria-hidden="true">${ico}</span><span class="derby-ord gone" title="${esc(h.name)} · out" style="--c:${esc(h.color)};--ink:${esc(derbyInkFor_(h.color))}">${d.num}</span>`;
     });
     el.innerHTML = html;
@@ -1748,6 +2226,7 @@
     const runners = cfg.horses.map((h, i) =>
       `<span class="derby-runner" data-runner="${esc(h.id)}" data-species="${esc(h.species)}" style="--c:${esc(h.color)};--c2:${esc(h.accent || "#ffffff")};--c3:${esc(h.detail || "#333333")};--ink:${esc(derbyInkFor_(h.color))};--d:${(i * -0.06).toFixed(2)}s;--fid:${(i * 0.37).toFixed(2)}s;top:${DERBY_LANE_TOP + i * DERBY_LANE_GAP}px;z-index:${10 + i}">` +
       `<span class="derby-dust" aria-hidden="true"></span>` +
+      `<span class="derby-bees" aria-hidden="true"><i></i><i></i><i></i></span>` +
       `<span class="derby-animal">${derbyRunnerArtHtml_(h)}</span>` +
       `<span class="derby-num">${i + 1}</span><span class="derby-warn" aria-hidden="true">!</span><span class="derby-crown" aria-hidden="true">👑</span></span>`
     ).join("");
@@ -1762,9 +2241,11 @@
         <div class="derby-layer derby-rail derby-rail-top" id="derbyRailTop"></div>
         <div class="derby-layer derby-rail derby-rail-bot" id="derbyRailBot"></div>
         <div class="derby-layer derby-near" id="derbyNear"></div>
+        <span class="derby-fx" id="derbyFx" aria-hidden="true"></span>
         <div class="derby-gate" id="derbyGate">${gateStalls}</div>
         <div class="derby-post" id="derbyPost"></div>
         <div class="derby-trigger" id="derbyTrigger" aria-hidden="true"><span class="derby-trigger-lab">⚡ EVENT</span></div>
+        <div class="derby-cracks" id="derbyCracks" aria-hidden="true"></div>
         ${hazards}
         ${runners}
         <span class="derby-flyer" id="derbyRider" aria-hidden="true"><svg viewBox="0 0 16 18" aria-hidden="true"><circle cx="8" cy="5" r="3.4" fill="#f6d7b0" stroke="#5b4636" stroke-width=".6"/><path d="M4.6 4.2 C5.2 1 10.8 1 11.4 4.2 Z" fill="#1e293b"/><path d="M3.4 15.4 C4 10.4 12 10.4 12.6 15.4 Z" fill="#f8fafc" stroke="#334155" stroke-width=".7"/></svg></span>
@@ -1772,6 +2253,8 @@
         <span class="derby-mouse" id="derbyMouse" aria-hidden="true">🐭</span>
         <span class="derby-toy" id="derbyToy" aria-hidden="true">🎾</span>
         <span class="derby-boom" id="derbyBoom" aria-hidden="true"></span>
+        <span class="derby-funnel" id="derbyFunnel" aria-hidden="true"><svg viewBox="0 0 64 96" aria-hidden="true"><path d="M4 6 Q32 -2 60 6 Q48 22 42 34 Q40 62 36 92 Q32 98 28 92 Q24 62 22 34 Q16 22 4 6 Z" fill="#cbd5e1" fill-opacity=".82" stroke="#64748b" stroke-width="1.5"/><path d="M10 14 Q32 22 54 14 M16 26 Q32 32 48 26 M22 46 Q32 50 42 46 M25 64 Q32 67 39 64 M28 78 Q32 80 36 78" fill="none" stroke="#475569" stroke-opacity=".55" stroke-width="2" stroke-linecap="round"/></svg></span>
+        <span class="derby-bolt" id="derbyBolt" aria-hidden="true"><svg viewBox="0 0 24 90" aria-hidden="true"><path d="M14 0 L6 38 L13 38 L5 88 L20 34 L12 34 L19 0 Z" fill="#fde047" stroke="#fffbeb" stroke-width="1.6" stroke-linejoin="round"/></svg></span>
         <div class="derby-order" id="derbyOrder"></div>
       </div>
       <div class="derby-speed" aria-hidden="true"></div>
@@ -1801,6 +2284,8 @@
           `${derbyPortraitImg_(h, "derby-entry-img")}${derbyMiniSvg_(h, false)}</span>`).join("");
     }
     derbyCastOrder = derbyShuffleCast_(null);
+    derbyBiome = derbyRollBiome_();
+    derbySyncBiome_();
     derbySyncTrackCast_();
     derbyForm = derbyRollForm_(derbyCast_());
     derbyBuildRoster_();
@@ -2083,6 +2568,21 @@
     });
     const hasPick = !!curPair;
     const busy = derbyRacing || !!derbyResult;
+    const biomeEl = $("derbyBiome");
+    if (biomeEl) {
+      const sig = derbyBiome + "|" + cast.map(h => h.id).join(",");
+      if (biomeEl.dataset.sig !== sig) {
+        biomeEl.dataset.sig = sig;
+        biomeEl.innerHTML = derbyBiomeChipHtml_();
+      }
+    }
+    const biomeBadge = $("derbyBiomeBadge");
+    if (biomeBadge) {
+      const B = derbyBiome_(derbyBiome);
+      const txt = B.icon + " " + B.name;
+      if (biomeBadge.textContent !== txt) biomeBadge.textContent = txt;
+      biomeBadge.title = B.name + " track — " + (B.note || "");
+    }
     const goalEl = $("derbyGoal");
     if (goalEl) goalEl.textContent = isBottom
       ? "🐢 Pick 2 — win if they finish last & 2nd last, either order"
@@ -2150,8 +2650,8 @@
       let oddsTxt = "", retTxt = "—";
       if (curPair) {
         const pairOdds = isBottom
-          ? derbyBottom2Odds_(cast, curPair.a, curPair.b, cfg.rtp, derbyForm)
-          : derbyPairOdds_(cast, curPair.a, curPair.b, cfg.rtp, derbyForm);
+          ? derbyBottom2Odds_(cast, curPair.a, curPair.b, cfg.rtp, derbyForm, derbyBiome)
+          : derbyPairOdds_(cast, curPair.a, curPair.b, cfg.rtp, derbyForm, derbyBiome);
         oddsTxt = derbyOddsText_(pairOdds);
         // Mid-race the stake has already left the wallet, so show the payout locked at the gate.
         const lockedBet = derbyRacing && derbyRace && derbyRace.bet ? derbyRace.bet : null;
@@ -2159,8 +2659,8 @@
           retTxt = lockedBet.payout + " 🐾";
         } else if (derbyStake > 0 && derbyStake <= derbyState.coins) {
           const ret = isBottom
-            ? derbyBottom2Payout_(derbyStake, cast, curPair.a, curPair.b, cfg.rtp, derbyForm)
-            : derbyPairPayout_(derbyStake, cast, curPair.a, curPair.b, cfg.rtp, derbyForm);
+            ? derbyBottom2Payout_(derbyStake, cast, curPair.a, curPair.b, cfg.rtp, derbyForm, derbyBiome)
+            : derbyPairPayout_(derbyStake, cast, curPair.a, curPair.b, cfg.rtp, derbyForm, derbyBiome);
           retTxt = ret + " 🐾";
         }
       }
@@ -2273,14 +2773,15 @@
     const duration = cfg.raceDurationMs;
     if (!derbyForm || derbyForm.length !== cast.length) derbyForm = derbyRollForm_(cast);
     const raceForm = derbyForm.slice();
+    const raceBiome = derbyBiome;
     const lockedPayout = market === "bottom"
-      ? derbyBottom2Payout_(stake, cast, pickPair.a, pickPair.b, cfg.rtp, raceForm)
-      : derbyPairPayout_(stake, cast, pickPair.a, pickPair.b, cfg.rtp, raceForm);
+      ? derbyBottom2Payout_(stake, cast, pickPair.a, pickPair.b, cfg.rtp, raceForm, raceBiome)
+      : derbyPairPayout_(stake, cast, pickPair.a, pickPair.b, cfg.rtp, raceForm, raceBiome);
     // Hold the stake when the race starts; settlement returns the payout from here.
     derbyState.coins = Math.max(0, derbyState.coins - stake);
     derbyState.pendingStake = stake;
     derbySave_();
-    const scenario = derbyScenario_(cast, Math.random, null, raceForm);
+    const scenario = derbyScenario_(cast, Math.random, null, raceForm, raceBiome);
     const fullOrder = derbyFinishOrder_(cast, Math.random, scenario.weights);
     const dnfSet = new Set(scenario.dnf || []);
     const finishers = fullOrder.filter(h => !dnfSet.has(cast.indexOf(h)));
@@ -2310,6 +2811,14 @@
     const rabbitHorse = rabbitIdx >= 0 && (scenario.superJump || scenario.rabbitStop) ? cast[rabbitIdx] : null;
     const mouseCat = scenario.mouse && catIdx >= 0 ? cast[catIdx] : null;
     const fetchDog = scenario.fetch && dogIdx >= 0 ? cast[dogIdx] : null;
+    const dnfIdx = Array.isArray(scenario.dnf) ? scenario.dnf : [];
+    const dnfHorses = dnfIdx.map(i => cast[i]).filter(Boolean);
+    const quakeVictims = scenario.quake ? dnfHorses : [];
+    const floodVictims = scenario.flood ? dnfHorses : [];
+    const stormVictims = scenario.storm ? dnfHorses : [];
+    const tornadoVictims = scenario.tornado ? dnfHorses : [];
+    const tornadoLead = tornadoVictims[0] || null;
+    const beeTarget = scenario.bees && scenario.beeNum ? cast[scenario.beeNum - 1] : null;
     // Short on-track callout so an accident is never missed during the hazard window.
     let eventText = "";
     if (scenario.type === "jet") {
@@ -2336,6 +2845,24 @@
       eventText = "🤠 " + buckHorse.name + " threw its rider!";
     } else if (scenario.fight && dogIdx >= 0 && catIdx >= 0) {
       eventText = "💢 " + cast[dogIdx].name + " & " + cast[catIdx].name + " stopped to fight!";
+    } else if (scenario.quake) {
+      eventText = quakeVictims.length
+        ? "🏚️ Earthquake! " + quakeVictims.map(h => h.name).join(" & ") + " fell into the cracks!"
+        : "🏚️ Earthquake! The track splits open!";
+    } else if (scenario.hurricane) {
+      eventText = "🌀 Hurricane headwinds hit the pack!";
+    } else if (scenario.tornado && tornadoLead) {
+      eventText = "🌪️ Tornado snatches " + tornadoLead.name + "!" + (tornadoVictims[1] ? " " + tornadoVictims[1].name + " too!" : "");
+    } else if (scenario.flood) {
+      eventText = floodVictims.length
+        ? "🌊 Flash flood sweeps " + floodVictims.map(h => h.name).join(" & ") + " away!"
+        : "🌊 Flash flood sweeps across the track!";
+    } else if (scenario.storm) {
+      eventText = stormVictims.length
+        ? "⚡ Lightning strikes " + stormVictims.map(h => h.name).join(" & ") + "!"
+        : "⚡ Thunderstorm rolls over the track!";
+    } else if (scenario.bees && beeTarget) {
+      eventText = "🐝 " + beeTarget.name + " got stung and bolts ahead!";
     }
     const pickIds = [pickPair.a.id, pickPair.b.id];
     const runners = cast.map(h => {
@@ -2348,7 +2875,14 @@
       const isRabbitStop = h === rabbitHorse && !!scenario.rabbitStop;
       const isMouse = h === mouseCat;
       const isFetch = h === fetchDog;
-      const isDNF = isExp || isBuck || isFight || isRabbitStop || isMouse || isFetch;
+      const isQuakeFall = !!scenario.quake && dnfIdx.indexOf(idx) >= 0;
+      const isFloodSwept = !!scenario.flood && dnfIdx.indexOf(idx) >= 0;
+      const isStruck = !!scenario.storm && dnfIdx.indexOf(idx) >= 0;
+      const isTornado = !!scenario.tornado && dnfIdx.indexOf(idx) >= 0;
+      const isTornadoSecond = isTornado && dnfIdx.indexOf(idx) === 1;
+      const isBee = !!beeTarget && h === beeTarget;
+      const isDNF = isExp || isBuck || isFight || isRabbitStop || isMouse || isFetch ||
+        isQuakeFall || isFloodSwept || isStruck || isTornado;
       const isTortoise = h.species === "tortoise";
       const isSnake = h.species === "snake";
       const isDog = h.species === "dog";
@@ -2358,17 +2892,21 @@
       const chaseDog = scenario.chase && isDog && !isDNF;
       const chaseRabbit = scenario.chase && isRabbit && !isDNF;
       const superJump = scenario.superJump && isRabbit && !isDNF;
-      const involved = isExp || isBuck || isFight || isRabbitStop || isMouse || isFetch || superJump || jet || legs || chaseDog || chaseRabbit;
-      if (el) el.classList.remove("jet-on", "legs-on", "chase-on", "fighting", "buck-on", "telegraph", "airborne", "picked", "winner", "superjump-on", "freeze-on", "mouse-on", "fetch-on");
+      const bees = isBee && !isDNF;
+      const involved = isExp || isBuck || isFight || isRabbitStop || isMouse || isFetch ||
+        isQuakeFall || isFloodSwept || isStruck || isTornado || bees ||
+        superJump || jet || legs || chaseDog || chaseRabbit;
+      if (el) el.classList.remove("jet-on", "legs-on", "chase-on", "fighting", "buck-on", "telegraph", "airborne", "picked", "winner", "superjump-on", "freeze-on", "mouse-on", "fetch-on", "fallen", "swept", "struck", "tornado-on", "bees-on");
       if (el && pickIds.indexOf(h.id) >= 0) el.classList.add("picked");
       if (art) art.style.transform = "";
+      const isLateDnf = isQuakeFall || isFloodSwept || isStruck || isTornado;
       return {
         horse: h, laneIdx: idx, laneShift: DERBY_LANE_SHIFT[idx] || 0, el: el, art: art,
         finish: isDNF ? 0 : finishTimes[h.id],
         exploded: isExp,
         involved: involved,
         eventAt: 0, // filled in once the event-line trigger time is known (below)
-        time: isExp ? duration * (0.85 + Math.random() * 0.15)
+        time: (isExp || isLateDnf) ? duration * (0.85 + Math.random() * 0.15)
           : isRabbitStop ? duration * 0.97
           : isMouse ? duration * 1.06
           : isFetch ? duration * 1.01
@@ -2378,11 +2916,17 @@
         rabbitStop: isRabbitStop,
         mouse: isMouse,
         fetch: isFetch,
+        quakeFall: isQuakeFall,
+        floodSwept: isFloodSwept,
+        struck: isStruck,
+        tornado: isTornado,
+        tornadoSecond: isTornadoSecond,
+        bees: bees,
         superJump: superJump,
         flyVx: -30 - Math.random() * 40,
         flyVy: -(170 + Math.random() * 60),
         flySpin: (Math.random() < 0.5 ? -1 : 1) * (420 + Math.random() * 280),
-        warp: superJump ? 2.0 : (jet ? 2.2 : (legs ? 1.8 : 0)),
+        warp: superJump ? 2.0 : (jet ? 2.2 : (legs ? 1.8 : (bees ? 2.0 : 0))),
         jet: jet, legs: legs, chase: chaseDog || chaseRabbit, chaseDog: chaseDog, chaseRabbit: chaseRabbit,
         phase: Math.random() * Math.PI * 2,
         freq: 3.2 + Math.random() * 2.6,
@@ -2413,6 +2957,32 @@
     let accidentAt = scenario.type === "clean" ? 0 : minAt + Math.random() * (maxAt - minAt);
     if (scenario.rabbitStop) accidentAt = duration * (0.86 + Math.random() * 0.05);
     runners.forEach(r => { r.eventAt = r.involved ? accidentAt : 0; });
+    // Disaster slow-motion window: the world crawls while the quake shakes / twister passes /
+    // water sweeps in / lightning flashes / bees swarm, then resumes.
+    const D = DERBY_EVENTS.disasters || {};
+    const fxDef = scenario.type && D[scenario.type] ? D[scenario.type] : null;
+    const hasFx = !!(fxDef && fxDef.raceMs > 0 && fxDef.rate > 0 && fxDef.rate < 1);
+    const fxStart = hasFx ? accidentAt : null;
+    const fxEnd = hasFx ? accidentAt + fxDef.raceMs : null;
+    const fxRate = hasFx ? fxDef.rate : 1;
+    const fxType = hasFx ? scenario.type : "";
+    // Earthquake cracks: one ground crack at each fallen runner's fall spot (world-anchored).
+    const cracksBox = $("derbyCracks");
+    if (cracksBox) {
+      cracksBox.innerHTML = "";
+      if (typeof document !== "undefined") {
+        quakeVictims.forEach(h => {
+          const r = runners[cast.indexOf(h)];
+          if (!r || !r.quakeFall || !(r.time > 0)) return;
+          const fu = Math.max(0, Math.min(1, accidentAt / r.time));
+          const sp = document.createElement("span");
+          sp.className = "derby-crack";
+          sp.dataset.fu = fu.toFixed(4);
+          sp.dataset.y = String(DERBY_LANE_TOP + r.laneIdx * DERBY_LANE_GAP + 21);
+          cracksBox.appendChild(sp);
+        });
+      }
+    }
     const outcome = derbyRevealOutcome_(cast, scenario);
     const reveal = rvLine ? {
       line: rvLine, at: triggerAt, slowRate: rvSlow, spinMs: rvSpin, holdMs: rvHold, steps: rvSteps,
@@ -2424,6 +2994,7 @@
       runners: runners, maxFinish: plan.maxFinish, cutT: cutT, endT: endT, scenario: scenario,
       explodedHorse: explodedHorse, fightMeetX: null, fightCamP0: 0, rider: null, photoFinish: photoFinish,
       slowStart: plan.slowStart, slowEnd: plan.slowEnd, slowRate: plan.slowRate,
+      fxType: fxType, fxStart: fxStart, fxEnd: fxEnd, fxRate: fxRate, quake: !!scenario.quake,
       winnerId: finishers[0].id, winnerFinish: finishTimes[finishers[0].id],
       eventText: eventText, eventAt: accidentAt,
       reveal: reveal,
@@ -2435,7 +3006,7 @@
         el.style.opacity = "";
         el.style.visibility = "";
       });
-      track.classList.remove("racing", "sprint", "slowmo", "reveal");
+      track.classList.remove("racing", "sprint", "slowmo", "reveal", "disaster", "disaster-quake", "disaster-hurricane", "disaster-tornado", "disaster-flood", "disaster-storm", "disaster-bees");
       void track.offsetWidth;
       track.classList.add("racing");
     }
@@ -2452,7 +3023,7 @@
       derbyStopAfter_();
       derbyHideReveal_();
       derbyRacing = false;
-      const res = derbySettleBet_(derbyState, derbyRace.bet, stake, finishers.map(h => h.id), cfg, raceForm, cast);
+      const res = derbySettleBet_(derbyState, derbyRace.bet, stake, finishers.map(h => h.id), cfg, raceForm, cast, raceBiome);
       derbyState.pendingStake = 0;
       const wk = derbyWeekKey_(Date.now());
       if (derbyState.weekKey !== wk) { derbyState.weekKey = wk; derbyState.weekNet = 0; }
@@ -2481,7 +3052,16 @@
       if (rabbitHorse && scenario.rabbitStop) dnfList.push({ num: derbyHorseNum_(cast, rabbitHorse), reason: "rabbitStop" });
       if (mouseCat) dnfList.push({ num: derbyHorseNum_(cast, mouseCat), reason: "mouse" });
       if (fetchDog) dnfList.push({ num: derbyHorseNum_(cast, fetchDog), reason: "fetch" });
+      if (scenario.quake || scenario.flood || scenario.storm || scenario.tornado) {
+        const reason = scenario.quake ? "quake" : scenario.flood ? "flood" : scenario.storm ? "storm" : "tornado";
+        dnfHorses.forEach(h => {
+          if (h && !dnfList.some(d => d.num === derbyHorseNum_(cast, h))) {
+            dnfList.push({ num: derbyHorseNum_(cast, h), reason: reason });
+          }
+        });
+      }
       dnfList.sort((a, b) => a.num - b.num);
+      const nameIcons = arr => arr.map(h => h.name + " " + (h.icon || "")).join(" & ");
       let prefix = "";
       if (explodedHorse) {
         prefix = "💥 " + explodedHorse.name + " " + (explodedHorse.icon || "") + " was thrown out! ";
@@ -2496,6 +3076,26 @@
         prefix = "🐭 " + mouseCat.name + " " + (mouseCat.icon || "") + " chased a mouse! ";
       } else if (scenario.fetch && fetchDog) {
         prefix = "🎾 " + fetchDog.name + " " + (fetchDog.icon || "") + " chased the ball! ";
+      } else if (scenario.quake) {
+        prefix = quakeVictims.length
+          ? "🏚️ Earthquake! " + nameIcons(quakeVictims) + " fell into the cracks! "
+          : "🏚️ Earthquake! Everyone kept their feet! ";
+      } else if (scenario.hurricane) {
+        prefix = "🌀 Hurricane headwinds staggered the pack! ";
+      } else if (scenario.tornado) {
+        prefix = tornadoVictims.length
+          ? "🌪️ Tornado snatched " + nameIcons(tornadoVictims) + "! "
+          : "🌪️ Tornado touched down! ";
+      } else if (scenario.flood) {
+        prefix = floodVictims.length
+          ? "🌊 Flash flood swept " + nameIcons(floodVictims) + " away! "
+          : "🌊 Flash flood swept across the track! ";
+      } else if (scenario.storm) {
+        prefix = stormVictims.length
+          ? "⚡ Lightning struck " + nameIcons(stormVictims) + "! "
+          : "⚡ Thunderstorm rumbled over the track! ";
+      } else if (scenario.bees && beeTarget) {
+        prefix = "🐝 Bee swarm! " + beeTarget.name + " " + (beeTarget.icon || "") + " got stung and bolted ahead! ";
       }
       let resultMsg;
       if (market === "bottom") {
@@ -2540,40 +3140,57 @@
     };
 
     if (typeof reducedMotion === "function" && reducedMotion()) { finish(); return; }
-    // Event roulette: at the trigger line wall time keeps running while race time crawls at
-    // slowRate, then normal speed resumes. Photo finishes get the same treatment later on.
+    // Event roulette slow-mo at the trigger line, the disaster's slow-motion window after the
+    // accident fires, and photo-finish slow motion near the line. All three are race-time windows
+    // played at a slower rate; everything between them runs at normal speed.
     const rvWall = reveal ? reveal.spinMs + reveal.holdMs : 0;
     const rvAt = reveal ? reveal.at : 0;
     const rvRate = reveal ? reveal.slowRate : 1;
     const rvRace = rvWall * rvRate;
-    // Photo finishes get a slow-motion approach and crossing, then a short beat before the cut.
-    const slowRate = plan.slowRate;
-    const slowStart = plan.slowStart;
-    const slowEnd = plan.slowEnd;
-    const slowedWall = photoFinish ? (slowEnd - slowStart) / slowRate : 0;
+    const winList = [];
+    if (reveal && rvWall > 0) winList.push({ start: rvAt, end: rvAt + rvRace, rate: rvRate });
+    if (hasFx && fxStart != null) winList.push({ start: fxStart, end: fxEnd, rate: fxRate });
+    if (photoFinish && plan.slowStart != null) winList.push({ start: plan.slowStart, end: plan.slowEnd, rate: plan.slowRate });
+    winList.sort((a, b) => a.start - b.start);
+    let prevWinEnd = 0;
+    winList.forEach(w => {
+      if (w.start < prevWinEnd) w.start = prevWinEnd;
+      if (w.end < w.start) w.end = w.start;
+      prevWinEnd = w.end;
+    });
     const raceTime = elapsed => {
-      let e = elapsed;
-      if (reveal && rvWall > 0 && e > rvAt) {
-        if (e < rvAt + rvWall) e = rvAt + (e - rvAt) * rvRate;
-        else e = rvAt + rvRace + (e - rvAt - rvWall);
+      let wall = Math.max(0, Number(elapsed) || 0);
+      let race = 0;
+      for (let i = 0; i < winList.length; i++) {
+        const w = winList[i];
+        const gap = w.start - race;
+        if (wall <= gap) return Math.min(cutT, race + wall);
+        wall -= gap;
+        race = w.start;
+        const wallSpan = (w.end - w.start) / w.rate;
+        if (wall <= wallSpan) return Math.min(cutT, race + wall * w.rate);
+        wall -= wallSpan;
+        race = w.end;
       }
-      if (!photoFinish || e <= slowStart) return Math.min(e, cutT);
-      if (e <= slowStart + slowedWall) return Math.min(cutT, slowStart + (e - slowStart) * slowRate);
-      return Math.min(cutT, slowEnd + (e - slowStart - slowedWall));
+      return Math.min(cutT, race + wall);
     };
-    // Wall-clock length of the race (the event-roulette slow-mo and photo-finish slow motion
-    // included), so the stopwatch counts down to 0:00 right as the result lands.
-    const photoInv = u => {
-      if (!photoFinish || u <= slowStart) return u;
-      if (u <= slowEnd) return slowStart + (u - slowStart) / slowRate;
-      return slowStart + slowedWall + (u - slowEnd);
-    };
+    // Wall-clock length of the race (slow-motion windows included) so the stopwatch counts down
+    // to 0:00 right as the result lands.
     const wallInv = u => {
-      if (!(reveal && rvWall > 0) || u <= rvAt) return u;
-      if (u <= rvAt + rvRace) return rvAt + (u - rvAt) / rvRate;
-      return rvAt + rvWall + (u - rvAt - rvRace);
+      const cap = Math.max(0, Number(u) || 0);
+      let race = 0, wall = 0;
+      for (let i = 0; i < winList.length; i++) {
+        const w = winList[i];
+        if (cap <= w.start) return wall + (cap - race);
+        wall += w.start - race;
+        race = w.start;
+        if (cap <= w.end) return wall + (cap - w.start) / w.rate;
+        wall += (w.end - w.start) / w.rate;
+        race = w.end;
+      }
+      return wall + (cap - race);
     };
-    const totalWall = Math.max(1, wallInv(photoInv(cutT)));
+    const totalWall = Math.max(1, wallInv(cutT));
     derbyUpdateClock_(0, totalWall);
     const start = performance.now();
     const frame = nowTs => {
@@ -2598,6 +3215,9 @@
       derbyRunnerProgress_, derbyLineCrossMs_, derbyTriggerAt_, DERBY_CARD_FACES, DERBY_REVEAL_DECK,
       derbyRevealOutcome_, derbyRevealSequence_, derbyRevealCardIndex_,
       derbyBottom2ProbWeights_, derbyBottom2Prob_, derbyBottom2Odds_, derbyBottom2Payout_,
-      derbyShuffleCast_, derbyMigrateHistory_, derbyCamPose_
+      derbyShuffleCast_, derbyMigrateHistory_, derbyCamPose_,
+      DERBY_BIOMES, DERBY_BIOME_ORDER, derbyBiome_, derbyRollBiome_, derbyBiomeMod_,
+      derbyQuakeFallProbs_, derbyQuakeSubsets_, derbyFloodSweepProbs_, derbyFloodSubsets_,
+      derbyStormSubsets_, derbyTornadoLeadIdx_, derbyTornadoSubsets_
     };
   }
