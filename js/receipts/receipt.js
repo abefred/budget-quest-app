@@ -451,9 +451,11 @@
       </div>
       <div class="repeat-hint" role="status" hidden>This entry will also be saved to your Frequent List — pick it there next time to fill the form in one tap.</div>
       <div class="desc-field" hidden>
-        <input type="text" placeholder="e.g. Nasi lemak &amp; kopi, DC fast charge" class="f-desc">
-        <span class="paw-steps" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
-        <button type="button" class="desc-clear" aria-label="Clear description" title="Clear description" hidden>×</button>
+        <div class="desc-input-wrap">
+          <input type="text" placeholder="e.g. Nasi lemak &amp; kopi, DC fast charge" class="f-desc">
+          <span class="paw-steps" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+          <button type="button" class="desc-clear" aria-label="Clear description" title="Clear description" hidden>×</button>
+        </div>
         <div class="desc-suggest" hidden></div>
       </div>
       <div class="pay-field">

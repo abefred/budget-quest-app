@@ -377,8 +377,10 @@ html.reorder-drag body { cursor: grabbing; }
 .note-toggle { width: 100%; margin: 0 0 12px; background: transparent; border: 1px dashed var(--border); border-radius: 10px; padding: 11px 12px; font: inherit; font-size: 14.5px; font-weight: 600; color: var(--muted); text-align: left; cursor: pointer; }
 .row-card .desc-field { margin: 0 0 12px; }
 .desc-field { position: relative; }
+.desc-input-wrap { position: relative; }
 .desc-field input { padding-right: 58px; }
-.desc-clear { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); width: 34px; height: 34px; padding: 0; display: flex; align-items: center; justify-content: center; border: none; border-radius: 50%; background: transparent; color: var(--muted); font-size: 22px; font-weight: 700; line-height: 1; cursor: pointer; }
+.desc-clear { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); width: 34px; height: 34px; padding: 0; display: flex; align-items: center; justify-content: center; border: none; border-radius: 50%; background: transparent; color: var(--muted); font-size: 22px; font-weight: 700; line-height: 1; cursor: pointer; z-index: 2; }
+.desc-clear[hidden] { display: none !important; }
 .desc-clear:hover, .desc-clear:active { background: var(--soft); color: var(--text); }
 /* Cute paw prints that walk through empty Amount and note fields. Five passes (8s apart, 40s
    cycle): right->left, bottom-right->top-left, top-right->bottom-left, left->right, top->bottom.
