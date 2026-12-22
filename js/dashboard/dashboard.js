@@ -36,13 +36,9 @@
   const fmtPct = p => (p < 0 ? "−" : "+") + Math.abs(p).toFixed(1) + "%";
 
   // ---------- what the Dashboard is showing ----------
-  let view = Object.assign({ mode: "month", scope: "everyday", basis: "full", cs: "", ce: "" }, load(K.view, {}));
+  let view = Object.assign({ mode: "month", basis: "full", cs: "", ce: "" }, load(K.view, {}));
   view.anchor = todayISO();
-  const saveView = () => save(K.view, { mode: view.mode, scope: view.scope, basis: view.basis, cs: view.cs, ce: view.ce });
-  const hasTypes = () => !!(opts && opts.types && Object.keys(opts.types).length);
-  const effScope = () => (hasTypes() ? view.scope : "all");
-  // Everyday spending = items whose Settings Type is Everyday (or that Settings doesn't know about).
-  const inScope = r => effScope() === "all" || [undefined, "Everyday"].indexOf((opts.types || {})[r.expenseItem]) !== -1;
+  const saveView = () => save(K.view, { mode: view.mode, basis: view.basis, cs: view.cs, ce: view.ce });
 
   // The period being shown, the one before it, and the single date window we fetch to cover both.
   function computePeriods() {
@@ -287,8 +283,9 @@
   const isTransfer = r => ((opts && opts.transfers) || []).indexOf(r.expenseItem) !== -1;
   // Income (salary etc.) is listed and feeds Cash flow, but is never spending.
   const isIncome = r => ((opts && opts.incomes) || []).indexOf(r.expenseItem) !== -1;
-  // Spending that counts: not a transfer, not income, and inside the chosen scope.
-  const counts = r => !isTransfer(r) && !isIncome(r) && inScope(r);
+  // Spending that counts: every expense — bills, periodic, and everyday alike. Only transfers
+  // (moving your own money) and income are left out, matching the Cash flow expense side.
+  const counts = r => !isTransfer(r) && !isIncome(r);
   const sumOf = rows => rows.reduce((t, r) => t + r.amount, 0);
 
   const SKELETON = '<div class="skel"><div class="sk sk-line w80"></div><div class="sk sk-line w55"></div>' +
@@ -309,16 +306,12 @@
     } else {
       customInputsFor = ""; // re-entering Custom refills the inputs from the applied range
     }
-    $("scopeRow").hidden = !hasTypes();
-    document.querySelectorAll("#scopeRow .chip").forEach(c => c.classList.toggle("on", c.dataset.scope === view.scope));
     $("basisRow").hidden = !P.inProgress;
     $("basisFull").textContent = P.fullLabel;
     document.querySelectorAll("#basisRow .chip").forEach(c => c.classList.toggle("on", c.dataset.basis === view.basis));
     $("dashNext").disabled = !canGoNext(P);
     const totalLbl = $("totalLabel");
-    if (totalLbl) {
-      totalLbl.textContent = !hasTypes() ? "Spending" : (effScope() === "all" ? "All spending" : "Everyday spending");
-    }
+    if (totalLbl) totalLbl.textContent = "Total spending";
   }
 
   function renderDashStale_() {
@@ -338,14 +331,13 @@
     rebuildRows();
     renderChrome();
     renderHints_();
-    const pill = $("deltaPill"), excl = $("exclNote");
+    const pill = $("deltaPill");
 
     if (!dash.loaded) { // nothing real to show yet: dashes and one skeleton, never a fake RM 0.00
       cancelDashHero_($("totalAmount"));
       $("totalAmount").textContent = "---";
       $("txCount").textContent = " ";
       pill.hidden = true;
-      excl.hidden = true;
       renderDashStale_();
       $("catCard").hidden = true;
       $("cashCard").hidden = true;
@@ -374,19 +366,6 @@
       pill.textContent = (d < -0.005 ? "↓ " : d > 0.005 ? "↑ " : "= ") + fmtDelta(d) + " (" + fmtPct(d / prevTotal * 100) + ") vs " + P.vsShort;
     } else {
       pill.hidden = true;
-    }
-
-    const skipped = currentRows.filter(r => !isTransfer(r) && !isIncome(r) && !inScope(r));
-    if (skipped.length) {
-      excl.hidden = false;
-      excl.innerHTML = "Excluded from Everyday total: bills &amp; periodic payments · " + esc(rm(sumOf(skipped))) + " (" + skipped.length + ")" +
-        ' <button type="button" class="link-btn" data-showall="1">Show all</button>';
-    } else if (!hasTypes() && opts) {
-      excl.hidden = false;
-      excl.textContent = "Tip: re-deploy the updated Code.gs to separate everyday spending from bills.";
-    } else {
-      excl.hidden = true;
-      excl.textContent = "";
     }
 
     renderDashStale_();
@@ -583,9 +562,7 @@
 
   function renderEntries() {
     const listBox = $("txList"), info = $("entryInfo"), seg = $("entryScopeSeg"), receiptChip = $("entryReceiptFilter");
-    // Entries is the full diary for the selected period — include bills/periodic items too, even when
-    // the spending scope is Everyday; the Everyday/All scope only changes the spending totals and
-    // category chart (out-of-scope rows carry a "not in Everyday total" note).
+    // Entries is the full diary for the selected period (bills and periodic items included too).
     const base = currentRows.slice();
     const today = todayISO();
     const includesToday = !!P && today >= P.curEff.start && today <= P.curEff.end;

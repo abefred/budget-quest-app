@@ -4358,7 +4358,7 @@
       if (derbyLineupIndex >= cast.length) { derbyStopLineup_(true); return; }
       el.innerHTML = derbyLineupCardHtml_(cast[derbyLineupIndex], derbyLineupIndex, cast.length);
       derbyLineupIndex++;
-      derbyLineupTimer = setTimeout(showNext, 450);
+      derbyLineupTimer = setTimeout(showNext, 1200);
     };
     showNext();
   }

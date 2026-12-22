@@ -328,19 +328,14 @@
             <div><label for="endDate">To</label><label class="date-chip wide"><span class="dc-text"></span><input type="date" id="endDate"></label></div>
             <button id="applyBtn" type="button" class="btn primary" hidden>Apply</button>
           </div>
-          <div class="dash-total-label" id="totalLabel">Everyday spending</div>
+          <div class="dash-total-label" id="totalLabel">Total spending</div>
           <div class="total-row">
             <div class="hero-total" id="totalAmount">---</div>
             <div class="delta-pill" id="deltaPill" hidden></div>
           </div>
           <div class="muted small" id="txCount">&nbsp;</div>
-          <div class="excl" id="exclNote" hidden></div>
           <div class="stale" id="staleNote" hidden></div>
           <div class="opt-rows">
-            <div class="opt-row" id="scopeRow" role="group" aria-label="What to count" hidden>
-              <button type="button" class="chip" data-scope="everyday" title="Everyday spending" aria-label="Everyday spending">Everyday</button>
-              <button type="button" class="chip" data-scope="all" title="All spending, including bills and periodic payments" aria-label="All spending">All</button>
-            </div>
             <div class="opt-row" id="basisRow" role="group" aria-label="How much of the period" hidden>
               <button type="button" class="chip" data-basis="todate">To date</button>
               <button type="button" class="chip" data-basis="full" id="basisFull">Full month</button>
