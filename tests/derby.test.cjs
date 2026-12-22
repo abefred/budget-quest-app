@@ -619,15 +619,15 @@ check("progress bar keeps the real finishing order after runners cross the line"
   assert.deepEqual(after.active, ["pepper", "noodle", "biscuit", "mochi", "midnight"]);
 });
 
-check("race plan cuts to the result after the top three and gives photo finishes slow-mo", () => {
+check("race plan waits for every finisher to cross and gives photo finishes slow-mo", () => {
   const ids = ["pepper", "noodle", "biscuit", "mochi", "midnight", "boba"];
   const base = { pepper: 20000, noodle: 20200, biscuit: 20440, mochi: 20960, midnight: 21640, boba: 22500 };
   const normal = derby.derbyRacePlan_(base, ids, 20000, 1400);
   assert.equal(normal.photoFinish, false);
-  assert.equal(normal.cutT, 20440 + 350); // result arrives just after 3rd crosses (~0.8s after winner)
+  assert.equal(normal.cutT, 22500 + 800); // result waits for the last finisher + 800ms full-cross settle
   const exitTail = Math.round(600 * (1 - 0.15)); // coast near the line, then sprint off
-  assert.equal(normal.endT, 22500 + 1400 + exitTail + 250); // stragglers still play out behind the result
-  assert.ok(normal.endT - normal.cutT > 3000);
+  assert.equal(normal.endT, 22500 + 1400 + exitTail + 250); // finishers keep coasting out behind the result
+  assert.ok(normal.endT > normal.cutT);
   assert.equal(normal.slowStart, null);
   assert.equal(normal.slowEnd, null);
 
@@ -641,18 +641,38 @@ check("race plan cuts to the result after the top three and gives photo finishes
   assert.equal(derby.derbyRacePlan_({ p: 16000, n: 16114, b: 16352 }, ["p", "n", "b"], 16000, 1120).photoFinish, false);
   assert.equal(photo.slowStart, 20000 - 800);
   assert.equal(photo.slowEnd, 20440 + 170);
-  assert.equal(photo.cutT, 20440 + 350);
-  assert.equal(photo.cutT - photo.slowEnd, 180); // short normal-speed beat before the cut
+  assert.equal(photo.cutT, 22500 + 800);
+  assert.ok(photo.cutT > photo.slowEnd);
   assert.equal(photo.slowRate, 0.4);
-  const wallAfterSlowStart = (photo.slowEnd - photo.slowStart) / photo.slowRate + (photo.cutT - photo.slowEnd);
-  assert.ok(wallAfterSlowStart < 4000, "photo finish adds under 4s of slow-motion wall time");
+  const slowWindowWall = (photo.slowEnd - photo.slowStart) / photo.slowRate;
+  assert.ok(slowWindowWall < 4000, "photo-finish slow-motion window adds under 4s of wall time");
   assert.ok(photo.endT > photo.cutT);
 
-  // Fight scenario leaves four finishers; still cut on the third of them plus the beat.
+  // Fight scenario leaves four finishers; the result still waits for the last of them.
   const four = derby.derbyRacePlan_({ a: 20000, b: 20120, c: 20440, d: 20960 }, ["a", "b", "c", "d"], 20000, 1400);
-  assert.equal(four.cutT, 20440 + 350);
+  assert.equal(four.cutT, 20960 + 800);
   assert.equal(four.photoFinish, true);
   assert.ok(four.endT >= four.cutT);
+});
+
+check("leader distance-to-go tracks the leading racer to the finish line", () => {
+  assert.equal(derby.DERBY_RACE_METERS, 1000);
+  const runners = [{ finish: 20000, time: 20000 }, { finish: 25000, time: 25000 }];
+  assert.equal(derby.derbyLeaderDistanceM_(runners, 0), 1000);
+  assert.equal(derby.derbyLeaderDistanceM_(runners, 5000), 750);
+  assert.equal(derby.derbyLeaderDistanceM_(runners, 10000), 500);
+  assert.equal(derby.derbyLeaderDistanceM_(runners, 15000), 250);
+  assert.equal(derby.derbyLeaderDistanceM_(runners, 19000), 50);
+  assert.equal(derby.derbyLeaderDistanceM_(runners, 20000), 0); // leader crosses the line
+  assert.equal(derby.derbyLeaderDistanceM_(runners, 24000), 0); // stays at 0 while the field finishes
+  // Uses whichever active racer is furthest ahead, ignores an out (crashed) runner.
+  const withOut = [{ finish: 25000, time: 25000 }, { finish: 20000, time: 20000, exploded: true, eventAt: 1000 }];
+  assert.equal(derby.derbyLeaderDistanceM_(withOut, 5000), 800); // active leader at 20% of 25s race
+  assert.equal(derby.derbyLeaderDistanceM_(withOut, 10000), 600);
+  // Rounds to the nearest 10 m and clamps to 0..total.
+  assert.equal(derby.derbyLeaderDistanceM_([{ finish: 20000 }], 3333), 830);
+  assert.equal(derby.derbyLeaderDistanceM_([], 5000), 1000);
+  assert.equal(derby.derbyLeaderDistanceM_(runners, 5000, 400), 300);
 });
 
 check("odds tiers run cool-to-warm and finishers coast before exiting", () => {

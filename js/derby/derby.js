@@ -238,6 +238,10 @@
   const DERBY_LANE_TOP = 44;
   const DERBY_LANE_GAP = 36;
   const DERBY_LANE_H = 34; // runner box height in logical px (matches CSS --lane-h)
+  // The runner's x anchor is the left edge of its 58px box; the animal's nose/front sits ~48px
+  // to the right, so the finish post's line is offset by this much to meet the nose at finish.
+  const DERBY_RUNNER_FRONT = 48;
+  const DERBY_RACE_METERS = 1000; // nominal race distance shown on the leader distance-to-go dial
   // Side-view depth: lanes get taller and runners bigger towards the viewer. The sizes add up to
   // 6 × DERBY_LANE_GAP so the track keeps its height (CSS .derby-lanes uses the same boundaries).
   const DERBY_LANE_SIZES = [28, 31, 34, 37, 41, 45];
@@ -264,6 +268,9 @@
   // crown/glow are still on track when the result appears.
   const DERBY_EXIT_HOLD_MS = 600;
   const DERBY_EXIT_HOLD_FACTOR = 0.15;
+  // Beat after the last finisher's nose crosses until its whole body has cleared the post (slow
+  // coast hold + exit sprint): the result only cuts once every racer has completely crossed.
+  const DERBY_FINISH_SETTLE_MS = 800;
   // Distance travelled (in "full-speed ms") dt ms after crossing the finish line.
   function derbyExitTravelMs_(dt) {
     const d = Math.max(0, Number(dt) || 0);
@@ -1224,9 +1231,9 @@
     return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
   }
   // Race timing plan. finishTimes maps horse id -> race-time (ms) it crosses the line.
-  // The result is shown as soon as the top three have crossed (podiumFinish + 350ms), and the
-  // stragglers keep running out behind the result until endT. Photo finishes get a slow-motion
-  // window around the line; slowEnd leaves a short normal-speed beat before the result cut.
+  // The result waits until every finisher has completely crossed (maxFinish + DERBY_FINISH_SETTLE_MS
+  // clears the last runner's whole body past the post), then finishers keep coasting out behind
+  // the result until endT. Photo finishes get a slow-motion window around the line.
   function derbyRacePlan_(finishTimes, finisherIds, duration, exitMs) {
     const ids = Array.isArray(finisherIds) ? finisherIds : [];
     const dur = duration > 0 ? duration : DERBY_CONFIG.raceDurationMs;
@@ -1238,7 +1245,7 @@
     const maxFinish = ids.reduce((m, id) => Math.max(m, ft[id] || dur), dur);
     const podiumId = ids.length ? ids[Math.min(2, ids.length - 1)] : null;
     const podiumFinish = podiumId != null ? (ft[podiumId] || dur) : dur;
-    const cutT = podiumFinish + 350;
+    const cutT = maxFinish + DERBY_FINISH_SETTLE_MS;
     const exitTailMs = Math.round(DERBY_EXIT_HOLD_MS * (1 - DERBY_EXIT_HOLD_FACTOR));
     const endT = Math.max(cutT, maxFinish + (exitMs || 0) + exitTailMs + 250);
     const slowRate = 0.4;
@@ -2632,17 +2639,34 @@
       dot.style.left = "4%";
     });
   }
-  // Stylized race stopwatch on the left side of the track: the gold ring drains and the race time
-  // counts down, turning warm orange for the final five seconds.
-  function derbyUpdateClock_(elapsed, total) {
+  // Progress (0..1) of the leading active racer on track. Finished racers clamp at 1; runners
+  // knocked out by an accident are ignored so the readout tracks whoever is actually leading.
+  function derbyLeaderProgress_(runners, t) {
+    const items = derbyProgressState_(runners, t).items || [];
+    let best = 0;
+    items.forEach(it => {
+      if (it.out) return;
+      best = Math.max(best, Math.min(1, Number(it.score) || 0));
+    });
+    return best;
+  }
+  // Distance (metres, rounded to 10 m) from the leading racer to the finish line. Reaches 0 when
+  // the leader crosses the line — a distance readout instead of a misleading countdown clock.
+  function derbyLeaderDistanceM_(runners, t, meters) {
+    const total = Number(meters) > 0 ? Number(meters) : DERBY_RACE_METERS;
+    const p = derbyLeaderProgress_(runners, t);
+    return Math.round((1 - p) * total / 10) * 10;
+  }
+  // Stylized distance-to-go dial beside the track: the gold ring drains as the leader advances
+  // and the readout shows metres remaining, turning warm orange in the final 200 m.
+  function derbyUpdateDistance_(t) {
     const box = $("derbyClock");
-    if (!box || box.hidden) return;
-    const rem = Math.max(0, total - elapsed);
-    const frac = total > 0 ? Math.max(0, Math.min(1, rem / total)) : 0;
+    if (!box || box.hidden || !derbyRace) return;
+    const remaining = derbyLeaderDistanceM_(derbyRace.runners, t, DERBY_RACE_METERS);
+    const frac = Math.max(0, Math.min(1, remaining / DERBY_RACE_METERS));
     box.style.setProperty("--p", (frac * 360).toFixed(1) + "deg");
-    box.classList.toggle("final", rem <= 5000);
-    const secs = Math.ceil(rem / 1000);
-    const txt = Math.floor(secs / 60) + ":" + String(secs % 60).padStart(2, "0");
+    box.classList.toggle("final", remaining <= 200);
+    const txt = remaining > 0 ? remaining.toLocaleString("en-MY") + " m" : "Finish!";
     const timeEl = $("derbyClockTime");
     if (timeEl && timeEl.textContent !== txt) timeEl.textContent = txt;
   }
@@ -2732,9 +2756,9 @@
       }
     }
     const post = $("derbyPost");
-    // Same 1.0 parallax as the runners: the post is world-anchored at lap 1 (its right edge is
-    // the startX finish line), so it scrolls in late and nobody passes it before their finish.
-    if (post) post.style.transform = "translateX(" + (G.startX - 8 + (1 - camP) * G.D).toFixed(1) + "px)";
+    // Same 1.0 parallax as the runners, with the line shifted to the runner's nose/front so the
+    // checkered line meets the animal exactly when its finish registers.
+    if (post) post.style.transform = "translateX(" + (G.startX + DERBY_RUNNER_FRONT - 8 + (1 - camP) * G.D).toFixed(1) + "px)";
     const gate = $("derbyGate");
     if (gate) gate.style.transform = "translateX(" + (G.startX + 50 - camP * G.D * 6).toFixed(1) + "px)";
     derbySetScroll_(camP, G);
@@ -4385,7 +4409,7 @@
     const toyEl = $("derbyToy");
     if (toyEl) toyEl.style.display = "none";
     const post = $("derbyPost");
-    if (post) post.style.transform = "translateX(" + (G.startX - 8 + G.D).toFixed(1) + "px)";
+    if (post) post.style.transform = "translateX(" + (G.startX + DERBY_RUNNER_FRONT - 8 + G.D).toFixed(1) + "px)";
     const trig = $("derbyTrigger");
     if (trig) {
       const lineP = (DERBY_CONFIG.reveal && DERBY_CONFIG.reveal.line) || 0.32;
@@ -6014,13 +6038,13 @@
   function derbyUpdateRaceHud_(t, state) {
     const hud = $("derbyRaceHud");
     if (!hud || hud.hidden) return;
-    const dur = DERBY_CONFIG.raceDurationMs || 25000;
-    const camP = Math.max(0, Math.min(1, t / dur));
-    const pctTxt = Math.round(camP * 100) + "%";
+    // Leader progress toward the line — matches the distance-to-go dial beside the track.
+    const prog = derbyLeaderProgress_(derbyRace ? derbyRace.runners : null, t);
+    const pctTxt = Math.round(prog * 100) + "%";
     const pctEl = $("derbyHudPct");
     if (pctEl && pctEl.textContent !== pctTxt) pctEl.textContent = pctTxt;
     const barEl = $("derbyHudBar");
-    if (barEl) barEl.style.width = (camP * 100).toFixed(1) + "%";
+    if (barEl) barEl.style.width = (prog * 100).toFixed(1) + "%";
     const leadId = state && state.active && state.active[0];
     const leadEl = $("derbyHudLeader");
     if (leadEl && leadId && leadEl.dataset.id !== leadId) {
@@ -6819,24 +6843,7 @@
       }
       return Math.min(cutT, race + wall);
     };
-    // Wall-clock length of the race (slow-motion windows included) so the stopwatch counts down
-    // to 0:00 right as the result lands.
-    const wallInv = u => {
-      const cap = Math.max(0, Number(u) || 0);
-      let race = 0, wall = 0;
-      for (let i = 0; i < winList.length; i++) {
-        const w = winList[i];
-        if (cap <= w.start) return wall + (cap - race);
-        wall += w.start - race;
-        race = w.start;
-        if (cap <= w.end) return wall + (cap - w.start) / w.rate;
-        wall += (w.end - w.start) / w.rate;
-        race = w.end;
-      }
-      return wall + (cap - race);
-    };
-    const totalWall = Math.max(1, wallInv(cutT));
-    derbyUpdateClock_(0, totalWall);
+    derbyUpdateDistance_(0);
     const startLoop = () => {
       const start = performance.now();
       const frame = nowTs => {
@@ -6844,7 +6851,7 @@
         if (!derbyRacing) return;
         const elapsed = Math.max(0, nowTs - start);
         const t = raceTime(elapsed);
-        derbyUpdateClock_(elapsed, totalWall);
+        derbyUpdateDistance_(t);
         derbyRevealFrame_(elapsed);
         derbyRenderFrame_(t, G);
         derbyUpdateCommentary_(t);
@@ -6917,6 +6924,7 @@
       DERBY_COMMENTATOR_BY_BIOME, derbyCommentatorForBiome_,
       DERBY_ROOM_MAX, DERBY_ROOM_START_COINS, DERBY_ROOM_CHIP_PRESETS, DERBY_ROOM_CHIPS_MIN, DERBY_ROOM_CHIPS_MAX,
       DERBY_AVATARS, DERBY_PLAYER_COLORS, derbyRoomClampChips_,
-      derbyRoomMake_, derbyRoomStandings_, derbyRoomSettle_, derbyRoomRematch_
+      derbyRoomMake_, derbyRoomStandings_, derbyRoomSettle_, derbyRoomRematch_,
+      DERBY_RACE_METERS, derbyLeaderDistanceM_
     };
   }
