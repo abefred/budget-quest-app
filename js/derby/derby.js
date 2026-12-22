@@ -224,6 +224,14 @@
   };
   const DERBY_REVEAL_DECK = ["clean"].concat(DERBY_ACCIDENT_TYPES);
   const DERBY_KEY = "bq.derby";
+  // Same-device pass & play room: local player profiles, a local room session with its own chip
+  // stacks (separate from solo Paw Coins), up to 6 players.
+  const DERBY_ROOM_KEY = "bq.room";
+  const DERBY_PLAYERS_KEY = "bq.players";
+  const DERBY_ROOM_MAX = 6;
+  const DERBY_ROOM_START_COINS = 500;
+  const DERBY_AVATARS = ["🐱", "🐶", "🦊", "🐼", "🐸", "🦉", "🐯", "🐰", "🦄", "🐻", "🐵", "🐨"];
+  const DERBY_PLAYER_COLORS = ["#e11d48", "#2563eb", "#16a34a", "#d97706", "#7c3aed", "#0891b2"];
   const DERBY_LANE_TOP = 44;
   const DERBY_LANE_GAP = 36;
   const DERBY_LANE_H = 34; // runner box height in logical px (matches CSS --lane-h)
@@ -1303,6 +1311,13 @@
   let derbyHoldFired = false; // suppress the click that follows a held stepper
   let derbyWhyOpen = false; // "Why these odds?" note is open (not persisted)
   let derbyWinnersOpen = false; // expanded "Last 5 winners" list (not persisted)
+  // Pass & play room state (persisted locally in bq.players / bq.room).
+  let derbyProfiles = []; // saved local player profiles: { id, name, avatar, color }
+  let derbyRoom = null; // { active, round, currentIdx, pending: [{pid, stake}], players: [...] }
+  let derbyRoomSel = null; // selected profile ids in the lobby (session only)
+  let derbyRoomEdit = null; // profile id being edited in the lobby, or "new"
+  let derbyRoomDraft = null; // { name, avatar } while editing a profile
+  let derbyRoomSavedSig = ""; // last persisted room JSON, so periodic UI ticks skip redundant writes
 
   function derbyLoad_() {
     const raw = load(DERBY_KEY, null);
@@ -1338,6 +1353,8 @@
     };
   }
   function derbySave_() {
+    // In room mode derbyState.coins belongs to the active room player, not the solo wallet.
+    if (derbyRoomOn_()) return;
     save(DERBY_KEY, {
       coins: derbyState.coins, lastGrantAt: derbyState.lastGrantAt,
       races: derbyState.races, wins: derbyState.wins, history: derbyState.history,
@@ -1345,6 +1362,591 @@
       howOpen: !!derbyState.howOpen,
       commRecent: derbyCommentaryRecent.slice(-DERBY_COMM_RECENT_MAX)
     });
+  }
+
+  // ======================= pass & play room =======================
+  // Pure helpers (exported for tests): create a room, rank stacks and settle every player's slip
+  // against one finishing order. Room chips are separate from solo Paw Coins.
+  function derbyRoomMake_(profiles, startCoins) {
+    const list = (Array.isArray(profiles) ? profiles : []).slice(0, DERBY_ROOM_MAX);
+    if (!list.length) return null;
+    const coins = Math.max(0, Math.floor(Number(startCoins != null ? startCoins : DERBY_ROOM_START_COINS) || 0));
+    return {
+      active: true, round: 0, currentIdx: 0, pending: [],
+      players: list.map((p, i) => ({
+        pid: String(p && p.id != null ? p.id : (p && p.pid != null ? p.pid : "p" + i)),
+        name: String((p && p.name) || ("Player " + (i + 1))).trim().slice(0, 16) || ("Player " + (i + 1)),
+        avatar: (p && p.avatar) || DERBY_AVATARS[i % DERBY_AVATARS.length],
+        color: (p && p.color) || DERBY_PLAYER_COLORS[i % DERBY_PLAYER_COLORS.length],
+        coins: coins, bets: [], pickIds: [], pickBottomIds: [], skipped: false
+      }))
+    };
+  }
+  function derbyRoomStandings_(players) {
+    const list = Array.isArray(players) ? players : [];
+    const top = list.reduce((m, p) => Math.max(m, Number(p && p.coins) || 0), -Infinity);
+    return list
+      .map((p, i) => ({ p: p, i: i }))
+      .sort((a, b) => ((Number(b.p && b.p.coins) || 0) - (Number(a.p && a.p.coins) || 0)) || (a.i - b.i))
+      .map((x, rank) => ({
+        pid: String(x.p && x.p.pid != null ? x.p.pid : ""),
+        coins: Number(x.p && x.p.coins) || 0,
+        rank: rank + 1,
+        // Nobody "leads" with an empty stack; tied positive stacks share the crown.
+        leader: list.length > 0 && top > 0 && (Number(x.p && x.p.coins) || 0) === top
+      }));
+  }
+  // players: [{ pid, coins (stack AFTER the held stake was deducted), bets:[...] }]. Each slip is
+  // settled with the same rules as solo (derbySettleSlip_); payouts are added back to the stack.
+  function derbyRoomSettle_(players, orderIds, cfg, form, horses, biome) {
+    const c = cfg || DERBY_CONFIG;
+    const list = Array.isArray(players) ? players : [];
+    const results = list.map(p => {
+      const state = { coins: Math.max(0, Math.floor(Number(p && p.coins) || 0)) };
+      const bets = Array.isArray(p && p.bets) ? p.bets : [];
+      const r = derbySettleSlip_(state, bets, orderIds, c, form, horses, biome);
+      return {
+        pid: String(p && p.pid != null ? p.pid : ""),
+        coins: state.coins,
+        stake: r.totalStake, payout: r.totalPayout, net: r.net,
+        won: r.won, wonCount: r.wonCount, pushCount: r.pushCount,
+        bets: r.bets
+      };
+    });
+    return { players: results, standings: derbyRoomStandings_(results) };
+  }
+  function derbyRoomRematch_(room) {
+    if (!room || !Array.isArray(room.players)) return room;
+    room.players.forEach(p => {
+      p.bets = [];
+      p.pickIds = [];
+      p.pickBottomIds = [];
+      p.skipped = false;
+    });
+    room.currentIdx = 0;
+    room.pending = [];
+    room.round = (Number(room.round) || 0) + 1;
+    return room;
+  }
+  function derbyRoomPlayerNorm_(raw, i) {
+    const p = raw && typeof raw === "object" ? raw : {};
+    const coins = Number(p.coins);
+    return {
+      pid: String(p.pid != null ? p.pid : ("p" + i)),
+      name: String(p.name || ("Player " + (i + 1))).trim().slice(0, 16) || ("Player " + (i + 1)),
+      avatar: typeof p.avatar === "string" && p.avatar ? p.avatar : DERBY_AVATARS[i % DERBY_AVATARS.length],
+      color: typeof p.color === "string" && p.color ? p.color : DERBY_PLAYER_COLORS[i % DERBY_PLAYER_COLORS.length],
+      coins: isFinite(coins) && coins >= 0 ? Math.floor(coins) : DERBY_ROOM_START_COINS,
+      bets: Array.isArray(p.bets) ? p.bets.filter(b => b && typeof b === "object").map(b => ({
+        id: String(b.id || ""), market: b.market === "bottom" ? "bottom" : "pair",
+        key: String(b.key || ""), aId: String(b.aId || ""), bId: String(b.bId || ""),
+        stake: Math.max(0, Math.floor(Number(b.stake) || 0)), oddsRaw: Number(b.oddsRaw) || 0
+      })) : [],
+      pickIds: Array.isArray(p.pickIds) ? p.pickIds.map(String).slice(0, 2) : [],
+      pickBottomIds: Array.isArray(p.pickBottomIds) ? p.pickBottomIds.map(String).slice(0, 2) : [],
+      skipped: !!p.skipped
+    };
+  }
+  function derbyProfileNorm_(raw, i) {
+    const p = raw && typeof raw === "object" ? raw : {};
+    return {
+      id: String(p.id != null ? p.id : ("u" + i)),
+      name: String(p.name || "").trim().slice(0, 16) || ("Player " + (i + 1)),
+      avatar: typeof p.avatar === "string" && p.avatar ? p.avatar : DERBY_AVATARS[i % DERBY_AVATARS.length],
+      color: typeof p.color === "string" && p.color ? p.color : DERBY_PLAYER_COLORS[i % DERBY_PLAYER_COLORS.length]
+    };
+  }
+  function derbyRoomOn_() {
+    return !!(derbyRoom && derbyRoom.active && Array.isArray(derbyRoom.players) && derbyRoom.players.length);
+  }
+  function derbyRoomActiveP_() {
+    if (!derbyRoomOn_()) return null;
+    const i = Math.max(0, Math.min(derbyRoom.players.length - 1, Math.floor(Number(derbyRoom.currentIdx) || 0)));
+    return derbyRoom.players[i] || null;
+  }
+  function derbyFindRoomPlayer_(pid) {
+    if (!derbyRoomOn_()) return null;
+    return derbyRoom.players.find(p => p.pid === pid) || null;
+  }
+  function derbyRoomSave_() {
+    let payload;
+    if (!derbyRoom || !derbyRoom.active) {
+      payload = { active: false };
+    } else {
+      payload = {
+        active: true,
+        round: Math.max(0, Math.floor(Number(derbyRoom.round) || 0)),
+        currentIdx: Math.max(0, Math.floor(Number(derbyRoom.currentIdx) || 0)),
+        pending: Array.isArray(derbyRoom.pending) ? derbyRoom.pending.map(x => ({ pid: String(x.pid || ""), stake: Math.max(0, Math.floor(Number(x.stake) || 0)) })) : [],
+        players: derbyRoom.players.map((p, i) => derbyRoomPlayerNorm_(p, i)),
+        // Persist the round's cast/biome/form too: pair keys are cast positions, so slips saved
+        // before a reload must resolve against the same line-up and odds.
+        cast: derbyCastOrder ? derbyCastOrder.map(h => h.id) : null,
+        biome: derbyBiome || null,
+        form: Array.isArray(derbyForm) ? derbyForm.slice() : null
+      };
+    }
+    const sig = JSON.stringify(payload);
+    if (sig === derbyRoomSavedSig) return;
+    derbyRoomSavedSig = sig;
+    save(DERBY_ROOM_KEY, payload);
+  }
+  function derbyProfilesSave_() {
+    save(DERBY_PLAYERS_KEY, derbyProfiles.map((p, i) => derbyProfileNorm_(p, i)));
+  }
+  // Load saved profiles + any active room. A race interrupted by a reload never settled, so any
+  // held stakes recorded in room.pending are refunded to each player's stack.
+  function derbyRoomLoad_() {
+    const rawP = load(DERBY_PLAYERS_KEY, null);
+    derbyProfiles = Array.isArray(rawP) ? rawP.slice(0, DERBY_ROOM_MAX).map(derbyProfileNorm_) : [];
+    derbyRoom = null;
+    const raw = load(DERBY_ROOM_KEY, null);
+    if (raw && raw.active && Array.isArray(raw.players) && raw.players.length) {
+      const room = {
+        active: true,
+        round: Math.max(0, Math.floor(Number(raw.round) || 0)),
+        currentIdx: Math.max(0, Math.min(raw.players.length - 1, Math.floor(Number(raw.currentIdx) || 0))),
+        pending: [],
+        players: raw.players.slice(0, DERBY_ROOM_MAX).map(derbyRoomPlayerNorm_)
+      };
+      (Array.isArray(raw.pending) ? raw.pending : []).forEach(x => {
+        const p = room.players.find(pl => pl.pid === String(x && x.pid || ""));
+        const stake = Math.max(0, Math.floor(Number(x && x.stake) || 0));
+        if (p && stake > 0) p.coins += stake;
+      });
+      derbyRoom = room;
+      // Point the editable slip globals at the active player before anything persists or renders
+      // the room, so saved slips are never overwritten by the empty solo slip.
+      derbyRoomBind_();
+      // Restore the round's exact cast / biome / form so saved slips keep their pair keys.
+      const castIds = Array.isArray(raw.cast) ? raw.cast : null;
+      if (castIds && castIds.length === DERBY_CONFIG.horses.length) {
+        const restored = castIds.map(id => DERBY_CONFIG.horses.find(h => h.id === id) || null);
+        const uniq = {};
+        let ok = true;
+        restored.forEach(h => { if (!h || uniq[h.id]) ok = false; uniq[h ? h.id : ""] = true; });
+        if (ok) derbyCastOrder = restored;
+      }
+      if (typeof raw.biome === "string" && DERBY_BIOMES[raw.biome]) derbyBiome = raw.biome;
+      if (Array.isArray(raw.form) && raw.form.length === derbyCast_().length &&
+          raw.form.every(n => isFinite(Number(n)) && Number(n) > 0)) {
+        derbyForm = raw.form.map(Number);
+      }
+      derbySyncBiome_();
+      derbySyncTrackCast_();
+      derbyBuildRoster_();
+      derbyBuildBoard_();
+      derbyRoomSave_();
+    }
+  }
+  // Point the editable slip globals at the active room player's slip + stack.
+  function derbyRoomBind_() {
+    if (!derbyRoomOn_()) return;
+    const i = Math.max(0, Math.min(derbyRoom.players.length - 1, Math.floor(Number(derbyRoom.currentIdx) || 0)));
+    derbyRoom.currentIdx = i;
+    const p = derbyRoom.players[i];
+    if (!Array.isArray(p.bets)) p.bets = [];
+    if (!Array.isArray(p.pickIds)) p.pickIds = [];
+    if (!Array.isArray(p.pickBottomIds)) p.pickBottomIds = [];
+    derbyBets = p.bets;
+    derbyPickIds = p.pickIds;
+    derbyPickBottomIds = p.pickBottomIds;
+    if (derbyState) derbyState.coins = Math.max(0, Math.floor(Number(p.coins) || 0));
+  }
+  // Copy the live slip globals + coins back to the active room player and persist the room.
+  function derbyRoomStore_() {
+    if (!derbyRoomOn_() || !derbyState) return;
+    const p = derbyRoomActiveP_();
+    if (!p) return;
+    p.coins = Math.max(0, Math.floor(Number(derbyState.coins) || 0));
+    p.bets = derbyBets;
+    p.pickIds = derbyPickIds;
+    p.pickBottomIds = derbyPickBottomIds;
+    derbyRoomSave_();
+  }
+  // Settle a finished room race: every pooled slip is settled against the same finishing order,
+  // payouts land on each owner's stack and the live room is updated + persisted. Returns the
+  // active player's result shaped like a solo slip result, with room standings attached.
+  function derbyRoomFinishRace_(race, orderIds, cfg, form, cast, biome) {
+    const snap = race && race.room;
+    if (!snap || !derbyRoomOn_()) return null;
+    const settled = derbyRoomSettle_(snap.players, orderIds, cfg || DERBY_CONFIG, form, cast, biome);
+    const byPid = {};
+    settled.players.forEach(r => { byPid[r.pid] = r; });
+    let activePid = "";
+    snap.players.forEach(s => { if (s.idx === snap.activeIdx) activePid = s.pid; });
+    const roomResults = derbyRoom.players.map(p => {
+      const r = byPid[p.pid];
+      if (r) p.coins = r.coins;
+      return {
+        pid: p.pid, name: p.name, avatar: p.avatar, color: p.color,
+        coins: p.coins,
+        stake: r ? r.stake : 0, payout: r ? r.payout : 0, net: r ? r.net : 0,
+        won: r ? r.won : false, wonCount: r ? r.wonCount : 0, pushCount: r ? r.pushCount : 0,
+        bets: r ? r.bets : []
+      };
+    });
+    derbyRoom.pending = [];
+    derbyRoomSave_();
+    derbyRoomBind_();
+    const activeLive = derbyRoom.players.find(p => p.pid === activePid) || null;
+    let activeR = byPid[activePid];
+    if (!activeR) {
+      // Active player sat this round out: an empty slip is a clean no-bet result.
+      const state = { coins: activeLive ? activeLive.coins : 0 };
+      const r = derbySettleSlip_(state, [], orderIds, cfg || DERBY_CONFIG, form, cast, biome);
+      activeR = {
+        pid: activePid, coins: state.coins, stake: r.totalStake, payout: r.totalPayout, net: r.net,
+        won: r.won, wonCount: r.wonCount, pushCount: r.pushCount, bets: r.bets
+      };
+    }
+    return {
+      bets: activeR.bets, totalStake: activeR.stake, totalPayout: activeR.payout, net: activeR.net,
+      won: activeR.won, wonCount: activeR.wonCount, pushCount: activeR.pushCount,
+      top2: "", top2Names: "", bottom2: "", lastId: "", secondLastId: "", order: orderIds.slice(),
+      room: {
+        players: roomResults,
+        standings: derbyRoomStandings_(roomResults),
+        activePid: activePid,
+        round: snap.round
+      }
+    };
+  }
+  function derbyRoomNextIdx_(from, skipSkipped) {
+    if (!derbyRoomOn_()) return 0;
+    const n = derbyRoom.players.length;
+    for (let k = 1; k <= n; k++) {
+      const i = ((from + k) % n + n) % n;
+      if (!skipSkipped || !derbyRoom.players[i].skipped) return i;
+    }
+    return from;
+  }
+  function derbyRoomSwitch_(idx) {
+    if (!derbyRoomOn_() || derbyRacing || derbyResult) return;
+    const n = derbyRoom.players.length;
+    const i = Math.max(0, Math.min(n - 1, Math.floor(Number(idx) || 0)));
+    derbyRoomStore_();
+    derbyRoom.currentIdx = i;
+    const p = derbyRoom.players[i];
+    if (p.skipped) p.skipped = false;
+    derbyNotice = "";
+    derbyRoomBind_();
+    derbyRoomSave_();
+    derbyUpdateUI_();
+  }
+  function derbyRoomPass_() {
+    if (!derbyRoomOn_() || derbyRacing || derbyResult) return;
+    derbyRoomStore_();
+    const next = derbyRoomNextIdx_(derbyRoom.currentIdx, true);
+    const anyOther = derbyRoom.players.some((p, i) => i !== derbyRoom.currentIdx && !p.skipped);
+    if (!anyOther || next === derbyRoom.currentIdx) {
+      derbyNotice = "No other active player to pass to — add a bet or bring a skipped player back.";
+      derbyUpdateUI_();
+      return;
+    }
+    derbyRoom.currentIdx = next;
+    derbyNotice = "";
+    derbyRoomBind_();
+    derbyRoomSave_();
+    derbyUpdateUI_();
+  }
+  function derbyRoomToggleSkip_() {
+    if (!derbyRoomOn_() || derbyRacing || derbyResult) return;
+    derbyRoomStore_();
+    const idx = derbyRoom.currentIdx;
+    const p = derbyRoom.players[idx];
+    if (p.skipped) { p.skipped = false; derbyNotice = ""; derbyRoomBind_(); derbyRoomSave_(); derbyUpdateUI_(); return; }
+    // Skipping drops this player's slip for the round and passes the device on. At least one
+    // other active player must remain so the round still has someone to bet.
+    const next = derbyRoomNextIdx_(idx, true);
+    const anyOther = derbyRoom.players.some((q, i) => i !== idx && !q.skipped);
+    if (!anyOther || next === idx) {
+      derbyNotice = (derbyRoom.players.length < 2 ? "Skipping needs at least 2 players." : "Everyone else is already skipped — someone has to bet.");
+      derbyUpdateUI_();
+      return;
+    }
+    p.bets.length = 0;
+    p.pickIds.length = 0;
+    p.pickBottomIds.length = 0;
+    p.skipped = true;
+    derbyRoom.currentIdx = next;
+    const np = derbyRoom.players[next];
+    if (np.skipped) np.skipped = false;
+    derbyNotice = p.name + " skipped this round.";
+    derbyRoomBind_();
+    derbyRoomSave_();
+    derbyUpdateUI_();
+  }
+  function derbyRoomBarHtml_() {
+    const activeIdx = derbyRoom.currentIdx;
+    const activeP = derbyRoomActiveP_();
+    const chips = derbyRoom.players.map((p, i) => {
+      const isActive = i === activeIdx;
+      const betTxt = p.bets.length ? " · " + p.bets.length + " bet" + (p.bets.length === 1 ? "" : "s") : "";
+      return `<button type="button" class="derby-rp${isActive ? " is-active" : ""}${p.skipped ? " is-skipped" : ""}" data-room-player="${i}" aria-pressed="${isActive ? "true" : "false"}" style="--pc:${esc(p.color)}" title="Switch to ${esc(p.name)}${p.skipped ? " (skipped)" : ""}">` +
+        `<span class="derby-rp-av" aria-hidden="true">${esc(p.avatar)}</span>` +
+        `<span class="derby-rp-txt"><b>${esc(p.name)}</b><small>${Number(p.coins) || 0} 🐾${esc(betTxt)}${p.skipped ? " · skipped" : ""}</small></span>` +
+      `</button>`;
+    }).join("");
+    return `<div class="derby-room-strip" role="group" aria-label="Room players">${chips}</div>` +
+      `<div class="derby-room-ctrls">` +
+        `<span class="derby-room-turn">🎮 <b>${esc(activeP ? activeP.name : "Player")}</b>'s turn — pass the device</span>` +
+        `<button type="button" class="derby-room-btn" data-room-pass>Pass ➜</button>` +
+        `<button type="button" class="derby-room-btn" data-room-skip>⏭ Skip</button>` +
+        `<button type="button" class="derby-room-btn" data-room-open>⚙ Room</button>` +
+      `</div>`;
+  }
+  function derbyRenderRoomBar_() {
+    const bar = $("derbyRoomBar");
+    if (!bar) return;
+    if (!derbyRoomOn_() || derbyRacing || derbyResult) {
+      bar.hidden = true;
+      bar.innerHTML = "";
+      bar.dataset.sig = "";
+      return;
+    }
+    bar.hidden = false;
+    const sig = JSON.stringify([
+      derbyRoom.currentIdx,
+      derbyRoom.players.map(p => [p.pid, p.name, p.avatar, p.color, p.coins, p.skipped, p.bets.length])
+    ]);
+    if (bar.dataset.sig === sig) return;
+    bar.dataset.sig = sig;
+    bar.innerHTML = derbyRoomBarHtml_();
+  }
+  // Start a fresh pass & play room from the selected saved profiles. Solo Paw Coins/state are
+  // persisted first and left untouched while the room is active.
+  function derbyRoomStart_(profileIds) {
+    if (derbyRacing) return;
+    const wanted = Array.isArray(profileIds) ? profileIds : [];
+    const sel = derbyProfiles.filter(p => wanted.indexOf(p.id) >= 0).slice(0, DERBY_ROOM_MAX);
+    if (!sel.length) return;
+    if (!derbyRoomOn_()) derbySave_(); // save solo state before switching the live coins over
+    derbyCloseRoomModal_();
+    derbyResultStage = false;
+    derbyHideWin_();
+    derbyResult = null;
+    derbyRace = null;
+    derbyRoom = derbyRoomMake_(sel, DERBY_ROOM_START_COINS);
+    // Give every room player a distinct colour within the room.
+    if (derbyRoom) derbyRoom.players.forEach((p, i) => { p.color = (sel[i] && sel[i].color) || DERBY_PLAYER_COLORS[i % DERBY_PLAYER_COLORS.length]; });
+    derbyRoomSave_();
+    derbyRoomBind_();
+    derbyNotice = "";
+    derbyNewRound_(); // room branch: clears slips, round 1, rolls cast/biome, binds + updates UI
+    if (typeof toast === "function") toast("👥 Room started — " + (derbyRoom ? derbyRoom.players.length : 0) + " players · " + DERBY_ROOM_START_COINS + " 🐾 each", { ms: 2400 });
+  }
+  function derbyRoomResetStacks_() {
+    if (!derbyRoomOn_() || derbyRacing || derbyResult) return;
+    derbyRoomStore_();
+    derbyRoom.players.forEach(p => { p.coins = DERBY_ROOM_START_COINS; });
+    derbyRoom.pending = [];
+    derbyRoomBind_();
+    derbyRoomSave_();
+    derbyNotice = "Stacks reset to " + DERBY_ROOM_START_COINS + " 🐾 each.";
+    derbyRenderRoomModal_();
+    derbyUpdateUI_();
+  }
+  function derbyRoomEnd_(freshSolo) {
+    if (!derbyRoomOn_() || derbyRacing) return;
+    derbyCloseRoomModal_();
+    derbyResultStage = false;
+    derbyHideWin_();
+    derbyResult = null;
+    derbyRace = null;
+    derbyRoom.active = false;
+    derbyRoomSave_();
+    derbyRoom = null;
+    // Restore the solo wallet/stats and start a fresh solo round.
+    derbyState = derbyLoad_();
+    derbyCommentaryRecent = Array.isArray(derbyState.commRecent) ? derbyState.commRecent.slice(-DERBY_COMM_RECENT_MAX) : [];
+    derbyApplyGrant_(derbyState, Date.now());
+    derbySave_();
+    derbyBets = [];
+    derbyPickIds = [];
+    derbyPickBottomIds = [];
+    derbyNotice = "";
+    if (freshSolo !== false) derbyNewRound_();
+    derbyPopWallet_();
+    if (typeof toast === "function") toast("🚪 Room closed — back to solo Paw Coins", { ms: 2200 });
+  }
+  // ---- room lobby (saved player profiles + room controls) ----
+  function derbyProfileColorForNew_() {
+    const used = {};
+    derbyProfiles.forEach(p => { used[p.color] = true; });
+    for (let i = 0; i < DERBY_PLAYER_COLORS.length; i++) {
+      if (!used[DERBY_PLAYER_COLORS[i]]) return DERBY_PLAYER_COLORS[i];
+    }
+    return DERBY_PLAYER_COLORS[derbyProfiles.length % DERBY_PLAYER_COLORS.length];
+  }
+  function derbyProfileAvatarForNew_() {
+    const used = {};
+    derbyProfiles.forEach(p => { used[p.avatar] = true; });
+    for (let i = 0; i < DERBY_AVATARS.length; i++) {
+      if (!used[DERBY_AVATARS[i]]) return DERBY_AVATARS[i];
+    }
+    return DERBY_AVATARS[derbyProfiles.length % DERBY_AVATARS.length];
+  }
+  function derbyRoomSelectedIds_() {
+    const ids = Array.isArray(derbyRoomSel) ? derbyRoomSel : [];
+    const valid = derbyProfiles.filter(p => ids.indexOf(p.id) >= 0).map(p => p.id);
+    derbyRoomSel = valid.slice(0, DERBY_ROOM_MAX);
+    return derbyRoomSel;
+  }
+  function derbyRoomProfileEditorHtml_() {
+    if (!derbyRoomEdit) return "";
+    const d = derbyRoomDraft || { name: "", avatar: DERBY_AVATARS[0] };
+    const isNew = derbyRoomEdit === "new";
+    return `<div class="derby-room-editor">` +
+      `<div class="derby-room-editor-title">${isNew ? "New player" : "Edit player"}</div>` +
+      `<label class="derby-room-field"><span>Name</span><input type="text" id="roomNameInput" maxlength="16" autocomplete="off" placeholder="e.g. Aisyah" value="${esc(d.name || "")}"></label>` +
+      `<div class="derby-room-avlabel">Avatar</div>` +
+      `<div class="derby-avatar-grid" role="group" aria-label="Pick an avatar">` +
+        DERBY_AVATARS.map(a => `<button type="button" class="derby-avatar-btn${d.avatar === a ? " on" : ""}" data-room-avatar="${esc(a)}" aria-pressed="${d.avatar === a ? "true" : "false"}" aria-label="Avatar ${esc(a)}">${esc(a)}</button>`).join("") +
+      `</div>` +
+      `<div class="modal-actions derby-room-editor-actions">` +
+        `<button type="button" class="btn outline" id="roomProfileCancel">Cancel</button>` +
+        `<button type="button" class="btn primary" id="roomProfileSave">${isNew ? "Add player" : "Save player"}</button>` +
+      `</div>` +
+    `</div>`;
+  }
+  function derbyRoomModalHtml_() {
+    if (derbyRoomOn_()) {
+      const activeIdx = derbyRoom.currentIdx;
+      const rows = derbyRoom.players.map((p, i) =>
+        `<div class="derby-room-prow${i === activeIdx ? " is-active" : ""}${p.skipped ? " is-skipped" : ""}" style="--pc:${esc(p.color)}">` +
+          `<span class="derby-room-pav" aria-hidden="true">${esc(p.avatar)}</span>` +
+          `<span class="derby-room-pname"><b>${esc(p.name)}</b><small>${i === activeIdx ? "Active turn · " : ""}${Number(p.coins) || 0} 🐾${p.bets.length ? " · " + p.bets.length + " bet" + (p.bets.length === 1 ? "" : "s") : ""}${p.skipped ? " · skipped" : ""}</small></span>` +
+        `</div>`
+      ).join("");
+      return `<button type="button" class="derby-profile-close" id="derbyRoomClose" aria-label="Close room">✕</button>` +
+        `<div class="derby-room-head"><h3 id="derbyRoomTitle">👥 Pass &amp; play room</h3><p class="derby-room-sub">Round ${Number(derbyRoom.round) || 1} · separate room stacks — your solo Paw Coins are untouched.</p></div>` +
+        `<div class="derby-room-plist">${rows}</div>` +
+        `<div class="derby-room-actions">` +
+          `<button type="button" class="btn outline" id="roomResetStacks">♻ Reset stacks to ${DERBY_ROOM_START_COINS}</button>` +
+          `<button type="button" class="btn outline danger" id="roomEndRoom">🚪 End room</button>` +
+        `</div>` +
+        `<p class="derby-room-note">Resetting stacks puts every player back to ${DERBY_ROOM_START_COINS} chips. Ending the room closes the session and returns you to solo Paw Coins.</p>`;
+    }
+    const sel = derbyRoomSelectedIds_();
+    const rows = derbyProfiles.map(p => {
+      const on = sel.indexOf(p.id) >= 0;
+      return `<div class="derby-room-prow${on ? " is-picked" : ""}" style="--pc:${esc(p.color)}">` +
+        `<button type="button" class="derby-room-check${on ? " on" : ""}" data-room-sel="${esc(p.id)}" role="checkbox" aria-checked="${on ? "true" : "false"}" aria-label="${on ? "Remove" : "Include"} ${esc(p.name)}">${on ? "✓" : ""}</button>` +
+        `<span class="derby-room-pav" aria-hidden="true">${esc(p.avatar)}</span>` +
+        `<span class="derby-room-pname"><b>${esc(p.name)}</b><small>Saved player</small></span>` +
+        `<button type="button" class="derby-room-icon" data-room-edit="${esc(p.id)}" aria-label="Edit ${esc(p.name)}">✎</button>` +
+        `<button type="button" class="derby-room-icon" data-room-del="${esc(p.id)}" aria-label="Delete ${esc(p.name)}">🗑</button>` +
+      `</div>`;
+    }).join("");
+    const editor = derbyRoomProfileEditorHtml_();
+    const addBtn = !derbyRoomEdit && derbyProfiles.length < DERBY_ROOM_MAX
+      ? `<button type="button" class="btn outline derby-room-add" data-room-add>＋ Add player</button>` : "";
+    const startBtn = `<button type="button" class="btn primary derby-room-start" id="roomStartBtn"${sel.length ? "" : " disabled"}>🎲 Start room${sel.length ? " (" + sel.length + ")" : ""}</button>`;
+    return `<button type="button" class="derby-profile-close" id="derbyRoomClose" aria-label="Close">✕</button>` +
+      `<div class="derby-room-head"><h3 id="derbyRoomTitle">👥 Play with friends</h3><p class="derby-room-sub">Pass the device around. Each player gets their own slip and a stack of ${DERBY_ROOM_START_COINS} chips — separate from solo Paw Coins. Up to ${DERBY_ROOM_MAX} players, no internet needed.</p></div>` +
+      `<div class="derby-room-sec">Players for this room <span>${sel.length}/${DERBY_ROOM_MAX}</span></div>` +
+      (rows ? `<div class="derby-room-plist">${rows}</div>` : `<p class="derby-room-empty">No players saved yet — add your first player below.</p>`) +
+      addBtn +
+      editor +
+      `<div class="derby-room-start-row">${startBtn}</div>` +
+      `<p class="derby-room-note">Tap a player to include or leave them out. Each player bets on their own slip and passes the device; the race runs once for everyone.</p>`;
+  }
+  function derbyRenderRoomModal_() {
+    const body = $("derbyRoomBody");
+    if (!body) return;
+    body.innerHTML = derbyRoomModalHtml_();
+  }
+  function derbyOpenRoomModal_() {
+    const modal = $("derbyRoomModal");
+    if (!modal) return;
+    if (derbyRacing) return;
+    if (derbyProfiles.length && !derbyRoomSel) derbyRoomSel = derbyProfiles.map(p => p.id).slice(0, DERBY_ROOM_MAX);
+    if (!derbyRoomOn_() && !derbyProfiles.length) {
+      derbyRoomEdit = "new";
+      derbyRoomDraft = { name: "", avatar: derbyProfileAvatarForNew_() };
+    }
+    derbyRenderRoomModal_();
+    modal.hidden = false;
+    const closeBtn = $("derbyRoomClose");
+    if (closeBtn) { try { closeBtn.focus({ preventScroll: true }); } catch (e) {} }
+  }
+  function derbyCloseRoomModal_() {
+    const modal = $("derbyRoomModal");
+    if (modal) modal.hidden = true;
+    derbyRoomEdit = null;
+    derbyRoomDraft = null;
+  }
+  function derbyRoomReadDraft_() {
+    if (!derbyRoomDraft) derbyRoomDraft = { name: "", avatar: derbyProfileAvatarForNew_() };
+    const inp = $("roomNameInput");
+    if (inp) derbyRoomDraft.name = String(inp.value || "").slice(0, 16);
+  }
+  function derbyRoomLobbyAction_(act, id) {
+    if (act === "sel") {
+      const sel = derbyRoomSelectedIds_();
+      const at = sel.indexOf(id);
+      if (at >= 0) sel.splice(at, 1);
+      else if (sel.length < DERBY_ROOM_MAX) sel.push(id);
+      derbyRoomSel = sel;
+      derbyRenderRoomModal_();
+    } else if (act === "edit") {
+      const p = derbyProfiles.find(x => x.id === id);
+      if (!p) return;
+      derbyRoomEdit = id;
+      derbyRoomDraft = { name: p.name, avatar: p.avatar };
+      derbyRenderRoomModal_();
+      const inp = $("roomNameInput"); if (inp) { try { inp.focus(); } catch (e) {} }
+    } else if (act === "del") {
+      derbyProfiles = derbyProfiles.filter(x => x.id !== id);
+      derbyRoomSel = (Array.isArray(derbyRoomSel) ? derbyRoomSel : []).filter(x => x !== id);
+      if (derbyRoomEdit === id) { derbyRoomEdit = null; derbyRoomDraft = null; }
+      derbyProfilesSave_();
+      derbyRenderRoomModal_();
+    } else if (act === "add") {
+      derbyRoomEdit = "new";
+      derbyRoomDraft = { name: "", avatar: derbyProfileAvatarForNew_() };
+      derbyRenderRoomModal_();
+      const inp = $("roomNameInput"); if (inp) { try { inp.focus(); } catch (e) {} }
+    } else if (act === "avatar") {
+      derbyRoomReadDraft_();
+      derbyRoomDraft.avatar = id;
+      derbyRenderRoomModal_();
+    } else if (act === "save") {
+      derbyRoomReadDraft_();
+      const name = String((derbyRoomDraft && derbyRoomDraft.name) || "").trim().slice(0, 16);
+      if (!name) {
+        const inp = $("roomNameInput");
+        if (inp) { if (typeof fxClass_ === "function") fxClass_(inp, "derby-board-nudge", 520); try { inp.focus(); } catch (e) {} }
+        return;
+      }
+      const avatar = (derbyRoomDraft && derbyRoomDraft.avatar) || derbyProfileAvatarForNew_();
+      if (derbyRoomEdit === "new") {
+        if (derbyProfiles.length >= DERBY_ROOM_MAX) return;
+        let nid = "u" + Date.now().toString(36);
+        while (derbyProfiles.some(p => p.id === nid)) nid += "x";
+        derbyProfiles.push({ id: nid, name: name, avatar: avatar, color: derbyProfileColorForNew_() });
+        derbyRoomSel = derbyRoomSelectedIds_();
+        if (derbyRoomSel.length < DERBY_ROOM_MAX) derbyRoomSel.push(nid);
+      } else {
+        const p = derbyProfiles.find(x => x.id === derbyRoomEdit);
+        if (p) { p.name = name; p.avatar = avatar; }
+      }
+      derbyProfilesSave_();
+      derbyRoomEdit = null;
+      derbyRoomDraft = null;
+      derbyRenderRoomModal_();
+    } else if (act === "cancel") {
+      derbyRoomEdit = null;
+      derbyRoomDraft = null;
+      derbyRenderRoomModal_();
+    } else if (act === "start") {
+      derbyRoomStart_(derbyRoomSelectedIds_());
+    } else if (act === "reset") {
+      derbyRoomResetStacks_();
+    } else if (act === "end") {
+      if (derbyRoomOn_() && !derbyRacing) derbyRoomEnd_(true);
+    }
   }
 
   // ======================= UI helpers =======================
@@ -1523,6 +2125,27 @@
   }
   function derbyTotalStake_() {
     return derbyBets.reduce((s, b) => s + Math.max(0, Number(b.stake) || 0), 0);
+  }
+  function derbyBetsStake_(bets) {
+    return (Array.isArray(bets) ? bets : []).reduce((s, b) => s + Math.max(0, Number(b.stake) || 0), 0);
+  }
+  // What the race CTA needs to know: solo uses the single slip, a room pools every non-skipped
+  // player's slip (each player's own stake is still validated against their own stack).
+  function derbySlipSummary_() {
+    if (derbyRoomOn_()) {
+      let count = 0, stake = 0, ok = true;
+      derbyRoom.players.forEach(p => {
+        if (p.skipped) return;
+        const st = derbyBetsStake_(p.bets);
+        count += p.bets.length;
+        stake += st;
+        if (st > p.coins) ok = false;
+      });
+      return { room: true, hasBets: count > 0, count: count, stake: stake, canRace: count > 0 && stake > 0 && ok };
+    }
+    const count = derbyBets.length;
+    const stake = derbyTotalStake_();
+    return { room: false, hasBets: count > 0, count: count, stake: stake, canRace: count > 0 && stake > 0 && stake <= derbyState.coins };
   }
   function derbyBetReturn_(bet) {
     const shown = derbyDisplayOdds_(Number(bet && bet.oddsRaw) || 0);
@@ -1766,19 +2389,25 @@
     derbySyncSlipTotalsDom_();
     derbyUpdateSlipCta_();
     const msgEl = $("derbyMsg");
-    if (msgEl && !derbyNotice && derbyBets.length && derbyTotalStake_() <= (derbyState ? derbyState.coins : 0)) {
-      msgEl.textContent = "Ready — " + derbyBets.length + " bet" + (derbyBets.length === 1 ? "" : "s") + " · stake " + derbyTotalStake_() + " 🐾. Tap Start Race to run.";
+    const sumNow = derbySlipSummary_();
+    if (msgEl && !derbyNotice && sumNow.hasBets && derbyBetsStake_(derbyBets) <= (derbyState ? derbyState.coins : 0)) {
+      msgEl.textContent = sumNow.room
+        ? "Ready — " + sumNow.count + " bet" + (sumNow.count === 1 ? "" : "s") + " in the room · total stake " + sumNow.stake + " 🐾. Tap Start Race to run."
+        : "Ready — " + derbyBets.length + " bet" + (derbyBets.length === 1 ? "" : "s") + " · stake " + sumNow.stake + " 🐾. Tap Start Race to run.";
     }
   }
   // Keep the Start Race CTA and message in sync after a stepper change, without a full re-render.
   function derbyUpdateSlipCta_() {
     if (!derbyState) return;
-    const hasBets = derbyBets.length > 0;
-    const totalStake = derbyTotalStake_();
-    const canRace = hasBets && totalStake > 0 && totalStake <= derbyState.coins;
+    const sum = derbySlipSummary_();
+    const hasBets = sum.hasBets;
+    const totalStake = sum.stake;
+    const canRace = sum.canRace;
+    const activeP = derbyRoomOn_() ? derbyRoomActiveP_() : null;
+    const activeNoBet = sum.room && !derbyBets.length;
     const btn = $("derbyRaceBtn");
     if (btn && !derbyRacing && !derbyResult) {
-      btn.disabled = hasBets ? !canRace : derbyState.coins < DERBY_CONFIG.stakes[0];
+      btn.disabled = hasBets ? !canRace : (sum.room ? true : derbyState.coins < DERBY_CONFIG.stakes[0]);
       btn.classList.toggle("invite", canRace);
       btn.classList.toggle("place", !hasBets);
       const label = $("derbyCtaLabel");
@@ -1786,7 +2415,7 @@
       const sub = $("derbyCtaSub");
       if (sub) {
         sub.textContent = hasBets
-          ? derbyBets.length + " bet" + (derbyBets.length === 1 ? "" : "s") + " · " + totalStake + " 🐾"
+          ? sum.count + " bet" + (sum.count === 1 ? "" : "s") + (activeNoBet ? " · " + (activeP ? activeP.name : "you") + " no bet" : "") + " · " + totalStake + " 🐾"
           : "Tap a pair to add";
         sub.hidden = false;
       }
@@ -2541,9 +3170,26 @@
     derbyResult = null;
     derbyRace = null;
     // A fresh round has a new cast, biome and odds: clear the slip, selections and notices.
-    derbyBets = [];
-    derbyPickIds = [];
-    derbyPickBottomIds = [];
+    if (derbyRoomOn_()) {
+      // Room round (start / rematch): every player keeps their stack, slips are wiped and the
+      // turn returns to the first player.
+      derbyRoomStore_();
+      derbyRoom.players.forEach(p => {
+        p.bets = [];
+        p.pickIds = [];
+        p.pickBottomIds = [];
+        p.skipped = false;
+      });
+      derbyRoom.currentIdx = 0;
+      derbyRoom.pending = [];
+      derbyRoom.round = (Number(derbyRoom.round) || 0) + 1;
+      derbyRoomBind_();
+      derbyRoomSave_();
+    } else {
+      derbyBets = [];
+      derbyPickIds = [];
+      derbyPickBottomIds = [];
+    }
     derbyNotice = "";
     derbyStopBetHold_();
     // Fresh round: shuffle the roster into new numbers, roll a new track biome (never the one
@@ -2882,10 +3528,120 @@
       if (b && b.classList.contains("closing")) go();
     }, 300);
   }
+  // Room result popup: per-player slip outcome, updated stacks and the room standings, plus
+  // Rematch / Exit room actions. Bypasses the solo recap sequence so all players can read it.
+  function derbyShowRoomWin_(res) {
+    const box = $("derbyWin");
+    if (!box || !res || !res.room) return;
+    const room = res.room;
+    const players = Array.isArray(room.players) ? room.players : [];
+    const standings = Array.isArray(room.standings) && room.standings.length ? room.standings : derbyRoomStandings_(players);
+    const byPid = {};
+    players.forEach(p => { byPid[p.pid] = p; });
+    const activeR = players.find(p => p.pid === room.activePid) || null;
+    const top = standings.length ? byPid[standings[0].pid] : null;
+    const anyWin = players.some(p => p.won && (Number(p.net) || 0) > 0);
+    const hitTop = (activeR ? activeR.bets : []).some(b => (b.won || b.push) && b.market !== "bottom");
+    const hitBottom = (activeR ? activeR.bets : []).some(b => (b.won || b.push) && b.market === "bottom");
+    let kind = "lose";
+    if (activeR && activeR.won && activeR.net > 0) kind = "win";
+    else if (activeR && activeR.wonCount === 0 && activeR.pushCount > 0 && activeR.totalPayout === activeR.totalStake) kind = "push";
+    derbySeqClearTimers_();
+    derbyWinCountStop_();
+    derbyResultSeqRunning = false;
+    derbyResultSeqDone = true;
+    derbyResultSeqRes = res;
+    derbyWinWalletFinal = Number(derbyState.coins) || 0;
+    box.classList.remove("is-win", "is-push", "is-lose", "is-split", "is-done", "is-sequencing", "show", "closing", "is-room");
+    box.classList.add("is-" + kind, "is-room");
+    const conf = $("derbyWinConfetti");
+    if (conf) {
+      if (anyWin) {
+        const colors = ["#22d3ee", "#ff4fd8", "#fbbf24", "#a78bfa", "#34d399", "#f97316", "#fde047", "#f8fafc"];
+        let html = "";
+        for (let i = 0; i < 26; i++) {
+          const left = Math.round(Math.random() * 100);
+          const dur = (1.8 + Math.random() * 1.8).toFixed(2);
+          const delay = (Math.random() * 1.6).toFixed(2);
+          const drift = Math.round(Math.random() * 140 - 70);
+          const spin = Math.round(360 + Math.random() * 720);
+          html += `<span class="derby-confetti-piece" style="left:${left}%;width:${6 + Math.round(Math.random() * 6)}px;height:${8 + Math.round(Math.random() * 8)}px;background:${colors[Math.floor(Math.random() * colors.length)]};--dur:${dur}s;--delay:${delay}s;--drift:${drift}px;--spin:${spin}deg"></span>`;
+        }
+        conf.innerHTML = html;
+      } else {
+        conf.innerHTML = "";
+      }
+    }
+    const resultsEl = $("derbyWinResults");
+    if (resultsEl) {
+      resultsEl.classList.add("room-board");
+      resultsEl.innerHTML = standings.map(s => {
+        const p = byPid[s.pid];
+        if (!p) return "";
+        const isActive = p.pid === room.activePid;
+        const netTxt = p.net > 0 ? "+" + p.net : p.net < 0 ? "−" + Math.abs(p.net) : "0";
+        const betTxt = p.bets && p.bets.length
+          ? p.bets.length + " bet" + (p.bets.length === 1 ? "" : "s") + " · stake " + p.stake + " · return " + p.payout
+          : "No bet this round";
+        return `<div class="derby-room-row${s.leader ? " is-leader" : ""}${isActive ? " is-active" : ""}" style="--pc:${esc(p.color)}">` +
+          `<span class="derby-room-rank">${s.leader ? "👑" : s.rank}</span>` +
+          `<span class="derby-room-av" aria-hidden="true">${esc(p.avatar)}</span>` +
+          `<span class="derby-room-who"><b>${esc(p.name)}${isActive ? ' <em>active</em>' : ""}</b><small>${esc(betTxt)}</small></span>` +
+          `<span class="derby-room-res ${p.net > 0 ? "up" : p.net < 0 ? "down" : ""}">${esc(netTxt)}</span>` +
+          `<span class="derby-room-stack">${Number(p.coins) || 0} 🐾</span>` +
+        `</div>`;
+      }).join("");
+    }
+    const betsEl = $("derbyWinBets");
+    if (betsEl) { betsEl.innerHTML = ""; betsEl.hidden = true; betsEl.style.maxHeight = ""; }
+    const missedEl = $("derbyWinMissed");
+    if (missedEl) { missedEl.hidden = true; missedEl.textContent = ""; }
+    const icoEl = $("derbyWinIco");
+    if (icoEl) icoEl.innerHTML = kind === "win" ? "🏆" : anyWin ? "👑" : derbyFlagSvg_();
+    const titleEl = $("derbyWinTitle");
+    if (titleEl) titleEl.textContent = kind === "win" && activeR ? activeR.name + " wins the round!" : kind === "push" ? "Push" : "Race finished";
+    const quipEl = $("derbyWinQuip");
+    if (quipEl) {
+      const quip = top
+        ? (top.coins > 0 ? "👑 " + top.name + " leads the room with " + top.coins + " 🐾" : "Everyone's out of chips — open ⚙ Room to reset stacks.")
+        : "";
+      quipEl.textContent = quip;
+      quipEl.hidden = !quip;
+    }
+    const amtEl = $("derbyWinAmt");
+    if (amtEl) {
+      amtEl.textContent = activeR
+        ? (activeR.net > 0 ? "Profit +" + activeR.net + " 🐾" : activeR.net < 0 ? "Lost " + Math.abs(activeR.net) + " 🐾" : "Break even 🐾")
+        : "";
+    }
+    const subEl = $("derbyWinSub");
+    if (subEl) {
+      subEl.textContent = activeR
+        ? activeR.name + "'s stack: " + activeR.coins + " 🐾 · Room round " + (Number(room.round) || 0)
+        : "";
+    }
+    const actions = $("derbyWinActions");
+    if (actions) actions.hidden = false;
+    const btn = $("derbyWinCollect");
+    if (btn) { btn.textContent = "🔄 Rematch"; btn.hidden = false; btn.disabled = false; }
+    const exitBtn = $("derbyWinExit");
+    if (exitBtn) { exitBtn.hidden = false; exitBtn.disabled = false; }
+    if (derbyWinCloseTimer) { clearTimeout(derbyWinCloseTimer); derbyWinCloseTimer = 0; }
+    box.hidden = false;
+    void box.offsetWidth;
+    box.classList.add("show", "is-done");
+    if (btn) { try { btn.focus({ preventScroll: true }); } catch (e) {} }
+  }
   function derbyShowWin_(res) {
     if (!res || !derbyState) return;
     const box = $("derbyWin");
     if (!box) return;
+    if (res.room) { res.celebrated = true; derbyShowRoomWin_(res); return; }
+    const exitBtn = $("derbyWinExit");
+    if (exitBtn) exitBtn.hidden = true;
+    const resElTop = $("derbyWinResults");
+    if (resElTop) resElTop.classList.remove("room-board");
+    box.classList.remove("is-room");
     res.celebrated = true;
     derbySeqClearTimers_();
     derbyWinCountStop_();
@@ -3053,17 +3809,23 @@
     derbyResetForfeit_();
     derbyHideReveal_();
     // The held stake is forfeited: no payout, recorded as a lost race in the weekly net.
-    derbyState.pendingStake = 0;
-    const wk = derbyWeekKey_(Date.now());
-    if (derbyState.weekKey !== wk) { derbyState.weekKey = wk; derbyState.weekNet = 0; }
-    derbyState.weekNet = (derbyState.weekNet || 0) - stake;
-    derbyState.races = (derbyState.races || 0) + 1;
-    if (derbyState.races === 1) derbyState.howOpen = false;
-    derbySave_();
+    if (derbyRoomOn_()) {
+      // Room races: every held stake (already deducted at the start) is lost; solo stats untouched.
+      derbyRoom.pending = [];
+      derbyRoomSave_();
+    } else {
+      derbyState.pendingStake = 0;
+      const wk = derbyWeekKey_(Date.now());
+      if (derbyState.weekKey !== wk) { derbyState.weekKey = wk; derbyState.weekNet = 0; }
+      derbyState.weekNet = (derbyState.weekNet || 0) - stake;
+      derbyState.races = (derbyState.races || 0) + 1;
+      if (derbyState.races === 1) derbyState.howOpen = false;
+      derbySave_();
+    }
     derbyResult = null;
     derbyRace = null;
-    derbyPickIds = [];
-    derbyPickBottomIds = [];
+    derbyPickIds.length = 0;
+    derbyPickBottomIds.length = 0;
     derbyNewRound_(); // rolls a fresh cast, biome (not the forfeited one) and odds
     if (typeof toast === "function") toast("🏳️ Race forfeited — stake lost. New track rolled!", { ms: 2600 });
   }
@@ -3432,13 +4194,24 @@
     ).join("");
     derbyState = derbyLoad_();
     derbyCommentaryRecent = Array.isArray(derbyState.commRecent) ? derbyState.commRecent.slice(-DERBY_COMM_RECENT_MAX) : [];
-    derbyApplyGrant_(derbyState, Date.now());
-    derbySave_(); // also clears any interrupted-race pending stake
+    derbyRoomLoad_(); // saved profiles + any active pass & play room (binds the active player)
+    if (!derbyRoomOn_()) {
+      derbyApplyGrant_(derbyState, Date.now());
+      derbySave_(); // also clears any interrupted-race pending stake
+    }
 
     const viewRoot = $("view-derby");
     if (viewRoot) viewRoot.addEventListener("click", e => {
       const t = e.target;
       if (derbyRacing) return;
+      const roomOpenBtn = t && t.closest ? t.closest("#derbyRoomBtn, [data-room-open]") : null;
+      if (roomOpenBtn) { derbyOpenRoomModal_(); return; }
+      const roomPlayerBtn = t && t.closest ? t.closest("[data-room-player]") : null;
+      if (roomPlayerBtn) { derbyRoomSwitch_(Number(roomPlayerBtn.dataset.roomPlayer)); return; }
+      const roomPassBtn = t && t.closest ? t.closest("[data-room-pass]") : null;
+      if (roomPassBtn) { derbyRoomPass_(); return; }
+      const roomSkipBtn = t && t.closest ? t.closest("[data-room-skip]") : null;
+      if (roomSkipBtn) { derbyRoomToggleSkip_(); return; }
       const profBtn = t && t.closest ? t.closest("[data-profile]") : null;
       if (profBtn) {
         if (!derbyResult) derbyOpenProfile_(profBtn.dataset.profile);
@@ -3510,8 +4283,8 @@
         const p = derbyPairByKey_(cast, pickBtn.dataset.pick);
         if (p) {
           if (derbyAddBet_(derbyMarket, p)) {
-            if (derbyMarket === "bottom") derbyPickBottomIds = [];
-            else derbyPickIds = [];
+            if (derbyMarket === "bottom") derbyPickBottomIds.length = 0;
+            else derbyPickIds.length = 0;
           }
           derbyUpdateUI_();
         }
@@ -3585,11 +4358,15 @@
     if (raceBtn) raceBtn.addEventListener("click", () => {
       if (derbyRacing || !derbyState) return;
       if (derbyResult) { derbyNewRound_(); return; }
-      const added = derbyApplyGrant_(derbyState, Date.now());
-      if (added > 0) derbySave_();
-      if (!derbyBets.length) {
-        // Empty slip: point the player at the roster and odds board.
-        derbyNotice = "Add at least one bet to the slip first.";
+      if (!derbyRoomOn_()) {
+        const added = derbyApplyGrant_(derbyState, Date.now());
+        if (added > 0) derbySave_();
+      }
+      if (!derbySlipSummary_().hasBets) {
+        // Empty slip (or no bets anywhere in the room): point the player at the roster and board.
+        derbyNotice = derbyRoomOn_()
+          ? "Add at least one bet to a slip first — or pass the device to the next player."
+          : "Add at least one bet to the slip first.";
         derbyUpdateUI_();
         if (typeof fxClass_ === "function") {
           ["derbyRoster", "derbyBoard"].forEach(id => { const el = $(id); if (el) fxClass_(el, "derby-board-nudge", 620); });
@@ -3604,6 +4381,10 @@
     if (backBtn) backBtn.addEventListener("click", () => { derbyHideWin_(); if (typeof navBack_ === "function") navBack_("game"); });
     const collectBtn = $("derbyWinCollect");
     if (collectBtn) collectBtn.addEventListener("click", derbyWinDismiss_);
+    const winExitBtn = $("derbyWinExit");
+    if (winExitBtn) winExitBtn.addEventListener("click", () => {
+      if (derbyRoomOn_() && !derbyRacing) derbyRoomEnd_(true);
+    });
     const forfeitBtn = $("derbyForfeitBtn");
     if (forfeitBtn) forfeitBtn.addEventListener("click", derbyForfeitClick_);
     const winBox = $("derbyWin");
@@ -3615,8 +4396,38 @@
     if (profClose) profClose.addEventListener("click", derbyCloseProfile_);
     const profModal = $("derbyProfile");
     if (profModal) profModal.addEventListener("click", e => { if (e.target === profModal) derbyCloseProfile_(); });
+    const roomModal = $("derbyRoomModal");
+    if (roomModal) {
+      roomModal.addEventListener("click", e => {
+        if (e.target === roomModal) { derbyCloseRoomModal_(); return; }
+        const t = e.target;
+        if (!t || !t.closest) return;
+        if (t.closest("#derbyRoomClose")) { derbyCloseRoomModal_(); return; }
+        if (t.closest("#roomStartBtn")) { derbyRoomLobbyAction_("start"); return; }
+        if (t.closest("#roomResetStacks")) { derbyRoomLobbyAction_("reset"); return; }
+        if (t.closest("#roomEndRoom")) { derbyRoomLobbyAction_("end"); return; }
+        if (t.closest("#roomProfileSave")) { derbyRoomLobbyAction_("save"); return; }
+        if (t.closest("#roomProfileCancel")) { derbyRoomLobbyAction_("cancel"); return; }
+        const selEl = t.closest("[data-room-sel]");
+        if (selEl) { derbyRoomLobbyAction_("sel", selEl.dataset.roomSel); return; }
+        const editEl = t.closest("[data-room-edit]");
+        if (editEl) { derbyRoomLobbyAction_("edit", editEl.dataset.roomEdit); return; }
+        const delEl = t.closest("[data-room-del]");
+        if (delEl) { derbyRoomLobbyAction_("del", delEl.dataset.roomDel); return; }
+        if (t.closest("[data-room-add]")) { derbyRoomLobbyAction_("add"); return; }
+        const avEl = t.closest("[data-room-avatar]");
+        if (avEl) { derbyRoomLobbyAction_("avatar", avEl.dataset.roomAvatar); return; }
+      });
+      roomModal.addEventListener("keydown", e => {
+        if (e.key === "Enter" && e.target && e.target.id === "roomNameInput") {
+          e.preventDefault();
+          derbyRoomLobbyAction_("save");
+        }
+      });
+    }
     document.addEventListener("keydown", e => {
-      if (e.key === "Escape" && profModal && !profModal.hidden) derbyCloseProfile_();
+      if (e.key === "Escape" && roomModal && !roomModal.hidden) derbyCloseRoomModal_();
+      else if (e.key === "Escape" && profModal && !profModal.hidden) derbyCloseProfile_();
       else if (e.key === "Escape" && winBox && !winBox.hidden && derbyResultSeqRunning) derbyResultSeqSkip_();
     });
     window.addEventListener("resize", derbyResize_);
@@ -3639,6 +4450,7 @@
   // post-result play-out so no animation keeps running off-screen.
   function derbyLeave_() {
     derbyCloseProfile_();
+    derbyCloseRoomModal_();
     derbyHideWin_();
     if (!derbyRacing && derbyResult && derbyRace) {
       derbyStopAfter_();
@@ -3661,6 +4473,16 @@
       derbyRenderFrame_(derbyRace.endT || (derbyRace.maxFinish + 450), derbyGeometry_());
       derbyRenderOrder_();
       derbyScheduleWin_(derbyResult, 0);
+      derbyTick_();
+      return;
+    }
+    if (derbyRoomOn_()) {
+      // Room in progress: keep every player's slip and the current round as they were. If the
+      // race already finished while away, bring its result popup back.
+      derbyRoomBind_();
+      if (derbyResult && derbyResult.room && derbyRace) derbyShowRoomWin_(derbyResult);
+      else if (derbyResult && derbyRace) derbyScheduleWin_(derbyResult, 0);
+      derbyUpdateUI_();
       derbyTick_();
       return;
     }
@@ -3693,10 +4515,13 @@
 
   function derbyTick_() {
     if (!derbyState) return;
-    const added = derbyApplyGrant_(derbyState, Date.now());
-    if (added > 0) {
-      derbySave_();
-      derbyPopWallet_();
+    // Room chips are a closed stack (no timed refills); solo Paw Coins keep refilling.
+    if (!derbyRoomOn_()) {
+      const added = derbyApplyGrant_(derbyState, Date.now());
+      if (added > 0) {
+        derbySave_();
+        derbyPopWallet_();
+      }
     }
     derbyUpdateUI_();
   }
@@ -3704,11 +4529,18 @@
   function derbyUpdateUI_() {
     if (!derbyState) return;
     const cfg = DERBY_CONFIG;
+    const roomOn = derbyRoomOn_();
+    // Keep the active player's slip/stack synced to the room (and persist any slip edits).
+    if (roomOn) derbyRoomStore_();
+    const activeP = roomOn ? derbyRoomActiveP_() : null;
     const capTxt = cfg.maxCoins.toLocaleString("en-MY");
     derbyWalletNodes_().forEach(el => {
       el.textContent = "🐾 " + derbyState.coins.toLocaleString("en-MY");
-      el.title = "Paw Coins · refill cap " + capTxt;
+      el.title = roomOn
+        ? (activeP ? activeP.name + "'s chips" : "Room chips") + " · pass & play room"
+        : "Paw Coins · refill cap " + capTxt;
     });
+    derbyRenderRoomBar_();
     derbyApplyStageMode_();
     const cardEl = $("derbyCard");
     if (cardEl) {
@@ -3743,13 +4575,30 @@
     }
     const weekEl = $("derbyWeek");
     if (weekEl) {
-      const wn = derbyState.weekNet || 0;
-      weekEl.textContent = "Net this week: " + (wn > 0 ? "+" : "") + wn + " 🐾";
+      if (roomOn) {
+        const st = derbyRoomStandings_(derbyRoom.players);
+        const lead = st.length ? derbyFindRoomPlayer_(st[0].pid) : null;
+        weekEl.textContent = "Room round " + (Number(derbyRoom.round) || 1) +
+          (lead && lead.coins > 0 ? " · Leader: " + lead.avatar + " " + lead.name + " · " + lead.coins + " 🐾" : " · no chips left — reset stacks in ⚙ Room");
+      } else {
+        const wn = derbyState.weekNet || 0;
+        weekEl.textContent = "Net this week: " + (wn > 0 ? "+" : "") + wn + " 🐾";
+      }
     }
-    const refill = derbyRefillText_();
+    const refill = roomOn
+      ? "Pass & play · " + derbyRoom.players.length + " player" + (derbyRoom.players.length === 1 ? "" : "s") + " · separate stacks (" + DERBY_ROOM_START_COINS + " start)"
+      : derbyRefillText_();
     ["derbyRefill", "derbyRefillPage"].forEach(id => { const el = $(id); if (el) el.textContent = refill; });
-    const rec = derbyRecordText_();
+    const rec = roomOn
+      ? "Room · " + derbyRoom.players.length + " player" + (derbyRoom.players.length === 1 ? "" : "s") + " · round " + (Number(derbyRoom.round) || 1)
+      : derbyRecordText_();
     ["derbyRecord", "derbyRecordPage"].forEach(id => { const el = $(id); if (el) el.textContent = rec; });
+    const roomBtn = $("derbyRoomBtn");
+    if (roomBtn) {
+      roomBtn.textContent = roomOn ? "👥 Room · " + derbyRoom.players.length : "👥 Play with friends";
+      roomBtn.classList.toggle("in-room", roomOn);
+      roomBtn.setAttribute("aria-label", roomOn ? "Open pass and play room" : "Start a pass and play game with friends");
+    }
     const histEl = $("derbyHistory");
     if (histEl) {
       const hkey = (derbyState.history || []).join("|");
@@ -3796,8 +4645,9 @@
     derbyPickList_().forEach(id => {
       if (selIds.length < 2 && selIds.indexOf(id) < 0 && derbyCastHorse_(id, cast)) selIds.push(id);
     });
-    const hasBets = derbyBets.length > 0;
-    const totalStake = derbyTotalStake_();
+    const slipSum = derbySlipSummary_();
+    const hasBets = slipSum.hasBets;
+    const totalStake = slipSum.stake;
     const busy = derbyRacing || !!derbyResult;
     const biomeEl = $("derbyBiome");
     if (biomeEl) {
@@ -3882,7 +4732,7 @@
     derbyRenderSlip_();
 
     const btn = $("derbyRaceBtn");
-    const canRace = hasBets && totalStake > 0 && totalStake <= derbyState.coins;
+    const canRace = slipSum.canRace;
     const sub = $("derbyCtaSub");
     const setSub = txt => { if (sub) { sub.textContent = txt || ""; sub.hidden = !txt; } };
     let gateMode = "idle";
@@ -3906,9 +4756,12 @@
         btn.classList.add("playing");
         gateMode = derbyCountingDown ? "counting" : "racing";
       } else {
-        btn.disabled = hasBets ? !canRace : derbyState.coins < cfg.stakes[0];
+        const activeNoBet = roomOn && !derbyBets.length;
+        btn.disabled = hasBets ? !canRace : (roomOn ? true : derbyState.coins < cfg.stakes[0]);
         setLabel(hasBets ? "🏁 Start Race" : "🎯 Pick a Bet");
-        setSub(hasBets ? derbyBets.length + " bet" + (derbyBets.length === 1 ? "" : "s") + " · " + totalStake + " 🐾" : "Tap a pair to add");
+        setSub(hasBets
+          ? slipSum.count + " bet" + (slipSum.count === 1 ? "" : "s") + (activeNoBet ? " · " + (activeP ? activeP.name : "you") + " no bet" : "") + " · " + totalStake + " 🐾"
+          : "Tap a pair to add");
         btn.classList.toggle("invite", canRace);
         btn.classList.toggle("place", !hasBets);
         btn.removeAttribute("aria-label");
@@ -3945,19 +4798,29 @@
       } else if (derbyNotice) {
         msg.textContent = derbyNotice;
       } else if (!hasBets) {
-        const finishTxt = isBottom ? "last & 2nd last" : "1st & 2nd";
         if (derbyState.coins < cfg.stakes[0]) {
-          msg.textContent = "Out of Paw Coins — a free +" + cfg.grantCoins + " refill is on its way.";
+          msg.textContent = roomOn
+            ? (activeP ? activeP.name : "This player") + " has no chips left — open the room lobby to reset stacks."
+            : "Out of Paw Coins — a free +" + cfg.grantCoins + " refill is on its way.";
         } else if (selIds.length === 1) {
           const h = derbyCastHorse_(selIds[0], cast);
           msg.textContent = (h ? h.name + " picked" : "One runner picked") + " — tap one more racer to add this pair.";
         } else {
-          msg.textContent = "Tap a pair on the odds board, or tap two racers, to add a bet to the slip.";
+          msg.textContent = roomOn
+            ? "Tap a pair on the odds board, or tap two racers, to add a bet to " + (activeP ? activeP.name + "'s" : "the") + " slip — then pass the device."
+            : "Tap a pair on the odds board, or tap two racers, to add a bet to the slip.";
         }
-      } else if (totalStake > derbyState.coins) {
-        msg.textContent = "Total stake is more than your Paw Coins — lower a stake or remove a bet.";
+      } else if (derbyBetsStake_(derbyBets) > derbyState.coins) {
+        msg.textContent = roomOn && activeP
+          ? "Total stake is more than " + activeP.name + "'s chips — lower a stake or remove a bet."
+          : "Total stake is more than your Paw Coins — lower a stake or remove a bet.";
+      } else if (roomOn && !derbyBets.length) {
+        msg.textContent = "Ready — " + slipSum.count + " bet" + (slipSum.count === 1 ? "" : "s") + " in the room · total stake " + totalStake + " 🐾. " +
+          (activeP ? activeP.name + " has no bet — pass or Start Race." : "Pass or Start Race.");
       } else {
-        msg.textContent = "Ready — " + derbyBets.length + " bet" + (derbyBets.length === 1 ? "" : "s") + " · stake " + totalStake + " 🐾. Tap Start Race to run.";
+        msg.textContent = roomOn
+          ? "Ready — " + slipSum.count + " bet" + (slipSum.count === 1 ? "" : "s") + " in the room · total stake " + totalStake + " 🐾. Tap Start Race to run."
+          : "Ready — " + derbyBets.length + " bet" + (derbyBets.length === 1 ? "" : "s") + " · stake " + totalStake + " 🐾. Tap Start Race to run.";
       }
     }
   }
@@ -4990,27 +5853,69 @@
     derbyCommentatorIdx = (derbyCommentatorIdx + 1) % DERBY_COMMENTATORS.length;
     derbyPrepCommentator_(derbyCommentatorForBiome_(derbyBiome, derbyCommentatorIdx));
     const cfg = DERBY_CONFIG;
-    const added = derbyApplyGrant_(derbyState, Date.now());
-    if (added > 0) derbySave_();
+    const roomOn = derbyRoomOn_();
+    if (!roomOn) {
+      const added = derbyApplyGrant_(derbyState, Date.now());
+      if (added > 0) derbySave_();
+    }
     const cast = derbyCast_();
-    if (!derbyBets.length) {
-      derbyNotice = "Add at least one bet to the slip first.";
-      derbyUpdateUI_();
-      return;
-    }
-    const totalStake = derbyTotalStake_();
-    if (!(totalStake > 0) || totalStake > derbyState.coins) {
-      derbyNotice = totalStake > derbyState.coins
-        ? "Total stake is more than your Paw Coins — lower a stake or remove a bet."
-        : "Add at least one bet to the slip first.";
-      derbyUpdateUI_();
-      return;
-    }
-    // Snapshot the slip: these exact bets are locked for the race and settled at the finish.
-    const raceBets = derbyBets.map(b => ({
+    const copyBets = bets => bets.map(b => ({
       id: b.id, market: b.market, key: b.key, aId: b.aId, bId: b.bId,
       stake: Number(b.stake) || 0, oddsRaw: Number(b.oddsRaw) || 0
     }));
+    let raceBets = [];
+    let totalStake = 0;
+    let roomSnap = null;
+    if (roomOn) {
+      // Room race: pool every non-skipped player's slip, hold each stake from their own stack
+      // and snapshot all slips for settlement. Solo coins / weekly net are left untouched.
+      derbyRoomStore_();
+      const snap = [];
+      let bad = null;
+      derbyRoom.players.forEach((p, idx) => {
+        if (p.skipped || !p.bets.length) return;
+        const st = derbyBetsStake_(p.bets);
+        if (st > p.coins) { bad = p; return; }
+        snap.push({
+          idx: idx, pid: p.pid, name: p.name, avatar: p.avatar, color: p.color,
+          stake: st, coinsAfter: p.coins - st, bets: copyBets(p.bets)
+        });
+      });
+      if (bad) {
+        derbyNotice = bad.name + "'s stake is more than their chips — lower a stake or remove a bet.";
+        derbyUpdateUI_();
+        return;
+      }
+      if (!snap.length) {
+        derbyNotice = "Add at least one bet to the slip first.";
+        derbyUpdateUI_();
+        return;
+      }
+      snap.forEach(s => { derbyRoom.players[s.idx].coins = Math.max(0, s.coinsAfter); });
+      derbyRoom.pending = snap.map(s => ({ pid: s.pid, stake: s.stake }));
+      const activeSnap = snap.find(s => s.idx === derbyRoom.currentIdx) || null;
+      raceBets = activeSnap ? activeSnap.bets : [];
+      totalStake = activeSnap ? activeSnap.stake : 0;
+      roomSnap = { players: snap, activeIdx: derbyRoom.currentIdx, round: Number(derbyRoom.round) || 0 };
+      derbyRoomSave_();
+      derbyRoomBind_(); // active player's post-hold stack + slip snapshot
+    } else {
+      if (!derbyBets.length) {
+        derbyNotice = "Add at least one bet to the slip first.";
+        derbyUpdateUI_();
+        return;
+      }
+      totalStake = derbyTotalStake_();
+      if (!(totalStake > 0) || totalStake > derbyState.coins) {
+        derbyNotice = totalStake > derbyState.coins
+          ? "Total stake is more than your Paw Coins — lower a stake or remove a bet."
+          : "Add at least one bet to the slip first.";
+        derbyUpdateUI_();
+        return;
+      }
+      // Snapshot the slip: these exact bets are locked for the race and settled at the finish.
+      raceBets = copyBets(derbyBets);
+    }
 
     derbyHideWin_();
     derbyResult = null;
@@ -5029,9 +5934,12 @@
     const raceForm = derbyForm.slice();
     const raceBiome = derbyBiome;
     // Hold the full slip stake when the race starts; settlement returns payouts from here.
-    derbyState.coins = Math.max(0, derbyState.coins - totalStake);
-    derbyState.pendingStake = totalStake;
-    derbySave_();
+    // (Room stakes were already held from each player's stack above.)
+    if (!roomOn) {
+      derbyState.coins = Math.max(0, derbyState.coins - totalStake);
+      derbyState.pendingStake = totalStake;
+      derbySave_();
+    }
     const scenario = derbyScenario_(cast, Math.random, null, raceForm, raceBiome);
     const fullOrder = derbyFinishOrder_(cast, Math.random, scenario.weights);
     const dnfSet = new Set(scenario.dnf || []);
@@ -5288,6 +6196,7 @@
       commentaryEvent: (accidentAt > 0 && eventText) ? { at: accidentAt, text: derbyScenarioCommentary_(cast, scenario), expr: derbyScenarioExpr_(scenario) } : null,
       reveal: reveal,
       bets: raceBets, totalStake: totalStake,
+      room: roomSnap,
       pickIds: pickIds
     };
     if (track) {
@@ -5331,14 +6240,19 @@
         derbyApplyStageMode_(); // leave the fullscreen arena; the result returns to the page layout
         G = derbyGeometry_(); // logical geometry for the normal (unzoomed) stage
       }
-      const res = derbySettleSlip_(derbyState, derbyRace.bets, finishers.map(h => h.id), cfg, raceForm, cast, raceBiome);
-      derbyState.pendingStake = 0;
-      const wk = derbyWeekKey_(Date.now());
-      if (derbyState.weekKey !== wk) { derbyState.weekKey = wk; derbyState.weekNet = 0; }
-      derbyState.weekNet = (derbyState.weekNet || 0) + res.net;
-      // First completed race is the cue to fold the how-it-works panel to its compact bar.
-      if (derbyState.races === 1) derbyState.howOpen = false;
-      derbySave_();
+      const roomRace = !!(derbyRace && derbyRace.room);
+      const res = roomRace
+        ? derbyRoomFinishRace_(derbyRace, finishers.map(h => h.id), cfg, raceForm, cast, raceBiome)
+        : derbySettleSlip_(derbyState, derbyRace.bets, finishers.map(h => h.id), cfg, raceForm, cast, raceBiome);
+      if (!roomRace) {
+        derbyState.pendingStake = 0;
+        const wk = derbyWeekKey_(Date.now());
+        if (derbyState.weekKey !== wk) { derbyState.weekKey = wk; derbyState.weekNet = 0; }
+        derbyState.weekNet = (derbyState.weekNet || 0) + res.net;
+        // First completed race is the cue to fold the how-it-works panel to its compact bar.
+        if (derbyState.races === 1) derbyState.howOpen = false;
+        derbySave_();
+      }
       const netWin = !!res.won && (Number(res.net) || 0) > 0;
       if (typeof navigator !== "undefined" && navigator.vibrate) {
         try { navigator.vibrate(netWin ? [40, 30, 80] : res.totalPayout > 0 ? [25] : [55]); } catch (e) {}
@@ -5453,6 +6367,7 @@
         secondLast: secondLastFin, secondLastNum: secondLastNum,
         stake: res.totalStake, payout: res.totalPayout, net: res.net,
         totalStake: res.totalStake, totalPayout: res.totalPayout,
+        room: res.room || null,
         celebrated: false,
         message: resultMsg
       };
@@ -5599,6 +6514,8 @@
       DERBY_STAT_ORDER, DERBY_STAT_LABELS, DERBY_SPECIES_TAGS, derbyProfileStats_, derbyStatChartSvg_,
       DERBY_COMM_TIERS, DERBY_COMM_TIER_GAP, DERBY_COMM_EXPR_HOLD_MS, derbyCommentaryNext_,
       derbyCommExprNext_, derbyExprForTier_, derbyFirstMentionedId_, derbyNewCommState_, DERBY_COMMENTATORS,
-      DERBY_COMMENTATOR_BY_BIOME, derbyCommentatorForBiome_
+      DERBY_COMMENTATOR_BY_BIOME, derbyCommentatorForBiome_,
+      DERBY_ROOM_MAX, DERBY_ROOM_START_COINS, DERBY_AVATARS, DERBY_PLAYER_COLORS,
+      derbyRoomMake_, derbyRoomStandings_, derbyRoomSettle_, derbyRoomRematch_
     };
   }

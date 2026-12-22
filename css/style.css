@@ -2614,3 +2614,88 @@ details.adv .conn-actions { margin-top: 8px; }
 .derby-stats-tags { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin: 5px 0 1px; }
 .derby-stat-tag { padding: 3px 8px; border-radius: 999px; background: var(--card); border: 1px solid var(--border); color: var(--text); font-size: 10px; font-weight: 800; line-height: 1.3; white-space: nowrap; }
 @media (prefers-reduced-motion: reduce) { .dstat-shape { animation: none !important; } }
+
+/* ===== Paw Derby pass & play room ===== */
+.derby-room-open { flex: none; margin-left: auto; border: 1px solid var(--border); border-radius: 999px; background: var(--field); color: var(--text); font: inherit; font-size: 11.5px; font-weight: 800; line-height: 1.2; padding: 4px 10px; cursor: pointer; }
+.derby-room-open.in-room { border-color: #14b8a6; background: rgba(20, 184, 166, 0.14); color: #0f766e; }
+.derby-room-open:active { transform: scale(0.96); }
+:root[data-theme="neon"] .derby-room-open.in-room { color: #5eead4; border-color: rgba(45, 212, 191, 0.55); background: rgba(20, 184, 166, 0.16); }
+#view-derby.derby-race-mode .derby-room-bar, #view-derby.derby-arena-out .derby-room-bar { display: none !important; }
+.derby-room-bar { margin: 0 0 10px; display: flex; flex-direction: column; gap: 7px; }
+.derby-room-bar[hidden] { display: none !important; }
+.derby-room-strip { display: flex; gap: 6px; overflow-x: auto; padding: 2px 2px 4px; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+.derby-room-strip::-webkit-scrollbar { display: none; }
+.derby-rp { flex: 1 0 auto; min-width: 108px; display: flex; align-items: center; gap: 7px; padding: 7px 9px; border: 1.5px solid var(--border); border-radius: 13px; background: var(--card); color: var(--text); font: inherit; text-align: left; cursor: pointer; transition: border-color 0.18s ease, background-color 0.18s ease, transform 0.12s ease, opacity 0.18s ease; }
+.derby-rp:active { transform: scale(0.97); }
+.derby-rp.is-active { border-color: var(--pc, #64748b); background: color-mix(in srgb, var(--pc, #64748b) 12%, var(--card)); box-shadow: 0 0 0 2px color-mix(in srgb, var(--pc, #64748b) 28%, transparent); }
+.derby-rp.is-skipped { opacity: 0.5; }
+.derby-rp-av { flex: none; width: 30px; height: 30px; display: inline-flex; align-items: center; justify-content: center; border-radius: 50%; background: var(--pc, #64748b); font-size: 17px; line-height: 1; box-shadow: 0 0 0 2px var(--card), 0 0 0 3.5px color-mix(in srgb, var(--pc, #64748b) 55%, transparent); }
+.derby-rp-txt { display: flex; flex-direction: column; min-width: 0; line-height: 1.15; }
+.derby-rp-txt b { font-size: 12px; font-weight: 900; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 92px; }
+.derby-rp-txt small { font-size: 9.5px; font-weight: 700; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.derby-room-ctrls { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.derby-room-turn { flex: 1 1 100%; font-size: 11.5px; font-weight: 700; color: var(--muted); line-height: 1.3; }
+.derby-room-turn b { color: var(--head); font-weight: 900; }
+.derby-room-btn { flex: 1 1 auto; padding: 8px 10px; border: 1.5px solid var(--border); border-radius: 10px; background: var(--field); color: var(--text); font: inherit; font-size: 12px; font-weight: 800; line-height: 1.2; cursor: pointer; white-space: nowrap; }
+.derby-room-btn:active { transform: scale(0.97); }
+/* Lobby modal */
+.derby-room-box { position: relative; max-width: 400px; padding: 18px 16px 16px; }
+.derby-room-head { padding-right: 30px; text-align: left; }
+.derby-room-head h3 { margin: 0 0 4px; font-size: 18px; font-weight: 900; color: var(--head); line-height: 1.2; }
+.derby-room-sub { margin: 0; font-size: 12px; font-weight: 600; color: var(--muted); line-height: 1.45; }
+.derby-room-sec { display: flex; justify-content: space-between; align-items: center; margin: 13px 0 6px; font-size: 10px; font-weight: 900; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+.derby-room-sec span { letter-spacing: 0; font-variant-numeric: tabular-nums; }
+.derby-room-plist { display: flex; flex-direction: column; gap: 6px; }
+.derby-room-prow { display: flex; align-items: center; gap: 8px; padding: 7px 8px; border: 1.5px solid var(--border); border-radius: 12px; background: var(--field); }
+.derby-room-prow.is-picked, .derby-room-prow.is-active { border-color: color-mix(in srgb, var(--pc, #64748b) 55%, var(--border)); }
+.derby-room-prow.is-skipped { opacity: 0.55; }
+.derby-room-check { flex: none; width: 26px; height: 26px; padding: 0; border: 1.5px solid var(--border); border-radius: 8px; background: var(--card); color: #fff; font: inherit; font-size: 14px; font-weight: 900; line-height: 1; cursor: pointer; }
+.derby-room-check.on { border-color: var(--pc, #2563eb); background: var(--pc, #2563eb); }
+.derby-room-pav { flex: none; width: 32px; height: 32px; display: inline-flex; align-items: center; justify-content: center; border-radius: 50%; background: var(--pc, #64748b); font-size: 18px; line-height: 1; }
+.derby-room-pname { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.2; text-align: left; }
+.derby-room-pname b { font-size: 13px; font-weight: 900; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.derby-room-pname small { font-size: 10px; font-weight: 700; color: var(--muted); font-variant-numeric: tabular-nums; }
+.derby-room-icon { flex: none; width: 30px; height: 30px; padding: 0; border: 1px solid var(--border); border-radius: 9px; background: var(--card); color: var(--text); font: inherit; font-size: 13px; line-height: 1; cursor: pointer; }
+.derby-room-icon:active { transform: scale(0.94); }
+.derby-room-empty { margin: 4px 0 8px; font-size: 12px; font-weight: 600; color: var(--muted); text-align: left; }
+.derby-room-add { width: 100%; margin-top: 8px; padding: 9px 10px; font-size: 12.5px; }
+.derby-room-editor { margin-top: 9px; padding: 10px; border: 1.5px dashed var(--border); border-radius: 12px; background: var(--field); text-align: left; }
+.derby-room-editor-title { margin-bottom: 7px; font-size: 11px; font-weight: 900; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+.derby-room-field { display: flex; flex-direction: column; gap: 4px; font-size: 11px; font-weight: 800; color: var(--muted); }
+.derby-room-field input { width: 100%; box-sizing: border-box; padding: 9px 10px; border: 1.5px solid var(--border); border-radius: 10px; background: var(--card); color: var(--text); font: inherit; font-size: 14px; font-weight: 700; }
+.derby-room-field input:focus { outline: none; border-color: #2563eb; }
+.derby-room-avlabel { margin: 9px 0 5px; font-size: 11px; font-weight: 800; color: var(--muted); }
+.derby-avatar-grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 5px; }
+.derby-avatar-btn { aspect-ratio: 1; padding: 0; border: 1.5px solid var(--border); border-radius: 10px; background: var(--card); font: inherit; font-size: 19px; line-height: 1; cursor: pointer; }
+.derby-avatar-btn.on { border-color: #2563eb; background: rgba(37, 99, 235, 0.14); box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.25); }
+.derby-room-editor-actions { margin-top: 10px; }
+.derby-room-editor-actions .btn { padding: 10px 8px; font-size: 13px; }
+.derby-room-start-row { margin-top: 12px; }
+.derby-room-start { width: 100%; padding: 12px 10px; font-size: 14px; }
+.derby-room-actions { display: flex; flex-direction: column; gap: 7px; margin-top: 13px; }
+.derby-room-actions .btn { width: 100%; padding: 10px; font-size: 13px; }
+.derby-room-note { margin: 9px 0 0; font-size: 10.5px; font-weight: 600; line-height: 1.45; color: var(--muted); text-align: left; }
+/* Room result standings inside the result popup */
+.derby-win-results.room-board { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; text-align: left; }
+.derby-room-row { display: flex; align-items: center; gap: 7px; padding: 7px 8px; border: 1.5px solid var(--border); border-radius: 12px; background: var(--field); }
+.derby-room-row.is-leader { border-color: #fbbf24; background: rgba(251, 191, 36, 0.1); }
+.derby-room-row.is-active { box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--pc, #64748b) 55%, transparent); }
+.derby-room-rank { flex: none; width: 20px; text-align: center; font-size: 12px; font-weight: 900; color: var(--muted); font-variant-numeric: tabular-nums; }
+.derby-room-row.is-leader .derby-room-rank { font-size: 15px; }
+.derby-room-row .derby-room-av { flex: none; width: 30px; height: 30px; display: inline-flex; align-items: center; justify-content: center; border-radius: 50%; background: var(--pc, #64748b); font-size: 17px; line-height: 1; }
+.derby-room-who { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.2; }
+.derby-room-who b { font-size: 12.5px; font-weight: 900; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.derby-room-who b em { font-style: normal; font-size: 8.5px; font-weight: 900; text-transform: uppercase; letter-spacing: 0.05em; padding: 1px 5px; border-radius: 999px; background: color-mix(in srgb, var(--pc, #64748b) 20%, transparent); color: var(--text); }
+.derby-room-who small { font-size: 9.5px; font-weight: 700; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.derby-room-res { flex: none; font-size: 11px; font-weight: 900; font-variant-numeric: tabular-nums; color: var(--muted); min-width: 34px; text-align: right; }
+.derby-room-res.up { color: #15803d; }
+.derby-room-res.down { color: #b91c1c; }
+:root[data-theme="neon"] .derby-room-res.up { color: #6ee7b7; }
+:root[data-theme="neon"] .derby-room-res.down { color: #fda4af; }
+.derby-room-stack { flex: none; font-size: 11px; font-weight: 900; color: var(--head); font-variant-numeric: tabular-nums; min-width: 50px; text-align: right; }
+.derby-win.is-room .derby-win-results { margin-top: 8px; }
+.derby-win.is-room .derby-win-amt { font-size: 26px; min-height: 30px; margin-top: 8px; }
+.derby-win.is-room .derby-win-sub { min-height: 20px; }
+.derby-win.is-room .derby-win-actions .btn { font-size: 13px; padding: 11px 6px; }
+.derby-win.is-room .derby-win-actions #derbyWinExit { flex: 0.78; }
+.derby-win.is-room .derby-win-box { max-width: 352px; }

@@ -588,6 +588,7 @@
         </div>
         <div class="derby-meta derby-meta-page">
           <span id="derbyRefillPage">Paw Coins: next +100 in 10:00</span>
+          <button type="button" class="derby-room-open" id="derbyRoomBtn">👥 Play with friends</button>
         </div>
         <div class="derby-stage">
           <div class="derby-track" id="derbyTrack" aria-hidden="true"></div>
@@ -733,6 +734,7 @@
           </button>
           <ol class="derby-winners-list" id="derbyWinnersList" hidden></ol>
         </div>
+        <div class="derby-room-bar" id="derbyRoomBar" hidden></div>
         <div class="card derby-game-card" id="derbyCard">
           <div class="derby-market-tabs" id="derbyMarketTabs" role="group" aria-label="Bet type">
             <button type="button" class="derby-market-tab on" data-market="pair" aria-pressed="true">
@@ -800,6 +802,7 @@
             <div class="derby-win-amt" id="derbyWinAmt"></div>
             <div class="derby-win-sub" id="derbyWinSub"></div>
             <div class="derby-win-actions" id="derbyWinActions" hidden>
+              <button type="button" class="btn outline" id="derbyWinExit" hidden>🚪 Exit room</button>
               <button type="button" class="btn primary" id="derbyWinCollect">🎲 New Odds</button>
             </div>
           </div>
@@ -808,6 +811,11 @@
           <div class="modal-box derby-profile-box">
             <button type="button" class="derby-profile-close" id="derbyProfileClose" aria-label="Close profile">✕</button>
             <div id="derbyProfileBody"></div>
+          </div>
+        </div>
+        <div class="modal" id="derbyRoomModal" hidden role="dialog" aria-modal="true" aria-labelledby="derbyRoomTitle">
+          <div class="modal-box derby-room-box">
+            <div id="derbyRoomBody"></div>
           </div>
         </div>
       </section>

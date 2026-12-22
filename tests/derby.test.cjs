@@ -1716,6 +1716,133 @@ check("racer athlete profile stats and radar chart are consistent", () => {
   assert.ok(svg.includes('aria-label="Mochi athlete ratings: Speed 100, Strength 88, Agility 76, Stamina 92, Luck 58"'));
 });
 
+check("pass & play room: creation caps at 6 players with separate stacks and slips", () => {
+  const profiles = [
+    { id: "a", name: "Aisyah", avatar: "🐱", color: "#e11d48" },
+    { id: "b", name: "Bala", avatar: "🐶", color: "#2563eb" },
+    { id: "c", name: "Chen", avatar: "🦊", color: "#16a34a" }
+  ];
+  const room = derby.derbyRoomMake_(profiles, derby.DERBY_ROOM_START_COINS);
+  assert.equal(room.active, true);
+  assert.equal(room.players.length, 3);
+  assert.equal(room.currentIdx, 0);
+  assert.equal(room.players[0].pid, "a");
+  assert.equal(room.players[0].coins, 500);
+  assert.notEqual(room.players[0].bets, room.players[1].bets);
+  assert.notEqual(room.players[0].pickIds, room.players[1].pickIds);
+  assert.equal(room.players[0].skipped, false);
+  assert.equal(derby.derbyRoomMake_([]), null);
+  // More than 6 profiles are trimmed to the 6-player cap.
+  const many = [];
+  for (let i = 0; i < 9; i++) many.push({ id: "p" + i, name: "P" + i });
+  const big = derby.derbyRoomMake_(many);
+  assert.equal(big.players.length, derby.DERBY_ROOM_MAX);
+  assert.equal(big.players.length, 6);
+  // Missing names/avatars/colours fall back to safe defaults.
+  const fallback = derby.derbyRoomMake_([{ id: "x" }]);
+  assert.ok(fallback.players[0].name && fallback.players[0].avatar && /^#[0-9a-f]{6}$/i.test(fallback.players[0].color));
+});
+
+check("pass & play room: standings rank by chips with ties sharing the leader crown", () => {
+  const players = [
+    { pid: "a", coins: 420 },
+    { pid: "b", coins: 680 },
+    { pid: "c", coins: 500 },
+    { pid: "d", coins: 680 }
+  ];
+  const st = derby.derbyRoomStandings_(players);
+  assert.deepEqual(st.map(x => x.pid), ["b", "d", "c", "a"]);
+  assert.deepEqual(st.map(x => x.rank), [1, 2, 3, 4]);
+  assert.equal(st[0].leader, true);
+  assert.equal(st[1].leader, true); // tied on top chips
+  assert.equal(st[2].leader, false);
+  assert.deepEqual(derby.derbyRoomStandings_([]), []);
+});
+
+check("pass & play room: each slip settles against one order on its own stack", () => {
+  const form = H.map(() => 1);
+  const order = ALL_IDS.slice(); // finishing order: mochi, pepper, biscuit, noodle, midnight, boba
+  const topKey = derby.derbyPairKey_(H, byId(order[0]), byId(order[1]));
+  const bottomKey = derby.derbyPairKey_(H, byId(order[4]), byId(order[5]));
+  const wrongTopKey = derby.derbyPairKey_(H, byId(order[2]), byId(order[3]));
+  const mkBet = (market, key, aId, bId, stake) => ({ id: market + ":" + key, market: market, key: key, aId: aId, bId: bId, stake: stake, oddsRaw: 2 });
+  const p1bets = [mkBet("pair", topKey, order[0], order[1], 100)];
+  const p2bets = [mkBet("pair", wrongTopKey, order[2], order[3], 50), mkBet("bottom", bottomKey, order[4], order[5], 25)];
+  // Stacks AFTER the held stakes were deducted at the start of the race.
+  const snap = [
+    { pid: "a", coins: 400, bets: p1bets },
+    { pid: "b", coins: 425, bets: p2bets },
+    { pid: "c", coins: 500, bets: [] }
+  ];
+  const out = derby.derbyRoomSettle_(snap, order, C, form, H, "meadow");
+  assert.equal(out.players.length, 3);
+  // Expected payouts come from the same slip settlement used by solo.
+  const exp1 = derby.derbySettleSlip_({ coins: 0 }, p1bets, order, C, form, H, "meadow");
+  const exp2 = derby.derbySettleSlip_({ coins: 0 }, p2bets, order, C, form, H, "meadow");
+  const r1 = out.players.find(r => r.pid === "a");
+  const r2 = out.players.find(r => r.pid === "b");
+  const r3 = out.players.find(r => r.pid === "c");
+  assert.ok(exp1.won && exp1.totalPayout > 100, "top pair should win");
+  assert.ok(exp2.bets[1].matched && exp2.bets[1].won, "bottom pair should settle independently");
+  assert.ok(!exp2.bets[0].matched, "the wrong top pair should lose");
+  assert.equal(r1.payout, exp1.totalPayout);
+  assert.equal(r1.coins, 400 + exp1.totalPayout);
+  assert.equal(r1.net, exp1.totalPayout - 100);
+  assert.equal(r1.won, true);
+  assert.equal(r1.stake, 100);
+  assert.equal(r1.bets.length, 1);
+  assert.equal(r2.payout, exp2.totalPayout);
+  assert.equal(r2.coins, 425 + exp2.totalPayout);
+  assert.equal(r2.stake, 75);
+  assert.equal(r2.won, exp2.won);
+  assert.equal(r2.bets.length, 2);
+  // A player who sat out neither wins nor loses chips.
+  assert.equal(r3.stake, 0);
+  assert.equal(r3.payout, 0);
+  assert.equal(r3.coins, 500);
+  assert.equal(r3.won, false);
+  // Standings reflect the settled stacks.
+  const top = out.standings[0];
+  const maxCoins = Math.max(r1.coins, r2.coins, r3.coins);
+  assert.equal(top.coins, maxCoins);
+  assert.equal(top.leader, true);
+  // A losing slip pays nothing and keeps only the post-hold stack.
+  const lose = derby.derbyRoomSettle_(
+    [{ pid: "z", coins: 450, bets: [mkBet("pair", wrongTopKey, order[2], order[3], 50)] }],
+    order, C, form, H, "meadow"
+  ).players[0];
+  assert.equal(lose.payout, 0);
+  assert.equal(lose.won, false);
+  assert.equal(lose.coins, 450);
+  assert.equal(lose.net, -50);
+});
+
+check("pass & play room: rematch wipes slips, restores skipped players and keeps stacks", () => {
+  const room = derby.derbyRoomMake_([{ id: "a", name: "A" }, { id: "b", name: "B" }]);
+  room.round = 1;
+  room.currentIdx = 1;
+  room.pending = [{ pid: "a", stake: 50 }];
+  room.players[0].coins = 720;
+  room.players[1].coins = 280;
+  room.players[0].bets = [{ id: "pair:x" }];
+  room.players[1].pickIds = ["mochi"];
+  room.players[1].pickBottomIds = ["boba"];
+  room.players[1].skipped = true;
+  derby.derbyRoomRematch_(room);
+  assert.equal(room.round, 2);
+  assert.equal(room.currentIdx, 0);
+  assert.deepEqual(room.pending, []);
+  assert.deepEqual(room.players[0].bets, []);
+  assert.deepEqual(room.players[1].pickIds, []);
+  assert.deepEqual(room.players[1].pickBottomIds, []);
+  assert.equal(room.players[1].skipped, false);
+  assert.equal(room.players[0].coins, 720);
+  assert.equal(room.players[1].coins, 280);
+  // Avatar/colour lists are big enough for distinct room identities.
+  assert.ok(derby.DERBY_AVATARS.length >= derby.DERBY_ROOM_MAX);
+  assert.ok(derby.DERBY_PLAYER_COLORS.length >= derby.DERBY_ROOM_MAX);
+});
+
 if (failed) {
   console.error("\n" + failed + " Paw Derby check(s) failed.");
   process.exit(1);
