@@ -225,7 +225,7 @@
   const DERBY_LANE_TOP = 44;
   const DERBY_LANE_GAP = 36;
   const DERBY_LANE_H = 34; // runner box height in logical px (matches CSS --lane-h)
-  const DERBY_TRACK_H = 292; // logical scene height (matches CSS .derby-track height)
+  const DERBY_TRACK_H = 300; // logical scene height (matches CSS .derby-track height)
   const DERBY_RACE_MAX_H = 460; // tallest the fullscreen race arena grows on large screens
   // Small horizontal stagger per lane (px) so the pack doesn't look like one vertical stack;
   // it fades to 0 as each runner reaches the line so everyone crosses at the post.
