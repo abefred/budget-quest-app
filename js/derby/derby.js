@@ -1272,6 +1272,8 @@
   let derbyInited = false;
   let derbyTimer = 0;
   let derbyWinTimer = 0;
+  let derbyWinCloseTimer = 0; // animated close timer for the win dialog
+  let derbyArenaOutTimer = 0; // cleans up the post-race arena exit animation class
   let derbyWinCountTimer = 0; // payout count-up timer (+10 ticks) in the win dialog
   let derbyWinCountRes = null; // result whose payout is currently counting up, or null
   let derbyAfterRaf = 0; // post-result play-out loop so stragglers still finish behind the result
@@ -2620,16 +2622,28 @@
   }
   function derbyHideWin_() {
     if (derbyWinTimer) { clearTimeout(derbyWinTimer); derbyWinTimer = 0; }
+    if (derbyWinCloseTimer) { clearTimeout(derbyWinCloseTimer); derbyWinCloseTimer = 0; }
     derbyWinCountStop_();
     const box = $("derbyWin");
-    if (box) { box.hidden = true; box.classList.remove("show"); }
+    if (box) { box.hidden = true; box.classList.remove("show", "closing"); }
   }
   // Closing the win screen only dismisses the popup: the race result and the per-bet slip stay
   // on screen for review, and New Odds on the gate starts the next round when the player is ready.
-  // A tap while the payout is still counting finishes the counter at the full amount first.
+  // A tap while the payout is still counting finishes the counter at the full amount first; once
+  // the count is done, the dialog eases out instead of snapping shut.
   function derbyWinDismiss_() {
     if (derbyWinCountRes) { derbyWinCountFinish_(); return; }
-    derbyHideWin_();
+    const box = $("derbyWin");
+    if (!box || box.hidden || box.classList.contains("closing")) return;
+    const reduce = typeof reducedMotion === "function" && reducedMotion();
+    if (reduce) { derbyHideWin_(); return; }
+    box.classList.add("closing");
+    if (derbyWinCloseTimer) clearTimeout(derbyWinCloseTimer);
+    derbyWinCloseTimer = setTimeout(() => {
+      derbyWinCloseTimer = 0;
+      const b = $("derbyWin");
+      if (b && b.classList.contains("closing")) derbyHideWin_();
+    }, 300);
   }
   function derbyShowWin_(res) {
     if (!res || !res.won) return;
@@ -2721,8 +2735,9 @@
       const betCount = Array.isArray(res.bets) ? res.bets.length : 1;
       subEl.textContent = (betCount > 1 ? "Stake " + res.stake : "Bet " + res.stake) + " · Returned " + res.payout + " 🐾 · Wallet " + derbyState.coins.toLocaleString("en-MY") + " 🐾";
     }
+    if (derbyWinCloseTimer) { clearTimeout(derbyWinCloseTimer); derbyWinCloseTimer = 0; }
+    box.classList.remove("show", "closing");
     box.hidden = false;
-    box.classList.remove("show");
     void box.offsetWidth;
     box.classList.add("show");
     derbyWinCountStart_(res);
@@ -3667,6 +3682,10 @@
     if (typeof document !== "undefined" && document.documentElement) {
       document.documentElement.classList.toggle("derby-race-lock", on);
     }
+    if (on && view) {
+      if (derbyArenaOutTimer) { clearTimeout(derbyArenaOutTimer); derbyArenaOutTimer = 0; }
+      view.classList.remove("derby-arena-out");
+    }
     if (on === derbyStageOn) return;
     derbyStageOn = on;
     if (!on) {
@@ -3680,6 +3699,22 @@
         zoom.style.width = "";
         zoom.style.height = "";
         zoom.style.transform = "";
+      }
+      // Let the page settle back from the fullscreen arena instead of snapping (skipped under
+      // reduced motion, where the animations are disabled too).
+      if (view) {
+        const reduce = typeof reducedMotion === "function" && reducedMotion();
+        if (derbyArenaOutTimer) { clearTimeout(derbyArenaOutTimer); derbyArenaOutTimer = 0; }
+        view.classList.remove("derby-arena-out");
+        if (!reduce) {
+          void view.offsetWidth;
+          view.classList.add("derby-arena-out");
+          derbyArenaOutTimer = setTimeout(() => {
+            derbyArenaOutTimer = 0;
+            const v = $("view-derby");
+            if (v) v.classList.remove("derby-arena-out");
+          }, 460);
+        }
       }
       return;
     }
