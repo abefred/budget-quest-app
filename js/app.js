@@ -282,9 +282,7 @@
     $("categoryBreakdown").addEventListener("click", e => {
       const row = e.target.closest(".cat-row");
       if (!row) return;
-      activeCat = activeCat === row.dataset.cat ? "" : row.dataset.cat;
-      renderCategories();
-      renderEntries();
+      dashCatClick_(row);
     });
     $("entryFilter").addEventListener("input", renderEntries);
     $("entryReceiptFilter").addEventListener("click", () => {

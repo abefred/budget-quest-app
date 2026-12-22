@@ -1994,6 +1994,17 @@ code { background: var(--soft); padding: 1px 5px; border-radius: 4px; font-size:
 .cat-row.cat-bills .cmp-bar.cur { background: var(--head); }
 .cat-row.cat-bills .cmp-bar.prev { background: var(--head); opacity: 0.3; }
 .cat-row.cat-bills.active { background: var(--soft); border-color: var(--sel); }
+.cat-chev { display: inline-block; margin-left: 3px; font-size: 10px; color: var(--muted); transition: transform 0.15s ease; vertical-align: 1px; }
+.cat-row.cat-bills.expanded .cat-chev { transform: rotate(90deg); color: var(--head); }
+.cat-row.cat-billsub { margin: -2px -8px 2px 8px; padding: 4px 8px 5px 10px; border-left: 2px solid var(--border); border-radius: 0 8px 8px 0; background: transparent; }
+.cat-row.cat-billsub .cat-top { font-size: 12.5px; font-weight: 700; margin-bottom: 2px; }
+.cat-row.cat-billsub .cat-name { color: var(--muted); }
+.cat-row.cat-billsub .cmp-track { height: 7px; }
+.cat-row.cat-billsub .cmp-bar.cur { background: var(--head); opacity: 0.82; }
+.cat-row.cat-billsub .cmp-bar.prev { background: var(--head); opacity: 0.28; }
+.cat-row.cat-billsub .cmp-amt { font-size: 12px; }
+.cat-row.cat-billsub.active { background: var(--soft); }
+.cat-row.cat-billsub.active .cat-name { color: var(--text); font-weight: 800; }
 .cat-row.cat-other .cat-name { font-weight: 800; }
 .insight { margin-top: 12px; padding: 10px 12px; border-radius: 10px; background: var(--soft); color: var(--soft-text); font-size: 13.5px; line-height: 1.4; }
 

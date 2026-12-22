@@ -4,8 +4,9 @@
   // ======================= dashboard =======================
   const dash = { start: "", end: "", rows: [], ts: 0, stale: false, loaded: false, error: "", errorDetail: "" };
   let currentRows = [];
-  let activeCat = ""; // category name, "__bills__" (Fixed/Variable bills) or "__other__" (folded categories)
+  let activeCat = ""; // category name, "__bills__", "__other__", or "__billcat__:<category>"
   let otherCats = []; // categories currently folded into the Other row
+  let billsExpanded = false; // Bills chart group expanded to show its bill categories
   let entryScope = "today"; // "today" or "period" in the Entries card
   let entryReceiptOnly = false; // only entries with a receipt photo
   const dayState = {}; // user expand/collapse overrides per date for the Entries list
@@ -510,9 +511,8 @@
     }
   }
 
-  // Current vs previous period: monthly bills (Fixed & Variable) get their own group bar so they
-  // don't mix with everyday/periodic categories; remaining categories show the top 5 plus a
-  // tappable Other row that folds the rest.
+  // Current vs previous period: monthly bills (Fixed & Variable) get their own expandable group bar
+  // showing each bill category inside; remaining categories show top 5 plus a tappable Other row.
   function renderCategories(animate) {
     const box = $("categoryBreakdown"), legend = $("cmpLegend"), insight = $("insight");
     const cur = currentRows.filter(counts), prv = prevRows.filter(counts);
@@ -527,21 +527,31 @@
     const curRest = cur.filter(r => !billRow(r)), prvRest = prv.filter(r => !billRow(r));
     const by = rows => rows.reduce((m, r) => { m[r.category] = (m[r.category] || 0) + r.amount; return m; }, {});
     const cm = by(curRest), pm = by(prvRest), hasPrev = prv.length > 0;
+    const bcm = by(curBills), bpm = by(prvBills);
+    const billItems = Object.keys(Object.assign({}, bcm, bpm)).map(c => ({ c: c, cur: bcm[c] || 0, prev: bpm[c] || 0 }))
+      .sort((a, b) => b.cur - a.cur || b.prev - a.prev);
     const items = Object.keys(Object.assign({}, cm, pm)).map(c => ({ c: c, cur: cm[c] || 0, prev: pm[c] || 0 }))
       .sort((a, b) => b.cur - a.cur || b.prev - a.prev);
     const billCur = sumOf(curBills), billPrev = sumOf(prvBills);
-    const hasBills = curBills.length > 0 || prvBills.length > 0;
+    const hasBills = billItems.length > 0;
+    const billCatFilter = activeCat.indexOf("__billcat__:") === 0 ? activeCat.slice("__billcat__:".length) : "";
     if (activeCat === "__bills__" && !hasBills) activeCat = "";
-    if (activeCat && activeCat !== "__bills__" && activeCat !== "__other__" && !items.some(i => i.c === activeCat)) activeCat = "";
+    if (billCatFilter && !billItems.some(i => i.c === billCatFilter)) activeCat = "";
+    if (activeCat && activeCat !== "__bills__" && activeCat !== "__other__" && activeCat.indexOf("__billcat__:") !== 0 && !items.some(i => i.c === activeCat)) activeCat = "";
     let catRows = items.slice(0, 5), rest = items.slice(5);
-    if (activeCat && activeCat !== "__bills__" && activeCat !== "__other__" && !catRows.some(i => i.c === activeCat)) { // keep a filtered category visible
+    if (activeCat && activeCat !== "__bills__" && activeCat !== "__other__" && activeCat.indexOf("__billcat__:") !== 0 && !catRows.some(i => i.c === activeCat)) { // keep a filtered category visible
       const x = rest.find(i => i.c === activeCat);
       if (x) { catRows.push(x); rest = rest.filter(i => i !== x); }
     }
     otherCats = rest.map(i => i.c);
     if (activeCat === "__other__" && !otherCats.length) activeCat = "";
     const rows = [];
-    if (hasBills) rows.push({ key: "__bills__", label: "Bills", kind: "bills", cur: billCur, prev: billPrev, count: curBills.length });
+    if (hasBills) {
+      rows.push({ key: "__bills__", label: "Bills", kind: "bills", cur: billCur, prev: billPrev, count: curBills.length, toggle: true });
+      if (billsExpanded) {
+        billItems.forEach(it => rows.push({ key: "__billcat__:" + it.c, label: it.c, kind: "billsub", cur: it.cur, prev: it.prev }));
+      }
+    }
     catRows.forEach(i => rows.push({ key: i.c, label: i.c, cur: i.cur, prev: i.prev }));
     if (rest.length) rows.push({ key: "__other__", label: "Other (" + rest.length + ")", kind: "other", cur: sumOf(rest.map(i => ({ amount: i.cur }))), prev: sumOf(rest.map(i => ({ amount: i.prev }))) });
     const max = Math.max(1, ...rows.map(i => Math.max(i.cur, hasPrev ? i.prev : 0)));
@@ -555,9 +565,15 @@
         else if (Math.abs(d) < 0.005) delta = '<span class="cat-delta flat">no change</span>';
         else delta = `<span class="cat-delta ${d < 0 ? "down" : "up"}">${fmtDelta(d)} (${fmtPct(d / i.prev * 100)})</span>`;
       }
+      const isBills = i.kind === "bills", isSub = i.kind === "billsub";
+      const nameHtml = isBills ? 'Bills <span class="cat-chev" aria-hidden="true">▸</span>' : esc(i.label);
+      const cls = "cat-row" + (i.kind ? " cat-" + i.kind : "") + (isBills && billsExpanded ? " expanded" : "") + (i.key === activeCat ? " active" : "") + (animate ? " cmp-anim" : "");
+      const title = isBills ? (billsExpanded ? "Collapse bill categories" : "Expand to see each bill category")
+        : isSub ? "Tap to show this bill category's entries"
+        : i.kind === "other" ? "Tap to show the remaining categories' entries" : "Tap to filter entries";
       return `
-        <div class="cat-row${i.kind ? " cat-" + i.kind : ""}${i.key === activeCat ? " active" : ""}${animate ? " cmp-anim" : ""}" data-cat="${esc(i.key)}"${animate ? ` style="--d:${idx * 45}ms"` : ""} title="${i.kind === "bills" ? "Fixed & Variable monthly bills" : i.kind === "other" ? "Tap to show the remaining categories' entries" : "Tap to filter entries"}">
-          <div class="cat-top"><span class="cat-name">${esc(i.label)}</span>${delta}</div>
+        <div class="${cls}" data-cat="${esc(i.key)}"${isBills ? ' data-bills-toggle="1" aria-expanded="' + (billsExpanded ? "true" : "false") + '"' : ""}${animate ? ` style="--d:${idx * 45}ms"` : ""} title="${esc(title)}">
+          <div class="cat-top"><span class="cat-name">${nameHtml}</span>${delta}</div>
           <div class="cmp-line cur"><div class="bar-bg cmp-track"><div class="cmp-bar cur" style="width:${(i.cur / max) * 100}%"></div></div><span class="cmp-amt">${rm(i.cur)}</span></div>
           ${hasPrev ? `<div class="cmp-line prev"><div class="bar-bg cmp-track"><div class="cmp-bar prev" style="width:${(i.prev / max) * 100}%"></div></div><span class="cmp-amt">${rm(i.prev)}</span></div>` : ""}
         </div>`;
@@ -576,6 +592,25 @@
     }
     insight.hidden = false;
     insight.textContent = "💡 " + text;
+  }
+  function dashCatClick_(row) {
+    if (!row) return;
+    if (row.dataset.billsToggle) {
+      if (billsExpanded) {
+        billsExpanded = false;
+        if (activeCat === "__bills__" || activeCat.indexOf("__billcat__:") === 0) activeCat = "";
+      } else {
+        billsExpanded = true;
+        activeCat = "__bills__";
+      }
+    } else {
+      const key = row.dataset.cat;
+      if (!key) return;
+      activeCat = activeCat === key ? "" : key;
+      if (activeCat.indexOf("__billcat__:") === 0) billsExpanded = true;
+    }
+    renderCategories();
+    renderEntries();
   }
 
   function renderEntries() {
@@ -600,10 +635,12 @@
       listBox.innerHTML = '<div class="empty">No entries found in this period.</div>';
       return;
     }
+    const billCatFilter = activeCat.indexOf("__billcat__:") === 0 ? activeCat.slice("__billcat__:".length) : "";
     const matching = base
       .filter(r => {
         if (!activeCat) return true;
         if (activeCat === "__bills__") return billRow(r);
+        if (billCatFilter) return billRow(r) && r.category === billCatFilter;
         if (activeCat === "__other__") return otherCats.indexOf(r.category) !== -1;
         return r.category === activeCat;
       })
