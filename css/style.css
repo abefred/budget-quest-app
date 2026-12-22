@@ -2776,3 +2776,5 @@ details.adv .conn-actions { margin-top: 8px; }
 .derby-room-loans .derby-room-note { margin-top: 8px; }
 /* Keep Paw Derby modals (profile / room) above the sticky topbar and tabbar in every theme. */
 html.derby-profile-open main { position: relative; z-index: 75; }
+.derby-room-close-row { margin-top: 8px; }
+.derby-room-close-row .btn { width: 100%; padding: 10px; font-size: 13px; }

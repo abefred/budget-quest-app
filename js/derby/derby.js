@@ -2046,6 +2046,7 @@
         derbyRoomModalNotice = borrower.name + " was kicked — " + lender.name + " reclaimed " + reclaimed + " 🐾" +
           (written > 0 ? " (shortfall " + written + " 🐾 written off)." : ".");
         derbyRenderRoomModal_();
+        derbyRoomModalToTop_();
         return;
       }
       const avail = derbyRoomAvailable_(borrower);
@@ -2074,6 +2075,7 @@
     derbyRoomSave_();
     derbyUpdateUI_();
     derbyRenderRoomModal_();
+    derbyRoomModalToTop_();
   }
   function derbyRoomBarHtml_() {
     const activeIdx = derbyRoom.currentIdx;
@@ -2348,6 +2350,7 @@
         `<div class="derby-room-actions">` +
           `<button type="button" class="btn outline" id="roomResetStacks">♻ Reset stacks to ${start.toLocaleString("en-MY")}</button>` +
           `<button type="button" class="btn outline danger" id="roomEndRoom">🚪 End room</button>` +
+          `<button type="button" class="btn outline" id="roomCloseBtn">✕ Close</button>` +
         `</div>` +
         `<p class="derby-room-note">Resetting stacks puts every player back to ${start.toLocaleString("en-MY")} chips (outstanding loans are collected from the reset first). Ending the room closes the session and returns you to solo Paw Coins.</p>`;
     }
@@ -2375,12 +2378,17 @@
       derbyRoomChipsPickerHtml_(false) +
       derbyRoomLeaderboardHtml_() +
       `<div class="derby-room-start-row">${startBtn}</div>` +
+      `<div class="derby-room-close-row"><button type="button" class="btn outline" id="roomCloseBtn">✕ Close</button></div>` +
       `<p class="derby-room-note">Tap a player to include or leave them out. Each player bets on their own slip and passes the device; the race runs once for everyone.</p>`;
   }
   function derbyRenderRoomModal_() {
     const body = $("derbyRoomBody");
     if (!body) return;
     body.innerHTML = derbyRoomModalHtml_();
+  }
+  function derbyRoomModalToTop_() {
+    const modal = $("derbyRoomModal");
+    if (modal) modal.scrollTop = 0;
   }
   function derbyOpenRoomModal_() {
     const modal = $("derbyRoomModal");
@@ -2396,6 +2404,7 @@
     }
     derbyRenderRoomModal_();
     modal.hidden = false;
+    modal.scrollTop = 0;
     if (typeof document !== "undefined" && document.documentElement) document.documentElement.classList.add("derby-profile-open");
     const closeBtn = $("derbyRoomClose");
     if (closeBtn) { try { closeBtn.focus({ preventScroll: true }); } catch (e) {} }
@@ -5309,6 +5318,7 @@
         if (t.closest("#roomStartBtn")) { derbyRoomLobbyAction_("start"); return; }
         if (t.closest("#roomResetStacks")) { derbyRoomLobbyAction_("reset"); return; }
         if (t.closest("#roomEndRoom")) { derbyRoomLobbyAction_("end"); return; }
+        if (t.closest("#roomCloseBtn")) { derbyCloseRoomModal_(); return; }
         if (t.closest("#roomProfileSave")) { derbyRoomLobbyAction_("save"); return; }
         if (t.closest("#roomProfileCancel")) { derbyRoomLobbyAction_("cancel"); return; }
         if (t.closest("#roomLoanCreate")) { derbyRoomLoanAction_("create"); return; }
@@ -5332,7 +5342,7 @@
           const lastOne = derbyRoom.players.length <= 1;
           derbyRoomModalNotice = p.name + " left the room.";
           derbyRoomRemovePlayer_(pid);
-          if (!lastOne) derbyRenderRoomModal_();
+          if (!lastOne) { derbyRenderRoomModal_(); derbyRoomModalToTop_(); }
           return;
         }
         const selEl = t.closest("[data-room-sel]");
