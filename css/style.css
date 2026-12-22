@@ -219,6 +219,38 @@ input:focus, select:focus { outline: 2px solid var(--accent); outline-offset: 0;
 .bb-pill.empty .bb-a { color: var(--muted); font-weight: 600; }
 .bb-pill.bad { border-color: var(--danger); }
 .bb-total { flex: 0 0 auto; align-self: center; margin-left: auto; padding-left: 4px; font-size: 12px; font-weight: 700; color: var(--muted); white-space: nowrap; }
+/* Quick batch (Log): launch button + sheet with a shared header and compact item/amount rows. */
+.qb-launch { display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; box-sizing: border-box; margin: 0 0 10px; padding: 9px 12px; border: 1px dashed var(--border); border-radius: 12px; background: var(--field); color: var(--muted); font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer; text-align: center; }
+.qb-launch b { color: var(--soft-text); font-weight: 800; }
+.qb-launch-ico { font-size: 14px; line-height: 1; }
+.qb-launch:active { transform: scale(0.99); }
+.qb-sheet { display: flex; flex-direction: column; max-height: 88vh; padding-bottom: 0; }
+.qb-shared { display: grid; grid-template-columns: minmax(0, 1.08fr) minmax(0, 1.2fr) minmax(0, 1.05fr); gap: 6px; margin-bottom: 10px; }
+.qb-field { display: flex; flex-direction: column; gap: 3px; min-width: 0; margin: 0; font-size: 10.5px; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); }
+.qb-field input, .qb-field select { width: 100%; min-width: 0; box-sizing: border-box; padding: 8px 5px; font-size: 12px; border-radius: 10px; }
+.qb-field input[type="date"] { padding: 8px 1px 8px 6px; }
+.qb-rows { display: flex; flex-direction: column; gap: 8px; margin-bottom: 8px; }
+.qb-row { border: 1px solid var(--border); border-radius: 12px; padding: 8px; background: var(--field); }
+.qb-row.invalid { border-color: var(--danger); }
+.qb-row-line { display: grid; grid-template-columns: minmax(0, 1fr) 106px 30px; gap: 6px; align-items: center; }
+.qb-item { width: 100%; min-width: 0; box-sizing: border-box; padding: 9px 8px; font-size: 13.5px; border-radius: 10px; }
+.qb-amt-wrap { display: flex; align-items: center; gap: 3px; min-width: 0; padding: 0 7px; border: 1px solid var(--border); border-radius: 10px; background: var(--card); }
+.qb-amt-wrap:focus-within { border-color: var(--accent); }
+.qb-amt-wrap span { flex: none; font-size: 10px; font-weight: 800; color: var(--muted); }
+.qb-amt-wrap input { flex: 1; width: 100%; min-width: 0; padding: 8px 0; border: none; border-radius: 0; background: transparent; font-size: 14px; font-weight: 800; text-align: right; font-variant-numeric: tabular-nums; }
+.qb-amt-wrap input:focus { outline: none; }
+.qb-row .field-missing { border-color: var(--danger); }
+.qb-del { display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; padding: 0; border: 1px solid var(--border); border-radius: 50%; background: var(--card); color: var(--muted); font-size: 12px; line-height: 1; cursor: pointer; }
+.qb-del:active { transform: scale(0.94); }
+.qb-note { width: 100%; box-sizing: border-box; margin-top: 6px; padding: 7px 9px; font-size: 12.5px; border-radius: 10px; }
+.qb-add { padding: 10px; font-size: 13.5px; margin-bottom: 8px; }
+.qb-sheet #qbMsg { margin: 0 0 8px; }
+.qb-foot { position: sticky; bottom: 0; display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin: 0 -14px; padding: 8px 14px calc(12px + env(safe-area-inset-bottom)); border-top: 1px solid var(--border); background: var(--card); }
+.qb-total { flex: 0 1 auto; min-width: 0; font-size: 12px; font-weight: 800; color: var(--head); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.qb-actions { flex: 1 1 auto; margin: 0; gap: 6px; flex-wrap: nowrap; min-width: 0; }
+.qb-actions .btn { padding: 11px 8px; font-size: 13px; white-space: nowrap; min-width: 0; }
+.qb-actions .btn.soft { flex: 0 0 auto; padding-left: 12px; padding-right: 12px; }
+.qb-actions .btn.primary { flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; }
 .tag-saved { display: inline-block; margin-top: 6px; font-size: 11px; font-weight: 700; color: var(--ok-soft-text); background: var(--ok-soft); padding: 3px 8px; border-radius: 999px; }
 .row-tools { display: flex; align-items: center; gap: 4px; margin-left: auto; }
 .row-card:only-child .pager { display: none; } /* arrows only matter with 2+ entries */

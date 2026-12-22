@@ -857,6 +857,266 @@
     await flushQueue(false);
   }
 
+  // ======================= quick batch =======================
+  // Compact multi-row entry for several expenses that share a date, category and payment method
+  // (e.g. a day of small purchases or several items from one receipt). Each row becomes a normal
+  // queued entry, so offline handling, syncing and dashboard updates work exactly as usual.
+  function quickBatchCats_() {
+    if (!opts || !opts.categories) return [];
+    return catsEverydayFirst_().filter(c => !isIncomeCat(c.name) && !isTransferCat(c.name));
+  }
+  function quickBatchItemOptions_(catName, chosen) {
+    const cat = opts && opts.categories ? opts.categories.find(c => c.name === catName) : null;
+    const items = orderedItems_(cat);
+    if (!items.length) return '<option value="">No items</option>';
+    if (items.length === 1) return '<option value="' + esc(items[0]) + '">' + esc(items[0]) + "</option>";
+    return '<option value="">Pick item…</option>' + items.map(i =>
+      '<option value="' + esc(i) + '"' + (i === chosen ? " selected" : "") + ">" + esc(i) + "</option>"
+    ).join("");
+  }
+  function quickBatchSyncItems_(reset) {
+    const catName = $("qbCat") ? $("qbCat").value : "";
+    quickBatchRows_().forEach(row => {
+      const sel = row.querySelector(".qb-item");
+      if (!sel) return;
+      const keep = reset ? "" : (sel.value || "");
+      sel.innerHTML = quickBatchItemOptions_(catName, keep);
+      if (!reset && keep && sel.value !== keep) sel.value = "";
+    });
+  }
+  function quickBatchRows_() {
+    return Array.from(document.querySelectorAll("#qbRows .qb-row"));
+  }
+  function quickBatchAddRow_(focus) {
+    const box = $("qbRows");
+    if (!box) return null;
+    const catName = $("qbCat") ? $("qbCat").value : "";
+    const row = document.createElement("div");
+    row.className = "qb-row";
+    row.innerHTML =
+      '<div class="qb-row-line">' +
+        '<select class="qb-item" aria-label="Item">' + quickBatchItemOptions_(catName, "") + "</select>" +
+        '<div class="qb-amt-wrap"><span>RM</span><input type="text" inputmode="decimal" class="qb-amt money" placeholder="0.00" autocomplete="off" aria-label="Amount"></div>' +
+        '<button type="button" class="qb-del" aria-label="Remove row" title="Remove row">✕</button>' +
+      "</div>" +
+      '<input type="text" class="qb-note" maxlength="120" placeholder="Note (optional) — e.g. Nasi lemak, kopi" autocomplete="off" aria-label="Note">';
+    box.appendChild(row);
+    if (focus) {
+      const a = row.querySelector(".qb-amt");
+      if (a) { try { a.focus({ preventScroll: true }); } catch (e) { a.focus(); } }
+    }
+    return row;
+  }
+  function quickBatchReadRow_(row) {
+    const itemEl = row.querySelector(".qb-item");
+    const amtEl = row.querySelector(".qb-amt");
+    const noteEl = row.querySelector(".qb-note");
+    const raw = ((amtEl && amtEl.value) || "").trim();
+    const amt = parseFloat(raw);
+    const note = ((noteEl && noteEl.value) || "").trim();
+    return { el: row, item: itemEl ? itemEl.value : "", raw: raw, amount: amt > 0 ? amt : 0, desc: note, blank: !raw && !note };
+  }
+  function quickBatchUpdate_() {
+    const rows = quickBatchRows_().map(quickBatchReadRow_);
+    const valid = rows.filter(r => !r.blank && r.amount > 0);
+    const sum = valid.reduce((s, r) => s + r.amount, 0);
+    const total = $("qbTotal");
+    if (total) total.textContent = valid.length + (valid.length === 1 ? " entry · " : " entries · ") + rm(sum);
+    const btn = $("qbSave");
+    if (btn) btn.textContent = valid.length ? "💸 Save " + valid.length + " · " + rm(sum) : "💸 Save";
+  }
+  function quickBatchMsg_(text) {
+    const msg = $("qbMsg");
+    if (!msg) return;
+    msg.textContent = text || "";
+    msg.hidden = !text;
+    msg.className = "msg err";
+  }
+  function quickBatchClearInvalid_() {
+    quickBatchRows_().forEach(r => {
+      r.classList.remove("invalid");
+      r.querySelectorAll(".field-missing").forEach(x => x.classList.remove("field-missing"));
+    });
+  }
+  function openQuickBatch() {
+    const modal = $("quickBatchModal");
+    if (!modal || !opts) return;
+    const cats = quickBatchCats_();
+    const card = pageCards()[pageIdx] || null;
+    const d = card ? readCard(card) : null;
+    const dateEl = $("qbDate"), catEl = $("qbCat"), methodEl = $("qbMethod");
+    if (dateEl) dateEl.value = (d && d.date) || todayISO();
+    if (catEl) {
+      catEl.innerHTML = cats.map(c => '<option value="' + esc(c.name) + '">' + catIcon(c.name) + " " + esc(c.name) + "</option>").join("");
+      const want = d && d.category && cats.some(c => c.name === d.category) ? d.category
+        : lastUsed.__cat && cats.some(c => c.name === lastUsed.__cat) ? lastUsed.__cat
+        : (cats[0] ? cats[0].name : "");
+      catEl.value = want;
+    }
+    if (methodEl) {
+      const methods = orderedMethods_();
+      methodEl.innerHTML = methods.map(m => '<option value="' + esc(m) + '">' + esc(methodLabel(m)) + "</option>").join("");
+      const wantM = d && d.method && methods.indexOf(d.method) >= 0 ? d.method
+        : lastUsed.__method && methods.indexOf(lastUsed.__method) >= 0 ? lastUsed.__method
+        : (methods[0] || "");
+      methodEl.value = wantM;
+    }
+    const rows = $("qbRows");
+    if (rows) rows.innerHTML = "";
+    quickBatchAddRow_(false);
+    quickBatchAddRow_(false);
+    quickBatchAddRow_(true);
+    quickBatchUpdate_();
+    quickBatchMsg_("");
+    modal.hidden = false;
+    const firstAmt = modal.querySelector(".qb-amt");
+    if (firstAmt) { try { firstAmt.focus({ preventScroll: true }); } catch (e) { firstAmt.focus(); } }
+  }
+  function closeQuickBatch() {
+    const modal = $("quickBatchModal");
+    if (modal) modal.hidden = true;
+    quickBatchMsg_("");
+    quickBatchClearInvalid_();
+  }
+  function quickBatchSave() {
+    if (!opts) return;
+    const date = ($("qbDate") && $("qbDate").value) || todayISO();
+    const catEl = $("qbCat"), methodEl = $("qbMethod");
+    const catName = catEl ? catEl.value : "";
+    const method = methodEl ? methodEl.value : "";
+    const allRows = quickBatchRows_().map(quickBatchReadRow_);
+    const active = allRows.filter(r => !r.blank);
+    quickBatchClearInvalid_();
+    const fail = (text, rowEl, fieldSel) => {
+      quickBatchMsg_(text);
+      if (rowEl) {
+        rowEl.classList.add("invalid");
+        const f = fieldSel ? rowEl.querySelector(fieldSel) : null;
+        if (f) { f.classList.add("field-missing"); try { f.focus({ preventScroll: true }); } catch (e) { f.focus(); } }
+      }
+      const save = $("qbSave");
+      if (save && typeof fxClass_ === "function") fxClass_(save, "fx-err-btn", 430);
+    };
+    if (!catName) { fail("Pick a category for the batch."); return; }
+    if (!method) { fail("Pick a payment method for the batch."); return; }
+    if (!active.length) { fail("Add at least one amount before saving."); return; }
+    for (let i = 0; i < active.length; i++) {
+      const r = active[i];
+      const rowNo = allRows.indexOf(r) + 1;
+      if (!r.item) { fail("Row " + rowNo + " needs an item.", r.el, ".qb-item"); return; }
+      if (!(r.amount > 0)) { fail("Row " + rowNo + " needs an amount.", r.el, ".qb-amt"); return; }
+    }
+    const entries = active.map(r => ({
+      id: uuid(),
+      loggedAt: new Date().toISOString(),
+      date: date,
+      category: catName,
+      expenseItem: r.item,
+      description: r.desc,
+      method: method,
+      amount: r.amount.toFixed(2),
+      receiptFileId: "",
+      scanned: false
+    }));
+    const verb = entryVerb_([entryKind_(catName)]);
+    entries.forEach(e => {
+      lastUsed[e.expenseItem] = { method: e.method };
+      catCount[e.category] = (catCount[e.category] || 0) + 1;
+    });
+    lastUsed.__cat = catName;
+    lastUsed.__method = method;
+    save(K.last, lastUsed);
+    save(K.catCount, catCount);
+    // Everything goes through the queue, exactly like a normal Log save: saved first, then synced.
+    queue = queue.concat(entries);
+    persistQueue();
+    closeQuickBatch();
+    const mainSave = $("saveBtn");
+    if (mainSave && typeof fxClass_ === "function") fxClass_(mainSave, "fx-ok", 540);
+    try { if (typeof catCelebrate_ === "function") catCelebrate_(); } catch (e) { /* ignore */ }
+    if (tab === "dashboard" && typeof renderDashboard === "function") renderDashboard();
+    const n = entries.length;
+    if (offline()) {
+      toast("📴 " + verb.past + " " + n + " · " + queue.filter(q => !q.error).length + " waiting to sync", { ms: 4000 });
+    } else {
+      toast('<div class="t-line">✅ ' + esc(verb.past) + " " + n + " " + (n === 1 ? "entry" : "entries") + '</div><div class="t-sub">Syncing to your Sheet…</div>', { ms: 3000 });
+      if (typeof navigator !== "undefined" && navigator.vibrate) navigator.vibrate(15);
+    }
+    flushQueue(false);
+  }
+  function initQuickBatch_() {
+    const launch = $("quickBatchBtn"), modal = $("quickBatchModal");
+    if (!launch || !modal || modal.dataset.wired) return;
+    modal.dataset.wired = "1";
+    launch.addEventListener("click", openQuickBatch);
+    $("qbClose").addEventListener("click", closeQuickBatch);
+    $("qbCancel").addEventListener("click", closeQuickBatch);
+    modal.addEventListener("click", e => { if (e.target === modal) closeQuickBatch(); });
+    $("qbCat").addEventListener("change", () => { quickBatchSyncItems_(true); quickBatchUpdate_(); });
+    $("qbAddRow").addEventListener("click", () => {
+      const row = quickBatchAddRow_(true);
+      if (row) {
+        quickBatchMsg_("");
+        if (row.scrollIntoView) { try { row.scrollIntoView({ block: "nearest" }); } catch (e) { /* ignore */ } }
+      }
+    });
+    $("qbSave").addEventListener("click", quickBatchSave);
+    const rowsBox = $("qbRows");
+    rowsBox.addEventListener("input", e => {
+      const row = e.target.closest(".qb-row");
+      if (row) { row.classList.remove("invalid"); e.target.classList.remove("field-missing"); }
+      quickBatchUpdate_();
+    });
+    rowsBox.addEventListener("change", e => {
+      if (!e.target.classList.contains("qb-item")) return;
+      e.target.classList.remove("field-missing");
+      const row = e.target.closest(".qb-row");
+      if (row) row.classList.remove("invalid");
+    });
+    rowsBox.addEventListener("focusout", e => {
+      if (!e.target.classList.contains("qb-amt")) return;
+      const v = parseFloat(e.target.value);
+      if (v > 0) e.target.value = v.toFixed(2);
+      quickBatchUpdate_();
+    });
+    rowsBox.addEventListener("click", e => {
+      const del = e.target.closest(".qb-del");
+      if (!del) return;
+      const row = del.closest(".qb-row"), all = quickBatchRows_();
+      if (all.length <= 1) {
+        const amt = row.querySelector(".qb-amt"), note = row.querySelector(".qb-note");
+        if (amt) amt.value = "";
+        if (note) note.value = "";
+        quickBatchSyncItems_(true);
+      } else {
+        row.remove();
+      }
+      quickBatchUpdate_();
+    });
+    rowsBox.addEventListener("keydown", e => {
+      if (e.key !== "Enter") return;
+      const amt = e.target.closest(".qb-amt"), note = e.target.closest(".qb-note");
+      if (!amt && !note) return;
+      e.preventDefault();
+      const all = quickBatchRows_(), row = e.target.closest(".qb-row"), idx = all.indexOf(row);
+      if (idx < all.length - 1) {
+        const next = all[idx + 1].querySelector(".qb-amt");
+        if (next) next.focus();
+        return;
+      }
+      const r = quickBatchReadRow_(row);
+      if (!(r.amount > 0)) {
+        row.classList.add("invalid");
+        const a = row.querySelector(".qb-amt");
+        if (a) { a.classList.add("field-missing"); try { a.focus({ preventScroll: true }); } catch (err) { /* ignore */ } }
+        return;
+      }
+      const fresh = quickBatchAddRow_(true);
+      if (fresh && fresh.scrollIntoView) { try { fresh.scrollIntoView({ block: "nearest" }); } catch (err) { /* ignore */ } }
+      quickBatchUpdate_();
+    });
+  }
+
   // Entries are already safe in the local queue once the button is pressed, so the lock only has to
   // outlast a double tap; the sync pill shows the server round trip.
   function lockSave(v) {

@@ -82,6 +82,7 @@
 
     $("addRowBtn").addEventListener("click", addPage);
     $("saveBtn").addEventListener("click", () => submitRows());
+    if (typeof initQuickBatch_ === "function") initQuickBatch_();
 
     $("batchBar").addEventListener("click", e => {
       const b = e.target.closest("[data-bb]");

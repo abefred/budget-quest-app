@@ -384,6 +384,13 @@
   outline: none; border-color: var(--n-cyan); box-shadow: 0 0 0 2px rgba(34, 211, 238, 0.25), 0 0 14px rgba(34, 211, 238, 0.22);
 }
 :root[data-theme="neon"] .row-card .amt-box input.f-amt { background: transparent; border: none; box-shadow: none; color: var(--text); caret-color: var(--n-pink); }
+/* Quick batch amount sits inside its own bordered wrapper, so keep the inner input chrome-free. */
+:root[data-theme="neon"] .qb-sheet .qb-amt-wrap input.qb-amt,
+:root[data-theme="neon"] .qb-sheet .qb-amt-wrap input.qb-amt:focus {
+  background: transparent; border: none; box-shadow: none; border-radius: 0; outline: none; padding: 8px 0;
+}
+:root[data-theme="neon"] .qb-sheet .qb-amt-wrap { background: var(--n-input); border-color: var(--n-line); }
+:root[data-theme="neon"] .qb-sheet .qb-amt-wrap:focus-within { border-color: var(--n-cyan); box-shadow: 0 0 0 2px rgba(34, 211, 238, 0.25), 0 0 14px rgba(34, 211, 238, 0.22); }
 
 /* ---------- log form ---------- */
 :root[data-theme="neon"] .kind-seg { background: transparent; padding: 0; gap: 8px; }

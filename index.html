@@ -300,6 +300,7 @@
         <div id="seasonMsg" class="season-msg" hidden><span class="season-msg-wrap"><span id="seasonMsgText" aria-hidden="true"></span><span id="seasonMsgSr" class="sr-only"></span></span><button type="button" id="seasonMsgX" class="season-x" aria-label="Dismiss for today">✕</button></div>
         <div id="logHint" class="msg log-hint" hidden></div>
         <div id="batchBar" class="batch-bar" hidden></div>
+        <button type="button" class="qb-launch" id="quickBatchBtn"><span class="qb-launch-ico" aria-hidden="true">⚡</span><span><b>Quick batch</b> — add several expenses at once</span></button>
         <div id="rowsContainer"></div>
 
         <div id="pendingCard" class="card" hidden>
@@ -1012,6 +1013,31 @@
           <button type="button" class="btn primary" id="qiSave">Add item</button>
         </div>
         <button type="button" class="link-btn qi-manage" id="qiManage">Manage items…</button>
+      </div>
+    </div>
+
+    <!-- Quick batch (Log): several expenses sharing date / category / payment method -->
+    <div class="modal sheet-back" id="quickBatchModal" hidden>
+      <div class="sheet qb-sheet" role="dialog" aria-modal="true" aria-labelledby="qbTitle">
+        <div class="sheet-head">
+          <h3 id="qbTitle">⚡ Quick batch</h3>
+          <button type="button" class="icon-btn plain" id="qbClose" aria-label="Close">✕</button>
+        </div>
+        <div class="qb-shared">
+          <label class="qb-field"><span>Date</span><input type="date" id="qbDate"></label>
+          <label class="qb-field"><span>Category</span><select id="qbCat"></select></label>
+          <label class="qb-field"><span>Paid with</span><select id="qbMethod"></select></label>
+        </div>
+        <div class="qb-rows" id="qbRows"></div>
+        <button type="button" class="btn soft block qb-add" id="qbAddRow">＋ Add row</button>
+        <div class="msg err" id="qbMsg" hidden></div>
+        <div class="qb-foot">
+          <span class="qb-total" id="qbTotal">0 entries · RM 0.00</span>
+          <div class="modal-actions qb-actions">
+            <button type="button" class="btn soft" id="qbCancel">Cancel</button>
+            <button type="button" class="btn primary" id="qbSave">💸 Save</button>
+          </div>
+        </div>
       </div>
     </div>
 

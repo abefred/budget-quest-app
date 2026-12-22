@@ -1421,16 +1421,37 @@ check("result formatting is strict about net profit, losses, and split tickets",
   assert.ok(/^Net -\d+ 🐾$/.test(derby.derbyResultFinalAmt_(res)), derby.derbyResultFinalAmt_(res));
 });
 
-check("every commentator has overtake and two-racer sprint lines with both names", () => {
+function voiceLines(v, key, args) {
+  const arr = Array.isArray(v[key]) ? v[key] : [v[key]];
+  return arr.map(x => (typeof x === "function" ? x.apply(null, args || []) : x));
+}
+
+check("every commentator has varied lines; overtake, lead, sprint and win name the racers", () => {
   const a = byId("mochi"), b = byId("pepper");
   derby.DERBY_COMMENTATORS.forEach(c => {
-    assert.equal(typeof c.overtake, "function", c.id + " overtake");
-    const sp = c.sprint(a, b);
-    assert.ok(sp.includes(a.name) && sp.includes(b.name), c.id + " sprint: " + sp);
-    const ov = c.overtake(a, b);
-    assert.ok(ov.includes(a.name) && ov.includes(b.name), c.id + " overtake: " + ov);
-    const ld = c.lead(a, b);
-    assert.ok(ld.includes(a.name) && ld.includes(b.name), c.id + " lead: " + ld);
+    ["gate", "start", "ambient", "jab", "lead", "pickLead", "overtake", "sprint", "win", "pickWin", "roulette", "photo"].forEach(key => {
+      assert.ok(Array.isArray(c[key]) && c[key].length >= 2, c.id + " " + key + " should have multiple variants");
+    });
+    voiceLines(c, "sprint", [a, b]).forEach(sp => assert.ok(sp.includes(a.name) && sp.includes(b.name), c.id + " sprint: " + sp));
+    voiceLines(c, "sprint", [a, null]).forEach(sp => assert.ok(sp.includes(a.name), c.id + " solo sprint: " + sp));
+    voiceLines(c, "overtake", [a, b]).forEach(ov => assert.ok(ov.includes(a.name) && ov.includes(b.name), c.id + " overtake: " + ov));
+    voiceLines(c, "lead", [a, b]).forEach(ld => assert.ok(ld.includes(a.name) && ld.includes(b.name), c.id + " lead: " + ld));
+    voiceLines(c, "pickLead", [a, b]).forEach(ld => assert.ok(ld.includes(a.name) && /your (pick|slip)/i.test(ld), c.id + " pickLead: " + ld));
+    voiceLines(c, "win", [a]).forEach(wn => assert.ok(wn.includes(a.name), c.id + " win: " + wn));
+    voiceLines(c, "pickWin", [a]).forEach(wn => assert.ok(wn.includes(a.name) && /your (pick|slip)/i.test(wn), c.id + " pickWin: " + wn));
+  });
+});
+
+check("commentary is finance-flavoured and jabs poke fun at the other commentator bears", () => {
+  const bears = derby.DERBY_COMMENTATORS.map(c => c.name);
+  const moneyWords = /receipt|budget|sen\b|coin|spend|cost|price|bargain|fine print|\btab\b|ledger|investment|audit|refund|rent|account|coin|discount|sale|savings|exchange rate/i;
+  derby.DERBY_COMMENTATORS.forEach(c => {
+    const others = bears.filter(n => n !== c.name);
+    const jabs = voiceLines(c, "jab");
+    assert.ok(jabs.length >= 3, c.id + " jabs");
+    jabs.forEach(j => assert.ok(others.some(n => j.includes(n)), c.id + " jab should name another bear: " + j));
+    const pool = [].concat(voiceLines(c, "ambient", [byId("mochi")]), jabs, voiceLines(c, "roulette"), voiceLines(c, "photo"), voiceLines(c, "win", [byId("mochi")]), voiceLines(c, "sprint", [byId("mochi"), byId("pepper")]), voiceLines(c, "pickLead", [byId("mochi"), byId("pepper")]));
+    assert.ok(pool.some(line => moneyWords.test(line)), c.id + " should have finance-flavoured lines");
   });
 });
 
@@ -1472,13 +1493,19 @@ check("commentary kicker labels are not repeated in the line below them", () => 
   ];
   derby.DERBY_COMMENTATORS.forEach(c => {
     pairs.forEach(([tag, key]) => {
-      const raw = key === "photo" || key === "roulette" ? c[key] : c[key](a, b);
-      assert.ok(!norm(raw).includes(norm(tag)), c.id + " " + key + " repeats kicker '" + tag + "': " + raw);
+      const args = key === "photo" || key === "roulette" ? [] : (key === "win" ? [a] : [a, b]);
+      voiceLines(c, key, args).forEach(raw => {
+        assert.ok(!norm(raw).includes(norm(tag)), c.id + " " + key + " repeats kicker '" + tag + "': " + raw);
+      });
     });
-    assert.ok(!norm(c.gate).includes(norm("Starting grid")), c.id + " gate: " + c.gate);
-    c.start.forEach(s => assert.ok(!norm(s).includes(norm("Race start")), c.id + " start: " + s));
-    assert.ok(!norm(c.lead(a, b)).includes(norm("New leader")), c.id + " lead: " + c.lead(a, b));
-    assert.ok(!norm(c.sprint(a, null)).includes("final sprint"), c.id + " solo sprint: " + c.sprint(a, null));
+    voiceLines(c, "gate").forEach(s => assert.ok(!norm(s).includes(norm("Starting grid")), c.id + " gate: " + s));
+    voiceLines(c, "start").forEach(s => assert.ok(!norm(s).includes(norm("Race start")), c.id + " start: " + s));
+    voiceLines(c, "lead", [a, b]).forEach(s => assert.ok(!norm(s).includes(norm("New leader")), c.id + " lead: " + s));
+    voiceLines(c, "pickLead", [a, b]).forEach(s => assert.ok(!norm(s).includes(norm("New leader")), c.id + " pickLead: " + s));
+    voiceLines(c, "pickWin", [a]).forEach(s => assert.ok(!norm(s).includes(norm("Winner")), c.id + " pickWin: " + s));
+    voiceLines(c, "jab").forEach(s => assert.ok(!norm(s).includes(norm("Hot mic")), c.id + " jab: " + s));
+    voiceLines(c, "sprint", [a, null]).forEach(s => assert.ok(!norm(s).includes("final sprint") && !norm(s).includes("final stretch"), c.id + " solo sprint: " + s));
+    voiceLines(c, "sprint", [a, b]).forEach(s => assert.ok(!norm(s).includes("final sprint") && !norm(s).includes("final stretch"), c.id + " sprint: " + s));
   });
 });
 
@@ -1591,6 +1618,72 @@ check("commentary engine: tiers, lead changes, first overtake, milestones and co
   assert.equal(ev.tier, "major");
   assert.equal(ev.featuredId, "mochi");
   assert.equal(derby.derbyFirstMentionedId_(H, "Pepper and Mochi crash"), "pepper");
+});
+
+check("commentary: jabs are occasional, fire mid-race only and cool down afterwards", () => {
+  const voice = derby.DERBY_COMMENTATORS[1]; // Polar Bear
+  const base = { dur: 25000, race: {}, cast: H, horseById: id => byId(id), voice: voice, sprintAt: 25000 * 0.82, state: { active: ["mochi", "pepper", "biscuit", "noodle"] } };
+  // Too early (opening 20% of the race): no jab even with a low random draw.
+  let st = derby.derbyNewCommState_();
+  st.leaderId = "mochi"; st.lastCheck = 0;
+  let ev = derby.derbyCommentaryNext_(st, Object.assign({}, base, { t: 2000, now: 200000, rng: () => 0.05 }));
+  assert.notEqual(ev && ev.type, "jab");
+  // Mid-race with a low draw: the host throws a Hot mic jab at another bear.
+  st = derby.derbyNewCommState_();
+  st.leaderId = "mochi"; st.lastCheck = 0; st.lastSay = 0;
+  ev = derby.derbyCommentaryNext_(st, Object.assign({}, base, { t: 12000, now: 200500, rng: () => 0.05 }));
+  assert.equal(ev.type, "jab");
+  assert.equal(ev.tag, "Hot mic");
+  assert.equal(ev.tier, "ambient");
+  assert.equal(ev.expr, "happy");
+  assert.ok(ev.text.includes("Brown Bear") || ev.text.includes("Panda Bear"), ev.text);
+  assert.ok(st.nextJabAt >= 200500 + 8000, "jab cooldown should be ~9s+");
+  // The next ambient turn inside the cooldown goes back to a normal call, not another jab.
+  st.lastCheck = 0; st.lastSay = 0; st.nextAmbientWall = 200500;
+  ev = derby.derbyCommentaryNext_(st, Object.assign({}, base, { t: 13000, now: 202000, rng: () => 0.05 }));
+  assert.equal(ev.type, "ambient");
+  // During the final stretch the announcer stays on the race: no jabs.
+  st = derby.derbyNewCommState_();
+  st.leaderId = "mochi"; st.lastCheck = 0; st.lastSay = 0; st.flags.sprint = true;
+  ev = derby.derbyCommentaryNext_(st, Object.assign({}, base, { t: 22000, now: 300000, rng: () => 0.05 }));
+  assert.notEqual(ev && ev.type, "jab");
+});
+
+check("commentary reacts to your picked racer leading or winning, and avoids recent lines", () => {
+  const voice = derby.DERBY_COMMENTATORS[0]; // Brown Bear
+  const base = { dur: 25000, cast: H, horseById: id => byId(id), voice: voice, sprintAt: 25000 * 0.82, state: { active: ["mochi", "pepper", "biscuit", "noodle"] } };
+  // Picked racer takes the lead -> your-pick reaction.
+  let st = derby.derbyNewCommState_();
+  st.leaderId = "pepper"; st.lastCheck = 0; st.lastSay = 0;
+  let ev = derby.derbyCommentaryNext_(st, Object.assign({}, base, { race: { pickIds: ["mochi"] }, t: 8000, now: 300000, rng: () => 0.01 }));
+  assert.equal(ev.type, "lead");
+  assert.equal(ev.featuredId, "mochi");
+  assert.ok(/your (pick|slip)/i.test(ev.text), ev.text);
+  // Unpicked racer takes the lead -> normal lead call.
+  st = derby.derbyNewCommState_();
+  st.leaderId = "pepper"; st.lastCheck = 0; st.lastSay = 0;
+  ev = derby.derbyCommentaryNext_(st, Object.assign({}, base, { race: { pickIds: ["boba"] }, t: 8000, now: 310000, rng: () => 0.01 }));
+  assert.equal(ev.type, "lead");
+  assert.ok(!/your (pick|slip)/i.test(ev.text), ev.text);
+  // Picked racer wins -> your-pick winner reaction; otherwise a regular winner call.
+  st = derby.derbyNewCommState_();
+  ev = derby.derbyCommentaryNext_(st, Object.assign({}, base, { race: { winnerFinish: 25000, winnerId: "mochi", pickIds: ["mochi"] }, t: 25000, now: 400000, rng: () => 0.01 }));
+  assert.equal(ev.type, "winner");
+  assert.ok(/your (pick|slip)/i.test(ev.text), ev.text);
+  st = derby.derbyNewCommState_();
+  ev = derby.derbyCommentaryNext_(st, Object.assign({}, base, { race: { winnerFinish: 25000, winnerId: "mochi", pickIds: ["boba"] }, t: 25000, now: 410000, rng: () => 0.01 }));
+  assert.equal(ev.type, "winner");
+  assert.ok(!/your (pick|slip)/i.test(ev.text), ev.text);
+  // Recent-line memory: all lead variants except one are "recent", so the engine picks the fresh one.
+  const leadAll = voiceLines(voice, "lead", [byId("mochi"), byId("pepper")]);
+  assert.ok(leadAll.length >= 3);
+  const fresh = leadAll[leadAll.length - 1];
+  st = derby.derbyNewCommState_();
+  st.leaderId = "pepper"; st.lastCheck = 0; st.lastSay = 0;
+  st.recent = leadAll.slice(0, -1);
+  ev = derby.derbyCommentaryNext_(st, Object.assign({}, base, { race: {}, t: 8000, now: 500000, rng: () => 0.99 }));
+  assert.equal(ev.type, "lead");
+  assert.equal(ev.text, fresh);
 });
 
 if (failed) {
