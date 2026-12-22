@@ -2667,7 +2667,11 @@
     return "lose";
   }
   function derbyResultLostAmt_(res) {
-    return Math.abs(Number(res.net) || Number(res.totalStake) || 0);
+    // Use res.net even when it is exactly 0 (the old || fallback wrongly slipped to totalStake).
+    const net = res && res.net;
+    if (typeof net === "number" && isFinite(net)) return Math.abs(net);
+    const stake = Number(res && res.totalStake);
+    return isFinite(stake) ? Math.abs(stake) : 0;
   }
   function derbyResultFinalAmt_(res) {
     const kind = derbyResultKind_(res);
@@ -4605,6 +4609,7 @@
       derbyQuakeFallProbs_, derbyQuakeSubsets_, derbyFloodSweepProbs_, derbyFloodSubsets_,
       derbyStormSubsets_, derbyTornadoLeadIdx_, derbyTornadoSubsets_,
       derbyRockfallFallProbs_, derbyRockfallSubsets_, derbyIceSlipProbs_, derbyIceSubsets_,
-      derbyWinCountStep_, derbyWinTickMs_, derbyRollPace_, derbyPacedProgress_, derbySettleSlip_
+      derbyWinCountStep_, derbyWinTickMs_, derbyRollPace_, derbyPacedProgress_, derbySettleSlip_,
+      derbyResultKind_, derbyResultLostAmt_, derbyResultFinalAmt_
     };
   }

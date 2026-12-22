@@ -1374,6 +1374,53 @@ check("camera pass stays straight outside mid-race, stays subtle, and its zoom h
   assert.ok(maxS > 1.02 && maxS <= 1.07, "overscan peaks at " + maxS.toFixed(3));
 });
 
+check("result formatting is strict about net profit, losses, and split tickets", () => {
+  // 7-bet ticket from the bug report: one Top 2 4-6 leg hits for +72, six legs miss (-80).
+  // Stake 100, returned 92, net -8: must NOT read "+-8" or "You win!".
+  const split = { won: true, wonCount: 1, pushCount: 0, totalStake: 100, totalPayout: 92, stake: 100, payout: 92, net: -8, bets: [] };
+  assert.equal(derby.derbyResultKind_(split), "split");
+  assert.equal(derby.derbyResultFinalAmt_(split), "Net -8 🐾");
+  assert.equal(derby.derbyResultLostAmt_(split), 8);
+  // A break-even hit (net 0) is split, not a win and not lost by full stake.
+  const even = Object.assign({}, split, { net: 0, totalPayout: 100 });
+  assert.equal(derby.derbyResultKind_(even), "split");
+  assert.equal(derby.derbyResultFinalAmt_(even), "Break even 🐾");
+  assert.equal(derby.derbyResultLostAmt_(even), 0);
+  // Genuine slip profit, pure loss, all-push and push+loss classification.
+  const win = Object.assign({}, split, { net: 12, totalPayout: 112 });
+  assert.equal(derby.derbyResultKind_(win), "win");
+  assert.equal(derby.derbyResultFinalAmt_(win), "Profit +12 🐾");
+  const lose = { won: false, wonCount: 0, pushCount: 0, totalStake: 20, totalPayout: 0, net: -20, bets: [] };
+  assert.equal(derby.derbyResultKind_(lose), "lose");
+  assert.equal(derby.derbyResultFinalAmt_(lose), "Lost 20 🐾");
+  const push = { won: false, wonCount: 0, pushCount: 1, totalStake: 25, totalPayout: 25, net: 0, bets: [] };
+  assert.equal(derby.derbyResultKind_(push), "push");
+  assert.equal(derby.derbyResultFinalAmt_(push), "Stake returned");
+  // Accounting identity on a random multi-bet slip: row nets and payouts must sum exactly.
+  const order = ["mochi", "pepper", "biscuit", "noodle", "midnight", "boba"];
+  const allBets = [];
+  for (let i = 0; i < H.length; i++) for (let j = i + 1; j < H.length; j++) {
+    allBets.push({ id: "pair:" + (i + 1) + "-" + (j + 1), market: "pair", key: (i + 1) + "-" + (j + 1), stake: 10, aId: H[i].id, bId: H[j].id });
+    allBets.push({ id: "bottom:" + (i + 1) + "-" + (j + 1), market: "bottom", key: (i + 1) + "-" + (j + 1), stake: 10, aId: H[i].id, bId: H[j].id });
+  }
+  const state = { coins: 5000, races: 0, wins: 0, history: [] };
+  const res = derby.derbySettleSlip_(state, allBets, order, C);
+  const sumPayout = res.bets.reduce((s, b) => s + b.payout, 0);
+  const sumNet = res.bets.reduce((s, b) => s + b.net, 0);
+  const sumStake = res.bets.reduce((s, b) => s + b.stake, 0);
+  assert.equal(res.totalStake, sumStake);
+  assert.equal(res.totalPayout, sumPayout);
+  assert.equal(res.net, sumNet);
+  assert.equal(res.net, res.totalPayout - res.totalStake);
+  assert.equal(state.coins, 5000 + res.totalPayout);
+  assert.ok(res.bets.every(b => b.net === b.payout - b.stake));
+  // With all 30 legs on the board the single winning top-2 and winning bottom-2 legs carry the losses.
+  assert.equal(res.wonCount, 2);
+  assert.ok(res.net < 0, "30-leg full board ends at a net loss (" + res.net + ")");
+  assert.equal(derby.derbyResultKind_(res), "split");
+  assert.ok(/^Net -\d+ 🐾$/.test(derby.derbyResultFinalAmt_(res)), derby.derbyResultFinalAmt_(res));
+});
+
 if (failed) {
   console.error("\n" + failed + " Paw Derby check(s) failed.");
   process.exit(1);
