@@ -2732,7 +2732,9 @@
       }
     }
     const post = $("derbyPost");
-    if (post) post.style.transform = "translateX(" + (G.startX - 8 + (1 - camP) * G.D * 0.55).toFixed(1) + "px)";
+    // Same 1.0 parallax as the runners: the post is world-anchored at lap 1 (its right edge is
+    // the startX finish line), so it scrolls in late and nobody passes it before their finish.
+    if (post) post.style.transform = "translateX(" + (G.startX - 8 + (1 - camP) * G.D).toFixed(1) + "px)";
     const gate = $("derbyGate");
     if (gate) gate.style.transform = "translateX(" + (G.startX + 50 - camP * G.D * 6).toFixed(1) + "px)";
     derbySetScroll_(camP, G);
@@ -4383,7 +4385,7 @@
     const toyEl = $("derbyToy");
     if (toyEl) toyEl.style.display = "none";
     const post = $("derbyPost");
-    if (post) post.style.transform = "translateX(" + (G.startX - 8 + G.D * 0.55).toFixed(1) + "px)";
+    if (post) post.style.transform = "translateX(" + (G.startX - 8 + G.D).toFixed(1) + "px)";
     const trig = $("derbyTrigger");
     if (trig) {
       const lineP = (DERBY_CONFIG.reveal && DERBY_CONFIG.reveal.line) || 0.32;
