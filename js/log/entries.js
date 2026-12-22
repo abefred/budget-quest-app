@@ -278,17 +278,38 @@
     scrollEditCategoryIntoView_();
     refreshEditSave();
   }
+  function pickEditCategory_(name) {
+    const sel = $("e-cat");
+    if (!sel) return;
+    if (sel.value === name) {
+      // Tapping the selected category again clears it (and its items).
+      sel.value = "";
+      if (sel.selectedIndex !== -1) sel.selectedIndex = -1;
+      updateEditKind_();
+      fillEditItems_("", "");
+      renderEditCategoryTiles_();
+      refreshEditSave();
+      return;
+    }
+    editCategoryChanged_(name);
+  }
   function pickEditItem_(item) {
     const sel = $("e-item");
     if (!sel) return;
-    sel.value = item;
+    if (sel.value === item) {
+      sel.value = "";
+      if (sel.selectedIndex !== -1) sel.selectedIndex = -1;
+    } else sel.value = item;
     renderEditItemChips_();
     refreshEditSave();
   }
   function pickEditMethod_(m) {
     const sel = $("e-method");
     if (!sel) return;
-    sel.value = m;
+    if (sel.value === m) {
+      sel.value = "";
+      if (sel.selectedIndex !== -1) sel.selectedIndex = -1;
+    } else sel.value = m;
     renderEditMethodChips_();
     refreshEditSave();
   }

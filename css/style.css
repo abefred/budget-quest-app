@@ -2562,3 +2562,27 @@ details.adv .conn-actions { margin-top: 8px; }
 .edit-desc-row { display: flex; align-items: stretch; gap: 8px; margin: 0 0 14px; }
 .edit-desc-row .edit-desc { flex: 1; min-width: 0; margin: 0; }
 .edit-desc-row .repeat-toggle { flex: none; }
+
+/* Log: compact Tools menu and compact monthly-bills reminder bar */
+.log-tools-wrap { position: relative; }
+.tools-chev { display: inline-block; font-size: 9px; line-height: 1; margin-left: 1px; transition: transform 0.16s ease; }
+.log-tools-btn[aria-expanded="true"] .tools-chev { transform: rotate(180deg); }
+.log-tools-menu { position: absolute; left: 0; top: calc(100% + 6px); z-index: 30; min-width: 148px; display: flex; flex-direction: column; gap: 2px; padding: 6px; border: 1px solid var(--border); border-radius: 12px; background: var(--card); box-shadow: var(--shadow); }
+.log-tools-menu[hidden] { display: none !important; }
+.log-tools-item { display: block; width: 100%; padding: 9px 10px; border: none; border-radius: 8px; background: transparent; color: var(--text); font: inherit; font-size: 13px; font-weight: 700; text-align: left; white-space: nowrap; cursor: pointer; }
+.log-tools-item:active { background: var(--soft); }
+.recurring-card { padding: 8px 10px; }
+.recurring-bar { display: flex; align-items: center; gap: 7px; min-width: 0; }
+.recurring-bar-ico { flex: none; font-size: 15px; line-height: 1; }
+.recurring-bar-main { flex: 1; min-width: 0; display: flex; align-items: center; gap: 5px; font-size: 12.5px; line-height: 1.2; color: var(--muted); white-space: nowrap; }
+.rb-count { flex: none; font-weight: 800; color: var(--text); }
+.recurring-card.is-overdue .rb-count { color: var(--danger); }
+.rb-sep { flex: none; color: var(--muted); }
+.rb-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 700; color: var(--text); }
+.rb-more { flex: none; font-size: 11px; font-weight: 700; color: var(--muted); }
+.rb-amt { flex: none; font-weight: 800; color: var(--text); font-variant-numeric: tabular-nums; }
+.recurring-bar .recurring-log { padding: 5px 10px; font-size: 11.5px; border-radius: 999px; }
+.recurring-expand { flex: none; width: 26px; height: 26px; padding: 0; display: inline-flex; align-items: center; justify-content: center; border: 1px solid var(--border); border-radius: 50%; background: var(--field); color: var(--muted); font-size: 11px; line-height: 1; cursor: pointer; transition: transform 0.16s ease; }
+.recurring-expand[aria-expanded="true"] { transform: rotate(180deg); }
+.recurring-list { margin-top: 8px; padding-top: 4px; border-top: 1px solid var(--border); }
+.log-tools-menu { background-color: var(--bg); background-image: linear-gradient(var(--card), var(--card)); }

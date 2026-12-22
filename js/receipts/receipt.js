@@ -429,8 +429,13 @@
             <span class="pg-count">1 / 1</span>
             <button type="button" class="pg-btn pg-next" aria-label="Next entry">›</button>
           </div>
-          <button type="button" class="row-act-btn" data-open-repeats="1" aria-label="Frequent" title="Frequent — tap to fill the form with a frequent expense">Frequent</button>
-          <button type="button" class="row-act-btn" data-open-batch="1" aria-label="Batch" title="Batch — add several expenses at once">Batch</button>
+          <div class="log-tools-wrap">
+            <button type="button" class="row-act-btn log-tools-btn" data-tools-toggle="1" aria-expanded="false" aria-haspopup="true" aria-label="Tools" title="Tools — Frequent List and Batch">Tools <span class="tools-chev" aria-hidden="true">▾</span></button>
+            <div class="log-tools-menu" hidden>
+              <button type="button" class="log-tools-item" data-open-repeats="1">Frequent List</button>
+              <button type="button" class="log-tools-item" data-open-batch="1">Batch</button>
+            </div>
+          </div>
         </div>
         <div class="row-tools">
           <label class="date-chip"><span class="dc-text"></span><input type="date" class="f-date" aria-label="Date"></label>
@@ -1527,33 +1532,61 @@
     const suffix = (day % 10 === 1 && day !== 11) ? "st" : (day % 10 === 2 && day !== 12) ? "nd" : (day % 10 === 3 && day !== 13) ? "rd" : "th";
     return b.category + " · due " + day + suffix;
   }
+  let recurringBillsOpen = false; // Log: compact monthly-bills bar expanded to list every due bill
+  function closeLogToolsMenus_(except) {
+    document.querySelectorAll(".log-tools-wrap").forEach(w => {
+      if (except && w === except) return;
+      const menu = w.querySelector(".log-tools-menu"), btn = w.querySelector("[data-tools-toggle]");
+      if (menu) menu.hidden = true;
+      if (btn) btn.setAttribute("aria-expanded", "false");
+    });
+  }
   function renderRecurringLog_() {
     const card = $("recurringCard");
     if (!card) return;
     const data = recurringBills_();
-    const all = data.all, due = data.due;
-    if (!all.length) { card.hidden = true; card.innerHTML = ""; return; }
-    card.hidden = false;
-    if (!due.length) {
-      card.innerHTML = '<div class="recurring-done">✅ <span>All ' + all.length + " monthly " + (all.length === 1 ? "bill" : "bills") + " logged this month</span></div>";
+    const due = data.due;
+    // Only surfaces when something is due; the full checklist lives in Progress → Bills cleared.
+    if (!data.all.length || !due.length) {
+      card.hidden = true;
+      card.innerHTML = "";
+      card.classList.remove("is-open");
       return;
     }
-    const shown = due.slice(0, 3);
-    const rows = shown.map(b => {
-      const st = b.status === "overdue" ? "overdue" : b.status === "due-soon" ? "due-soon" : "pending";
-      const statusTxt = b.status === "overdue" ? " · overdue" : b.status === "due-soon" ? " · due soon" : "";
-      const ico = typeof billEmoji === "function" ? billEmoji(b.item, b.category) : catIcon(b.category);
-      return '<div class="recurring-row ' + st + '">' +
-        '<span class="recurring-ico" aria-hidden="true">' + ico + "</span>" +
-        '<span class="recurring-main"><div class="recurring-name">' + esc(b.item) + '</div><div class="recurring-meta">' + esc(dueLabel_(b) + statusTxt) + "</div></span>" +
-        '<span class="recurring-amt">' + rm(b.budget || 0) + "</span>" +
-        '<button type="button" class="btn small primary recurring-log" data-recur-log="' + esc(b.item) + '" data-recur-cat="' + esc(b.category) + '">Log</button>' +
-      "</div>";
-    }).join("");
-    const more = due.length > shown.length
-      ? '<button type="button" class="recurring-more" data-recur-progress="1">+' + (due.length - shown.length) + " more in Progress →</button>"
-      : "";
-    card.innerHTML = '<div class="recurring-head"><span class="recurring-title">📅 Monthly bills</span><span class="recurring-count">' + due.length + " due</span></div>" + rows + more;
+    card.hidden = false;
+    const first = due[0];
+    const st = first.status === "overdue" ? "overdue" : first.status === "due-soon" ? "due-soon" : "pending";
+    const statusTxt = first.status === "overdue" ? " · overdue" : first.status === "due-soon" ? " · due soon" : "";
+    const canExpand = due.length > 1;
+    const open = canExpand && recurringBillsOpen;
+    card.classList.toggle("is-open", open);
+    card.classList.toggle("is-overdue", st === "overdue");
+    let html = '<div class="recurring-bar">' +
+      '<span class="recurring-bar-ico" aria-hidden="true">📅</span>' +
+      '<span class="recurring-bar-main" title="' + esc(dueLabel_(first) + statusTxt) + '">' +
+        '<span class="rb-count">' + due.length + " " + (due.length === 1 ? "bill" : "bills") + " due</span>" +
+        '<span class="rb-sep" aria-hidden="true">·</span>' +
+        '<span class="rb-name">' + esc(first.item) + "</span>" +
+        (canExpand ? '<span class="rb-more">+' + (due.length - 1) + " more</span>" : "") +
+        '<span class="rb-amt">' + rm(first.budget || 0) + "</span>" +
+      "</span>" +
+      '<button type="button" class="btn small primary recurring-log" data-recur-log="' + esc(first.item) + '" data-recur-cat="' + esc(first.category) + '">Log</button>' +
+      (canExpand ? '<button type="button" class="recurring-expand" data-recur-toggle="1" aria-expanded="' + (open ? "true" : "false") + '" aria-label="' + (open ? "Hide due bills" : "Show all due bills") + '" title="' + (open ? "Hide due bills" : "Show all due bills") + '">▾</button>' : "") +
+    "</div>";
+    if (open) {
+      html += '<div class="recurring-list">' + due.map(b => {
+        const bst = b.status === "overdue" ? "overdue" : b.status === "due-soon" ? "due-soon" : "pending";
+        const bStatusTxt = b.status === "overdue" ? " · overdue" : b.status === "due-soon" ? " · due soon" : "";
+        const ico = typeof billEmoji === "function" ? billEmoji(b.item, b.category) : catIcon(b.category);
+        return '<div class="recurring-row ' + bst + '">' +
+          '<span class="recurring-ico" aria-hidden="true">' + ico + "</span>" +
+          '<span class="recurring-main"><div class="recurring-name">' + esc(b.item) + '</div><div class="recurring-meta">' + esc(dueLabel_(b) + bStatusTxt) + "</div></span>" +
+          '<span class="recurring-amt">' + rm(b.budget || 0) + "</span>" +
+          '<button type="button" class="btn small primary recurring-log" data-recur-log="' + esc(b.item) + '" data-recur-cat="' + esc(b.category) + '">Log</button>' +
+        "</div>";
+      }).join("") + "</div>";
+    }
+    card.innerHTML = html;
   }
   function refreshLogAssist_() {
     renderRecurringLog_();
@@ -1634,6 +1667,11 @@
     if (card && !card.dataset.wired) {
       card.dataset.wired = "1";
       card.addEventListener("click", e => {
+        if (e.target.closest("[data-recur-toggle]")) {
+          recurringBillsOpen = !recurringBillsOpen;
+          renderRecurringLog_();
+          return;
+        }
         const log = e.target.closest("[data-recur-log]");
         if (log) {
           const bill = billFromButton_(log.dataset.recurLog, log.dataset.recurCat);

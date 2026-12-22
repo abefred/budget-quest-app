@@ -78,6 +78,7 @@
     document.addEventListener("click", e => {
       const hx = e.target.closest && e.target.closest(".hint-x");
       if (hx) { e.preventDefault(); dismissHint_(hx.dataset.hint, Number(hx.dataset.days) || 60); }
+      if (!(e.target && e.target.closest && e.target.closest(".log-tools-wrap")) && typeof closeLogToolsMenus_ === "function") closeLogToolsMenus_();
     });
 
     $("addRowBtn").addEventListener("click", addPage);
@@ -138,8 +139,25 @@
       const card = e.target.closest(".row-card");
       if (!card) return;
 
-      if (e.target.closest("[data-open-batch]")) { if (typeof openQuickBatch === "function") openQuickBatch(); return; }
-      if (e.target.closest("[data-open-repeats]")) { if (typeof openRepeatsSheet_ === "function") openRepeatsSheet_(); return; }
+      const toolsBtn = e.target.closest("[data-tools-toggle]");
+      if (toolsBtn) {
+        const wrap = toolsBtn.closest(".log-tools-wrap"), menu = wrap ? wrap.querySelector(".log-tools-menu") : null;
+        const willOpen = !!(menu && menu.hidden);
+        if (typeof closeLogToolsMenus_ === "function") closeLogToolsMenus_(wrap);
+        if (menu) menu.hidden = !willOpen;
+        toolsBtn.setAttribute("aria-expanded", willOpen ? "true" : "false");
+        return;
+      }
+      if (e.target.closest("[data-open-batch]")) {
+        if (typeof closeLogToolsMenus_ === "function") closeLogToolsMenus_();
+        if (typeof openQuickBatch === "function") openQuickBatch();
+        return;
+      }
+      if (e.target.closest("[data-open-repeats]")) {
+        if (typeof closeLogToolsMenus_ === "function") closeLogToolsMenus_();
+        if (typeof openRepeatsSheet_ === "function") openRepeatsSheet_();
+        return;
+      }
       const repToggle = e.target.closest(".repeat-toggle");
       if (repToggle) {
         const on = repToggle.getAttribute("aria-pressed") !== "true";
@@ -158,8 +176,15 @@
         if (tile.dataset.more) openMoreSheet(card);
         else if (tile.dataset.cat) {
           card._catTouched = true; card._itemTouched = true;
-          chooseCategory(card, tile.dataset.cat, false);
-          fxClass_(card.querySelector(".cat-tile.on"), "fx-pop", 250);
+          const curCat = card.querySelector(".f-cat").value;
+          if (curCat === tile.dataset.cat) {
+            // tapping the selected category again clears it (and its item)
+            chooseCategory(card, "", false);
+            card.querySelector(".cat-tile.on") && fxClass_(card.querySelector(".cat-tile.on"), "fx-pop", 250);
+          } else {
+            chooseCategory(card, tile.dataset.cat, false);
+            card.querySelector(".cat-tile.on") && fxClass_(card.querySelector(".cat-tile.on"), "fx-pop", 250);
+          }
         }
         return;
       }
@@ -168,30 +193,34 @@
 
       const ichip = e.target.closest(".chip[data-item]");
       if (ichip) {
+        const wasOn = ichip.classList.contains("on");
         card.dataset.picked = "1";
         card._catTouched = true;
         card._itemTouched = true;
-        card.querySelector(".f-item").value = ichip.dataset.item;
-        card.querySelectorAll(".items-chips .chip").forEach(x => {
-          const on = x === ichip;
+        card.querySelector(".f-item").value = wasOn ? "" : ichip.dataset.item;
+        card.querySelectorAll(".items-chips .chip[data-item]").forEach(x => {
+          const on = !wasOn && x === ichip;
           x.classList.toggle("on", on);
           x.setAttribute("aria-pressed", on);
         });
         card.querySelector(".items-chips").classList.remove("field-missing");
         card.classList.remove("invalid");
-        prefillFromLast(card);
+        if (!wasOn) prefillFromLast(card);
         updateSaveLabel();
-        fxClass_(ichip, "fx-pop", 240);
+        if (!wasOn) fxClass_(ichip, "fx-pop", 240);
         return;
       }
 
       const mchip = e.target.closest(".chip[data-m]");
       if (mchip) {
         card._methodTouched = true;
-        setMethod(card, mchip.dataset.m);
+        const curM = card.querySelector(".f-method").value;
+        setMethod(card, curM === mchip.dataset.m ? "" : mchip.dataset.m);
         card.querySelector(".f-chips").classList.remove("field-missing");
         card.classList.remove("invalid");
-        fxClass_(card.querySelector(".f-chips .chip.on"), "fx-pop", 240);
+        const onM = card.querySelector(".f-chips .chip.on");
+        if (onM) fxClass_(onM, "fx-pop", 240);
+        updateSaveLabel();
         return;
       }
 
@@ -424,7 +453,7 @@
       if (e.target.closest("#e-repeatBtn")) { if (typeof toggleEditRepeat_ === "function") toggleEditRepeat_(); return; }
       if (e.target.closest("#e-calcBtn")) { if (typeof openCalc === "function") openCalc($("editModal")); return; }
       const etile = e.target.closest("#e-catGrid [data-ecat]");
-      if (etile) { editCategoryChanged_(etile.dataset.ecat); fxClass_(etile, "fx-pop", 240); return; }
+      if (etile) { pickEditCategory_(etile.dataset.ecat); return; }
       const eichip = e.target.closest("#e-itemsChips [data-eitem]");
       if (eichip) { pickEditItem_(eichip.dataset.eitem); fxClass_(eichip, "fx-pop", 240); return; }
       const emchip = e.target.closest("#e-methodChips [data-emethod]");
