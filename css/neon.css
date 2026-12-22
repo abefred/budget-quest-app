@@ -278,6 +278,9 @@
 /* 138px clears the skyline hero. Any banner above main (reauth / update) pushes main down by its
    own height, so subtract it to keep the first card in the same spot instead of leaving a big gap. */
 :root[data-theme="neon"] main { position: relative; z-index: 1; padding-top: max(12px, calc(138px - var(--top-banner-h, 0px))); }
+/* While the Paw Derby race arena is fullscreen, lift main above the topbar/tabbar layers so the
+   arena, race clock and Forfeit button actually cover the whole screen in the neon theme. */
+:root[data-theme="neon"].derby-race-lock main { z-index: 75; }
 :root[data-theme="neon"] #view-log { position: relative; } /* anchor for the floating quote tip */
 :root[data-theme="neon"] #app > .reauth,
 :root[data-theme="neon"] #app > .update-bar { position: relative; z-index: 2; }
