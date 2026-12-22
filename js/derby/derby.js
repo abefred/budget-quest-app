@@ -229,7 +229,10 @@
   const DERBY_ROOM_KEY = "bq.room";
   const DERBY_PLAYERS_KEY = "bq.players";
   const DERBY_ROOM_MAX = 6;
-  const DERBY_ROOM_START_COINS = 500;
+  const DERBY_ROOM_START_COINS = 500; // default room stack per player
+  const DERBY_ROOM_CHIP_PRESETS = [250, 500, 1000, 2000]; // quick picks beside the custom amount
+  const DERBY_ROOM_CHIPS_MIN = 100;
+  const DERBY_ROOM_CHIPS_MAX = 10000;
   const DERBY_AVATARS = ["🐱", "🐶", "🦊", "🐼", "🐸", "🦉", "🐯", "🐰", "🦄", "🐻", "🐵", "🐨"];
   const DERBY_PLAYER_COLORS = ["#e11d48", "#2563eb", "#16a34a", "#d97706", "#7c3aed", "#0891b2"];
   const DERBY_LANE_TOP = 44;
@@ -1291,6 +1294,8 @@
   let derbyResultSeqRunning = false; // recap sequence still playing (tap skips it)
   let derbyResultSeqDone = false; // recap finished; New Odds is available
   let derbyResultSeqRes = null; // result object the recap belongs to
+  let derbyRoomSeq = null; // active room result recap: { res, order, idx, phase: "anim"|"held"|"standings", token }
+  let derbyRoomSeqToken = 0; // bumps on every room recap step so stale timers/rAF self-cancel
   let derbyWinTypeTimer = 0; // typewriter interval for the result amount
   let derbyWinWalletFinal = 0; // final wallet shown while the payout rolls up
   let derbyCommentaryState = null; // live race commentator state (lines, flags, timers)
@@ -1317,6 +1322,7 @@
   let derbyRoomSel = null; // selected profile ids in the lobby (session only)
   let derbyRoomEdit = null; // profile id being edited in the lobby, or "new"
   let derbyRoomDraft = null; // { name, avatar } while editing a profile
+  let derbyRoomChipsDraft = DERBY_ROOM_START_COINS; // starting chips picked in the lobby (new room)
   let derbyRoomSavedSig = ""; // last persisted room JSON, so periodic UI ticks skip redundant writes
 
   function derbyLoad_() {
@@ -1367,12 +1373,19 @@
   // ======================= pass & play room =======================
   // Pure helpers (exported for tests): create a room, rank stacks and settle every player's slip
   // against one finishing order. Room chips are separate from solo Paw Coins.
+  function derbyRoomClampChips_(value, fallback) {
+    const fb = Math.max(DERBY_ROOM_CHIPS_MIN, Math.min(DERBY_ROOM_CHIPS_MAX, Math.floor(Number(fallback) || DERBY_ROOM_START_COINS)));
+    if (value === "" || value == null) return fb;
+    const n = Math.floor(Number(value));
+    if (!isFinite(n) || n <= 0) return fb;
+    return Math.max(DERBY_ROOM_CHIPS_MIN, Math.min(DERBY_ROOM_CHIPS_MAX, n));
+  }
   function derbyRoomMake_(profiles, startCoins) {
     const list = (Array.isArray(profiles) ? profiles : []).slice(0, DERBY_ROOM_MAX);
     if (!list.length) return null;
-    const coins = Math.max(0, Math.floor(Number(startCoins != null ? startCoins : DERBY_ROOM_START_COINS) || 0));
+    const coins = derbyRoomClampChips_(startCoins, DERBY_ROOM_START_COINS);
     return {
-      active: true, round: 0, currentIdx: 0, pending: [],
+      active: true, round: 0, currentIdx: 0, pending: [], startCoins: coins,
       players: list.map((p, i) => ({
         pid: String(p && p.id != null ? p.id : (p && p.pid != null ? p.pid : "p" + i)),
         name: String((p && p.name) || ("Player " + (i + 1))).trim().slice(0, 16) || ("Player " + (i + 1)),
@@ -1477,6 +1490,7 @@
         active: true,
         round: Math.max(0, Math.floor(Number(derbyRoom.round) || 0)),
         currentIdx: Math.max(0, Math.floor(Number(derbyRoom.currentIdx) || 0)),
+        startCoins: derbyRoomClampChips_(derbyRoom.startCoins, DERBY_ROOM_START_COINS),
         pending: Array.isArray(derbyRoom.pending) ? derbyRoom.pending.map(x => ({ pid: String(x.pid || ""), stake: Math.max(0, Math.floor(Number(x.stake) || 0)) })) : [],
         players: derbyRoom.players.map((p, i) => derbyRoomPlayerNorm_(p, i)),
         // Persist the round's cast/biome/form too: pair keys are cast positions, so slips saved
@@ -1506,6 +1520,7 @@
         active: true,
         round: Math.max(0, Math.floor(Number(raw.round) || 0)),
         currentIdx: Math.max(0, Math.min(raw.players.length - 1, Math.floor(Number(raw.currentIdx) || 0))),
+        startCoins: derbyRoomClampChips_(raw.startCoins, DERBY_ROOM_START_COINS),
         pending: [],
         players: raw.players.slice(0, DERBY_ROOM_MAX).map(derbyRoomPlayerNorm_)
       };
@@ -1727,23 +1742,26 @@
     derbyHideWin_();
     derbyResult = null;
     derbyRace = null;
-    derbyRoom = derbyRoomMake_(sel, DERBY_ROOM_START_COINS);
+    const startCoins = derbyRoomClampChips_(derbyRoomChipsDraft, DERBY_ROOM_START_COINS);
+    derbyRoom = derbyRoomMake_(sel, startCoins);
     // Give every room player a distinct colour within the room.
     if (derbyRoom) derbyRoom.players.forEach((p, i) => { p.color = (sel[i] && sel[i].color) || DERBY_PLAYER_COLORS[i % DERBY_PLAYER_COLORS.length]; });
     derbyRoomSave_();
     derbyRoomBind_();
     derbyNotice = "";
     derbyNewRound_(); // room branch: clears slips, round 1, rolls cast/biome, binds + updates UI
-    if (typeof toast === "function") toast("👥 Room started — " + (derbyRoom ? derbyRoom.players.length : 0) + " players · " + DERBY_ROOM_START_COINS + " 🐾 each", { ms: 2400 });
+    if (typeof toast === "function") toast("👥 Room started — " + (derbyRoom ? derbyRoom.players.length : 0) + " players · " + startCoins.toLocaleString("en-MY") + " 🐾 each", { ms: 2400 });
   }
   function derbyRoomResetStacks_() {
     if (!derbyRoomOn_() || derbyRacing || derbyResult) return;
+    const start = derbyRoomClampChips_(derbyRoom.startCoins, DERBY_ROOM_START_COINS);
+    derbyRoom.startCoins = start;
     derbyRoomStore_();
-    derbyRoom.players.forEach(p => { p.coins = DERBY_ROOM_START_COINS; });
+    derbyRoom.players.forEach(p => { p.coins = start; });
     derbyRoom.pending = [];
     derbyRoomBind_();
     derbyRoomSave_();
-    derbyNotice = "Stacks reset to " + DERBY_ROOM_START_COINS + " 🐾 each.";
+    derbyNotice = "Stacks reset to " + start.toLocaleString("en-MY") + " 🐾 each.";
     derbyRenderRoomModal_();
     derbyUpdateUI_();
   }
@@ -1757,6 +1775,7 @@
     derbyRoom.active = false;
     derbyRoomSave_();
     derbyRoom = null;
+    derbyRoomChipsDraft = DERBY_ROOM_START_COINS;
     // Restore the solo wallet/stats and start a fresh solo round.
     derbyState = derbyLoad_();
     derbyCommentaryRecent = Array.isArray(derbyState.commRecent) ? derbyState.commRecent.slice(-DERBY_COMM_RECENT_MAX) : [];
@@ -1810,9 +1829,27 @@
       `</div>` +
     `</div>`;
   }
+  function derbyRoomChipsPickerHtml_(active) {
+    const amount = derbyRoomClampChips_(active ? (derbyRoom && derbyRoom.startCoins) : derbyRoomChipsDraft, DERBY_ROOM_START_COINS);
+    const isPreset = DERBY_ROOM_CHIP_PRESETS.indexOf(amount) >= 0;
+    const label = active ? "Starting chips (for Reset stacks)" : "Starting chips per player";
+    const hint = active ? "applies on the next reset" : "100–10,000 · presets or custom";
+    return `<div class="derby-room-chips">` +
+      `<div class="derby-room-chips-head"><span>${esc(label)}</span><small>${esc(hint)}</small></div>` +
+      `<div class="derby-room-chip-row" role="group" aria-label="${esc(label)}">` +
+        DERBY_ROOM_CHIP_PRESETS.map(n =>
+          `<button type="button" class="derby-room-chip${amount === n ? " on" : ""}" data-room-chips="${n}" aria-pressed="${amount === n ? "true" : "false"}">${n.toLocaleString("en-MY")}</button>`
+        ).join("") +
+        `<label class="derby-room-chip-custom${isPreset ? "" : " on"}"><span>Custom</span>` +
+          `<input type="number" id="roomChipsInput" inputmode="numeric" min="${DERBY_ROOM_CHIPS_MIN}" max="${DERBY_ROOM_CHIPS_MAX}" step="50" value="${amount}" aria-label="Custom starting chips (${DERBY_ROOM_CHIPS_MIN} to ${DERBY_ROOM_CHIPS_MAX})">` +
+        `</label>` +
+      `</div>` +
+    `</div>`;
+  }
   function derbyRoomModalHtml_() {
     if (derbyRoomOn_()) {
       const activeIdx = derbyRoom.currentIdx;
+      const start = derbyRoomClampChips_(derbyRoom.startCoins, DERBY_ROOM_START_COINS);
       const rows = derbyRoom.players.map((p, i) =>
         `<div class="derby-room-prow${i === activeIdx ? " is-active" : ""}${p.skipped ? " is-skipped" : ""}" style="--pc:${esc(p.color)}">` +
           `<span class="derby-room-pav" aria-hidden="true">${esc(p.avatar)}</span>` +
@@ -1822,11 +1859,12 @@
       return `<button type="button" class="derby-profile-close" id="derbyRoomClose" aria-label="Close room">✕</button>` +
         `<div class="derby-room-head"><h3 id="derbyRoomTitle">👥 Pass &amp; play room</h3><p class="derby-room-sub">Round ${Number(derbyRoom.round) || 1} · separate room stacks — your solo Paw Coins are untouched.</p></div>` +
         `<div class="derby-room-plist">${rows}</div>` +
+        derbyRoomChipsPickerHtml_(true) +
         `<div class="derby-room-actions">` +
-          `<button type="button" class="btn outline" id="roomResetStacks">♻ Reset stacks to ${DERBY_ROOM_START_COINS}</button>` +
+          `<button type="button" class="btn outline" id="roomResetStacks">♻ Reset stacks to ${start.toLocaleString("en-MY")}</button>` +
           `<button type="button" class="btn outline danger" id="roomEndRoom">🚪 End room</button>` +
         `</div>` +
-        `<p class="derby-room-note">Resetting stacks puts every player back to ${DERBY_ROOM_START_COINS} chips. Ending the room closes the session and returns you to solo Paw Coins.</p>`;
+        `<p class="derby-room-note">Resetting stacks puts every player back to ${start.toLocaleString("en-MY")} chips. Ending the room closes the session and returns you to solo Paw Coins.</p>`;
     }
     const sel = derbyRoomSelectedIds_();
     const rows = derbyProfiles.map(p => {
@@ -1844,11 +1882,12 @@
       ? `<button type="button" class="btn outline derby-room-add" data-room-add>＋ Add player</button>` : "";
     const startBtn = `<button type="button" class="btn primary derby-room-start" id="roomStartBtn"${sel.length ? "" : " disabled"}>🎲 Start room${sel.length ? " (" + sel.length + ")" : ""}</button>`;
     return `<button type="button" class="derby-profile-close" id="derbyRoomClose" aria-label="Close">✕</button>` +
-      `<div class="derby-room-head"><h3 id="derbyRoomTitle">👥 Play with friends</h3><p class="derby-room-sub">Pass the device around. Each player gets their own slip and a stack of ${DERBY_ROOM_START_COINS} chips — separate from solo Paw Coins. Up to ${DERBY_ROOM_MAX} players, no internet needed.</p></div>` +
+      `<div class="derby-room-head"><h3 id="derbyRoomTitle">👥 Play with friends</h3><p class="derby-room-sub">Pass the device around. Each player gets their own slip and their own stack of room chips — separate from solo Paw Coins. Up to ${DERBY_ROOM_MAX} players, no internet needed.</p></div>` +
       `<div class="derby-room-sec">Players for this room <span>${sel.length}/${DERBY_ROOM_MAX}</span></div>` +
       (rows ? `<div class="derby-room-plist">${rows}</div>` : `<p class="derby-room-empty">No players saved yet — add your first player below.</p>`) +
       addBtn +
       editor +
+      derbyRoomChipsPickerHtml_(false) +
       `<div class="derby-room-start-row">${startBtn}</div>` +
       `<p class="derby-room-note">Tap a player to include or leave them out. Each player bets on their own slip and passes the device; the race runs once for everyone.</p>`;
   }
@@ -1882,8 +1921,26 @@
     const inp = $("roomNameInput");
     if (inp) derbyRoomDraft.name = String(inp.value || "").slice(0, 16);
   }
+  function derbyRoomApplyChips_(value) {
+    derbyRoomReadDraft_();
+    if (derbyRoomOn_()) {
+      if (derbyRacing || derbyResult) return;
+      const n = derbyRoomClampChips_(value, derbyRoom.startCoins);
+      derbyRoom.startCoins = n;
+      derbyRoomSave_();
+      derbyUpdateUI_();
+    } else {
+      derbyRoomChipsDraft = derbyRoomClampChips_(value, derbyRoomChipsDraft);
+    }
+    derbyRenderRoomModal_();
+  }
   function derbyRoomLobbyAction_(act, id) {
-    if (act === "sel") {
+    if (act === "chips") {
+      derbyRoomApplyChips_(id);
+    } else if (act === "chips-custom") {
+      const inp = $("roomChipsInput");
+      derbyRoomApplyChips_(inp ? inp.value : "");
+    } else if (act === "sel") {
       const sel = derbyRoomSelectedIds_();
       const at = sel.indexOf(id);
       if (at >= 0) sel.splice(at, 1);
@@ -3259,11 +3316,18 @@
     if (subEl) {
       const stake = Number(res.stake) || 0;
       const net = Number(res.net) || 0;
-      const walletFinal = Number(derbyWinWalletFinal) || 0;
       const betCount = Array.isArray(res.bets) && res.bets.length ? res.bets.length : 1;
       const returned = Math.max(0, stake + shown);
-      const wallet = walletFinal - net + shown;
-      subEl.textContent = (betCount > 1 ? "Stake " : "Bet ") + stake + " · Returned " + returned + " 🐾 · Wallet " + wallet.toLocaleString("en-MY") + " 🐾";
+      if (res.roomStack != null) {
+        // Room player recap: roll their own stack up from post-stake to final.
+        const stack = (Number(res.roomStack) || 0) - net + shown;
+        subEl.textContent = (betCount > 1 ? "Stake " : "Bet ") + stake + " · Returned " + returned + " 🐾 · " +
+          (res.roomName || "Player") + "'s stack: " + stack.toLocaleString("en-MY") + " 🐾";
+      } else {
+        const walletFinal = Number(derbyWinWalletFinal) || 0;
+        const wallet = walletFinal - net + shown;
+        subEl.textContent = (betCount > 1 ? "Stake " : "Bet ") + stake + " · Returned " + returned + " 🐾 · Wallet " + wallet.toLocaleString("en-MY") + " 🐾";
+      }
     }
   }
   function derbyWinCountStart_(res, durationMs) {
@@ -3417,6 +3481,7 @@
     if (btn) { try { btn.focus({ preventScroll: true }); } catch (e) {} }
   }
   function derbyResultSeqSkip_() {
+    if (derbyRoomSeq) { derbyRoomSeqSkip_(); return; }
     const res = derbyResultSeqRes;
     if (!res || !derbyResultSeqRunning) return;
     derbyResultSeqFinalize_(res);
@@ -3496,6 +3561,8 @@
     derbyResultSeqRunning = false;
     derbyResultSeqDone = false;
     derbyResultSeqRes = null;
+    derbyRoomSeq = null;
+    derbyRoomSeqToken++;
     derbyWinCountStop_();
     const box = $("derbyWin");
     if (box) {
@@ -3528,32 +3595,376 @@
       if (b && b.classList.contains("closing")) go();
     }, 300);
   }
-  // Room result popup: per-player slip outcome, updated stacks and the room standings, plus
-  // Rematch / Exit room actions. Bypasses the solo recap sequence so all players can read it.
-  function derbyShowRoomWin_(res) {
-    const box = $("derbyWin");
-    if (!box || !res || !res.room) return;
-    const room = res.room;
+  // ---- room result recap: podium → each player's betslip recap → standings ----
+  function derbyRoomPlayerRes_(p) {
+    const bets = Array.isArray(p && p.bets) ? p.bets : [];
+    const stake = Number(p && p.stake) || 0;
+    const payout = Number(p && p.payout) || 0;
+    const wonCount = Number(p && p.wonCount) || 0;
+    const pushCount = Number(p && p.pushCount) || 0;
+    return {
+      bets: bets, won: !!(p && p.won), wonCount: wonCount, pushCount: pushCount,
+      stake: stake, payout: payout, totalStake: stake, totalPayout: payout,
+      net: Number(p && p.net) || 0,
+      push: wonCount === 0 && pushCount > 0 && payout === stake,
+      roomStack: Number(p && p.coins) || 0,
+      roomName: (p && p.name) || "Player"
+    };
+  }
+  function derbyRoomPlayerSub_(p) {
+    const stack = Number(p && p.coins) || 0;
+    const bets = Array.isArray(p && p.bets) ? p.bets : [];
+    const tail = (p ? p.name : "Player") + "'s stack: " + stack + " 🐾";
+    if (!bets.length) return "No bet this round · " + tail;
+    return (bets.length > 1 ? "Stake " : "Bet ") + (Number(p.stake) || 0) + " · Returned " + (Number(p.payout) || 0) + " 🐾 · " + tail;
+  }
+  function derbyRoomPodiumHtml_(res) {
+    const cast = derbyCast_();
+    const first = res.first || null, second = res.second || null;
+    const lastH = res.last || null, secondLastH = res.secondLast || null;
+    const numTag = (place, h) => h ? place + " · #" + derbyHorseNum_(cast, h) : place;
+    const faceHtml = (h, tag) => h
+      ? `<span class="derby-win-face"><span class="derby-win-face-pic" style="--c:${esc(h.color)};--c2:${esc(h.accent || "#ffffff")};--c3:${esc(h.detail || "#333333")}">` +
+        `<img src="${esc(derbyPortraitSrc_(h))}" alt="${esc(h.name + " — " + tag)}" onerror="this.remove()">${derbyMiniSvg_(h, false)}</span>` +
+        `<span class="derby-win-face-name">${esc(h.name)}</span><span class="derby-win-face-tag">${esc(tag)}</span></span>`
+      : "";
+    return `<div class="derby-win-result" data-market="top">` +
+        `<span class="derby-win-result-tag">⭐ Top 2</span>` +
+        `<span class="derby-win-result-faces">${faceHtml(first, numTag("1st", first))}${faceHtml(second, numTag("2nd", second))}</span>` +
+      `</div>` +
+      `<div class="derby-win-result" data-market="bottom">` +
+        `<span class="derby-win-result-tag">🐢 Last 2</span>` +
+        `<span class="derby-win-result-faces">${faceHtml(secondLastH, numTag("2nd last", secondLastH))}${faceHtml(lastH, numTag("last", lastH))}</span>` +
+      `</div>`;
+  }
+  function derbyRoomBetsHtml_(settled) {
+    const cast = derbyCast_();
+    let html = "";
+    (Array.isArray(settled) ? settled : []).forEach((b, i) => {
+      const ha = derbyCastHorse_(b.aId, cast), hb = derbyCastHorse_(b.bId, cast);
+      const n1 = ha ? derbyHorseNum_(cast, ha) : "?";
+      const n2 = hb ? derbyHorseNum_(cast, hb) : "?";
+      const names = (ha ? ha.name : "?") + " & " + (hb ? hb.name : "?");
+      const icons = ((ha && ha.icon) || "") + ((hb && hb.icon) || "");
+      const outcome = b.won ? "won" : b.push ? "push" : "lost";
+      const status = b.won ? "✓ +" + (Number(b.net) || 0) : b.push ? "↩ Push" : "✗ Lost";
+      html += `<div class="derby-win-bet" data-outcome="${outcome}" data-stake="${Number(b.stake) || 0}" style="--i:${i}" title="${esc(names)}">` +
+        `<span class="derby-win-bet-tag">${b.market === "bottom" ? "🐢 Last 2" : "⭐ Top 2"}</span>` +
+        `<span class="derby-win-bet-pair">${esc(n1 + "-" + n2)}</span>` +
+        `<span class="derby-win-bet-names" aria-hidden="true">${esc(icons || names)}</span>` +
+        `<span class="derby-win-bet-stake">${esc(String(b.stake))} 🐾</span>` +
+        `<span class="derby-win-bet-status">${esc(status)}</span>` +
+      `</div>`;
+    });
+    return html;
+  }
+  function derbyRoomStandingsHtml_(res) {
+    const room = (res && res.room) || {};
     const players = Array.isArray(room.players) ? room.players : [];
-    const standings = Array.isArray(room.standings) && room.standings.length ? room.standings : derbyRoomStandings_(players);
     const byPid = {};
     players.forEach(p => { byPid[p.pid] = p; });
-    const activeR = players.find(p => p.pid === room.activePid) || null;
-    const top = standings.length ? byPid[standings[0].pid] : null;
-    const anyWin = players.some(p => p.won && (Number(p.net) || 0) > 0);
-    const hitTop = (activeR ? activeR.bets : []).some(b => (b.won || b.push) && b.market !== "bottom");
-    const hitBottom = (activeR ? activeR.bets : []).some(b => (b.won || b.push) && b.market === "bottom");
-    let kind = "lose";
-    if (activeR && activeR.won && activeR.net > 0) kind = "win";
-    else if (activeR && activeR.wonCount === 0 && activeR.pushCount > 0 && activeR.totalPayout === activeR.totalStake) kind = "push";
+    const standings = Array.isArray(room.standings) && room.standings.length ? room.standings : derbyRoomStandings_(players);
+    return standings.map((s, i) => {
+      const p = byPid[s.pid];
+      if (!p) return "";
+      const isActive = p.pid === room.activePid;
+      const netTxt = p.net > 0 ? "+" + p.net : p.net < 0 ? "−" + Math.abs(p.net) : "0";
+      const betTxt = p.bets && p.bets.length
+        ? p.bets.length + " bet" + (p.bets.length === 1 ? "" : "s") + " · stake " + p.stake + " · return " + p.payout
+        : "No bet this round";
+      return `<div class="derby-room-row${s.leader ? " is-leader" : ""}${isActive ? " is-active" : ""}" style="--pc:${esc(p.color)};--i:${i}">` +
+        `<span class="derby-room-rank">${s.leader ? "👑" : s.rank}</span>` +
+        `<span class="derby-room-av" aria-hidden="true">${esc(p.avatar)}</span>` +
+        `<span class="derby-room-who"><b>${esc(p.name)}${isActive ? ' <em>active</em>' : ""}</b><small>${esc(betTxt)}</small></span>` +
+        `<span class="derby-room-res ${p.net > 0 ? "up" : p.net < 0 ? "down" : ""}">${esc(netTxt)}</span>` +
+        `<span class="derby-room-stack">${Number(p.coins) || 0} 🐾</span>` +
+      `</div>`;
+    }).join("");
+  }
+  function derbyRoomSlipHeader_(p, n, total) {
+    const icoEl = $("derbyWinIco");
+    if (icoEl) icoEl.innerHTML = `<span class="derby-room-ico" style="--pc:${esc(p.color)}" aria-hidden="true">${esc(p.avatar)}</span>`;
+    const titleEl = $("derbyWinTitle");
+    if (titleEl) titleEl.textContent = p.name + "'s slip";
+    const quipEl = $("derbyWinQuip");
+    if (quipEl) { quipEl.textContent = "Betslip " + n + " of " + total + " · pass & play"; quipEl.hidden = false; }
+  }
+  function derbyRoomSeqStart_(res) {
+    const box = $("derbyWin");
+    if (!box || !res || !res.room) return;
+    const order = (Array.isArray(res.room.players) ? res.room.players : [])
+      .filter(p => p && Array.isArray(p.bets) && p.bets.length);
+    if (!order.length) { derbyRoomSeqShowFinal_(res); return; }
     derbySeqClearTimers_();
     derbyWinCountStop_();
+    derbyRoomSeqToken++;
+    derbyRoomSeq = { res: res, order: order, idx: -1, phase: "anim", token: derbyRoomSeqToken };
+    derbyResultSeqRunning = true;
+    derbyResultSeqDone = false;
+    derbyResultSeqRes = res;
+    box.classList.add("is-sequencing");
+    box.classList.remove("is-done");
+    const actions = $("derbyWinActions");
+    if (actions) actions.hidden = true;
+    const resultsEl = $("derbyWinResults");
+    if (resultsEl) {
+      resultsEl.classList.remove("room-board");
+      resultsEl.innerHTML = derbyRoomPodiumHtml_(res);
+    }
+    derbyRoomSeqNextSlip_();
+  }
+  function derbyRoomSeqNextSlip_() {
+    const seq = derbyRoomSeq;
+    if (!seq) return;
+    derbySeqClearTimers_();
+    derbyWinCountStop_();
+    derbyRoomSeqToken++;
+    seq.token = derbyRoomSeqToken;
+    seq.idx++;
+    if (seq.idx >= seq.order.length) { derbyRoomSeqShowFinal_(seq.res); return; }
+    const token = seq.token;
+    const p = seq.order[seq.idx];
+    const pseudo = derbyRoomPlayerRes_(p);
+    const box = $("derbyWin");
+    seq.phase = "anim";
+    if (box) {
+      box.classList.remove("is-done");
+      box.classList.add("is-sequencing");
+      const kind = derbyResultKind_(pseudo);
+      box.classList.remove("is-win", "is-push", "is-lose", "is-split");
+      box.classList.add("is-" + kind);
+    }
+    derbyRoomSlipHeader_(p, seq.idx + 1, seq.order.length);
+    const amtEl = $("derbyWinAmt");
+    if (amtEl) amtEl.textContent = "";
+    const subEl = $("derbyWinSub");
+    if (subEl) subEl.textContent = "";
+    const missedEl = $("derbyWinMissed");
+    if (missedEl) { missedEl.hidden = true; missedEl.textContent = ""; }
+    const actions = $("derbyWinActions");
+    if (actions) actions.hidden = true;
+    const betsEl = $("derbyWinBets");
+    const settled = pseudo.bets;
+    if (betsEl) {
+      betsEl.innerHTML = derbyRoomBetsHtml_(settled);
+      betsEl.hidden = !settled.length;
+      betsEl.classList.remove("is-closing", "is-final");
+      betsEl.style.maxHeight = "";
+      betsEl.scrollTop = 0;
+    }
+    const rows = betsEl ? Array.prototype.slice.call(betsEl.querySelectorAll(".derby-win-bet")) : [];
+    const n = rows.length;
+    const kind = derbyResultKind_(pseudo);
+    const live = () => derbyRoomSeq === seq && seq.token === token && derbyResultSeqRunning;
+    let scrollDur = 0;
+    if (betsEl && n > 0) {
+      const maxScroll = Math.max(0, betsEl.scrollHeight - betsEl.clientHeight);
+      if (maxScroll > 0) {
+        scrollDur = Math.min(900, Math.max(320, n * 95));
+        derbySeqAfter_(() => {
+          if (!live()) return;
+          const maxS = Math.max(0, betsEl.scrollHeight - betsEl.clientHeight);
+          if (!maxS) return;
+          const t0 = performance.now();
+          const tick = now => {
+            if (!live()) { derbyResultSeqRaf = 0; return; }
+            const prog = Math.min(1, (now - t0) / scrollDur);
+            const e = prog < 0.5 ? 2 * prog * prog : 1 - Math.pow(-2 * prog + 2, 2) / 2;
+            betsEl.scrollTop = maxS * e;
+            if (prog < 1) derbyResultSeqRaf = requestAnimationFrame(tick);
+            else derbyResultSeqRaf = 0;
+          };
+          derbyResultSeqRaf = requestAnimationFrame(tick);
+        }, 200);
+      }
+    }
+    const inTime = Math.min(n, 6) * 70 + 220;
+    const tOutcomes = Math.max(inTime, 260 + scrollDur + (scrollDur ? 80 : 0));
+    rows.forEach((row, i) => {
+      const outcome = row.dataset.outcome || "lost";
+      const at = tOutcomes + i * 85;
+      derbySeqAfter_(() => {
+        if (!live()) return;
+        row.classList.add("is-" + outcome);
+        if (outcome === "lost") {
+          derbySeqAfter_(() => { if (live()) row.classList.add("is-dropping"); }, 270);
+        }
+      }, at);
+    });
+    const tReveal = tOutcomes + Math.max(0, n - 1) * 85 + 430;
+    const countDur = kind === "win" ? Math.max(420, Math.min(850, 360 + (Number(pseudo.net) || 0) * 5)) : 340;
+    derbySeqAfter_(() => {
+      if (!live()) return;
+      derbyApplyResultHighlights_(pseudo);
+      if (kind === "win") {
+        derbyWinCountStart_(pseudo, countDur);
+      } else {
+        if (amtEl) { amtEl.textContent = ""; derbyTypeText_(amtEl, derbyResultFinalAmt_(pseudo), countDur); }
+        if (subEl) subEl.textContent = derbyRoomPlayerSub_(p);
+      }
+    }, tReveal);
+    derbySeqAfter_(() => {
+      if (!live()) return;
+      derbyRoomSeqFinalizeSlip_(seq, p, pseudo);
+    }, tReveal + countDur + 260);
+  }
+  function derbyRoomSeqFinalizeSlip_(seq, p, pseudo) {
+    if (!seq || derbyRoomSeq !== seq) return;
+    derbySeqClearTimers_();
+    derbyWinCountStop_();
+    const pr = pseudo || derbyRoomPlayerRes_(p);
+    derbyApplyResultHighlights_(pr);
+    const betsEl = $("derbyWinBets");
+    let kept = 0, missed = 0, missedStake = 0;
+    if (betsEl) {
+      const rows = Array.prototype.slice.call(betsEl.querySelectorAll(".derby-win-bet"));
+      rows.forEach(row => {
+        const outcome = row.dataset.outcome || "lost";
+        row.classList.add("is-" + outcome);
+        if (outcome === "lost") {
+          row.classList.add("is-dropping");
+          row.hidden = true;
+          missed++;
+          missedStake += Number(row.dataset.stake) || 0;
+        } else {
+          kept++;
+        }
+      });
+      betsEl.classList.remove("is-closing");
+      betsEl.style.maxHeight = "";
+      betsEl.scrollTop = 0;
+      betsEl.hidden = !kept;
+      betsEl.classList.toggle("is-final", kept > 0);
+    }
+    const missedEl = $("derbyWinMissed");
+    if (missedEl) {
+      if (kept > 0 && missed > 0) {
+        missedEl.textContent = missed + " other leg" + (missed === 1 ? "" : "s") + " missed · −" + missedStake + " 🐾";
+        missedEl.hidden = false;
+      } else {
+        missedEl.hidden = true;
+        missedEl.textContent = "";
+      }
+    }
+    const amtEl = $("derbyWinAmt");
+    if (amtEl) amtEl.textContent = derbyResultFinalAmt_(pr);
+    const subEl = $("derbyWinSub");
+    if (subEl) subEl.textContent = derbyRoomPlayerSub_(p);
+    seq.phase = "held";
+    const hasNext = seq.idx + 1 < seq.order.length;
+    const nextP = hasNext ? seq.order[seq.idx + 1] : null;
+    const actions = $("derbyWinActions");
+    if (actions) actions.hidden = false;
+    const btn = $("derbyWinCollect");
+    if (btn) {
+      btn.hidden = false;
+      btn.disabled = false;
+      btn.textContent = hasNext ? "Next: " + nextP.avatar + " " + nextP.name + " ➜" : "🏁 See results";
+    }
+    const exitBtn = $("derbyWinExit");
+    if (exitBtn) exitBtn.hidden = true;
+    const token = seq.token;
+    derbySeqAfter_(() => {
+      if (derbyRoomSeq === seq && seq.token === token && seq.phase === "held" && derbyResultSeqRunning) {
+        derbyRoomSeqNextSlip_();
+      }
+    }, 1700);
+  }
+  function derbyRoomSeqSkip_() {
+    const seq = derbyRoomSeq;
+    if (!seq || !derbyResultSeqRunning) return;
+    if (seq.phase === "anim") {
+      const p = seq.order[seq.idx];
+      if (!p) { derbyRoomSeqNextSlip_(); return; }
+      derbyRoomSeqFinalizeSlip_(seq, p, derbyRoomPlayerRes_(p));
+    } else if (seq.phase === "held") {
+      derbySeqClearTimers_();
+      derbyRoomSeqNextSlip_();
+    }
+  }
+  // Final room screen: standings, active player's result, Rematch / Exit room.
+  function derbyRoomSeqShowFinal_(res) {
+    derbySeqClearTimers_();
+    derbyWinCountStop_();
+    derbyRoomSeqToken++;
+    derbyRoomSeq = null;
     derbyResultSeqRunning = false;
     derbyResultSeqDone = true;
     derbyResultSeqRes = res;
+    const box = $("derbyWin");
+    const room = (res && res.room) || {};
+    const players = Array.isArray(room.players) ? room.players : [];
+    const byPid = {};
+    players.forEach(p => { byPid[p.pid] = p; });
+    const standings = Array.isArray(room.standings) && room.standings.length ? room.standings : derbyRoomStandings_(players);
+    const activeR = players.find(p => p.pid === room.activePid) || null;
+    const top = standings.length ? byPid[standings[0].pid] : null;
+    const anyWin = players.some(p => p.won && (Number(p.net) || 0) > 0);
+    const activePseudo = activeR ? derbyRoomPlayerRes_(activeR) : null;
+    const kind = activePseudo ? derbyResultKind_(activePseudo) : "lose";
+    if (box) {
+      box.classList.remove("is-win", "is-push", "is-lose", "is-split", "is-sequencing");
+      box.classList.add("is-room", "is-" + kind, "is-done");
+    }
+    const resultsEl = $("derbyWinResults");
+    if (resultsEl) {
+      resultsEl.classList.add("room-board");
+      resultsEl.innerHTML = derbyRoomStandingsHtml_(res);
+    }
+    const betsEl = $("derbyWinBets");
+    if (betsEl) {
+      betsEl.innerHTML = "";
+      betsEl.hidden = true;
+      betsEl.style.maxHeight = "";
+      betsEl.classList.remove("is-final", "is-closing");
+    }
+    const missedEl = $("derbyWinMissed");
+    if (missedEl) { missedEl.hidden = true; missedEl.textContent = ""; }
+    const icoEl = $("derbyWinIco");
+    if (icoEl) icoEl.innerHTML = kind === "win" ? "🏆" : anyWin ? "👑" : derbyFlagSvg_();
+    const titleEl = $("derbyWinTitle");
+    if (titleEl) titleEl.textContent = kind === "win" && activeR ? activeR.name + " wins the round!" : kind === "push" ? "Push" : "Race finished";
+    const quipEl = $("derbyWinQuip");
+    if (quipEl) {
+      const quip = top
+        ? (top.coins > 0 ? "👑 " + top.name + " leads the room with " + top.coins + " 🐾" : "Everyone's out of chips — open ⚙ Room to reset stacks.")
+        : "";
+      quipEl.textContent = quip;
+      quipEl.hidden = !quip;
+    }
+    const amtEl = $("derbyWinAmt");
+    if (amtEl) amtEl.textContent = activePseudo ? derbyResultFinalAmt_(activePseudo) : "";
+    const subEl = $("derbyWinSub");
+    if (subEl) {
+      subEl.textContent = activeR
+        ? activeR.name + "'s stack: " + activeR.coins + " 🐾 · Room round " + (Number(room.round) || 0)
+        : "";
+    }
+    const actions = $("derbyWinActions");
+    if (actions) actions.hidden = false;
+    const btn = $("derbyWinCollect");
+    if (btn) { btn.textContent = "🔄 Rematch"; btn.hidden = false; btn.disabled = false; }
+    const exitBtn = $("derbyWinExit");
+    if (exitBtn) { exitBtn.hidden = false; exitBtn.disabled = false; }
+    if (btn) { try { btn.focus({ preventScroll: true }); } catch (e) {} }
+  }
+  // Room result popup: plays each bettor's slip recap (rows in, scroll, outcomes, keep winners /
+  // drop losers) in turn, then reveals the room standings with Rematch / Exit room.
+  function derbyShowRoomWin_(res) {
+    const box = $("derbyWin");
+    if (!box || !res || !res.room) return;
+    const players = Array.isArray(res.room.players) ? res.room.players : [];
+    const anyWin = players.some(p => p.won && (Number(p.net) || 0) > 0);
+    derbySeqClearTimers_();
+    derbyWinCountStop_();
+    derbyRoomSeq = null;
+    derbyRoomSeqToken++;
+    derbyResultSeqRunning = false;
+    derbyResultSeqDone = false;
+    derbyResultSeqRes = res;
     derbyWinWalletFinal = Number(derbyState.coins) || 0;
     box.classList.remove("is-win", "is-push", "is-lose", "is-split", "is-done", "is-sequencing", "show", "closing", "is-room");
-    box.classList.add("is-" + kind, "is-room");
+    box.classList.add("is-room");
     const conf = $("derbyWinConfetti");
     if (conf) {
       if (anyWin) {
@@ -3573,64 +3984,20 @@
       }
     }
     const resultsEl = $("derbyWinResults");
-    if (resultsEl) {
-      resultsEl.classList.add("room-board");
-      resultsEl.innerHTML = standings.map(s => {
-        const p = byPid[s.pid];
-        if (!p) return "";
-        const isActive = p.pid === room.activePid;
-        const netTxt = p.net > 0 ? "+" + p.net : p.net < 0 ? "−" + Math.abs(p.net) : "0";
-        const betTxt = p.bets && p.bets.length
-          ? p.bets.length + " bet" + (p.bets.length === 1 ? "" : "s") + " · stake " + p.stake + " · return " + p.payout
-          : "No bet this round";
-        return `<div class="derby-room-row${s.leader ? " is-leader" : ""}${isActive ? " is-active" : ""}" style="--pc:${esc(p.color)}">` +
-          `<span class="derby-room-rank">${s.leader ? "👑" : s.rank}</span>` +
-          `<span class="derby-room-av" aria-hidden="true">${esc(p.avatar)}</span>` +
-          `<span class="derby-room-who"><b>${esc(p.name)}${isActive ? ' <em>active</em>' : ""}</b><small>${esc(betTxt)}</small></span>` +
-          `<span class="derby-room-res ${p.net > 0 ? "up" : p.net < 0 ? "down" : ""}">${esc(netTxt)}</span>` +
-          `<span class="derby-room-stack">${Number(p.coins) || 0} 🐾</span>` +
-        `</div>`;
-      }).join("");
-    }
+    if (resultsEl) { resultsEl.classList.remove("room-board"); resultsEl.innerHTML = ""; }
     const betsEl = $("derbyWinBets");
     if (betsEl) { betsEl.innerHTML = ""; betsEl.hidden = true; betsEl.style.maxHeight = ""; }
     const missedEl = $("derbyWinMissed");
     if (missedEl) { missedEl.hidden = true; missedEl.textContent = ""; }
-    const icoEl = $("derbyWinIco");
-    if (icoEl) icoEl.innerHTML = kind === "win" ? "🏆" : anyWin ? "👑" : derbyFlagSvg_();
-    const titleEl = $("derbyWinTitle");
-    if (titleEl) titleEl.textContent = kind === "win" && activeR ? activeR.name + " wins the round!" : kind === "push" ? "Push" : "Race finished";
-    const quipEl = $("derbyWinQuip");
-    if (quipEl) {
-      const quip = top
-        ? (top.coins > 0 ? "👑 " + top.name + " leads the room with " + top.coins + " 🐾" : "Everyone's out of chips — open ⚙ Room to reset stacks.")
-        : "";
-      quipEl.textContent = quip;
-      quipEl.hidden = !quip;
-    }
-    const amtEl = $("derbyWinAmt");
-    if (amtEl) {
-      amtEl.textContent = activeR
-        ? (activeR.net > 0 ? "Profit +" + activeR.net + " 🐾" : activeR.net < 0 ? "Lost " + Math.abs(activeR.net) + " 🐾" : "Break even 🐾")
-        : "";
-    }
-    const subEl = $("derbyWinSub");
-    if (subEl) {
-      subEl.textContent = activeR
-        ? activeR.name + "'s stack: " + activeR.coins + " 🐾 · Room round " + (Number(room.round) || 0)
-        : "";
-    }
     const actions = $("derbyWinActions");
-    if (actions) actions.hidden = false;
-    const btn = $("derbyWinCollect");
-    if (btn) { btn.textContent = "🔄 Rematch"; btn.hidden = false; btn.disabled = false; }
-    const exitBtn = $("derbyWinExit");
-    if (exitBtn) { exitBtn.hidden = false; exitBtn.disabled = false; }
+    if (actions) actions.hidden = true;
     if (derbyWinCloseTimer) { clearTimeout(derbyWinCloseTimer); derbyWinCloseTimer = 0; }
     box.hidden = false;
     void box.offsetWidth;
-    box.classList.add("show", "is-done");
-    if (btn) { try { btn.focus({ preventScroll: true }); } catch (e) {} }
+    box.classList.add("show");
+    const reduce = typeof reducedMotion === "function" && reducedMotion();
+    if (reduce) { derbyRoomSeqShowFinal_(res); return; }
+    derbyRoomSeqStart_(res);
   }
   function derbyShowWin_(res) {
     if (!res || !derbyState) return;
@@ -4389,8 +4756,13 @@
     if (forfeitBtn) forfeitBtn.addEventListener("click", derbyForfeitClick_);
     const winBox = $("derbyWin");
     if (winBox) winBox.addEventListener("click", e => {
-      // While the recap animates, any tap on it (or its backdrop) skips to the final state.
-      if (derbyResultSeqRunning) derbyResultSeqSkip_();
+      // While the recap animates, any tap on it (or its backdrop) skips the current step. Taps on
+      // the action buttons are handled by the buttons themselves (never double-skip).
+      if (derbyResultSeqRunning) {
+        const t = e.target;
+        if (t && t.closest && t.closest("#derbyWinActions")) return;
+        derbyResultSeqSkip_();
+      }
     });
     const profClose = $("derbyProfileClose");
     if (profClose) profClose.addEventListener("click", derbyCloseProfile_);
@@ -4417,11 +4789,19 @@
         if (t.closest("[data-room-add]")) { derbyRoomLobbyAction_("add"); return; }
         const avEl = t.closest("[data-room-avatar]");
         if (avEl) { derbyRoomLobbyAction_("avatar", avEl.dataset.roomAvatar); return; }
+        const chipsEl = t.closest("[data-room-chips]");
+        if (chipsEl) { derbyRoomLobbyAction_("chips", chipsEl.dataset.roomChips); return; }
+      });
+      roomModal.addEventListener("change", e => {
+        if (e.target && e.target.id === "roomChipsInput") derbyRoomLobbyAction_("chips-custom");
       });
       roomModal.addEventListener("keydown", e => {
         if (e.key === "Enter" && e.target && e.target.id === "roomNameInput") {
           e.preventDefault();
           derbyRoomLobbyAction_("save");
+        } else if (e.key === "Enter" && e.target && e.target.id === "roomChipsInput") {
+          e.preventDefault();
+          derbyRoomLobbyAction_("chips-custom");
         }
       });
     }
@@ -4586,7 +4966,7 @@
       }
     }
     const refill = roomOn
-      ? "Pass & play · " + derbyRoom.players.length + " player" + (derbyRoom.players.length === 1 ? "" : "s") + " · separate stacks (" + DERBY_ROOM_START_COINS + " start)"
+      ? "Pass & play · " + derbyRoom.players.length + " player" + (derbyRoom.players.length === 1 ? "" : "s") + " · separate stacks (" + derbyRoomClampChips_(derbyRoom.startCoins, DERBY_ROOM_START_COINS).toLocaleString("en-MY") + " start)"
       : derbyRefillText_();
     ["derbyRefill", "derbyRefillPage"].forEach(id => { const el = $(id); if (el) el.textContent = refill; });
     const rec = roomOn
@@ -6515,7 +6895,8 @@
       DERBY_COMM_TIERS, DERBY_COMM_TIER_GAP, DERBY_COMM_EXPR_HOLD_MS, derbyCommentaryNext_,
       derbyCommExprNext_, derbyExprForTier_, derbyFirstMentionedId_, derbyNewCommState_, DERBY_COMMENTATORS,
       DERBY_COMMENTATOR_BY_BIOME, derbyCommentatorForBiome_,
-      DERBY_ROOM_MAX, DERBY_ROOM_START_COINS, DERBY_AVATARS, DERBY_PLAYER_COLORS,
+      DERBY_ROOM_MAX, DERBY_ROOM_START_COINS, DERBY_ROOM_CHIP_PRESETS, DERBY_ROOM_CHIPS_MIN, DERBY_ROOM_CHIPS_MAX,
+      DERBY_AVATARS, DERBY_PLAYER_COLORS, derbyRoomClampChips_,
       derbyRoomMake_, derbyRoomStandings_, derbyRoomSettle_, derbyRoomRematch_
     };
   }

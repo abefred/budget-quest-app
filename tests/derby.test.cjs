@@ -1841,6 +1841,40 @@ check("pass & play room: rematch wipes slips, restores skipped players and keeps
   // Avatar/colour lists are big enough for distinct room identities.
   assert.ok(derby.DERBY_AVATARS.length >= derby.DERBY_ROOM_MAX);
   assert.ok(derby.DERBY_PLAYER_COLORS.length >= derby.DERBY_ROOM_MAX);
+  assert.equal(room.startCoins, 500); // rematch keeps the room's configured starting chips
+});
+
+check("pass & play room: starting chips default to 500 and accept presets or custom amounts", () => {
+  assert.equal(derby.DERBY_ROOM_START_COINS, 500);
+  assert.deepEqual(derby.DERBY_ROOM_CHIP_PRESETS, [250, 500, 1000, 2000]);
+  const profiles = [{ id: "a", name: "A" }, { id: "b", name: "B" }];
+  // Default (no amount / invalid amount) falls back to 500.
+  assert.equal(derby.derbyRoomMake_(profiles).startCoins, 500);
+  assert.equal(derby.derbyRoomMake_(profiles).players[0].coins, 500);
+  assert.equal(derby.derbyRoomMake_(profiles, "").startCoins, 500);
+  assert.equal(derby.derbyRoomMake_(profiles, "nope").startCoins, 500);
+  // Preset and custom amounts apply to the room and every starting stack.
+  for (const n of derby.DERBY_ROOM_CHIP_PRESETS) {
+    const r = derby.derbyRoomMake_(profiles, n);
+    assert.equal(r.startCoins, n);
+    assert.ok(r.players.every(p => p.coins === n), "stack " + n);
+  }
+  const custom = derby.derbyRoomMake_(profiles, 1750);
+  assert.equal(custom.startCoins, 1750);
+  assert.equal(custom.players[1].coins, 1750);
+  // Clamping: whole numbers only, bounded 100–10,000, invalid values fall back.
+  assert.equal(derby.derbyRoomMake_(profiles, 25).startCoins, 100);
+  assert.equal(derby.derbyRoomMake_(profiles, 99999).startCoins, 10000);
+  assert.equal(derby.derbyRoomMake_(profiles, 1234.9).startCoins, 1234);
+  assert.equal(derby.derbyRoomClampChips_(1500), 1500);
+  assert.equal(derby.derbyRoomClampChips_("", 750), 750);
+  assert.equal(derby.derbyRoomClampChips_(0, 750), 750);
+  assert.equal(derby.derbyRoomClampChips_(-5, 750), 750);
+  assert.equal(derby.derbyRoomClampChips_(50, 750), 100);
+  assert.equal(derby.derbyRoomClampChips_(50000, 750), 10000);
+  // Rematch keeps the configured starting amount for future resets.
+  derby.derbyRoomRematch_(custom);
+  assert.equal(custom.startCoins, 1750);
 });
 
 if (failed) {

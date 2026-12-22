@@ -2699,3 +2699,30 @@ details.adv .conn-actions { margin-top: 8px; }
 .derby-win.is-room .derby-win-actions .btn { font-size: 13px; padding: 11px 6px; }
 .derby-win.is-room .derby-win-actions #derbyWinExit { flex: 0.78; }
 .derby-win.is-room .derby-win-box { max-width: 352px; }
+
+/* Room starting chips picker (lobby + active room) */
+.derby-room-chips { margin-top: 11px; padding: 9px 10px 10px; border: 1.5px solid var(--border); border-radius: 12px; background: var(--field); text-align: left; }
+.derby-room-chips-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-bottom: 7px; }
+.derby-room-chips-head span { font-size: 10px; font-weight: 900; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+.derby-room-chips-head small { font-size: 9.5px; font-weight: 700; color: var(--muted); }
+.derby-room-chip-row { display: flex; flex-wrap: wrap; gap: 5px; align-items: stretch; }
+.derby-room-chip { flex: 1 1 58px; min-width: 58px; padding: 8px 6px; border: 1.5px solid var(--border); border-radius: 9px; background: var(--card); color: var(--text); font: inherit; font-size: 12.5px; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1.2; cursor: pointer; }
+.derby-room-chip:active { transform: scale(0.96); }
+.derby-room-chip.on { border-color: #2563eb; background: rgba(37, 99, 235, 0.14); box-shadow: inset 0 0 0 1px rgba(37, 99, 235, 0.35); color: var(--head); }
+:root[data-theme="neon"] .derby-room-chip.on { border-color: #38bdf8; background: rgba(56, 189, 248, 0.16); box-shadow: inset 0 0 0 1px rgba(56, 189, 248, 0.4); }
+.derby-room-chip-custom { flex: 1 1 100%; display: flex; align-items: center; gap: 7px; padding: 4px 8px; border: 1.5px solid var(--border); border-radius: 9px; background: var(--card); font-size: 11px; font-weight: 800; color: var(--muted); }
+.derby-room-chip-custom.on { border-color: #2563eb; box-shadow: inset 0 0 0 1px rgba(37, 99, 235, 0.35); }
+:root[data-theme="neon"] .derby-room-chip-custom.on { border-color: #38bdf8; box-shadow: inset 0 0 0 1px rgba(56, 189, 248, 0.4); }
+.derby-room-chip-custom span { flex: none; white-space: nowrap; }
+.derby-room-chip-custom input { flex: 1; min-width: 0; width: 100%; padding: 6px 7px; border: 1px solid var(--border); border-radius: 7px; background: var(--field); color: var(--text); font: inherit; font-size: 14px; font-weight: 800; font-variant-numeric: tabular-nums; text-align: right; }
+.derby-room-chip-custom input:focus { outline: none; border-color: #2563eb; }
+/* Room betslip recap: player avatar in the result popup */
+.derby-room-ico { display: inline-flex; align-items: center; justify-content: center; width: 62px; height: 62px; margin: 0 auto 2px; border-radius: 50%; background: var(--pc, #64748b); font-size: 32px; line-height: 1; box-shadow: 0 0 0 3px var(--card), 0 0 0 5px color-mix(in srgb, var(--pc, #64748b) 55%, transparent), 0 6px 16px rgba(0, 0, 0, 0.22); }
+.derby-win.is-room .derby-win-ico { animation: none; }
+.derby-win.is-room .derby-win-title { font-size: 21px; }
+.derby-win.is-room .derby-win-bets { max-height: 126px; }
+/* Standings rows enter with a small stagger */
+.derby-win-results.room-board .derby-room-row { animation: derby-fade-up 0.3s ease both; animation-delay: calc(var(--i, 0) * 70ms); }
+@media (prefers-reduced-motion: reduce) {
+  .derby-win-results.room-board .derby-room-row { animation: none; }
+}
