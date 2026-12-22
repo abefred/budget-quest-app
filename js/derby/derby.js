@@ -17,7 +17,7 @@
     maxCoins: 2000,
     stakes: [10, 25, 50, 100],
     rtp: 0.94, // expected return: 94% of staked coins paid back over time
-    raceDurationMs: 22000,
+    raceDurationMs: 25000,
     historySize: 5,
     // Event line + card roulette: once the whole pack has crossed the trigger line, race time
     // crawls in slow motion while a Mario-Kart-style card roulette flickers through every
@@ -4197,7 +4197,7 @@
     const st = derbyCommentaryState, race = derbyRace;
     if (!st || !race || !derbyRacing || derbyResult) return;
     const now = performance.now();
-    const dur = DERBY_CONFIG.raceDurationMs || 22000;
+    const dur = DERBY_CONFIG.raceDurationMs || 25000;
     const cast = derbyCast_();
     const horseById = id => derbyCastHorse_(id, cast);
     const rv = race.reveal;

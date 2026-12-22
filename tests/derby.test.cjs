@@ -30,7 +30,7 @@ check("config defaults match the mixed-species accident plan", () => {
   assert.equal(C.grantIntervalMs, 10 * 60 * 1000);
   assert.equal(C.maxCoins, 2000);
   assert.deepEqual(C.stakes, [10, 25, 50, 100]);
-  assert.equal(C.raceDurationMs, 22000);
+  assert.equal(C.raceDurationMs, 25000);
   assert.equal(C.historySize, 5);
   assert.equal(C.horses.length, 6);
   assert.equal(C.horses.reduce((s, h) => s + h.weight, 0), 104);
@@ -678,7 +678,7 @@ check("odds tiers run cool-to-warm and finishers coast before exiting", () => {
   assert.ok(pxAtCut < 40, "winner travel at cut was " + pxAtCut);
 });
 
-check("event-line roulette config is sane for the 22s race", () => {
+check("event-line roulette config is sane for the 25s race", () => {
   const rv = C.reveal;
   assert.equal(rv.line, 0.32);
   assert.equal(rv.slowRate, 0.12);
