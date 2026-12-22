@@ -261,12 +261,21 @@
         `<span class="chip-ico" aria-hidden="true">${methodIcon(m)}</span>${esc(label)}</button>`;
     }).join("");
   }
+  function scrollEditCategoryIntoView_() {
+    const grid = $("e-catGrid");
+    if (!grid) return;
+    grid.classList.toggle("overflowing", grid.scrollWidth > grid.clientWidth + 2);
+    const on = grid.querySelector(".cat-tile.on");
+    if (!on) return;
+    grid.scrollLeft = Math.max(0, on.offsetLeft - (grid.clientWidth - on.offsetWidth) / 2);
+  }
   function editCategoryChanged_(name) {
     const sel = $("e-cat");
     if (sel && sel.value !== name) sel.value = name;
     updateEditKind_();
     fillEditItems_(name, "");
     renderEditCategoryTiles_();
+    scrollEditCategoryIntoView_();
     refreshEditSave();
   }
   function pickEditItem_(item) {
@@ -363,6 +372,7 @@
     editBusy(false);
     if (typeof syncEditRepeatBtn_ === "function") syncEditRepeatBtn_();
     $("editModal").hidden = false;
+    scrollEditCategoryIntoView_(); // layout exists once the modal is visible
   }
 
   function closeEdit() {

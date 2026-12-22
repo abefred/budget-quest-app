@@ -941,14 +941,16 @@
         </div>
         <select id="e-item" hidden></select>
         <div class="edit-label">Description</div>
-        <div class="desc-field edit-desc">
-          <input type="text" id="e-desc" placeholder="Add a note (optional)" aria-label="Description">
-          <button type="button" class="desc-clear" id="e-descClear" aria-label="Clear description" title="Clear description" hidden>×</button>
+        <div class="edit-desc-row">
+          <div class="desc-field edit-desc">
+            <input type="text" id="e-desc" placeholder="Add a note (optional)" aria-label="Description">
+            <button type="button" class="desc-clear" id="e-descClear" aria-label="Clear description" title="Clear description" hidden>×</button>
+          </div>
+          <button type="button" class="repeat-toggle edit-repeat-toggle" id="e-repeatBtn" aria-pressed="false" hidden title="Add this entry to your Frequent List">Repeat</button>
         </div>
         <div class="edit-label">Payment Method</div>
         <div class="chips f-chips edit-fchips" id="e-methodChips" role="group" aria-label="Payment method"></div>
         <select id="e-method" hidden></select>
-        <button type="button" class="repeat-edit-btn" id="e-repeatBtn" aria-pressed="false" hidden>＋ Add to Frequent List</button>
         <div class="f receipt-field" id="e-receiptField" hidden>
           <label>Receipt</label>
           <input type="file" id="e-receiptInput" accept="image/jpeg,image/png,image/webp,image/gif,image/heic,image/heif,application/pdf" hidden>

@@ -1401,8 +1401,8 @@
     btn.hidden = false;
     btn.classList.toggle("is-saved", saved);
     btn.setAttribute("aria-pressed", saved ? "true" : "false");
-    btn.textContent = saved ? "✓ In Frequent List — tap to remove" : "＋ Add to Frequent List";
-    btn.title = saved ? "In Frequent List — tap to remove" : "Save this entry to your Frequent List";
+    btn.textContent = saved ? "Repeat ✓" : "Repeat";
+    btn.title = saved ? "In Frequent List — tap to remove" : "Add this entry to your Frequent List";
   }
   function toggleEditRepeat_() {
     const vals = editRepeatValues_();
