@@ -263,10 +263,8 @@
     const income = isIncome(r);
     // Day-grouped entries read like a diary: save time before the item name (backdated entries show their logged date too).
     const loggedTime = noDate && r.loggedAt ? loggedWhenShort_(r.loggedAt, r.date) : "";
-    const outScope = !isTransfer(r) && !income && !inScope(r);
     const meta = [noDate ? "" : esc(fmtDMY(r.date)),
-      isTransfer(r) ? "↔ Transfer (not counted)" : income ? "💵 Income" : esc(r.category), r.method ? esc(r.method) : "",
-      outScope ? '<span class="tx-outscope">not in Everyday total</span>' : ""].filter(Boolean).join(" · ");
+      isTransfer(r) ? "↔ Transfer (not counted)" : income ? "💵 Income" : esc(r.category), r.method ? esc(r.method) : ""].filter(Boolean).join(" · ");
     const hasReceipt = !!(receiptMode() && r.receipt);
     const receiptBtn = hasReceipt ? ` <button type="button" class="receipt-pill" data-receipt="${esc(r.receipt)}" aria-label="View receipt" title="View receipt">🧾</button>` : "";
     return `
