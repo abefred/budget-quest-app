@@ -921,14 +921,33 @@
 
     <!-- Edit modal -->
     <div class="modal" id="editModal" hidden>
-      <div class="modal-box">
-        <h3 id="editTitle">Edit expense</h3>
-        <div class="f"><label for="e-date">Date</label><label class="date-chip wide"><span class="dc-text"></span><input type="date" id="e-date"></label></div>
-        <div class="f"><label for="e-cat">Category</label><select id="e-cat"></select></div>
-        <div class="f"><label for="e-item" id="e-itemLabel">Expense Item</label><select id="e-item"></select></div>
-        <div class="f"><label for="e-amt">Amount (RM)</label><input type="text" inputmode="decimal" autocomplete="off" class="money" id="e-amt"></div>
-        <div class="f"><label for="e-desc">Description</label><div class="desc-field"><input type="text" id="e-desc"><button type="button" class="desc-clear" id="e-descClear" aria-label="Clear description" title="Clear description" hidden>×</button></div></div>
-        <div class="f"><label for="e-method">Payment Method</label><select id="e-method"></select></div>
+      <div class="modal-box edit-box">
+        <div class="edit-head">
+          <h3 id="editTitle">Edit expense</h3>
+          <label class="date-chip"><span class="dc-text"></span><input type="date" id="e-date" aria-label="Date"></label>
+        </div>
+        <div class="amt-box edit-amt">
+          <span class="amt-rm">RM</span>
+          <span class="paw-steps" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
+          <input type="text" inputmode="decimal" enterkeyhint="done" autocomplete="off" placeholder="0.00" class="f-amt" id="e-amt" aria-label="Amount (RM)">
+          <button type="button" class="amt-calc" id="e-calcBtn" aria-label="Open calculator" title="Calculator"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><rect x="4" y="2.5" width="16" height="19" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/><rect x="7.5" y="5.5" width="9" height="3.5" rx="1" fill="currentColor"/><circle cx="8.6" cy="13" r="1.15" fill="currentColor"/><circle cx="12" cy="13" r="1.15" fill="currentColor"/><circle cx="15.4" cy="13" r="1.15" fill="currentColor"/><circle cx="8.6" cy="17" r="1.15" fill="currentColor"/><circle cx="12" cy="17" r="1.15" fill="currentColor"/><circle cx="15.4" cy="17" r="1.15" fill="currentColor"/></svg></button>
+        </div>
+        <div class="edit-label">Category</div>
+        <div class="cat-grid edit-cat-grid" id="e-catGrid" role="group" aria-label="Category"></div>
+        <select id="e-cat" hidden></select>
+        <div class="edit-items" id="e-itemsField">
+          <div class="edit-label" id="e-itemLabel">Expense Item</div>
+          <div class="chips items-chips" id="e-itemsChips" role="group" aria-label="Expense item"></div>
+        </div>
+        <select id="e-item" hidden></select>
+        <div class="edit-label">Description</div>
+        <div class="desc-field edit-desc">
+          <input type="text" id="e-desc" placeholder="Add a note (optional)" aria-label="Description">
+          <button type="button" class="desc-clear" id="e-descClear" aria-label="Clear description" title="Clear description" hidden>×</button>
+        </div>
+        <div class="edit-label">Payment Method</div>
+        <div class="chips f-chips edit-fchips" id="e-methodChips" role="group" aria-label="Payment method"></div>
+        <select id="e-method" hidden></select>
         <button type="button" class="repeat-edit-btn" id="e-repeatBtn" aria-pressed="false" hidden>＋ Add to Frequent List</button>
         <div class="f receipt-field" id="e-receiptField" hidden>
           <label>Receipt</label>

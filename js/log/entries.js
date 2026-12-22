@@ -213,9 +213,75 @@
     sel.value = current || (list.length ? list[0] : "");
   }
 
-  function fillItems(cat, current) {
-    const c = opts.categories.find(x => x.name === cat);
-    fillSelect($("e-item"), c ? orderedItems_(c) : [], current);
+  // ---- Log-style controls for the Edit modal (category tiles, item chips, payment chips) ----
+  // Hidden <select> elements (#e-cat, #e-item, #e-method) stay the source of truth so the existing
+  // dirty-check, Frequent List sync and save code keep working; these render/toggle the visible chips.
+  function renderEditCategoryTiles_() {
+    const sel = $("e-cat"), grid = $("e-catGrid");
+    if (!sel || !grid) return;
+    const names = Array.from(sel.options).map(o => o.value).filter(Boolean);
+    const shorts = names.map(catShort);
+    const label = (n, i) => (shorts.indexOf(shorts[i]) === shorts.lastIndexOf(shorts[i]) ? shorts[i] : n); // disambiguate duplicate short names
+    const cur = sel.value;
+    grid.innerHTML = names.map((n, i) =>
+      `<button type="button" class="cat-tile${n === cur ? " on" : ""}" data-ecat="${esc(n)}" aria-pressed="${n === cur}" title="${esc(n)}">` +
+      `<span class="ci">${catIcon(n)}</span><span class="cl">${esc(label(n, i))}</span></button>`
+    ).join("");
+  }
+  function renderEditItemChips_() {
+    const sel = $("e-item"), box = $("e-itemsChips"), field = $("e-itemsField");
+    if (!sel || !box) return;
+    const items = Array.from(sel.options).map(o => o.value).filter(Boolean);
+    const cur = sel.value;
+    if (field) field.hidden = !items.length;
+    box.innerHTML = items.map(i =>
+      `<button type="button" class="chip${i === cur ? " on" : ""}" data-eitem="${esc(i)}" aria-pressed="${i === cur}">${esc(i)}</button>`
+    ).join("");
+  }
+  function fillEditItems_(cat, current) {
+    const sel = $("e-item");
+    if (!sel) return;
+    const c = opts && opts.categories ? opts.categories.find(x => x.name === cat) : null;
+    const items = c ? orderedItems_(c).slice() : [];
+    if (current && items.indexOf(current) === -1) items.push(current); // keep legacy/unknown items selectable
+    sel.innerHTML = items.map(v => `<option value="${esc(v)}">${esc(v)}</option>`).join("");
+    if (current && items.indexOf(current) !== -1) sel.value = current;
+    else if (items.length === 1) sel.value = items[0];
+    else sel.value = "";
+    renderEditItemChips_();
+  }
+  function renderEditMethodChips_() {
+    const sel = $("e-method"), box = $("e-methodChips");
+    if (!sel || !box) return;
+    const methods = Array.from(sel.options).map(o => o.value).filter(v => v !== "");
+    const cur = sel.value;
+    box.innerHTML = methods.map(m => {
+      const label = methodLabel(m);
+      return `<button type="button" class="chip${m === cur ? " on" : ""}" data-emethod="${esc(m)}" aria-pressed="${m === cur}" title="${esc(m)}">` +
+        `<span class="chip-ico" aria-hidden="true">${methodIcon(m)}</span>${esc(label)}</button>`;
+    }).join("");
+  }
+  function editCategoryChanged_(name) {
+    const sel = $("e-cat");
+    if (sel && sel.value !== name) sel.value = name;
+    updateEditKind_();
+    fillEditItems_(name, "");
+    renderEditCategoryTiles_();
+    refreshEditSave();
+  }
+  function pickEditItem_(item) {
+    const sel = $("e-item");
+    if (!sel) return;
+    sel.value = item;
+    renderEditItemChips_();
+    refreshEditSave();
+  }
+  function pickEditMethod_(m) {
+    const sel = $("e-method");
+    if (!sel) return;
+    sel.value = m;
+    renderEditMethodChips_();
+    refreshEditSave();
   }
 
   function editMsg(text) {
@@ -269,14 +335,19 @@
     if (offline()) { toast("📴 Editing needs a connection", { ms: 3000 }); return; }
     editing = r;
     setDateInput($("e-date"), r.date);
-    $("e-amt").value = Number(r.amount).toFixed(2);
+    const amtEl = $("e-amt"), amtVal = Number(r.amount).toFixed(2);
+    amtEl.value = amtVal;
+    amtEl._amt = { mode: "lit", s: amtVal }; // Log-style cents-first amount editing starts from the saved value
+    amtEl.dataset.prev = amtVal;
     $("e-desc").value = descOf(r);
     const edescClear = $("e-descClear");
     if (edescClear) edescClear.hidden = !$("e-desc").value;
     fillSelect($("e-cat"), orderedCategories_().map(c => c.name), r.category);
     updateEditKind_();
-    fillItems(r.category, r.expenseItem);
-    fillSelect($("e-method"), orderedMethods_(), r.method, true, v => methodIcon(v) + " " + methodLabel(v));
+    renderEditCategoryTiles_();
+    fillEditItems_(r.category, r.expenseItem);
+    fillSelect($("e-method"), orderedMethods_(), r.method, true);
+    renderEditMethodChips_();
     if (editReceipt) {
       if (editReceipt.url) URL.revokeObjectURL(editReceipt.url);
       if (editReceipt.previewUrl) URL.revokeObjectURL(editReceipt.previewUrl);

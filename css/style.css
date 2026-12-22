@@ -2536,3 +2536,21 @@ details.adv .conn-actions { margin-top: 8px; }
 .desc-suggest[hidden] { display: none !important; }
 .desc-chip { padding: 4px 9px; border: 1px solid var(--border); border-radius: 999px; background: var(--field); color: var(--text); font: inherit; font-size: 11.5px; font-weight: 600; line-height: 1.25; cursor: pointer; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .desc-chip:active { transform: scale(0.97); border-color: var(--accent); }
+
+/* Log-style Edit modal: same amount box, category tiles, item/payment chips as the Log card. */
+.edit-box { max-width: 500px; }
+.edit-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
+.edit-head h3 { margin: 0; }
+.edit-head .date-chip { flex: none; }
+.edit-amt { margin-bottom: 14px; }
+.edit-amt input.f-amt { flex: 1; width: auto; min-width: 0; max-width: none; border: none; border-radius: 0; background: transparent; text-align: right; font-size: 34px; font-weight: 800; font-variant-numeric: tabular-nums; letter-spacing: -0.5px; line-height: 1.15; padding: 0; color: var(--text); caret-color: var(--accent); }
+.edit-amt input.f-amt:focus { outline: none; border: none; }
+.edit-amt input.f-amt::placeholder { color: var(--muted); opacity: 0.5; }
+.edit-label { margin: 0 0 6px; font-size: 11.5px; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); }
+.edit-cat-grid { margin-bottom: 14px; }
+.edit-items { margin-bottom: 14px; }
+.edit-items[hidden] { display: none !important; }
+.edit-desc { margin-bottom: 14px; }
+.edit-fchips { margin-bottom: 14px; }
+.edit-box .repeat-edit-btn { margin-top: 0; }
+:root[data-theme="neon"] .edit-amt { margin-bottom: 12px; }

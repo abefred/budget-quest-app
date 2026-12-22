@@ -414,7 +414,7 @@
     $("searchInput").addEventListener("input", () => { clearTimeout(searchTimer); searchTimer = setTimeout(runSearch, 400); });
     $("searchInput").addEventListener("keydown", e => { if (e.key === "Enter") runSearch(); });
 
-    $("e-cat").addEventListener("change", e => { fillItems(e.target.value, ""); updateEditKind_(); });
+    $("e-cat").addEventListener("change", e => { if (typeof editCategoryChanged_ === "function") editCategoryChanged_(e.target.value); });
     $("saveEditBtn").addEventListener("click", saveEdit);
     $("delBtn").addEventListener("click", deleteEntry);
     $("cancelEditBtn").addEventListener("click", requestCloseEdit);
@@ -422,7 +422,22 @@
     $("editModal").addEventListener("change", refreshEditSave);
     $("editModal").addEventListener("click", e => {
       if (e.target.closest("#e-repeatBtn")) { if (typeof toggleEditRepeat_ === "function") toggleEditRepeat_(); return; }
+      if (e.target.closest("#e-calcBtn")) { if (typeof openCalc === "function") openCalc($("editModal")); return; }
+      const etile = e.target.closest("#e-catGrid [data-ecat]");
+      if (etile) { editCategoryChanged_(etile.dataset.ecat); fxClass_(etile, "fx-pop", 240); return; }
+      const eichip = e.target.closest("#e-itemsChips [data-eitem]");
+      if (eichip) { pickEditItem_(eichip.dataset.eitem); fxClass_(eichip, "fx-pop", 240); return; }
+      const emchip = e.target.closest("#e-methodChips [data-emethod]");
+      if (emchip) { pickEditMethod_(emchip.dataset.emethod); fxClass_(emchip, "fx-pop", 240); return; }
       if (e.target.id === "editModal") requestCloseEdit();
+    });
+    $("editModal").addEventListener("focusout", e => {
+      if (e.target.id !== "e-amt") return;
+      const v = parseFloat(e.target.value);
+      if (v > 0) e.target.value = v.toFixed(2);
+      e.target._amt = e.target.value ? { mode: "lit", s: e.target.value } : { mode: "cents", s: "" };
+      e.target.dataset.prev = e.target.value;
+      refreshEditSave();
     });
     const edesc = $("e-desc"), edescClear = $("e-descClear");
     if (edesc && edescClear) {

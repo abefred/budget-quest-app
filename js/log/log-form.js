@@ -972,6 +972,7 @@
     card.querySelector(".amt-box").classList.remove("field-missing");
     card.classList.remove("invalid");
     closeCalc();
+    try { inp.dispatchEvent(new Event("input", { bubbles: true })); } catch (err) { /* ignore */ }
     updateSaveLabel();
   }
 
