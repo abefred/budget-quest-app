@@ -54,10 +54,16 @@
     const src = er.previewImg || "";
     $("e-receiptEmpty").hidden = has;
     $("e-receiptPreview").hidden = !has;
-    const img = $("e-receiptImg");
-    if (has && src) { img.src = src; img.hidden = false; } else { img.removeAttribute("src"); img.hidden = true; }
+    const img = $("e-receiptImg"), ph = $("e-receiptThumbPh");
+    if (has && src) { img.src = src; img.hidden = false; if (ph) ph.hidden = true; }
+    else { img.removeAttribute("src"); img.hidden = true; if (ph) ph.hidden = false; }
     const canView = has && (!!er.blob || !!er.previewBlob || !!(er.currentId && !er.removed));
-    $("e-receiptView").hidden = !canView;
+    const thumbBtn = $("e-receiptView");
+    if (thumbBtn) {
+      thumbBtn.hidden = !has;
+      thumbBtn.disabled = !canView;
+      thumbBtn.title = canView ? "View receipt" : "Preparing receipt preview…";
+    }
     $("e-receiptGalleryBtn2").hidden = !has;
     $("e-receiptRemove").hidden = !has;
     $("e-receiptGalleryBtn").disabled = offline();

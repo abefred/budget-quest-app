@@ -958,9 +958,12 @@
             <button type="button" class="btn soft block" id="e-receiptGalleryBtn">🧾 Attach receipt</button>
           </div>
           <div class="receipt-preview" id="e-receiptPreview" hidden>
-            <img id="e-receiptImg" class="receipt-thumb" alt="Receipt preview">
+            <button type="button" class="receipt-thumb-btn" id="e-receiptView" aria-label="View receipt" title="View receipt">
+              <img id="e-receiptImg" class="receipt-thumb" alt="Receipt preview">
+              <span class="receipt-thumb-ph" id="e-receiptThumbPh" aria-hidden="true">🧾</span>
+              <span class="receipt-zoom" aria-hidden="true">🔍</span>
+            </button>
             <div class="receipt-actions">
-              <button type="button" class="link-btn" id="e-receiptView">🔍 View</button>
               <button type="button" class="link-btn" id="e-receiptGalleryBtn2">🔁 Replace</button>
               <button type="button" class="link-btn danger" id="e-receiptRemove">Remove</button>
             </div>

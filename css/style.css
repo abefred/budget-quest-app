@@ -2586,3 +2586,13 @@ details.adv .conn-actions { margin-top: 8px; }
 .recurring-expand[aria-expanded="true"] { transform: rotate(180deg); }
 .recurring-list { margin-top: 8px; padding-top: 4px; border-top: 1px solid var(--border); }
 .log-tools-menu { background-color: var(--bg); background-image: linear-gradient(var(--card), var(--card)); }
+/* Edit modal receipt: the thumbnail itself is the View button (tap to open the viewer). */
+.receipt-thumb-btn { position: relative; flex: none; display: inline-flex; align-items: center; justify-content: center; width: 72px; height: 72px; padding: 0; border: none; border-radius: 10px; background: transparent; line-height: 0; cursor: pointer; -webkit-appearance: none; appearance: none; }
+.receipt-thumb-btn .receipt-thumb { display: block; width: 72px; height: 72px; }
+.receipt-thumb-btn[hidden] { display: none !important; }
+.receipt-thumb-btn:active { transform: scale(0.96); }
+.receipt-thumb-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.receipt-thumb-btn .receipt-thumb[hidden], .receipt-thumb-ph[hidden] { display: none !important; }
+.receipt-thumb-ph { display: flex; align-items: center; justify-content: center; width: 72px; height: 72px; border-radius: 10px; border: 1px dashed var(--border); background: var(--field); font-size: 28px; line-height: 1; opacity: 0.7; }
+.receipt-zoom { position: absolute; right: -5px; bottom: -5px; display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 50%; background: rgba(10, 15, 26, 0.88); border: 1px solid rgba(255, 255, 255, 0.55); font-size: 11px; line-height: 1; pointer-events: none; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35); }
+.receipt-thumb-btn:disabled .receipt-zoom { opacity: 0.4; }
