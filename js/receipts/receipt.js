@@ -429,7 +429,7 @@
             <span class="pg-count">1 / 1</span>
             <button type="button" class="pg-btn pg-next" aria-label="Next entry">›</button>
           </div>
-          <button type="button" class="row-act-btn" data-open-repeats="1" aria-label="Frequent List" title="Frequent List — tap to fill the form with a frequent expense">Frequent List</button>
+          <button type="button" class="row-act-btn" data-open-repeats="1" aria-label="Frequent" title="Frequent — tap to fill the form with a frequent expense">Frequent</button>
           <button type="button" class="row-act-btn" data-open-batch="1" aria-label="Batch" title="Batch — add several expenses at once">Batch</button>
         </div>
         <div class="row-tools">

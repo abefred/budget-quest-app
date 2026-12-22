@@ -256,7 +256,7 @@ input:focus, select:focus { outline: 2px solid var(--accent); outline-offset: 0;
 .row-extras { display: flex; align-items: stretch; gap: 8px; margin: 0 0 12px; }
 .row-extras:has(.note-toggle[hidden]) { margin-bottom: 8px; }
 .row-extras .note-toggle { flex: 1; width: auto; margin: 0; }
-.repeat-toggle { flex: none; display: inline-flex; align-items: center; gap: 4px; padding: 10px 12px; border: 1px dashed var(--border); border-radius: 10px; background: transparent; color: var(--muted); font: inherit; font-size: 13px; font-weight: 700; white-space: nowrap; cursor: pointer; }
+.repeat-toggle { flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 4px; padding: 10px 14px; border: 1px dashed var(--border); border-radius: 10px; background: transparent; color: var(--muted); font: inherit; font-size: 13.5px; font-weight: 700; white-space: nowrap; cursor: pointer; }
 .repeat-toggle[aria-pressed="true"] { border-style: solid; border-color: var(--accent); background: var(--soft); color: var(--soft-text); }
 .repeat-toggle:active { transform: scale(0.97); }
 .repeat-hint { margin: -4px 0 12px; padding: 8px 10px; border-radius: 10px; background: var(--soft); color: var(--soft-text); font-size: 12px; line-height: 1.4; font-weight: 600; }

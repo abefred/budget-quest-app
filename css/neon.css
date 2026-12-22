@@ -458,6 +458,9 @@
 :root[data-theme="neon"] .f-chips { gap: 7px; }
 :root[data-theme="neon"] .f-chips .chip { min-height: 40px; }
 :root[data-theme="neon"] .note-toggle { margin-bottom: 10px; padding: 9px 11px; font-size: 14px; }
+/* Log form: Add note + Repeat share the row, so the note button must not keep its bottom margin
+   (that made the two buttons different sizes in the neon theme). */
+:root[data-theme="neon"] .row-extras .note-toggle { margin: 0; padding: 10px 12px; font-size: 14px; }
 :root[data-theme="neon"] .pay-field { margin-bottom: 6px; }
 
 /* ---------- interaction motion: press squish, select pop, save glow, error shake ---------- */
