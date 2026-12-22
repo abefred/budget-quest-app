@@ -1686,6 +1686,36 @@ check("commentary reacts to your picked racer leading or winning, and avoids rec
   assert.equal(ev.text, fresh);
 });
 
+check("racer athlete profile stats and radar chart are consistent", () => {
+  const ranked = H.slice().sort((a, b) => b.weight - a.weight);
+  for (const h of H) {
+    const st = derby.derbyProfileStats_(h);
+    derby.DERBY_STAT_ORDER.forEach(k => {
+      assert.ok(Number.isInteger(st[k]) && st[k] >= 0 && st[k] <= 100, h.id + " " + k + "=" + st[k]);
+    });
+    assert.deepEqual(Object.keys(st), derby.DERBY_STAT_ORDER);
+    assert.ok(derby.DERBY_SPECIES_TAGS[h.species] && derby.DERBY_SPECIES_TAGS[h.species].length >= 1, h.species + " tags");
+  }
+  // Speed mirrors the odds-board weight ranking (fastest racer highest).
+  for (let i = 1; i < ranked.length; i++) {
+    assert.ok(derby.derbyProfileStats_(ranked[i - 1]).speed > derby.derbyProfileStats_(ranked[i]).speed, ranked[i - 1].id + " vs " + ranked[i].id);
+  }
+  // Each racer has a distinct radar shape, not copy-paste stats.
+  const shapes = new Set(H.map(h => { const st = derby.derbyProfileStats_(h); return derby.DERBY_STAT_ORDER.map(k => st[k]).join(","); }));
+  assert.equal(shapes.size, H.length);
+  // Missing/invalid stats clamp safely.
+  assert.deepEqual(derby.derbyProfileStats_({ stats: { speed: 250, strength: -10, luck: "abc" } }), { speed: 100, strength: 0, agility: 0, stamina: 0, luck: 0 });
+  // Radar SVG carries the racer name, all labels and values for accessibility.
+  const h = byId("mochi");
+  const svg = derby.derbyStatChartSvg_(h);
+  assert.ok(svg.startsWith("<svg") && svg.includes("dstat-shape") && svg.includes("dstat-ring outer"));
+  Object.keys(derby.DERBY_STAT_LABELS).forEach(k => {
+    assert.ok(svg.includes(">" + derby.DERBY_STAT_LABELS[k] + "<"), "label " + k);
+    assert.ok(svg.includes(">" + derby.derbyProfileStats_(h)[k] + "<"), "value " + k);
+  });
+  assert.ok(svg.includes('aria-label="Mochi athlete ratings: Speed 100, Strength 88, Agility 76, Stamina 92, Luck 58"'));
+});
+
 if (failed) {
   console.error("\n" + failed + " Paw Derby check(s) failed.");
   process.exit(1);

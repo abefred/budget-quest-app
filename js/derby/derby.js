@@ -46,13 +46,15 @@
     // 1-based positions in this list. The tortoise has a small base weight (4): it is still a
     // heavy longshot but its track-biome boosts and penalties now visibly move the odds.
     // color = main natural coat/shell color, accent = light markings, detail = dark markings.
+    // stats = athlete-profile ratings (0–100) for the character card only; they don't affect race
+    // maths (the `weight` and biome modifiers above do). Speed mirrors the weight ranking.
     horses: [
-      { id: "mochi", name: "Mochi", species: "horse", speciesName: "Horse", icon: "🐎", weight: 32, color: "#9b5228", accent: "#f5efe6", detail: "#3d2414" },
-      { id: "pepper", name: "Pepper", species: "dog", speciesName: "Dog", icon: "🐕", weight: 25, color: "#5b738c", accent: "#f1f5f9", detail: "#3f4c5c" },
-      { id: "biscuit", name: "Biscuit", species: "rabbit", speciesName: "Rabbit", icon: "🐇", weight: 21, color: "#f1eadf", accent: "#f0a3b4", detail: "#d8cbb8" },
-      { id: "noodle", name: "Noodle", species: "cat", speciesName: "Cat", icon: "🐈", weight: 14, color: "#e18a2e", accent: "#fbe7c6", detail: "#b9651a" },
-      { id: "midnight", name: "Midnight", species: "snake", speciesName: "Snake", icon: "🐍", weight: 8, color: "#1e8050", accent: "#d9e88a", detail: "#145c38" },
-      { id: "boba", name: "Boba", species: "tortoise", speciesName: "Tortoise", icon: "🐢", weight: 4, color: "#68742c", accent: "#9aa651", detail: "#3b4418" }
+      { id: "mochi", name: "Mochi", species: "horse", speciesName: "Horse", icon: "🐎", weight: 32, color: "#9b5228", accent: "#f5efe6", detail: "#3d2414", stats: { speed: 100, strength: 88, stamina: 92, agility: 76, luck: 58 } },
+      { id: "pepper", name: "Pepper", species: "dog", speciesName: "Dog", icon: "🐕", weight: 25, color: "#5b738c", accent: "#f1f5f9", detail: "#3f4c5c", stats: { speed: 78, strength: 70, stamina: 74, agility: 86, luck: 62 } },
+      { id: "biscuit", name: "Biscuit", species: "rabbit", speciesName: "Rabbit", icon: "🐇", weight: 21, color: "#f1eadf", accent: "#f0a3b4", detail: "#d8cbb8", stats: { speed: 66, strength: 45, stamina: 55, agility: 96, luck: 60 } },
+      { id: "noodle", name: "Noodle", species: "cat", speciesName: "Cat", icon: "🐈", weight: 14, color: "#e18a2e", accent: "#fbe7c6", detail: "#b9651a", stats: { speed: 44, strength: 52, stamina: 58, agility: 90, luck: 58 } },
+      { id: "midnight", name: "Midnight", species: "snake", speciesName: "Snake", icon: "🐍", weight: 8, color: "#1e8050", accent: "#d9e88a", detail: "#145c38", stats: { speed: 25, strength: 48, stamina: 68, agility: 94, luck: 66 } },
+      { id: "boba", name: "Boba", species: "tortoise", speciesName: "Tortoise", icon: "🐢", weight: 4, color: "#68742c", accent: "#9aa651", detail: "#3b4418", stats: { speed: 13, strength: 92, stamina: 100, agility: 22, luck: 96 } }
     ]
   };
   // Track biomes: one rolls each round alongside the cast shuffle and form. Each biome scales
@@ -4870,6 +4872,65 @@
     snake: "No legs, no problem.",
     tortoise: "Slow and sponsored."
   };
+  // Athlete-profile radar stats (0–100, character flavour only — race maths still uses weight/biome/form).
+  const DERBY_STAT_ORDER = ["speed", "strength", "agility", "stamina", "luck"];
+  const DERBY_STAT_LABELS = { speed: "Speed", strength: "Strength", agility: "Agility", stamina: "Stamina", luck: "Luck" };
+  const DERBY_SPECIES_TAGS = {
+    horse: ["🏁 Front-runner", "😤 Hates losing"],
+    dog: ["🎾 Ball chaser", "💨 Zoomies"],
+    rabbit: ["🦘 Super jumper", "⚡ Hops first"],
+    cat: ["🐭 Easily distracted", "✨ Quick paws"],
+    snake: ["🦵 Secret legs", "🌀 Smooth slider"],
+    tortoise: ["🚀 Jet pack", "🛡️ Biome specialist"]
+  };
+  function derbyProfileStats_(h) {
+    const src = (h && h.stats) || {};
+    const out = {};
+    DERBY_STAT_ORDER.forEach(k => {
+      const v = Number(src[k]);
+      out[k] = Math.max(0, Math.min(100, isFinite(v) ? Math.round(v) : 0));
+    });
+    return out;
+  }
+  function derbyStatEsc_(s) {
+    return String(s == null ? "" : s).replace(/[&<>"']/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
+  }
+  function derbyStatChartSvg_(h) {
+    const st = derbyProfileStats_(h);
+    const n = DERBY_STAT_ORDER.length;
+    const cx = 130, cy = 104, R = 64;
+    const pt = (i, r) => {
+      const a = -Math.PI / 2 + (i * 2 * Math.PI) / n;
+      return [cx + Math.cos(a) * r, cy + Math.sin(a) * r];
+    };
+    let rings = "";
+    [0.25, 0.5, 0.75, 1].forEach(f => {
+      const pts = DERBY_STAT_ORDER.map((_, i) => pt(i, R * f).map(v => v.toFixed(1)).join(",")).join(" ");
+      rings += '<polygon class="dstat-ring' + (f === 1 ? " outer" : "") + '" points="' + pts + '"/>';
+    });
+    let axes = "", dots = "", labels = "";
+    const poly = [];
+    DERBY_STAT_ORDER.forEach((k, i) => {
+      const a = pt(i, R);
+      axes += '<line class="dstat-axis" x1="' + cx + '" y1="' + cy + '" x2="' + a[0].toFixed(1) + '" y2="' + a[1].toFixed(1) + '"/>';
+      const p = pt(i, R * (st[k] / 100));
+      poly.push(p[0].toFixed(1) + "," + p[1].toFixed(1));
+      dots += '<circle class="dstat-dot" cx="' + p[0].toFixed(1) + '" cy="' + p[1].toFixed(1) + '" r="3.1"/>';
+      const lp = pt(i, R + 21);
+      const anchor = Math.abs(lp[0] - cx) < 5 ? "middle" : (lp[0] > cx ? "start" : "end");
+      const ly = lp[1] + (lp[1] < cy - 10 ? -3 : 9);
+      labels += '<text class="dstat-lab" x="' + lp[0].toFixed(1) + '" y="' + ly.toFixed(1) + '" text-anchor="' + anchor + '">' +
+        '<tspan x="' + lp[0].toFixed(1) + '">' + DERBY_STAT_LABELS[k] + "</tspan>" +
+        '<tspan class="dstat-val" x="' + lp[0].toFixed(1) + '" dy="12">' + st[k] + "</tspan></text>";
+    });
+    const aria = (h.name || "Racer") + " athlete ratings: " + DERBY_STAT_ORDER.map(k => DERBY_STAT_LABELS[k] + " " + st[k]).join(", ");
+    return '<svg class="derby-stats-svg" viewBox="0 0 260 224" role="img" aria-label="' + derbyStatEsc_(aria) + '" style="--stat-col:' + derbyStatEsc_((h && h.color) || "#38bdf8") + '">' +
+      '<g class="dstat-grid">' + rings + axes + "</g>" +
+      '<polygon class="dstat-shape" points="' + poly.join(" ") + '"/>' +
+      '<g class="dstat-dots">' + dots + "</g>" +
+      '<g class="dstat-labels">' + labels + "</g>" +
+    "</svg>";
+  }
   function derbyProfileHtml_(h) {
     const cast = derbyCast_();
     const num = derbyHorseNum_(cast, h);
@@ -4879,6 +4940,7 @@
     if (mod > 1.0001) { modTxt = "▲ Track boost +" + Math.round((mod - 1) * 100) + "%"; modCls = ""; }
     else if (mod < 0.9999) { modTxt = "▼ Track penalty −" + Math.round((1 - mod) * 100) + "%"; modCls = "down"; }
     const trait = DERBY_SPECIES_TRAITS[h.species] || "";
+    const tags = DERBY_SPECIES_TAGS[h.species] || [];
     const inSlip = derbyBets.some(b => b.aId === h.id || b.bId === h.id);
     const prof = derbyBiomeEventProfile_(derbyBiome);
     const cleanPct = Math.round(prof.cleanChance * 100);
@@ -4891,6 +4953,11 @@
           '<div class="derby-profile-sub">' + esc((h.icon || "") + " " + h.speciesName + " · Lane " + num) + '</div>' +
           '<span class="derby-profile-mod ' + modCls + '">' + esc(modTxt) + '</span>' +
         '</span>' +
+      '</div>' +
+      '<div class="derby-stats-card">' +
+        '<div class="derby-stats-head"><span class="derby-profile-label">Athlete profile</span><span class="derby-stats-scale">0–100 ratings</span></div>' +
+        derbyStatChartSvg_(h) +
+        (tags.length ? '<div class="derby-stats-tags">' + tags.map(t => '<span class="derby-stat-tag">' + esc(t) + "</span>").join("") + "</div>" : "") +
       '</div>' +
       '<div class="derby-profile-trait"><span class="derby-profile-label">Personality</span>' + esc(trait || "Ready for anything.") + '</div>' +
       '<div class="derby-profile-track"><span class="derby-profile-label">' + esc(B.icon + " " + B.name + " track") + '</span>' +
@@ -5529,6 +5596,7 @@
       derbyRockfallFallProbs_, derbyRockfallSubsets_, derbyIceSlipProbs_, derbyIceSubsets_,
       derbyWinCountStep_, derbyWinTickMs_, derbyRollPace_, derbyPacedProgress_, derbySettleSlip_,
       derbyResultKind_, derbyResultLostAmt_, derbyResultFinalAmt_,
+      DERBY_STAT_ORDER, DERBY_STAT_LABELS, DERBY_SPECIES_TAGS, derbyProfileStats_, derbyStatChartSvg_,
       DERBY_COMM_TIERS, DERBY_COMM_TIER_GAP, DERBY_COMM_EXPR_HOLD_MS, derbyCommentaryNext_,
       derbyCommExprNext_, derbyExprForTier_, derbyFirstMentionedId_, derbyNewCommState_, DERBY_COMMENTATORS,
       DERBY_COMMENTATOR_BY_BIOME, derbyCommentatorForBiome_
