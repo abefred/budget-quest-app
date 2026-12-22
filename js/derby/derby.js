@@ -222,11 +222,14 @@
   };
   const DERBY_REVEAL_DECK = ["clean"].concat(DERBY_ACCIDENT_TYPES);
   const DERBY_KEY = "bq.derby";
-  const DERBY_LANE_TOP = 50;
-  const DERBY_LANE_GAP = 28;
+  const DERBY_LANE_TOP = 44;
+  const DERBY_LANE_GAP = 36;
+  const DERBY_LANE_H = 34; // runner box height in logical px (matches CSS --lane-h)
+  const DERBY_TRACK_H = 292; // logical scene height (matches CSS .derby-track height)
+  const DERBY_RACE_MAX_H = 460; // tallest the fullscreen race arena grows on large screens
   // Small horizontal stagger per lane (px) so the pack doesn't look like one vertical stack;
   // it fades to 0 as each runner reaches the line so everyone crosses at the post.
-  const DERBY_LANE_SHIFT = [-8, 6, -3, 8, -6, 4];
+  const DERBY_LANE_SHIFT = [-10, 7, -4, 10, -7, 5];
   // Finishers coast near the post for a moment before sprinting off, so the winner and their
   // crown/glow are still on track when the result appears.
   const DERBY_EXIT_HOLD_MS = 600;
@@ -1259,6 +1262,10 @@
   let derbySlipOpen = false; // bottom bet-slip sheet expanded (peek bar by default)
   let derbyNotice = ""; // transient helper/error line shown in the status message
   let derbyRacing = false;
+  let derbyZoom = 1; // logical->screen scale applied to the scene while the race arena fills the screen
+  let derbyStageOn = false; // whether the fullscreen race arena layout is currently applied
+  let derbyCountingDown = false; // 3-2-1-GO pre-race countdown is playing
+  let derbyCountdownTimer = 0; // chained timeout id for the countdown steps
   let derbyLiveHoldH = 0; // view height held while the card is collapsed mid-race, so the page never scroll-clamps
   let derbyResult = null; // { won, top2, order: [numbers], exploded: number, message }
   let derbyRace = null;   // { runners, maxFinish, scenario, explodedHorse }
@@ -1824,7 +1831,8 @@
   }
   function derbyGeometry_() {
     const track = $("derbyTrack");
-    const W = track && track.clientWidth ? track.clientWidth : 340;
+    const rawW = track && track.clientWidth ? track.clientWidth : 340;
+    const W = Math.max(120, rawW / (derbyZoom || 1));
     // Track distance scales with the race duration so the on-screen running speed (and the
     // distance-locked sprite cadence) stays the same as when a race was 16s.
     const scale = (DERBY_CONFIG.raceDurationMs || 16000) / 16000;
@@ -2062,8 +2070,8 @@
         const chase = Math.max(0, dt - 0.16);
         if (mouseEl) {
           const laneTop = DERBY_LANE_TOP + r.laneIdx * DERBY_LANE_GAP;
-          const mouseX = r.bx + 26 - 245 * dt;
-          const mouseY = laneTop + 19 - Math.abs(Math.sin(dt * 22)) * 5;
+          const mouseX = r.bx + 31 - 245 * dt;
+          const mouseY = laneTop + 23 - Math.abs(Math.sin(dt * 22)) * 6;
           mouseEl.style.display = "block";
           mouseEl.style.transform = "translate(" + mouseX.toFixed(1) + "px," + mouseY.toFixed(1) + "px)";
         }
@@ -2095,8 +2103,8 @@
         const chase = Math.max(0, dt - 0.14);
         if (toyEl) {
           const laneTop = DERBY_LANE_TOP + r.laneIdx * DERBY_LANE_GAP;
-          const toyX = r.bx + 28 - 255 * dt;
-          const toyY = laneTop + 10 - Math.abs(Math.sin(dt * 7.5)) * 18;
+          const toyX = r.bx + 34 - 255 * dt;
+          const toyY = laneTop + 12 - Math.abs(Math.sin(dt * 7.5)) * 21;
           toyEl.style.display = "block";
           toyEl.style.transform = "translate(" + toyX.toFixed(1) + "px," + toyY.toFixed(1) + "px) rotate(" + (dt * 520).toFixed(0) + "deg)";
         }
@@ -2190,7 +2198,7 @@
         if (boltEl && dt <= 0.35) {
           const laneTop = DERBY_LANE_TOP + r.laneIdx * DERBY_LANE_GAP;
           boltEl.style.display = "block";
-          boltEl.style.transform = "translate(" + (x + 12).toFixed(1) + "px," + (laneTop - 72).toFixed(1) + "px)";
+          boltEl.style.transform = "translate(" + (x + 14).toFixed(1) + "px," + (laneTop - 88).toFixed(1) + "px)";
           boltEl.style.opacity = (1 - dt / 0.35).toFixed(2);
         }
         return;
@@ -2225,7 +2233,7 @@
         if (funnelEl && !r.tornadoSecond) {
           const laneTop = DERBY_LANE_TOP + r.laneIdx * DERBY_LANE_GAP;
           funnelEl.style.display = "block";
-          funnelEl.style.transform = "translate(" + (x0 + 16 + Math.sin(dt * 6) * 8).toFixed(1) + "px," + (laneTop + 34).toFixed(1) + "px)";
+          funnelEl.style.transform = "translate(" + (x0 + 19 + Math.sin(dt * 6) * 8).toFixed(1) + "px," + (laneTop + 41).toFixed(1) + "px)";
           funnelEl.style.opacity = Math.max(0, 1 - Math.max(0, dt - 0.55) / 0.5).toFixed(2);
         }
         return;
@@ -2262,7 +2270,7 @@
         const hit = Math.min(1, dt / 0.26);
         if (r.rockEl) {
           r.rockEl.style.visibility = "visible";
-          r.rockEl.style.transform = "translate(" + (x + 8).toFixed(1) + "px," + (laneTop - 78 + 80 * hit * hit).toFixed(1) + "px) rotate(" + (hit * 40).toFixed(0) + "deg)";
+          r.rockEl.style.transform = "translate(" + (x + 10).toFixed(1) + "px," + (laneTop - 94 + 97 * hit * hit).toFixed(1) + "px) rotate(" + (hit * 40).toFixed(0) + "deg)";
           r.rockEl.style.opacity = Math.max(0, 1 - Math.max(0, dt - 0.55) / 0.4).toFixed(2);
         }
         el.style.transform = "translate(" + x.toFixed(1) + "px," + (hit * 4).toFixed(1) + "px) rotate(" + (hit * 8).toFixed(1) + "deg)";
@@ -2381,7 +2389,7 @@
           const k = dt / 0.75;
           const laneTop = DERBY_LANE_TOP + r.laneIdx * DERBY_LANE_GAP;
           boom.style.display = "block";
-          boom.style.transform = "translate(" + (r.bx + 24).toFixed(1) + "px," + (laneTop + 14).toFixed(1) + "px) scale(" + (0.55 + 1.55 * k).toFixed(2) + ") rotate(" + (k * 80).toFixed(0) + "deg)";
+          boom.style.transform = "translate(" + (r.bx + 29).toFixed(1) + "px," + (laneTop + 17).toFixed(1) + "px) scale(" + (0.55 + 1.55 * k).toFixed(2) + ") rotate(" + (k * 80).toFixed(0) + "deg)";
           boom.style.opacity = (1 - k).toFixed(2);
         }
         return;
@@ -2442,7 +2450,7 @@
           el.classList.add("buck-on");
           if (art && art.style.transform !== "scaleX(-1)") art.style.transform = "scaleX(-1)";
           derbyRace.rider = {
-            at: r.eventAt, x: r.bx + 20, y: DERBY_LANE_TOP + r.laneIdx * DERBY_LANE_GAP + 10,
+            at: r.eventAt, x: r.bx + 24, y: DERBY_LANE_TOP + r.laneIdx * DERBY_LANE_GAP + 12,
             vx: r.flyVx, vy: r.flyVy, spin: r.flySpin
           };
         }
@@ -2466,7 +2474,7 @@
 
       const rawU = Math.max(0, Math.min(1, t / r.finish));
       const warped = Math.max(0, Math.min(1, derbyRunnerProgress_(r, t)));
-      const wobAmp = r.horse.species === "tortoise" ? 5 : (r.horse.species === "snake" ? 9 : 15);
+      const wobAmp = r.horse.species === "tortoise" ? 6 : (r.horse.species === "snake" ? 11 : 18);
       const wob = wobAmp * Math.sin(rawU * Math.PI * 2 * r.freq + r.phase) * Math.sin(rawU * Math.PI);
       // Every finisher reaches the finish line (startX) at its own finish time; the camera stops
       // once the winner crosses, the rest cross after, then everyone keeps galloping off-screen right.
@@ -2774,6 +2782,7 @@
     if (!derbyRacing || !derbyState) return;
     const stake = derbyRace && Number(derbyRace.totalStake) > 0
       ? Number(derbyRace.totalStake) : derbyTotalStake_();
+    derbyStopCountdown_();
     derbyStopRaceLoop_();
     derbyStopAfter_();
     derbyRacing = false;
@@ -2910,6 +2919,8 @@
 
   function derbyResetScene_() {
     if (!derbyInited) return;
+    derbyStopCountdown_();
+    derbyApplyStageMode_();
     derbyStopAfter_();
     derbyStopRaceLoop_();
     derbyResetForfeit_();
@@ -3077,7 +3088,7 @@
     derbyInited = true;
     const cfg = DERBY_CONFIG;
     const gateStalls = cfg.horses.map((h, i) =>
-      `<span class="derby-stall" style="top:${DERBY_LANE_TOP + i * DERBY_LANE_GAP}px;left:${i * 5}px"></span>`
+      `<span class="derby-stall" style="top:${DERBY_LANE_TOP + i * DERBY_LANE_GAP}px;left:${i * 5}px;--sl:${i}"></span>`
     ).join("");
     const runners = cfg.horses.map((h, i) =>
       `<span class="derby-runner" data-runner="${esc(h.id)}" data-species="${esc(h.species)}" style="--c:${esc(h.color)};--c2:${esc(h.accent || "#ffffff")};--c3:${esc(h.detail || "#333333")};--ink:${esc(derbyInkFor_(h.color))};--d:${(i * -0.06).toFixed(2)}s;--fid:${(i * 0.37).toFixed(2)}s;top:${DERBY_LANE_TOP + i * DERBY_LANE_GAP}px;z-index:${10 + i}">` +
@@ -3090,9 +3101,11 @@
       `<span class="derby-hazard hz-puddle" data-hp="0.58"></span>` +
       `<span class="derby-hazard hz-cone" data-hp="0.70"></span>`;
     track.innerHTML = `
+      <div class="derby-zoom" id="derbyZoom">
       <div class="derby-world" id="derbyWorld">
         <div class="derby-layer derby-far" id="derbyFar"></div>
         <div class="derby-layer derby-dirt" id="derbyDirt"></div>
+        <div class="derby-layer derby-lanes" id="derbyLanes"></div>
         <div class="derby-layer derby-lane-guides" id="derbyLaneGuides"></div>
         <div class="derby-layer derby-decor" id="derbyDecor"></div>
         <div class="derby-layer derby-rail derby-rail-top" id="derbyRailTop"></div>
@@ -3113,6 +3126,7 @@
         <span class="derby-funnel" id="derbyFunnel" aria-hidden="true"><svg viewBox="0 0 64 96" aria-hidden="true"><path d="M4 6 Q32 -2 60 6 Q48 22 42 34 Q40 62 36 92 Q32 98 28 92 Q24 62 22 34 Q16 22 4 6 Z" fill="#cbd5e1" fill-opacity=".82" stroke="#64748b" stroke-width="1.5"/><path d="M10 14 Q32 22 54 14 M16 26 Q32 32 48 26 M22 46 Q32 50 42 46 M25 64 Q32 67 39 64 M28 78 Q32 80 36 78" fill="none" stroke="#475569" stroke-opacity=".55" stroke-width="2" stroke-linecap="round"/></svg></span>
         <span class="derby-bolt" id="derbyBolt" aria-hidden="true"><svg viewBox="0 0 24 90" aria-hidden="true"><path d="M14 0 L6 38 L13 38 L5 88 L20 34 L12 34 L19 0 Z" fill="#fde047" stroke="#fffbeb" stroke-width="1.6" stroke-linejoin="round"/></svg></span>
         <div class="derby-order" id="derbyOrder"></div>
+      </div>
       </div>
       <div class="derby-speed" aria-hidden="true"></div>
       <div class="derby-winner-card" id="derbyWinnerCard" hidden aria-hidden="true"></div>
@@ -3400,6 +3414,7 @@
       el.textContent = "🐾 " + derbyState.coins.toLocaleString("en-MY");
       el.title = "Paw Coins · refill cap " + capTxt;
     });
+    derbyApplyStageMode_();
     const cardEl = $("derbyCard");
     if (cardEl) {
       cardEl.classList.toggle("derby-live", derbyRacing || !!derbyResult);
@@ -3577,13 +3592,13 @@
         btn.classList.add("result");
         gateMode = "result";
       } else if (derbyRacing) {
-        // The gate opens and slides away; the race clock below the track takes over.
+        // During the countdown the gate stays shut with its lights filling; it opens at GO.
         btn.disabled = true;
-        setLabel("🏁 Start Race");
-        setSub("And they're off!");
+        setLabel(derbyCountingDown ? "🏁 Get Ready" : "🏁 Start Race");
+        setSub(derbyCountingDown ? "3 · 2 · 1 · GO!" : "And they're off!");
         btn.removeAttribute("aria-label");
         btn.classList.add("playing");
-        gateMode = "racing";
+        gateMode = derbyCountingDown ? "counting" : "racing";
       } else {
         btn.disabled = hasBets ? !canRace : derbyState.coins < cfg.stakes[0];
         setLabel(hasBets ? "🏁 Start Race" : "🎯 Pick a Bet");
@@ -3596,6 +3611,7 @@
     const gateEl = $("derbyStart");
     if (gateEl) {
       gateEl.classList.toggle("out", gateMode === "racing");
+      gateEl.classList.toggle("counting", gateMode === "counting");
       gateEl.classList.toggle("invite", gateMode === "idle" && canRace);
       gateEl.classList.toggle("place", gateMode === "idle" && !hasBets);
       gateEl.classList.toggle("result", gateMode === "result");
@@ -3640,6 +3656,74 @@
     }
   }
 
+  // ======================= race arena & countdown =======================
+  // Fullscreen race arena: scale the logical scene inside #derbyZoom so it fills the viewport
+  // height. derbyGeometry_ divides the track width by the same zoom so the visible logical width
+  // (and the runners' on-screen trajectory) stays exactly the same as on the normal stage.
+  function derbyApplyStageMode_() {
+    const view = $("view-derby"), track = $("derbyTrack"), zoom = $("derbyZoom");
+    const on = !!derbyRacing;
+    if (view) view.classList.toggle("derby-race-mode", on);
+    if (typeof document !== "undefined" && document.documentElement) {
+      document.documentElement.classList.toggle("derby-race-lock", on);
+    }
+    if (on === derbyStageOn) return;
+    derbyStageOn = on;
+    if (!on) {
+      derbyZoom = 1;
+      if (track) {
+        track.style.removeProperty("--race-h");
+        track.style.removeProperty("--bg-sky");
+        track.style.removeProperty("--bg-gnd");
+      }
+      if (zoom) {
+        zoom.style.width = "";
+        zoom.style.height = "";
+        zoom.style.transform = "";
+      }
+      return;
+    }
+    const vh = window.innerHeight || document.documentElement.clientHeight || 640;
+    const H = Math.min(DERBY_RACE_MAX_H, Math.max(DERBY_TRACK_H, Math.round(vh * 0.56)));
+    if (track) track.style.setProperty("--race-h", H + "px");
+    const Z = H / DERBY_TRACK_H;
+    derbyZoom = Z;
+    if (track) {
+      track.style.setProperty("--bg-sky", (40 * Z).toFixed(1) + "px");
+      track.style.setProperty("--bg-gnd", ((DERBY_TRACK_H - 32) * Z).toFixed(1) + "px");
+    }
+    const W = track && track.clientWidth ? track.clientWidth : 360;
+    if (zoom) {
+      zoom.style.width = (W / Z).toFixed(2) + "px";
+      zoom.style.height = DERBY_TRACK_H + "px";
+      zoom.style.transform = "scale(" + Z.toFixed(4) + ")";
+    }
+  }
+  function derbyCountdownStep_(step) {
+    const view = $("view-derby");
+    const num = $("derbyCountdownNum"), box = $("derbyCountdown");
+    if (view) view.classList.remove("cd-3", "cd-2", "cd-1", "cd-go");
+    if (!step) {
+      if (box) box.hidden = true;
+      return;
+    }
+    const go = step === "go";
+    if (num) {
+      num.textContent = go ? "GO!" : String(step);
+      num.classList.toggle("go", go);
+      num.classList.remove("pop");
+      void num.offsetWidth; // restart the pop animation on every beat
+      num.classList.add("pop");
+    }
+    if (box) box.hidden = false;
+    if (view) view.classList.add(go ? "cd-go" : "cd-" + step);
+  }
+  function derbyStopCountdown_() {
+    if (derbyCountdownTimer) { clearTimeout(derbyCountdownTimer); derbyCountdownTimer = 0; }
+    derbyCountingDown = false;
+    derbyCountdownStep_(0);
+  }
+
   // ======================= race =======================
   function derbyStartRace_() {
     if (derbyRacing || derbyResult || !derbyState) return;
@@ -3674,7 +3758,9 @@
     // Capture the full view height before the live card collapses it (only needed when scrolled).
     const viewEl = $("view-derby");
     derbyLiveHoldH = viewEl && window.pageYOffset > 0 ? viewEl.offsetHeight : 0;
+    derbyStopCountdown_();
     derbyRacing = true;
+    derbyApplyStageMode_();
     const duration = cfg.raceDurationMs;
     if (!derbyForm || derbyForm.length !== cast.length) derbyForm = derbyRollForm_(cast);
     const raceForm = derbyForm.slice();
@@ -3688,7 +3774,7 @@
     const dnfSet = new Set(scenario.dnf || []);
     const finishers = fullOrder.filter(h => !dnfSet.has(cast.indexOf(h)));
     const track = $("derbyTrack");
-    const G = derbyGeometry_();
+    let G = derbyGeometry_();
     const exitPx = Math.max(80, G.W + 64 - G.startX);
     const exitMs = (exitPx / (cfg.exitSpeed || 165)) * 1000;
     // Finishing gaps scale with the race length so slower runners visibly trail:
@@ -3914,7 +4000,7 @@
           const sp = document.createElement("span");
           sp.className = cls;
           sp.dataset.fu = fu.toFixed(4);
-          sp.dataset.y = String(DERBY_LANE_TOP + r.laneIdx * DERBY_LANE_GAP + 21);
+          sp.dataset.y = String(DERBY_LANE_TOP + r.laneIdx * DERBY_LANE_GAP + DERBY_LANE_H - 8);
           cracksBox.appendChild(sp);
         };
         quakeVictims.forEach(h => { if (runners[cast.indexOf(h)] && runners[cast.indexOf(h)].quakeFall) addDecal("derby-crack", h); });
@@ -3947,12 +4033,13 @@
       });
       track.classList.remove("racing", "sprint", "slowmo", "reveal", "disaster", "disaster-quake", "disaster-hurricane", "disaster-tornado", "disaster-flood", "disaster-storm", "disaster-bees", "disaster-cactus", "disaster-rockfall", "disaster-ice", "disaster-mud");
       void track.offsetWidth;
-      track.classList.add("racing");
     }
     derbyHideReveal_();
     const evStart = $("derbyEvent");
     if (evStart) evStart.hidden = true;
     derbyClearTrackConfetti_();
+    const fastMotion = typeof reducedMotion === "function" && reducedMotion();
+    derbyCountingDown = !fastMotion;
     derbyRenderOrder_();
     derbyRenderFrame_(0, G);
     derbyRenderProgress_(0);
@@ -3963,7 +4050,10 @@
       derbyStopRaceLoop_();
       derbyResetForfeit_();
       derbyHideReveal_();
+      derbyStopCountdown_();
       derbyRacing = false;
+      derbyApplyStageMode_(); // leave the fullscreen arena; the result returns to the page layout
+      G = derbyGeometry_(); // logical geometry for the normal (unzoomed) stage
       const res = derbySettleSlip_(derbyState, derbyRace.bets, finishers.map(h => h.id), cfg, raceForm, cast, raceBiome);
       derbyState.pendingStake = 0;
       const wk = derbyWeekKey_(Date.now());
@@ -4105,7 +4195,7 @@
       else if (track) track.classList.remove("racing");
     };
 
-    if (typeof reducedMotion === "function" && reducedMotion()) { finish(); return; }
+    if (fastMotion) { finish(); return; }
     // Event roulette slow-mo at the trigger line, the disaster's slow-motion window after the
     // accident fires, and photo-finish slow motion near the line. All three are race-time windows
     // played at a slower rate; everything between them runs at normal speed.
@@ -4158,19 +4248,47 @@
     };
     const totalWall = Math.max(1, wallInv(cutT));
     derbyUpdateClock_(0, totalWall);
-    const start = performance.now();
-    const frame = nowTs => {
-      derbyRaceRaf = 0;
-      if (!derbyRacing) return;
-      const elapsed = Math.max(0, nowTs - start);
-      const t = raceTime(elapsed);
-      derbyUpdateClock_(elapsed, totalWall);
-      derbyRevealFrame_(elapsed);
-      derbyRenderFrame_(t, G);
-      if (t < cutT) derbyRaceRaf = requestAnimationFrame(frame);
-      else finish();
+    const startLoop = () => {
+      const start = performance.now();
+      const frame = nowTs => {
+        derbyRaceRaf = 0;
+        if (!derbyRacing) return;
+        const elapsed = Math.max(0, nowTs - start);
+        const t = raceTime(elapsed);
+        derbyUpdateClock_(elapsed, totalWall);
+        derbyRevealFrame_(elapsed);
+        derbyRenderFrame_(t, G);
+        if (t < cutT) derbyRaceRaf = requestAnimationFrame(frame);
+        else finish();
+      };
+      derbyRaceRaf = requestAnimationFrame(frame);
     };
-    derbyRaceRaf = requestAnimationFrame(frame);
+    // Starting countdown: 3 · 2 · 1 · GO! with the gate lamps and stall lights, then the gate
+    // opens and the race loop starts right as GO lands.
+    derbyCountdownStep_(3);
+    derbyCountdownTimer = setTimeout(() => {
+      derbyCountdownTimer = 0;
+      if (!derbyRacing) return;
+      derbyCountdownStep_(2);
+      derbyCountdownTimer = setTimeout(() => {
+        derbyCountdownTimer = 0;
+        if (!derbyRacing) return;
+        derbyCountdownStep_(1);
+        derbyCountdownTimer = setTimeout(() => {
+          derbyCountdownTimer = 0;
+          if (!derbyRacing) return;
+          derbyCountdownStep_("go");
+          derbyCountingDown = false;
+          derbyUpdateUI_();
+          if (track) track.classList.add("racing");
+          startLoop();
+          derbyCountdownTimer = setTimeout(() => {
+            derbyCountdownTimer = 0;
+            derbyCountdownStep_(0);
+          }, 700);
+        }, 600);
+      }, 600);
+    }, 600);
   }
 
   if (typeof module !== "undefined" && module.exports) {

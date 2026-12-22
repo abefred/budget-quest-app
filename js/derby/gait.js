@@ -13,16 +13,18 @@
   // cadence matches each animal's natural rhythm at race speed (roughly 180 px/s on a phone:
   // tortoise ~5 fps, snake ~9, rabbit ~10, cat/dog/horse ~12 — an 8-frame cycle at F fps
   // covers speed * 8 / F px). Distance-locked, so cadence follows pace instead of wall-clock.
-  const DERBY_SPRITE_STRIDE_PX = { horse: 120, dog: 120, cat: 120, rabbit: 144, tortoise: 288, snake: 160 };
+  // Strides scale with the 58px runner box (up from 48px) so the cadence per body length stays
+  // the same and hooves/feet stay locked to the ground while the animals are larger.
+  const DERBY_SPRITE_STRIDE_PX = { horse: 145, dog: 145, cat: 145, rabbit: 174, tortoise: 348, snake: 193 };
   // Body lift (CSS px) locked to the same cycle phase as the frames: peak is the cycle
   // fraction where the sprite is airborne (frame 3 is the flight pose for the leapers),
   // width is how much of the cycle the lift spans, humps is how many lifts per cycle.
   const DERBY_SPRITE_LIFT = {
-    horse: { amp: 1.8, peak: 0.44, width: 0.5 },
-    dog: { amp: 2.0, peak: 0.44, width: 0.5 },
-    cat: { amp: 2.0, peak: 0.44, width: 0.5 },
-    rabbit: { amp: 4.6, peak: 0.44, width: 0.6 }, // clear bounding hop
-    tortoise: { amp: 0.7, peak: 0.3, width: 0.3, humps: 2 }, // small rock on each alternating step
+    horse: { amp: 2.2, peak: 0.44, width: 0.5 },
+    dog: { amp: 2.4, peak: 0.44, width: 0.5 },
+    cat: { amp: 2.4, peak: 0.44, width: 0.5 },
+    rabbit: { amp: 5.6, peak: 0.44, width: 0.6 }, // clear bounding hop
+    tortoise: { amp: 0.85, peak: 0.3, width: 0.3, humps: 2 }, // small rock on each alternating step
     snake: { amp: 0, peak: 0, width: 0 } // stays low to the ground
   };
   function derbySpriteLift_(species, p) {
