@@ -84,6 +84,7 @@
     $("saveBtn").addEventListener("click", () => submitRows());
     if (typeof initQuickBatch_ === "function") initQuickBatch_();
     if (typeof initRecurringLog_ === "function") initRecurringLog_();
+    if (typeof initRepeatsUi_ === "function") initRepeatsUi_();
 
     $("batchBar").addEventListener("click", e => {
       const b = e.target.closest("[data-bb]");
@@ -133,6 +134,16 @@
     $("rowsContainer").addEventListener("click", e => {
       const card = e.target.closest(".row-card");
       if (!card) return;
+
+      if (e.target.closest("[data-open-batch]")) { if (typeof openQuickBatch === "function") openQuickBatch(); return; }
+      if (e.target.closest("[data-open-repeats]")) { if (typeof openRepeatsSheet_ === "function") openRepeatsSheet_(); return; }
+      const repToggle = e.target.closest(".repeat-toggle");
+      if (repToggle) {
+        const on = repToggle.getAttribute("aria-pressed") !== "true";
+        if (typeof setRepeatToggle_ === "function") setRepeatToggle_(card, on);
+        if (typeof fxClass_ === "function") fxClass_(repToggle, "fx-pop", 220);
+        return;
+      }
 
       const kindBtn = e.target.closest(".kind-seg button");
       if (kindBtn) { setKind(card, kindBtn.dataset.kind); fxClass_(kindBtn, "fx-pop", 240); return; }
@@ -302,6 +313,8 @@
     });
 
     const openFromList = e => {
+      const rp = e.target.closest("[data-rep-add]");
+      if (rp) { e.preventDefault(); e.stopPropagation(); if (typeof addRepeatFromRowBtn_ === "function") addRepeatFromRowBtn_(rp); return; }
       const rb = e.target.closest("[data-receipt]");
       if (rb) { e.preventDefault(); e.stopPropagation(); openReceiptViewer(rb.dataset.receipt); return; }
       const b = e.target.closest("[data-edit]");
@@ -323,6 +336,7 @@
     $("searchResults").addEventListener("click", openFromList);
     const openOnKey = e => {
       if (e.key !== "Enter" && e.key !== " ") return;
+      if (e.target.closest("[data-rep-add]")) return; // the repeat pill handles its own button activation
       const rb = e.target.closest("[data-receipt]");
       if (rb) { e.preventDefault(); openReceiptViewer(rb.dataset.receipt); return; }
       const b = e.target.closest("[data-edit]");

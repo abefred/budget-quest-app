@@ -423,10 +423,14 @@
     card.className = "row-card";
     card.innerHTML = `
       <div class="row-head">
-        <div class="pager">
-          <button type="button" class="pg-btn pg-prev" aria-label="Previous entry">‹</button>
-          <span class="pg-count">1 / 1</span>
-          <button type="button" class="pg-btn pg-next" aria-label="Next entry">›</button>
+        <div class="row-head-left">
+          <div class="pager">
+            <button type="button" class="pg-btn pg-prev" aria-label="Previous entry">‹</button>
+            <span class="pg-count">1 / 1</span>
+            <button type="button" class="pg-btn pg-next" aria-label="Next entry">›</button>
+          </div>
+          <button type="button" class="row-act-btn" data-open-repeats="1" aria-label="Repeats" title="Saved repeats"><span class="ra-ico" aria-hidden="true">🔁</span><span class="ra-lbl">Repeats</span></button>
+          <button type="button" class="row-act-btn" data-open-batch="1" aria-label="Quick batch" title="Quick batch — add several expenses at once"><span class="ra-ico" aria-hidden="true">⚡</span><span class="ra-lbl">Batch</span></button>
         </div>
         <div class="row-tools">
           <label class="date-chip"><span class="dc-text"></span><input type="date" class="f-date" aria-label="Date"></label>
@@ -441,7 +445,10 @@
         <div class="chips items-chips"></div>
         <input type="hidden" class="f-item" value="">
       </div>
-      <button type="button" class="note-toggle">＋ Add note (optional)</button>
+      <div class="row-extras">
+        <button type="button" class="note-toggle">＋ Add note (optional)</button>
+        <button type="button" class="repeat-toggle" aria-pressed="false" title="Save this entry as a repeat for next time">🔁 Repeat</button>
+      </div>
       <div class="desc-field" hidden>
         <input type="text" placeholder="e.g. Nasi lemak &amp; kopi, DC fast charge" class="f-desc">
         <span class="paw-steps" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
@@ -455,6 +462,7 @@
       <input type="file" accept="image/*" class="f-receipt-photo" hidden>
       <input type="file" accept="application/pdf" class="f-receipt-pdf" hidden>`;
 
+    card._saveRepeat = false;
     const dateInp = card.querySelector(".f-date");
     const dateTxt = card.querySelector(".dc-text");
     dateInp.value = defaultDate || todayISO();
@@ -842,6 +850,8 @@
 
     // Everything goes through the queue: saved on the phone first, then synced.
     rememberRecentEntries_(entries);
+    targets.forEach((x, i) => { if (x.card && x.card._saveRepeat) upsertRepeatFromEntry_(entries[i]); });
+    syncRepeatPills_();
     queue = queue.concat(entries);
     persistQueue();
     resetForm();
@@ -1050,10 +1060,10 @@
     flushQueue(false);
   }
   function initQuickBatch_() {
-    const launch = $("quickBatchBtn"), modal = $("quickBatchModal");
-    if (!launch || !modal || modal.dataset.wired) return;
+    const modal = $("quickBatchModal");
+    if (!modal || modal.dataset.wired) return;
     modal.dataset.wired = "1";
-    launch.addEventListener("click", openQuickBatch);
+    // The launch button (⚡ Batch) lives in each entry header and is handled by the rowsContainer delegation.
     $("qbClose").addEventListener("click", closeQuickBatch);
     $("qbCancel").addEventListener("click", closeQuickBatch);
     modal.addEventListener("click", e => { if (e.target === modal) closeQuickBatch(); });
@@ -1157,51 +1167,190 @@
     try { (load(K.recent, []) || []).forEach(add); } catch (e) { /* ignore */ }
     return Object.keys(map).map(k => map[k]);
   }
-  function isRecurringBillItem_(item) {
+  // ======================= repeat templates (saved by the user) =======================
+  // A repeat is explicitly saved: via the 🔁 Repeat toggle when logging, or the 🔁 button on a
+  // past entry in Entries / Search. Identity = category + item + description (normalised), so the
+  // same regular expense never creates duplicates.
+  function repeatKeyOf_(category, item, description) {
+    const clean = s => String(s || "").trim().toLowerCase().replace(/\s+/g, " ");
+    return clean(category) + "|" + clean(item) + "|" + clean(description);
+  }
+  function loadRepeats_() {
+    try {
+      const raw = load(K.repeats, []);
+      if (!Array.isArray(raw)) return [];
+      return raw.filter(t => t && t.category && t.item && Number(t.amount) > 0).map(t => {
+        const description = String(t.description || "").trim();
+        return {
+          key: repeatKeyOf_(t.category, t.item, description),
+          category: String(t.category), item: String(t.item), description: description,
+          method: String(t.method || ""), amount: Number(t.amount) || 0, ts: Number(t.ts) || 0
+        };
+      });
+    } catch (e) { return []; }
+  }
+  function saveRepeats_(list) {
+    try { save(K.repeats, (list || []).slice(0, 40)); } catch (e) { /* ignore */ }
+  }
+  function repeatFromEntry_(r) {
+    const cat = String(r.category || "").trim();
+    const item = String(r.expenseItem || r.item || "").trim();
+    const desc = String(r.description != null ? r.description : (r.remark || r.payee || "")).trim();
+    const amount = Number(r.amount) || 0;
+    if (!cat || !item || !(amount > 0)) return null;
+    return {
+      key: repeatKeyOf_(cat, item, desc), category: cat, item: item, description: desc,
+      method: String(r.method || "").trim(), amount: amount, ts: Number(r.ts) || Date.now()
+    };
+  }
+  function repeatEligibleEntry_(r) {
+    if (!r || r.pending) return false;
+    const cat = String(r.category || "").trim();
+    const item = String(r.expenseItem || r.item || "").trim();
+    if (!cat || !item || !(Number(r.amount) > 0)) return false;
+    if (isIncomeCat(cat) || isTransferCat(cat)) return false;
     const t = opts && opts.types ? opts.types[item] : "";
-    return t === "Fixed" || t === "Variable";
+    if (t === "Fixed" || t === "Variable" || t === "Income" || t === "Transfer") return false;
+    return true;
   }
-  // Frequent everyday expenses (same category + item + description on 2+ entries), best first.
-  // Monthly bills (Fixed/Variable items), income and transfers are excluded — bills have their own card.
-  function repeatTemplates_() {
-    if (!opts) return [];
-    const groups = {};
-    knownLogEntries_().forEach(e => {
-      if (isIncomeCat(e.category) || isTransferCat(e.category)) return;
-      if (isRecurringBillItem_(e.expenseItem)) return;
-      const key = (e.category + "|" + e.expenseItem + "|" + e.description).toLowerCase();
-      let g = groups[key];
-      if (!g) g = groups[key] = { key: key, category: e.category, item: e.expenseItem, description: e.description, method: e.method, amount: e.amount, count: 0, dates: {}, last: "" };
-      g.count++;
-      g.dates[e.date] = 1;
-      if (!g.last || e.date >= g.last) {
-        g.last = e.date;
-        if (e.method) g.method = e.method;
-        if (e.amount > 0) g.amount = e.amount;
-        if (e.description) g.description = e.description;
-      }
+  function upsertRepeatFromEntry_(entry) {
+    const tpl = repeatFromEntry_(entry);
+    if (!tpl) return null;
+    const list = loadRepeats_();
+    const i = list.findIndex(t => t.key === tpl.key);
+    const added = i < 0;
+    if (i >= 0) {
+      tpl.ts = list[i].ts || Date.now();
+      list.splice(i, 1);
+    }
+    list.unshift(tpl);
+    saveRepeats_(list);
+    return { added: added, template: tpl };
+  }
+  function addRepeatFromValues_(vals) {
+    const tpl = repeatFromEntry_(vals);
+    if (!tpl) return { ok: false, reason: "invalid" };
+    const list = loadRepeats_();
+    if (list.some(t => t.key === tpl.key)) return { ok: false, reason: "dupe", template: tpl };
+    list.unshift(tpl);
+    saveRepeats_(list);
+    return { ok: true, added: true, template: tpl };
+  }
+  // Small 🔁 pill on entry rows (Entries list + Search results): 🔁 = add, ✓🔁 = already saved.
+  function repeatRowBtnHtml_(r) {
+    if (!repeatEligibleEntry_(r)) return "";
+    const tpl = repeatFromEntry_(r);
+    if (!tpl) return "";
+    const saved = !!loadRepeats_().find(t => t.key === tpl.key);
+    const label = saved ? "Already in Repeats" : "Add to Repeats";
+    return '<button type="button" class="rep-pill' + (saved ? " is-saved" : "") + '" data-rep-add="1"' +
+      ' data-rep-key="' + esc(tpl.key) + '" data-rep-cat="' + esc(tpl.category) + '" data-rep-item="' + esc(tpl.item) + '"' +
+      ' data-rep-desc="' + esc(tpl.description) + '" data-rep-method="' + esc(tpl.method) + '" data-rep-amt="' + esc(String(tpl.amount)) + '"' +
+      ' aria-label="' + esc(label) + '" title="' + esc(label) + '">' + (saved ? "✓🔁" : "🔁") + "</button>";
+  }
+  function syncRepeatPills_() {
+    const saved = {};
+    loadRepeats_().forEach(t => { saved[t.key] = true; });
+    document.querySelectorAll("[data-rep-add]").forEach(btn => {
+      const on = !!saved[btn.dataset.repKey || ""];
+      const label = on ? "Already in Repeats" : "Add to Repeats";
+      btn.classList.toggle("is-saved", on);
+      btn.textContent = on ? "✓🔁" : "🔁";
+      btn.setAttribute("aria-label", label);
+      btn.title = label;
     });
-    return Object.keys(groups).map(k => {
-      const g = groups[k];
-      g.days = Object.keys(g.dates).length;
-      return g;
-    }).filter(g => g.count >= 2)
-      .sort((a, b) => b.count - a.count || (a.last < b.last ? 1 : a.last > b.last ? -1 : 0))
-      .slice(0, 6);
   }
-  function renderRepeatBar_() {
-    const bar = $("repeatBar"), box = $("repeatChips");
-    if (!bar || !box) return;
-    const tpls = repeatTemplates_();
-    if (!tpls.length) { bar.hidden = true; box.innerHTML = ""; return; }
-    box.innerHTML = tpls.map((t, i) => {
+  function addRepeatFromRowBtn_(btn) {
+    if (!btn) return;
+    const vals = repeatFromEntry_({
+      category: btn.dataset.repCat, expenseItem: btn.dataset.repItem,
+      description: btn.dataset.repDesc, method: btn.dataset.repMethod, amount: Number(btn.dataset.repAmt) || 0
+    });
+    if (!vals) return;
+    const res = addRepeatFromValues_(vals);
+    syncRepeatPills_();
+    if (typeof toast === "function") {
+      if (res.ok) toast("🔁 Added to Repeats — " + esc(vals.description || vals.item), { ms: 2200 });
+      else if (res.reason === "dupe") toast("Already in Repeats", { ms: 1800 });
+    }
+    const modal = $("repeatsModal");
+    if (modal && !modal.hidden) renderRepeatsSheet_();
+  }
+  function setRepeatToggle_(card, on) {
+    if (!card) return;
+    const btn = card.querySelector(".repeat-toggle");
+    card._saveRepeat = !!on;
+    if (btn) {
+      btn.setAttribute("aria-pressed", on ? "true" : "false");
+      btn.textContent = on ? "🔁 Repeat ✓" : "🔁 Repeat";
+    }
+  }
+  // Repeats library sheet (view saved repeats, tap one to fill the form, remove).
+  function renderRepeatsSheet_() {
+    const box = $("repeatsList");
+    if (!box) return;
+    const list = loadRepeats_();
+    if (!list.length) {
+      box.innerHTML = '<div class="repeats-empty">No repeats saved yet.<br>Turn on <b>🔁 Repeat</b> when logging a regular expense, or tap <b>🔁</b> on any entry in Entries or Search.</div>';
+      return;
+    }
+    box.innerHTML = list.map(t => {
       const name = t.description || t.item;
-      return '<button type="button" class="repeat-chip" data-repeat="' + i + '" title="Fill the form with ' + esc(name) + '">' +
-        '<span class="rc-ico" aria-hidden="true">' + catIcon(t.category) + "</span>" +
-        '<span class="rc-name">' + esc(name) + "</span>" +
-        '<span class="rc-amt">' + rm(t.amount) + "</span></button>";
+      const meta = [t.category, t.item, t.method].filter(Boolean).join(" · ");
+      return '<div class="repeat-item">' +
+        '<button type="button" class="repeat-row" data-repeat-use="' + esc(t.key) + '">' +
+          '<span class="repeat-row-ico" aria-hidden="true">' + catIcon(t.category) + "</span>" +
+          '<span class="repeat-row-main"><span class="repeat-row-name">' + esc(name) + '</span><span class="repeat-row-meta">' + esc(meta) + "</span></span>" +
+          '<span class="repeat-row-amt">' + rm(t.amount) + "</span>" +
+        "</button>" +
+        '<button type="button" class="repeat-row-del" data-repeat-del="' + esc(t.key) + '" aria-label="Remove ' + esc(name) + ' from repeats" title="Remove repeat">🗑</button>' +
+      "</div>";
     }).join("");
-    bar.hidden = false;
+  }
+  function openRepeatsSheet_() {
+    const modal = $("repeatsModal");
+    if (!modal) return;
+    renderRepeatsSheet_();
+    modal.hidden = false;
+  }
+  function closeRepeatsSheet_() {
+    const modal = $("repeatsModal");
+    if (modal) modal.hidden = true;
+  }
+  function useRepeatByKey_(key) {
+    const t = loadRepeats_().find(x => x.key === key);
+    if (!t) return;
+    closeRepeatsSheet_();
+    prefillLogEntry_({
+      date: todayISO(), category: t.category, item: t.item, description: t.description, method: t.method, amount: t.amount
+    });
+    if (typeof toast === "function") toast("📝 Filled — check it and tap Spend", { ms: 2000 });
+  }
+  function initRepeatsUi_() {
+    const modal = $("repeatsModal");
+    if (modal && !modal.dataset.wired) {
+      modal.dataset.wired = "1";
+      const closeBtn = $("repeatsClose");
+      if (closeBtn) closeBtn.addEventListener("click", closeRepeatsSheet_);
+      modal.addEventListener("click", e => { if (e.target === modal) closeRepeatsSheet_(); });
+      const list = $("repeatsList");
+      if (list) list.addEventListener("click", e => {
+        const del = e.target.closest("[data-repeat-del]");
+        if (del) {
+          const key = del.dataset.repeatDel;
+          const cur = loadRepeats_();
+          const gone = cur.find(t => t.key === key);
+          saveRepeats_(cur.filter(t => t.key !== key));
+          renderRepeatsSheet_();
+          syncRepeatPills_();
+          if (typeof toast === "function" && gone) toast("Removed " + esc(gone.description || gone.item) + " from Repeats", { ms: 2000 });
+          return;
+        }
+        const use = e.target.closest("[data-repeat-use]");
+        if (use) useRepeatByKey_(use.dataset.repeatUse);
+      });
+    }
+    syncRepeatPills_();
   }
   // Monthly bills (Fixed / Variable items) not yet logged this month. Server game state supplies
   // budget/dueDay/status; entries waiting in the local queue count as logged straight away.
@@ -1274,8 +1423,8 @@
     card.innerHTML = '<div class="recurring-head"><span class="recurring-title">📅 Monthly bills</span><span class="recurring-count">' + due.length + " due</span></div>" + rows + more;
   }
   function refreshLogAssist_() {
-    renderRepeatBar_();
     renderRecurringLog_();
+    syncRepeatPills_();
   }
   // Fills the Log card (safe path: review and press Spend/Collect yourself). Reuses a blank card if
   // there is one, otherwise adds a new page so an in-progress entry is never overwritten.
@@ -1288,6 +1437,7 @@
       card = addRow(todayISO());
       idx = pageCards().length - 1;
     }
+    setRepeatToggle_(card, false); // using a template doesn't re-save it
     const dateVal = /^\d{4}-\d{2}-\d{2}$/.test(String(tpl.date || "")) ? tpl.date : todayISO();
     const dateEl = card.querySelector(".f-date");
     if (dateEl) {
@@ -1347,21 +1497,6 @@
     }
   }
   function initRecurringLog_() {
-    const chips = $("repeatChips");
-    if (chips && !chips.dataset.wired) {
-      chips.dataset.wired = "1";
-      chips.addEventListener("click", e => {
-        const btn = e.target.closest("[data-repeat]");
-        if (!btn) return;
-        const t = repeatTemplates_()[Number(btn.dataset.repeat)];
-        if (!t) return;
-        prefillLogEntry_({
-          date: todayISO(), category: t.category, item: t.item, description: t.description,
-          method: t.method, amount: t.amount
-        });
-        if (typeof fxClass_ === "function") fxClass_(btn, "fx-pop", 240);
-      });
-    }
     const card = $("recurringCard");
     if (card && !card.dataset.wired) {
       card.dataset.wired = "1";

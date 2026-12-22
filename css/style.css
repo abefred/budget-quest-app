@@ -219,11 +219,7 @@ input:focus, select:focus { outline: 2px solid var(--accent); outline-offset: 0;
 .bb-pill.empty .bb-a { color: var(--muted); font-weight: 600; }
 .bb-pill.bad { border-color: var(--danger); }
 .bb-total { flex: 0 0 auto; align-self: center; margin-left: auto; padding-left: 4px; font-size: 12px; font-weight: 700; color: var(--muted); white-space: nowrap; }
-/* Quick batch (Log): launch button + sheet with a shared header and compact item/amount rows. */
-.qb-launch { display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; box-sizing: border-box; margin: 0 0 10px; padding: 9px 12px; border: 1px dashed var(--border); border-radius: 12px; background: var(--field); color: var(--muted); font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer; text-align: center; }
-.qb-launch b { color: var(--soft-text); font-weight: 800; }
-.qb-launch-ico { font-size: 14px; line-height: 1; }
-.qb-launch:active { transform: scale(0.99); }
+/* Quick batch (Log): sheet with a shared header and compact item/amount rows. */
 .qb-sheet { display: flex; flex-direction: column; max-height: 88vh; padding-bottom: 0; }
 .qb-shared { display: grid; grid-template-columns: minmax(0, 1.08fr) minmax(0, 1.2fr) minmax(0, 1.05fr); gap: 6px; margin-bottom: 10px; }
 .qb-field { display: flex; flex-direction: column; gap: 3px; min-width: 0; margin: 0; font-size: 10.5px; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); }
@@ -251,15 +247,40 @@ input:focus, select:focus { outline: 2px solid var(--accent); outline-offset: 0;
 .qb-actions .btn { padding: 11px 8px; font-size: 13px; white-space: nowrap; min-width: 0; }
 .qb-actions .btn.soft { flex: 0 0 auto; padding-left: 12px; padding-right: 12px; }
 .qb-actions .btn.primary { flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; }
-/* Log helpers: Repeat chips (frequent everyday spends) and due monthly bills. */
-.repeat-bar { display: flex; align-items: flex-start; gap: 8px; margin: 0 0 10px; min-width: 0; }
-.repeat-title { flex: none; font-size: 11.5px; font-weight: 800; letter-spacing: 0.03em; color: var(--muted); white-space: nowrap; padding-top: 8px; }
-.repeat-chips { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; padding: 1px 0 2px; }
-.repeat-chip { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 5px; max-width: 240px; padding: 7px 11px; border: 1px solid var(--border); border-radius: 999px; background: var(--card); color: var(--text); font: inherit; font-size: 12.5px; font-weight: 700; line-height: 1.1; cursor: pointer; white-space: nowrap; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05); }
-.repeat-chip .rc-ico { font-size: 14px; line-height: 1; flex: none; }
-.repeat-chip .rc-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; max-width: 130px; }
-.repeat-chip .rc-amt { flex: none; color: var(--soft-text); font-weight: 800; font-variant-numeric: tabular-nums; }
-.repeat-chip:active { transform: scale(0.97); border-color: var(--accent); }
+/* Entry header actions (Repeats / Quick batch) live in the free space left of the date. */
+.row-head-left { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.row-act-btn { display: inline-flex; align-items: center; gap: 3px; padding: 5px 8px; border: 1px solid var(--border); border-radius: 999px; background: var(--field); color: var(--text); font: inherit; font-size: 11.5px; font-weight: 700; line-height: 1.1; white-space: nowrap; cursor: pointer; }
+.row-act-btn .ra-ico { font-size: 12px; line-height: 1; }
+.row-act-btn:active { transform: scale(0.96); border-color: var(--accent); }
+.row-card:not(:only-child) .row-act-btn .ra-lbl { display: none; } /* pager shares the header on multi-entry drafts */
+@media (max-width: 374px) {
+  .row-act-btn .ra-lbl { display: none; }
+}
+/* Note + Repeat sit side by side on the form; Repeat is off by default. */
+.row-extras { display: flex; align-items: stretch; gap: 8px; margin: 0 0 12px; }
+.row-extras:has(.note-toggle[hidden]) { margin-bottom: 8px; }
+.row-extras .note-toggle { flex: 1; width: auto; margin: 0; }
+.repeat-toggle { flex: none; display: inline-flex; align-items: center; gap: 4px; padding: 10px 12px; border: 1px dashed var(--border); border-radius: 10px; background: transparent; color: var(--muted); font: inherit; font-size: 13px; font-weight: 700; white-space: nowrap; cursor: pointer; }
+.repeat-toggle[aria-pressed="true"] { border-style: solid; border-color: var(--accent); background: var(--soft); color: var(--soft-text); }
+.repeat-toggle:active { transform: scale(0.97); }
+/* Entry row "add to repeats" pill (Entries list + Search results). */
+.rep-pill { border: 1px solid var(--border); background: var(--field); color: var(--muted); border-radius: 999px; padding: 1px 6px; font-size: 10.5px; line-height: 1.5; cursor: pointer; vertical-align: middle; margin-left: 4px; }
+.rep-pill.is-saved { border-color: var(--ok-soft-text); background: var(--ok-soft); color: var(--ok-soft-text); }
+/* Repeats library sheet. */
+.repeats-sheet { max-height: 82vh; }
+.repeats-list { display: flex; flex-direction: column; gap: 8px; }
+.repeats-empty { padding: 14px 4px 6px; text-align: center; font-size: 13px; line-height: 1.5; color: var(--muted); }
+.repeat-item { display: flex; align-items: stretch; gap: 6px; }
+.repeat-row { flex: 1; min-width: 0; display: flex; align-items: center; gap: 9px; padding: 10px 11px; border: 1px solid var(--border); border-radius: 12px; background: var(--field); color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.repeat-row:active { transform: scale(0.99); border-color: var(--accent); }
+.repeat-row-ico { flex: none; font-size: 19px; line-height: 1; }
+.repeat-row-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.repeat-row-name { font-size: 14.5px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.repeat-row-meta { font-size: 11.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.repeat-row-amt { flex: none; font-size: 13.5px; font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.repeat-row-del { flex: none; width: 36px; padding: 0; border: 1px solid var(--border); border-radius: 12px; background: var(--card); color: var(--muted); font-size: 14px; cursor: pointer; }
+.repeat-row-del:active { background: var(--danger-soft); }
+.repeats-hint { margin-top: 10px; font-size: 11.5px; line-height: 1.45; color: var(--muted); }
 .recurring-card { margin: 0 0 10px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 14px; background: var(--card); }
 .recurring-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 4px; }
 .recurring-title { font-size: 11.5px; font-weight: 800; letter-spacing: 0.03em; color: var(--muted); }

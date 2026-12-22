@@ -301,11 +301,6 @@
         <div id="logHint" class="msg log-hint" hidden></div>
         <div id="batchBar" class="batch-bar" hidden></div>
         <div id="recurringCard" class="recurring-card" hidden></div>
-        <div id="repeatBar" class="repeat-bar" hidden>
-          <span class="repeat-title">🔁 Repeat</span>
-          <div class="repeat-chips" id="repeatChips"></div>
-        </div>
-        <button type="button" class="qb-launch" id="quickBatchBtn"><span class="qb-launch-ico" aria-hidden="true">⚡</span><span><b>Quick batch</b> — add several expenses at once</span></button>
         <div id="rowsContainer"></div>
 
         <div id="pendingCard" class="card" hidden>
@@ -1043,6 +1038,18 @@
             <button type="button" class="btn primary" id="qbSave">💸 Save</button>
           </div>
         </div>
+      </div>
+    </div>
+
+    <!-- Repeats library (Log header → Repeats): view saved repeats and tap one to fill the form -->
+    <div class="modal sheet-back" id="repeatsModal" hidden>
+      <div class="sheet repeats-sheet" role="dialog" aria-modal="true" aria-labelledby="repeatsTitle">
+        <div class="sheet-head">
+          <h3 id="repeatsTitle">🔁 Repeats</h3>
+          <button type="button" class="icon-btn plain" id="repeatsClose" aria-label="Close">✕</button>
+        </div>
+        <div class="repeats-list" id="repeatsList"></div>
+        <div class="repeats-hint">Tap a repeat to fill the form. Add more with the 🔁 Repeat toggle when logging, or the 🔁 button on any entry in Entries or Search.</div>
       </div>
     </div>
 
