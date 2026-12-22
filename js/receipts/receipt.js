@@ -631,6 +631,9 @@
   function updateSaveLabel() {
     renderBatchBar();
     updateReceiptButton_();
+    // Any edit that refreshes the save button also re-checks a failed save's missing-field
+    // markers/banner — including changes made through sheets/modals that don't bubble through rowsContainer.
+    if (typeof syncValidation === "function") syncValidation();
     if (saveLock) return;
     const b = $("saveBtn");
     if (!b) return;
