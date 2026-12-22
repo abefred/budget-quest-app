@@ -1353,6 +1353,8 @@
   let derbyRoomModalNotice = ""; // inline feedback line inside the room modal (loans/leave/kick)
   let derbyRoomArmKey = ""; // two-tap confirm key for leave/kick inside the room modal
   let derbyRoomArmTimer = 0; // expiry timer for the two-tap confirm
+  let derbyDeadEndArm = false; // two-tap confirm armed on the all-broke End room prompt
+  let derbyDeadEndTimer = 0; // expiry timer for the dead-end End room confirm
 
   function derbyLoad_() {
     const raw = load(DERBY_KEY, null);
@@ -1874,7 +1876,7 @@
     const minStake = DERBY_CONFIG.stakes[0] || 10;
     const anyOtherActive = derbyRoom.players.some((q, i) => i !== idx && !q.skipped);
     if (!anyOtherActive && derbyRoom.players.every(q => (Number(q.coins) || 0) < minStake && !(q.bets && q.bets.length))) {
-      derbyNotice = "Everyone is out of chips — get a loan, Reset stacks, or End room.";
+      derbyNotice = "Everyone has fewer than " + minStake + " 🐾 — reset stacks or end the room.";
       derbyUpdateUI_();
       return;
     }
@@ -1918,7 +1920,7 @@
         const skippedTxt = skippedNames.length
           ? skippedNames.join(", ") + (skippedNames.length === 1 ? " is" : " are") + " out of chips — skipped. "
           : "";
-        derbyNotice = skippedTxt + "Everyone is out of chips — get a loan, Reset stacks, or End room.";
+        derbyNotice = skippedTxt + "Everyone has fewer than " + minStake + " 🐾 — reset stacks or end the room.";
         break;
       }
       active.pickIds.length = 0;
@@ -5111,6 +5113,31 @@
     if (viewRoot) viewRoot.addEventListener("click", e => {
       const t = e.target;
       if (derbyRacing) return;
+      const deadResetBtn = t && t.closest ? t.closest("#derbyDeadEndReset") : null;
+      if (deadResetBtn) {
+        derbyDeadEndArm = false;
+        if (derbyDeadEndTimer) { clearTimeout(derbyDeadEndTimer); derbyDeadEndTimer = 0; }
+        derbyRoomResetStacks_();
+        return;
+      }
+      const deadEndBtn = t && t.closest ? t.closest("#derbyDeadEndEnd") : null;
+      if (deadEndBtn) {
+        if (!derbyDeadEndArm) {
+          derbyDeadEndArm = true;
+          if (derbyDeadEndTimer) clearTimeout(derbyDeadEndTimer);
+          derbyDeadEndTimer = setTimeout(() => {
+            derbyDeadEndTimer = 0;
+            derbyDeadEndArm = false;
+            derbyUpdateUI_();
+          }, 2600);
+          derbyUpdateUI_();
+          return;
+        }
+        derbyDeadEndArm = false;
+        if (derbyDeadEndTimer) { clearTimeout(derbyDeadEndTimer); derbyDeadEndTimer = 0; }
+        derbyRoomEnd_(true);
+        return;
+      }
       const roomOpenBtn = t && t.closest ? t.closest("#derbyRoomBtn, [data-room-open]") : null;
       if (roomOpenBtn) { derbyOpenRoomModal_(); return; }
       const roomPlayerBtn = t && t.closest ? t.closest("[data-room-player]") : null;
@@ -5598,6 +5625,9 @@
     const hasBets = slipSum.hasBets;
     const totalStake = slipSum.stake;
     const busy = derbyRacing || !!derbyResult;
+    // Dead end: nobody in the room can afford the smallest bet (and no bets are placed).
+    const deadEnd = roomOn && !busy && derbyRoom.players.every(p =>
+      (Number(p.coins) || 0) < cfg.stakes[0] && !(p.bets && p.bets.length));
     const biomeEl = $("derbyBiome");
     if (biomeEl) {
       const sig = derbyBiome + "|" + cast.map(h => h.id).join(",");
@@ -5749,9 +5779,11 @@
       } else if (derbyNotice) {
         msg.textContent = derbyNotice;
       } else if (!hasBets) {
-        if (derbyState.coins < cfg.stakes[0]) {
+        if (deadEnd) {
+          msg.textContent = "Everyone has fewer than " + cfg.stakes[0] + " 🐾 — no one can place the minimum bet.";
+        } else if (derbyState.coins < cfg.stakes[0]) {
           msg.textContent = roomOn
-            ? (activeP ? activeP.name : "This player") + " has no chips left — open the room lobby to reset stacks."
+            ? (activeP ? activeP.name : "This player") + " has no chips left — open the room to reset stacks."
             : "Out of Paw Coins — a free +" + cfg.grantCoins + " refill is on its way.";
         } else if (selIds.length === 1) {
           const h = derbyCastHorse_(selIds[0], cast);
@@ -5774,6 +5806,23 @@
         msg.textContent = roomOn
           ? "Ready — " + slipSum.count + " bet" + (slipSum.count === 1 ? "" : "s") + " in the room · total stake " + totalStake + " 🐾. Tap Start Race to run."
           : "Ready — " + derbyBets.length + " bet" + (derbyBets.length === 1 ? "" : "s") + " · stake " + totalStake + " 🐾. Tap Start Race to run.";
+      }
+    }
+    // All-broke dead end: give direct Reset stacks / End room buttons instead of only a notice.
+    const deadEl = $("derbyDeadEnd");
+    if (deadEl) {
+      if (!deadEnd && derbyDeadEndArm) {
+        derbyDeadEndArm = false;
+        if (derbyDeadEndTimer) { clearTimeout(derbyDeadEndTimer); derbyDeadEndTimer = 0; }
+      }
+      deadEl.hidden = !deadEnd;
+      if (deadEnd) {
+        const startCoins = derbyRoomClampChips_(derbyRoom.startCoins, DERBY_ROOM_START_COINS);
+        const resetBtn = $("derbyDeadEndReset");
+        if (resetBtn) resetBtn.textContent = "♻ Reset stacks to " + startCoins.toLocaleString("en-MY");
+        const endBtn = $("derbyDeadEndEnd");
+        if (endBtn) endBtn.textContent = derbyDeadEndArm ? "Tap again to end room" : "🚪 End room";
+        deadEl.classList.toggle("is-armed", derbyDeadEndArm);
       }
     }
   }

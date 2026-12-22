@@ -760,6 +760,13 @@
             <div class="derby-stakes" id="derbyStakes" role="group" aria-label="Default bet per pick"></div>
           </div>
           <div class="derby-msg" id="derbyMsg" role="status" aria-live="polite"></div>
+          <div class="derby-deadend" id="derbyDeadEnd" hidden>
+            <span class="derby-deadend-txt">Everyone has fewer than 10 🐾 — no one can place the minimum bet.</span>
+            <div class="derby-deadend-actions">
+              <button type="button" class="btn primary" id="derbyDeadEndReset">♻ Reset stacks</button>
+              <button type="button" class="btn outline" id="derbyDeadEndEnd">🚪 End room</button>
+            </div>
+          </div>
           <div class="derby-week" id="derbyWeek"></div>
           <div class="derby-how" id="derbyHow">
             <button type="button" class="derby-how-btn" id="derbyHowBtn" aria-expanded="false" aria-controls="derbyHowBody">

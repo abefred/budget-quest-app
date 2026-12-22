@@ -2778,3 +2778,12 @@ details.adv .conn-actions { margin-top: 8px; }
 html.derby-profile-open main { position: relative; z-index: 75; }
 .derby-room-close-row { margin-top: 8px; }
 .derby-room-close-row .btn { width: 100%; padding: 10px; font-size: 13px; }
+
+/* All-broke dead-end prompt (room): direct Reset stacks / End room actions */
+.derby-deadend { margin: 10px 0 4px; padding: 11px 12px; border: 1.5px solid color-mix(in srgb, #f59e0b 55%, var(--border)); border-radius: 12px; background: color-mix(in srgb, #f59e0b 10%, var(--card)); display: flex; flex-direction: column; gap: 8px; text-align: left; }
+.derby-deadend[hidden] { display: none !important; }
+.derby-deadend-txt { font-size: 12px; font-weight: 700; color: var(--text); line-height: 1.4; }
+.derby-deadend-actions { display: flex; gap: 8px; }
+.derby-deadend-actions .btn { flex: 1; padding: 10px 8px; font-size: 12.5px; }
+.derby-deadend.is-armed .derby-deadend-actions #derbyDeadEndEnd { border-color: #dc2626; background: #fee2e2; color: #991b1b; }
+:root[data-theme="neon"] .derby-deadend.is-armed .derby-deadend-actions #derbyDeadEndEnd { border-color: #fb7185; background: rgba(244, 63, 94, 0.2); color: #fecdd3; }
