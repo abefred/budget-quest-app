@@ -281,6 +281,8 @@
 /* While the Paw Derby race arena is fullscreen, lift main above the topbar/tabbar layers so the
    arena, race clock and Forfeit button actually cover the whole screen in the neon theme. */
 :root[data-theme="neon"].derby-race-lock main { z-index: 75; }
+/* Racer profile modal sits above the topbar/tabbar in the neon theme too. */
+:root[data-theme="neon"].derby-profile-open main { z-index: 75; }
 :root[data-theme="neon"] #view-log { position: relative; } /* anchor for the floating quote tip */
 :root[data-theme="neon"] #app > .reauth,
 :root[data-theme="neon"] #app > .update-bar { position: relative; z-index: 2; }

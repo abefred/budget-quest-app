@@ -1285,10 +1285,6 @@
   let derbyWinWalletFinal = 0; // final wallet shown while the payout rolls up
   let derbyCommentaryState = null; // live race commentator state (lines, flags, timers)
   let derbyLastQuip = ""; // avoid repeating the same playful result line twice in a row
-  let derbyLineupRunning = false; // pre-race Starting Lineup card flash is playing
-  let derbyLineupTimer = 0; // timer advancing the lineup cards
-  let derbyLineupOnDone = null; // callback that starts the countdown after the lineup
-  let derbyLineupIndex = 0; // current lineup card index
   let derbyWinCountRes = null; // result whose payout is currently counting up, or null
   let derbyAfterRaf = 0; // post-result play-out loop so stragglers still finish behind the result
   let derbyRaceRaf = 0; // active race-loop requestAnimationFrame id (cancelled on forfeit)
@@ -1479,12 +1475,14 @@
       const vars = `--c:${esc(h.color)};--c2:${esc(h.accent || "#ffffff")};--c3:${esc(h.detail || "#333333")};--ink:${esc(derbyInkFor_(h.color))}`;
       const badge = derbyModBadge_(h);
       const modTxt = badge ? (badge.dir === "up" ? " · boosted " : " · hampered ") + badge.pct + " on this track" : "";
-      return `<button type="button" class="derby-roster-card" data-roster-pick="${esc(h.id)}" aria-pressed="false"` +
+      return `<div class="derby-roster-col">` +
+        `<button type="button" class="derby-profile-btn" data-profile="${esc(h.id)}" aria-label="View ${esc(h.name)}'s profile" title="View ${esc(h.name)}'s profile">Profile</button>` +
+        `<button type="button" class="derby-roster-card" data-roster-pick="${esc(h.id)}" aria-pressed="false"` +
         ` aria-label="${esc(h.name)} the ${esc(h.speciesName)}, number ${num}${esc(modTxt)}" title="${esc(h.name)} · ${esc(h.speciesName)}${esc(modTxt)}" style="${vars}">` +
         `<span class="derby-roster-pic"><span class="derby-roster-face">${derbyPortraitImg_(h, "derby-roster-img")}${derbyMiniSvg_(h, true)}</span>` +
         `<span class="derby-roster-num">${num}</span></span>` +
         `${derbyBiomeModHtml_(h, "derby-mod")}` +
-        `<span class="derby-roster-mark" aria-hidden="true">✓</span></button>`;
+        `<span class="derby-roster-mark" aria-hidden="true">✓</span></button></div>`;
     }).join("");
   }
   // Move each runner (and its progress dot) to the lane / number its racer got in the new cast.
@@ -2522,6 +2520,7 @@
   // Triggered manually (the "New odds" button after a result, or dismissing the win screen).
   function derbyNewRound_() {
     if (derbyRacing) return;
+    derbyCloseProfile_();
     const fromResult = !!derbyResult;
     derbyHideWin_();
     derbyResultStage = false;
@@ -3033,7 +3032,6 @@
     const stake = derbyRace && Number(derbyRace.totalStake) > 0
       ? Number(derbyRace.totalStake) : derbyTotalStake_();
     derbyStopCountdown_();
-    derbyStopLineup_(false);
     derbyStopRaceLoop_();
     derbyStopAfter_();
     derbyRacing = false;
@@ -3172,7 +3170,6 @@
   function derbyResetScene_() {
     if (!derbyInited) return;
     derbyStopCountdown_();
-    derbyStopLineup_(false);
     derbyStopCommentary_();
     derbyResultStage = false;
     derbyApplyStageMode_();
@@ -3427,6 +3424,11 @@
     if (viewRoot) viewRoot.addEventListener("click", e => {
       const t = e.target;
       if (derbyRacing) return;
+      const profBtn = t && t.closest ? t.closest("[data-profile]") : null;
+      if (profBtn) {
+        if (!derbyResult) derbyOpenProfile_(profBtn.dataset.profile);
+        return;
+      }
       const howBtn = t && t.closest ? t.closest("#derbyHowBtn, #derbyHowInfo") : null;
       if (howBtn && derbyState) {
         // The "?" beside New Odds jumps to the help at the bottom, so it always opens it.
@@ -3594,16 +3596,13 @@
       // While the recap animates, any tap on it (or its backdrop) skips to the final state.
       if (derbyResultSeqRunning) derbyResultSeqSkip_();
     });
-    const stageSkip = document.querySelector("#view-derby .derby-stage");
-    if (stageSkip) stageSkip.addEventListener("click", e => {
-      if (!derbyLineupRunning) return;
-      // The Start Race click itself bubbles through the stage; don't let it skip its own lineup.
-      if (e.target && e.target.closest && e.target.closest("#derbyStart")) return;
-      derbySkipLineup_();
-    });
+    const profClose = $("derbyProfileClose");
+    if (profClose) profClose.addEventListener("click", derbyCloseProfile_);
+    const profModal = $("derbyProfile");
+    if (profModal) profModal.addEventListener("click", e => { if (e.target === profModal) derbyCloseProfile_(); });
     document.addEventListener("keydown", e => {
-      if (e.key === "Escape" && winBox && !winBox.hidden && derbyResultSeqRunning) derbyResultSeqSkip_();
-      else if (e.key === "Escape" && derbyLineupRunning) derbySkipLineup_();
+      if (e.key === "Escape" && profModal && !profModal.hidden) derbyCloseProfile_();
+      else if (e.key === "Escape" && winBox && !winBox.hidden && derbyResultSeqRunning) derbyResultSeqSkip_();
     });
     window.addEventListener("resize", derbyResize_);
 
@@ -3624,6 +3623,7 @@
   // Called when leaving the Paw Derby page (nav away): close any win screen and finish any
   // post-result play-out so no animation keeps running off-screen.
   function derbyLeave_() {
+    derbyCloseProfile_();
     derbyHideWin_();
     if (!derbyRacing && derbyResult && derbyRace) {
       derbyStopAfter_();
@@ -3719,7 +3719,7 @@
     const progEl = $("derbyProgress");
     if (progEl) progEl.hidden = !derbyRacing;
     const commEl = $("derbyCommentary");
-    if (commEl) commEl.hidden = !derbyRacing || !!derbyResult || derbyLineupRunning;
+    if (commEl) commEl.hidden = !derbyRacing || !!derbyResult;
     const weekEl = $("derbyWeek");
     if (weekEl) {
       const wn = derbyState.weekNet || 0;
@@ -3816,6 +3816,7 @@
         b.setAttribute("aria-pressed", on ? "true" : "false");
         b.disabled = busy;
       });
+      rosterEl.querySelectorAll("[data-profile]").forEach(b => { b.disabled = busy; });
     }
     const board = $("derbyBoard");
     if (board) {
@@ -4298,7 +4299,7 @@
     return pick;
   }
 
-  // ======================= pre-race starting lineup =======================
+  // ======================= racer profile cards =======================
   const DERBY_SPECIES_TRAITS = {
     horse: "Fast, dramatic, hates losing.",
     dog: "Chases balls, never the plan.",
@@ -4307,72 +4308,54 @@
     snake: "No legs, no problem.",
     tortoise: "Slow and sponsored."
   };
-  function derbyLineupCardHtml_(h, idx, total) {
+  function derbyProfileHtml_(h) {
     const cast = derbyCast_();
     const num = derbyHorseNum_(cast, h);
+    const B = derbyBiome_(derbyBiome);
     const mod = derbyBiomeMod_(h, derbyBiome);
     let modTxt = "● No track modifier", modCls = "flat";
     if (mod > 1.0001) { modTxt = "▲ Track boost +" + Math.round((mod - 1) * 100) + "%"; modCls = ""; }
     else if (mod < 0.9999) { modTxt = "▼ Track penalty −" + Math.round((1 - mod) * 100) + "%"; modCls = "down"; }
     const trait = DERBY_SPECIES_TRAITS[h.species] || "";
-    const dots = cast.map((_, i) => "<i" + (i <= idx ? ' class="on"' : "") + "></i>").join("");
-    return '<div class="derby-lineup-head"><span>🎙️ Starting lineup ' + (idx + 1) + "/" + total + '</span><span class="derby-lineup-skip">Tap to skip</span></div>' +
-      '<div class="derby-lineup-card" style="--c:' + esc(h.color) + ';--ink:' + esc(derbyInkFor_(h.color)) + '">' +
-        '<span class="derby-lineup-pic">' + derbyPortraitImg_(h, "derby-lineup-img") + derbyMiniSvg_(h, false) + '<span class="derby-lineup-num">' + num + '</span></span>' +
-        '<span class="derby-lineup-info">' +
-          '<span class="derby-lineup-name">' + esc(h.name) + '</span>' +
-          '<span class="derby-lineup-sub">' + esc((h.icon || "") + " " + h.speciesName + " · #" + num + " · " + derbyBiome_(derbyBiome).name + " track") + '</span>' +
-          '<span class="derby-lineup-mod ' + modCls + '">' + esc(modTxt) + '</span>' +
-          (trait ? '<span class="derby-lineup-trait">' + esc(trait) + '</span>' : "") +
-          '<span class="derby-lineup-dots" aria-hidden="true">' + dots + '</span>' +
+    const inSlip = derbyBets.some(b => b.aId === h.id || b.bId === h.id);
+    const prof = derbyBiomeEventProfile_(derbyBiome);
+    const cleanPct = Math.round(prof.cleanChance * 100);
+    return '<div class="derby-profile-head">' +
+        '<span class="derby-profile-pic" style="--c:' + esc(h.color) + ';--ink:' + esc(derbyInkFor_(h.color)) + '">' +
+          derbyPortraitImg_(h, "derby-profile-img") + derbyMiniSvg_(h, false) + '<span class="derby-profile-num">' + num + '</span>' +
         '</span>' +
-      '</div>';
+        '<span class="derby-profile-info">' +
+          '<span class="derby-profile-name" id="derbyProfileName">' + esc(h.name) + '</span>' +
+          '<div class="derby-profile-sub">' + esc((h.icon || "") + " " + h.speciesName + " · Lane " + num) + '</div>' +
+          '<span class="derby-profile-mod ' + modCls + '">' + esc(modTxt) + '</span>' +
+        '</span>' +
+      '</div>' +
+      '<div class="derby-profile-trait"><span class="derby-profile-label">Personality</span>' + esc(trait || "Ready for anything.") + '</div>' +
+      '<div class="derby-profile-track"><span class="derby-profile-label">' + esc(B.icon + " " + B.name + " track") + '</span>' +
+        esc(B.note || "") + (B.hazard ? " · Hazard: " + esc(B.hazard) : "") + " · " + cleanPct + "% clean races." +
+      '</div>' +
+      (inSlip ? '<span class="derby-profile-in">✓ In your bet slip</span>' : "");
   }
-  function derbyStopLineup_(advance) {
-    if (derbyLineupTimer) { clearTimeout(derbyLineupTimer); derbyLineupTimer = 0; }
-    const wasRunning = derbyLineupRunning;
-    derbyLineupRunning = false;
-    const el = $("derbyLineup");
-    if (el) { el.hidden = true; el.innerHTML = ""; }
-    const cb = derbyLineupOnDone;
-    derbyLineupOnDone = null;
-    if (advance && wasRunning && cb) cb();
+  function derbyOpenProfile_(id) {
+    const h = derbyCastHorse_(id);
+    const body = $("derbyProfileBody"), modal = $("derbyProfile");
+    if (!h || !body || !modal) return;
+    body.innerHTML = derbyProfileHtml_(h);
+    modal.hidden = false;
+    if (typeof document !== "undefined" && document.documentElement) document.documentElement.classList.add("derby-profile-open");
+    const closeBtn = $("derbyProfileClose");
+    if (closeBtn) { try { closeBtn.focus({ preventScroll: true }); } catch (e) {} }
   }
-  function derbySkipLineup_() {
-    if (!derbyLineupRunning) return;
-    derbyStopLineup_(true);
-  }
-  function derbyStartLineup_(onDone) {
-    const cast = derbyCast_();
-    const el = $("derbyLineup");
-    if (!el || !cast.length) { if (onDone) onDone(); return; }
-    derbyLineupOnDone = onDone;
-    derbyLineupIndex = 0;
-    derbyLineupRunning = true;
-    const comm = $("derbyCommentary");
-    if (comm) comm.hidden = true;
-    el.hidden = false;
-    const holdMs = 1500, exitMs = 280;
-    const showNext = () => {
-      derbyLineupTimer = 0;
-      if (!derbyLineupRunning || !derbyRacing) return;
-      if (derbyLineupIndex >= cast.length) { derbyStopLineup_(true); return; }
-      el.innerHTML = derbyLineupCardHtml_(cast[derbyLineupIndex], derbyLineupIndex, cast.length);
-      derbyLineupIndex++;
-      derbyLineupTimer = setTimeout(() => {
-        derbyLineupTimer = 0;
-        if (!derbyLineupRunning || !derbyRacing) return;
-        const card = el.querySelector(".derby-lineup-card");
-        if (card) card.classList.add("is-leaving");
-        derbyLineupTimer = setTimeout(showNext, exitMs);
-      }, holdMs);
-    };
-    showNext();
+  function derbyCloseProfile_() {
+    const modal = $("derbyProfile");
+    if (modal) modal.hidden = true;
+    if (typeof document !== "undefined" && document.documentElement) document.documentElement.classList.remove("derby-profile-open");
   }
 
   // ======================= race =======================
   function derbyStartRace_() {
     if (derbyRacing || derbyResult || !derbyState) return;
+    derbyCloseProfile_();
     const cfg = DERBY_CONFIG;
     const added = derbyApplyGrant_(derbyState, Date.now());
     if (added > 0) derbySave_();
@@ -4701,7 +4684,6 @@
       derbyResetForfeit_();
       derbyHideReveal_();
       derbyStopCountdown_();
-      derbyStopLineup_(false);
       derbyStopCommentary_();
       derbyRacing = false;
       const view = $("view-derby");
@@ -4921,8 +4903,8 @@
       };
       derbyRaceRaf = requestAnimationFrame(frame);
     };
-    // Pre-race: flash each racer's Starting Lineup card (tap to skip), then the 3 · 2 · 1 · GO!
-    // countdown with the gate lamps and stall lights; the race loop starts right as GO lands.
+    // Starting countdown: 3 · 2 · 1 · GO! with the gate lamps and stall lights; the race loop
+    // starts right as GO lands.
     const beginCountdown = () => {
       derbyCommentaryState = { flags: {}, line: "", lastSay: 0, nextAmbientWall: 0, lastCheck: 0, leaderId: "" };
       derbyCommentarySay_("They're all lined up at the gate… anything can happen!", "idle");
@@ -4955,7 +4937,7 @@
         }, 600);
       }, 600);
     };
-    derbyStartLineup_(beginCountdown);
+    beginCountdown();
   }
 
   if (typeof module !== "undefined" && module.exports) {
