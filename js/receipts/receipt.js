@@ -1343,7 +1343,7 @@
     if (!box) return;
     const list = loadRepeats_();
     if (!list.length) {
-      box.innerHTML = '<div class="repeats-empty">Your Frequent List is empty.<br>Turn on <b>Repeat</b> when logging a regular expense, or tap <b>＋ Frequent</b> on any entry in Entries or Search.</div>';
+      box.innerHTML = '<div class="repeats-empty">Nothing here yet — add a regular expense to get started using the steps above.</div>';
       return;
     }
     box.innerHTML = list.map(t => {
