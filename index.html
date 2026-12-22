@@ -672,7 +672,23 @@
           <div class="derby-countdown" id="derbyCountdown" hidden aria-hidden="true"><span class="derby-countdown-num" id="derbyCountdownNum">3</span></div>
         </div>
         <div class="derby-progress" id="derbyProgress" hidden aria-hidden="true"></div>
-        <div class="derby-commentary" id="derbyCommentary" hidden aria-hidden="true"><span class="derby-commentary-mic" aria-hidden="true">🎙️</span><span class="derby-commentary-text" id="derbyCommentaryText"></span></div>
+        <div class="derby-commentary" id="derbyCommentary" hidden aria-hidden="true">
+          <div class="derby-comm-stage">
+            <div class="derby-comm-avatar" id="derbyCommAvatar">
+              <span class="derby-comm-fallback" aria-hidden="true">🎙️</span>
+              <img class="derby-comm-face" id="derbyCommFaceA" alt="" decoding="async">
+              <img class="derby-comm-face" id="derbyCommFaceB" alt="" decoding="async">
+            </div>
+            <div class="derby-comm-panel">
+              <div class="derby-comm-top">
+                <span class="derby-comm-live"><i></i>LIVE</span>
+                <span class="derby-comm-name" id="derbyCommName">RACE COMMENTARY</span>
+                <span class="derby-comm-wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></span>
+              </div>
+              <div class="derby-commentary-text" id="derbyCommentaryText"></div>
+            </div>
+          </div>
+        </div>
         <div class="derby-clock-row" id="derbyClockRow" hidden>
           <div class="derby-clock" id="derbyClock" hidden aria-hidden="true"><span class="derby-clock-dial"></span><span class="derby-clock-text"><span class="derby-clock-label">Race clock</span><span class="derby-clock-time" id="derbyClockTime">0:00</span></span></div>
           <button type="button" class="derby-forfeit" id="derbyForfeitBtn" hidden>🏳️ Forfeit</button>

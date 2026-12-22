@@ -1284,6 +1284,10 @@
   let derbyWinTypeTimer = 0; // typewriter interval for the result amount
   let derbyWinWalletFinal = 0; // final wallet shown while the payout rolls up
   let derbyCommentaryState = null; // live race commentator state (lines, flags, timers)
+  let derbyCommentatorIdx = -1; // round-robin index into DERBY_COMMENTATORS
+  let derbyActiveCommentator = null; // commentator picked for this race
+  let derbyCommFaceOn = false; // A/B portrait image currently visible
+  let derbyCommExprNow = ""; // expression currently shown
   let derbyLastQuip = ""; // avoid repeating the same playful result line twice in a row
   let derbyWinCountRes = null; // result whose payout is currently counting up, or null
   let derbyAfterRaf = 0; // post-result play-out loop so stragglers still finish behind the result
@@ -4096,12 +4100,120 @@
       h => h.name + " is playing the long game — literally!"
     ]
   };
-  const DERBY_COMMENTARY_START = [
-    "And they're off! Six runners, one finish line!",
-    "And they're off! Hold onto your hats!",
-    "They're away! Somebody call the fun police!",
-    "And they're off! May the odds be ever in your favour!"
+  const DERBY_COMMENTATOR_EXPRESSIONS = ["neutral", "excited", "anxious", "surprised", "happy"];
+  const DERBY_COMMENTATORS = [
+    {
+      id: "brown", name: "Brown Bear", role: "Energetic · charismatic · grizzly tank",
+      gate: "They're all lined up at the gate… I can smell an upset!",
+      start: [
+        "AND THEY'RE OFF! Hang onto your picnic baskets!",
+        "OH BABY, THEY'RE OFF! What a start!",
+        "They're away! Somebody call the fun police!"
+      ],
+      ambient: [
+        h => h.name + " is an absolute BEAST out there!",
+        h => "LOOK AT " + h.name + " GO!",
+        h => h.name + " is bulldozing down the lane!",
+        h => "Somebody wake up the competition — " + h.name + " is here!",
+        h => h.name + " has got the afterburners on!",
+        h => "Grizzly tank mode: " + h.name + " is unstoppable!"
+      ],
+      lead: (lh, ph) => ph ? lh.name + " BARGES past " + ph.name + " into the lead!" : lh.name + " TAKES THE LEAD!",
+      sprint: lh => "FINAL SPRINT! " + (lh ? lh.name + " is digging deep, but nobody's backing down!" : "It's wide open!"),
+      win: w => "🏁 " + w.name + " TAKES THE CHECKERED FLAG! WHAT A RACE!",
+      roulette: "🎰 EVENT ROULETTE! HOLD ONTO YOUR HATS, FOLKS!",
+      photo: "📸 PHOTO FINISH! SOMEBODY CHECK THE PIXELS!"
+    },
+    {
+      id: "polar", name: "Polar Bear", role: "Cool · focused · stylish",
+      gate: "They're at the gate. Stay calm, stay focused.",
+      start: [
+        "And they're off. Clean start.",
+        "They're away — smooth and composed.",
+        "And they're off. Let's see who keeps their cool."
+      ],
+      ambient: [
+        h => h.name + " is holding form beautifully.",
+        h => "Cool and collected from " + h.name + ".",
+        h => "Textbook stride from " + h.name + ".",
+        h => "Eyes on " + h.name + " — effortless.",
+        h => h.name + " makes that look easy.",
+        h => "Smooth sailing for " + h.name + "."
+      ],
+      lead: (lh, ph) => ph ? lh.name + " glides past " + ph.name + " into first." : lh.name + " takes first, calmly.",
+      sprint: lh => "Final sprint. " + (lh ? lh.name + " holds the edge — for now." : "It's anyone's race."),
+      win: w => "🏁 " + w.name + " takes the checkered flag — cool as ice.",
+      roulette: "🎰 Event roulette. Let's see what the track has in store.",
+      photo: "📸 Photo finish — breathe, everyone."
+    },
+    {
+      id: "panda", name: "Panda Bear", role: "Expressive · quirky · tweed & crimson",
+      gate: "Ooh, they're lining up! My paws are sweating!",
+      start: [
+        "And they're off! Oh dear, here we go…",
+        "They're away! Somebody hold my notepad!",
+        "And they're off! Eek!"
+      ],
+      ambient: [
+        h => "Eep! " + h.name + " is zooming!",
+        h => "Oh my, " + h.name + " is really going for it!",
+        h => "Somebody get " + h.name + " a snack — they've earned it!",
+        h => h.name + " looks like they've had three espressos!",
+        h => "Ooh, " + h.name + " is wiggling through!",
+        h => "Hold my notepad — " + h.name + " is flying!"
+      ],
+      lead: (lh, ph) => ph ? "Whoa! " + lh.name + " just nipped past " + ph.name + "!" : "Oh! " + lh.name + " sneaks into the lead!",
+      sprint: lh => "Squeaky shoes time — final sprint! " + (lh ? lh.name + " is hanging on!" : "Anyone could take it!"),
+      win: w => "🏁 " + w.name + " wins it! Somebody hug a panda!",
+      roulette: "🎰 Ooh, the wheel is spinning! Please be nice!",
+      photo: "📸 Eek! Photo finish! Somebody check the pixels!"
+    }
   ];
+  function derbyCommAsset_(c, expr) {
+    return "assets/derby/commentators/" + c.id + "-" + expr + ".png";
+  }
+  function derbyCommSetExpr_(expr) {
+    const c = derbyActiveCommentator;
+    if (!c) return;
+    if (DERBY_COMMENTATOR_EXPRESSIONS.indexOf(expr) < 0) expr = "neutral";
+    if (expr === derbyCommExprNow) return;
+    const a = $("derbyCommFaceA"), b = $("derbyCommFaceB");
+    if (!a || !b) return;
+    derbyCommFaceOn = !derbyCommFaceOn;
+    const show = derbyCommFaceOn ? a : b, hide = derbyCommFaceOn ? b : a;
+    const av = $("derbyCommAvatar");
+    show.onload = function() { if (av) av.classList.add("has-art"); };
+    show.onerror = function() {
+      this.onerror = null;
+      const neutral = derbyCommAsset_(c, "neutral");
+      if (this.getAttribute("src") !== neutral) this.src = neutral;
+      else if (av) av.classList.remove("has-art");
+    };
+    derbyCommExprNow = expr;
+    show.src = derbyCommAsset_(c, expr);
+    show.classList.add("is-active");
+    hide.classList.remove("is-active");
+  }
+  function derbyPrepCommentator_(c) {
+    if (!c) return;
+    derbyActiveCommentator = c;
+    derbyCommFaceOn = false;
+    derbyCommExprNow = "";
+    const nameEl = $("derbyCommName");
+    if (nameEl) { nameEl.textContent = c.name; nameEl.title = c.name + " — " + c.role; }
+    const av = $("derbyCommAvatar");
+    if (av) av.classList.remove("has-art");
+    const a = $("derbyCommFaceA"), b = $("derbyCommFaceB");
+    if (a) { a.classList.remove("is-active"); a.removeAttribute("src"); }
+    if (b) { b.classList.remove("is-active"); b.removeAttribute("src"); }
+    DERBY_COMMENTATOR_EXPRESSIONS.forEach(expr => { const im = new Image(); im.src = derbyCommAsset_(c, expr); });
+    derbyCommSetExpr_("neutral");
+  }
+  function derbyCommentaryExprFor_(mood) {
+    if (mood === "lead") return "excited";
+    if (mood === "hot") return "surprised";
+    return "neutral";
+  }
   function derbyPickCommentary_(list, st, h) {
     if (!list || !list.length) return "";
     let pick = "";
@@ -4142,7 +4254,7 @@
     out += esc(str.slice(last));
     return out;
   }
-  function derbyCommentarySay_(text, mood) {
+  function derbyCommentarySay_(text, mood, expr) {
     if (!text) return;
     if (!derbyCommentaryState) derbyCommentaryState = { flags: {}, line: "", lastSay: 0, nextAmbientWall: 0, lastCheck: 0, leaderId: "" };
     const st = derbyCommentaryState;
@@ -4150,6 +4262,7 @@
     st.line = text;
     st.lastSay = performance.now();
     st.nextAmbientWall = Math.max(st.nextAmbientWall || 0, st.lastSay + 2300);
+    derbyCommSetExpr_(expr || derbyCommentaryExprFor_(mood));
     const box = $("derbyCommentary"), txtEl = $("derbyCommentaryText");
     if (!box || !txtEl) return;
     txtEl.innerHTML = derbyCommentaryHtml_(text);
@@ -4195,9 +4308,15 @@
       default: return "";
     }
   }
+  function derbyScenarioExpr_(scenario) {
+    const t = scenario && scenario.type;
+    if (t === "jet" || t === "legs" || t === "superjump" || t === "bees") return "excited";
+    return "surprised";
+  }
   function derbyUpdateCommentary_(t) {
     const st = derbyCommentaryState, race = derbyRace;
     if (!st || !race || !derbyRacing || derbyResult) return;
+    const voice = derbyActiveCommentator || DERBY_COMMENTATORS[0];
     const now = performance.now();
     const dur = DERBY_CONFIG.raceDurationMs || 25000;
     const cast = derbyCast_();
@@ -4205,30 +4324,30 @@
     const rv = race.reveal;
     if (!st.flags.reveal && rv && rv.at > 0 && t >= rv.at) {
       st.flags.reveal = true;
-      derbyCommentarySay_("🎰 Event roulette! Hold onto your hats, folks!", "hot");
+      derbyCommentarySay_(voice.roulette, "hot", "excited");
       return;
     }
     if (!st.flags.photo && race.photoFinish && race.slowStart != null && t >= race.slowStart && t < race.slowEnd) {
       st.flags.photo = true;
-      derbyCommentarySay_("📸 PHOTO FINISH! Somebody check the pixels!", "hot");
+      derbyCommentarySay_(voice.photo, "hot", "anxious");
       return;
     }
     if (!st.flags.event && race.commentaryEvent && race.commentaryEvent.at > 0 && t >= race.commentaryEvent.at) {
       st.flags.event = true;
-      derbyCommentarySay_(race.commentaryEvent.text, "hot");
+      derbyCommentarySay_(race.commentaryEvent.text, "hot", race.commentaryEvent.expr || "surprised");
       return;
     }
     if (!st.flags.sprint && t >= dur * ((DERBY_CONFIG.phases && DERBY_CONFIG.phases.sprintStart) || 0.85)) {
       st.flags.sprint = true;
       const state = derbyProgressState_(race.runners, t);
       const leadH = horseById(state.active[0]);
-      derbyCommentarySay_(leadH ? "🏁 Final sprint! " + leadH.name + " is digging deep, but the pack is coming!" : "🏁 Final sprint! It's anyone's race!", "lead");
+      derbyCommentarySay_(voice.sprint(leadH), "lead", "excited");
       return;
     }
     if (!st.flags.winner && race.winnerFinish > 0 && t >= race.winnerFinish) {
       st.flags.winner = true;
       const w = horseById(race.winnerId);
-      if (w) { derbyCommentarySay_("🏁 " + w.name + " crosses the line! What a finish!", "lead"); return; }
+      if (w) { derbyCommentarySay_(voice.win(w), "lead", "happy"); return; }
     }
     if (now - (st.lastCheck || 0) > 280) {
       st.lastCheck = now;
@@ -4238,7 +4357,7 @@
       if (leadId) {
         if (st.leaderId && leadId !== st.leaderId && !st.flags.winner && !rouletteOn && now - (st.lastSay || 0) > 1700) {
           const lh = horseById(leadId), ph = horseById(st.leaderId);
-          if (lh) derbyCommentarySay_(ph ? lh.name + " storms past " + ph.name + " into the lead!" : lh.name + " takes the lead!", "lead");
+          if (lh) derbyCommentarySay_(voice.lead(lh, ph), "lead", "excited");
         }
         st.leaderId = leadId;
       }
@@ -4247,9 +4366,9 @@
         const pickId = activeIds[Math.floor(Math.random() * activeIds.length)];
         const h = horseById(pickId) || horseById(leadId);
         if (h) {
-          const pool = Math.random() < 0.45 && DERBY_COMMENTARY_SPECIES[h.species] ? DERBY_COMMENTARY_SPECIES[h.species] : DERBY_COMMENTARY_AMBIENT;
+          const pool = Math.random() < 0.4 && DERBY_COMMENTARY_SPECIES[h.species] ? DERBY_COMMENTARY_SPECIES[h.species] : (voice.ambient && voice.ambient.length ? voice.ambient : DERBY_COMMENTARY_AMBIENT);
           const txt = derbyPickCommentary_(pool, st, h);
-          if (txt) derbyCommentarySay_(txt, "ambient");
+          if (txt) derbyCommentarySay_(txt, "ambient", "neutral");
           st.nextAmbientWall = now + 2500 + Math.random() * 700;
         }
       }
@@ -4358,6 +4477,8 @@
   function derbyStartRace_() {
     if (derbyRacing || derbyResult || !derbyState) return;
     derbyCloseProfile_();
+    derbyCommentatorIdx = (derbyCommentatorIdx + 1) % DERBY_COMMENTATORS.length;
+    derbyPrepCommentator_(DERBY_COMMENTATORS[derbyCommentatorIdx]);
     const cfg = DERBY_CONFIG;
     const added = derbyApplyGrant_(derbyState, Date.now());
     if (added > 0) derbySave_();
@@ -4654,7 +4775,7 @@
       fxType: fxType, fxStart: fxStart, fxEnd: fxEnd, fxRate: fxRate, quake: !!scenario.quake,
       winnerId: finishers[0].id, winnerFinish: finishTimes[finishers[0].id],
       eventText: eventText, eventAt: accidentAt,
-      commentaryEvent: (accidentAt > 0 && eventText) ? { at: accidentAt, text: derbyScenarioCommentary_(cast, scenario) } : null,
+      commentaryEvent: (accidentAt > 0 && eventText) ? { at: accidentAt, text: derbyScenarioCommentary_(cast, scenario), expr: derbyScenarioExpr_(scenario) } : null,
       reveal: reveal,
       bets: raceBets, totalStake: totalStake,
       pickIds: pickIds
@@ -4909,7 +5030,8 @@
     // starts right as GO lands.
     const beginCountdown = () => {
       derbyCommentaryState = { flags: {}, line: "", lastSay: 0, nextAmbientWall: 0, lastCheck: 0, leaderId: "" };
-      derbyCommentarySay_("They're all lined up at the gate… anything can happen!", "idle");
+      const voice = derbyActiveCommentator || DERBY_COMMENTATORS[0];
+      derbyCommentarySay_(voice.gate, "idle", "neutral");
       derbyCountdownStep_(3);
       derbyCountdownTimer = setTimeout(() => {
         derbyCountdownTimer = 0;
@@ -4929,7 +5051,8 @@
             if (!derbyCommentaryState) derbyCommentaryState = { flags: {}, line: "", lastSay: 0, nextAmbientWall: 0, lastCheck: 0, leaderId: "" };
             derbyCommentaryState.leaderId = "";
             derbyCommentaryState.nextAmbientWall = 0;
-            derbyCommentarySay_(derbyPickCommentary_(DERBY_COMMENTARY_START, derbyCommentaryState), "hot");
+            const goVoice = derbyActiveCommentator || DERBY_COMMENTATORS[0];
+            derbyCommentarySay_(derbyPickCommentary_(goVoice.start, derbyCommentaryState), "hot", "excited");
             startLoop();
             derbyCountdownTimer = setTimeout(() => {
               derbyCountdownTimer = 0;
