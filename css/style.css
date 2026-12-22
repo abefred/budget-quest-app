@@ -2486,3 +2486,36 @@ details.adv .conn-actions { margin-top: 8px; }
 .ck.zero { grid-column: span 2; }
 
 .toast-undo { margin-left: 12px; padding: 4px 12px; border: 1px solid rgba(255,255,255,0.6); border-radius: 999px; background: transparent; color: inherit; font: inherit; font-weight: 700; cursor: pointer; }
+
+/* Dashboard companion line + summary strip + collapsible secondary cards */
+.companion { display: flex; align-items: center; gap: 8px; margin: 0 0 10px; padding: 9px 12px; border: 1px solid var(--border); border-radius: 14px; background: var(--card); color: var(--text); font-size: 13px; font-weight: 600; line-height: 1.35; }
+.companion[hidden] { display: none !important; }
+.companion-ico { flex: none; font-size: 20px; line-height: 1; }
+.companion-text { min-width: 0; }
+:root[data-theme="neon"] .companion { background: linear-gradient(135deg, rgba(124, 92, 255, 0.16), rgba(34, 211, 238, 0.12)); border-color: var(--n-line); }
+.dash-summary { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 10px 0 2px; }
+.dash-summary[hidden] { display: none !important; }
+.dash-sum-tile { display: flex; flex-direction: column; gap: 2px; min-width: 0; padding: 8px 9px; border: 1px solid var(--border); border-radius: 12px; background: var(--field); }
+.dash-sum-k { font-size: 10px; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+.dash-sum-v { font-size: 13.5px; font-weight: 800; font-variant-numeric: tabular-nums; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 370px) { .dash-sum-v { font-size: 12.5px; } .dash-sum-tile { padding: 7px 7px; } }
+.dash-sum-tile.inc .dash-sum-v, .dash-sum-tile.pos .dash-sum-v { color: var(--inc); }
+.dash-sum-tile.neg .dash-sum-v { color: var(--exp); }
+.card-collapse-btn { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; padding: 0; border: 1px solid var(--border); border-radius: 999px; background: var(--field); color: var(--muted); font-size: 12px; line-height: 1; cursor: pointer; transition: transform 0.18s ease; }
+.card-collapse-btn:active { transform: scale(0.94); }
+.card-collapse-btn[aria-expanded="false"] { transform: rotate(180deg); }
+.cat-head { margin-bottom: 8px; }
+.cat-head .hint { display: block; font-weight: 500; font-size: 11px; color: var(--muted); }
+#cashCard.collapsed #cashBody, #cashCard.collapsed .cash-period { display: none; }
+#catCard.collapsed #catBody { display: none; }
+/* Entry rows: category icon + stronger amount hierarchy */
+.tx-ico { flex: none; align-self: center; display: inline-flex; align-items: center; justify-content: center; width: 34px; height: 34px; border-radius: 50%; background: var(--soft); font-size: 17px; line-height: 1; }
+.tx-item.is-income .tx-ico { background: var(--ok-soft); }
+.tx-item.is-transfer .tx-ico { background: var(--field); }
+.tx-amt { font-weight: 800; font-size: 16px; font-variant-numeric: tabular-nums; color: var(--exp); }
+.tx-item.is-pending .tx-amt { color: var(--muted); }
+/* Recent description suggestions under the Log note field */
+.desc-suggest { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 7px; }
+.desc-suggest[hidden] { display: none !important; }
+.desc-chip { padding: 4px 9px; border: 1px solid var(--border); border-radius: 999px; background: var(--field); color: var(--text); font: inherit; font-size: 11.5px; font-weight: 600; line-height: 1.25; cursor: pointer; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.desc-chip:active { transform: scale(0.97); border-color: var(--accent); }

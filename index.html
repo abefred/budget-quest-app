@@ -313,6 +313,7 @@
       <!-- DASHBOARD -->
       <section id="view-dashboard" class="view" hidden>
         <div id="dashHint" class="msg log-hint" hidden></div>
+        <div class="companion" id="dashCompanion" hidden><span class="companion-ico" id="dashCompanionIco" aria-hidden="true">🐱</span><span class="companion-text" id="dashCompanionText"></span></div>
         <div class="card dash-head">
           <div class="seg" id="periodSeg" role="group" aria-label="Period">
             <button type="button" data-mode="week">Week</button>
@@ -335,6 +336,11 @@
             <div class="delta-pill" id="deltaPill" hidden></div>
           </div>
           <div class="muted small" id="txCount">&nbsp;</div>
+          <div class="dash-summary" id="dashSummary" hidden>
+            <div class="dash-sum-tile"><span class="dash-sum-k">Spent</span><span class="dash-sum-v" id="dashSumSpent">---</span></div>
+            <div class="dash-sum-tile"><span class="dash-sum-k">Income</span><span class="dash-sum-v" id="dashSumIncome">---</span></div>
+            <div class="dash-sum-tile"><span class="dash-sum-k">Net</span><span class="dash-sum-v" id="dashSumNet">---</span></div>
+          </div>
           <div class="stale" id="staleNote" hidden></div>
           <div class="opt-rows">
             <div class="opt-row" id="basisRow" role="group" aria-label="How much of the period" hidden>
@@ -353,6 +359,7 @@
             <div class="cash-actions">
               <button type="button" class="link-btn" id="trendToggle" aria-expanded="false">Monthly trends ›</button>
               <button type="button" class="link-btn privacy-toggle" data-privacy-toggle="1" aria-pressed="true" aria-label="Show income &amp; cash flow" title="Show income &amp; cash flow">🙈</button>
+              <button type="button" class="card-collapse-btn" data-collapse="cash" aria-expanded="true" aria-label="Collapse cash flow" title="Collapse cash flow">▴</button>
             </div>
           </div>
           <div id="cashBody"></div>
@@ -364,10 +371,15 @@
         </div>
 
         <div class="card" id="catCard" hidden>
-          <div class="card-title">Spending by category <span class="hint">tap one to filter entries</span></div>
-          <div class="legend" id="cmpLegend"></div>
-          <div id="categoryBreakdown"></div>
-          <div class="insight" id="insight" hidden></div>
+          <div class="card-title card-title-row cat-head">
+            <span>Spending by category <span class="hint">tap one to filter entries</span></span>
+            <button type="button" class="card-collapse-btn" data-collapse="cat" aria-expanded="true" aria-label="Collapse spending by category" title="Collapse spending by category">▴</button>
+          </div>
+          <div id="catBody">
+            <div class="legend" id="cmpLegend"></div>
+            <div id="categoryBreakdown"></div>
+            <div class="insight" id="insight" hidden></div>
+          </div>
         </div>
 
         <div class="card">

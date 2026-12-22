@@ -126,7 +126,10 @@
       if (card) {
         if (e.target.classList.contains("f-amt")) card.querySelector(".amt-box").classList.remove("field-missing");
         if (e.target.classList.contains("f-date")) card.querySelector(".date-chip").classList.remove("field-missing");
-        if (e.target.classList.contains("f-desc")) card.classList.remove("invalid");
+        if (e.target.classList.contains("f-desc")) {
+          card.classList.remove("invalid");
+          if (typeof renderDescSuggest_ === "function") renderDescSuggest_(card);
+        }
       }
       updateSaveLabel();
     });
@@ -196,6 +199,19 @@
         setCardDescVisible_(card, true);
         const d = card.querySelector(".f-desc");
         d.focus({ preventScroll: true });
+        return;
+      }
+
+      const dchip = e.target.closest(".desc-chip");
+      if (dchip) {
+        const d = card.querySelector(".f-desc");
+        if (d) {
+          d.value = dchip.dataset.descPick || dchip.textContent || "";
+          d.dispatchEvent(new Event("input", { bubbles: true }));
+          syncDescClear_(card);
+          if (typeof renderDescSuggest_ === "function") renderDescSuggest_(card);
+        }
+        card.classList.remove("invalid");
         return;
       }
 
@@ -344,7 +360,11 @@
     };
     $("txList").addEventListener("keydown", openOnKey);
     $("searchResults").addEventListener("keydown", openOnKey);
-    $("view-dashboard").addEventListener("click", e => { if (e.target.closest("[data-retry]")) loadDashboard(); });
+    $("view-dashboard").addEventListener("click", e => {
+      const cl = e.target.closest("[data-collapse]");
+      if (cl) { if (typeof toggleDashCard_ === "function") toggleDashCard_(cl.dataset.collapse); return; }
+      if (e.target.closest("[data-retry]")) loadDashboard();
+    });
     let kbTimer = 0;
     const kbSoon = ms => { clearTimeout(kbTimer); kbTimer = setTimeout(keepFieldVisible, ms); };
     document.addEventListener("focusin", () => kbSoon(320)); // after the keyboard has slid up

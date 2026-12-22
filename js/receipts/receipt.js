@@ -453,6 +453,7 @@
         <input type="text" placeholder="e.g. Nasi lemak &amp; kopi, DC fast charge" class="f-desc">
         <span class="paw-steps" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
         <button type="button" class="desc-clear" aria-label="Clear description" title="Clear description" hidden>×</button>
+        <div class="desc-suggest" hidden></div>
       </div>
       <div class="pay-field">
         <div class="chips f-chips"></div>
@@ -659,6 +660,7 @@
     if (wrap) wrap.hidden = !show;
     if (noteBtn) noteBtn.hidden = !!show;
     syncDescClear_(card);
+    if (show) renderDescSuggest_(card);
   }
 
   // After the Bills & items editor saves: bring the Log form in line with the new options without
@@ -1443,6 +1445,31 @@
       rm.addEventListener("click", e => { if (e.target === rm) closeRemoveRepeat_(); });
     }
     syncRepeatPills_();
+  }
+  // Recent descriptions (merchant-like notes) offered as quick chips under the Log note field.
+  function recentDescriptions_(limit) {
+    const map = {};
+    knownLogEntries_().forEach(e => {
+      const d = String(e.description || "").trim();
+      if (!d) return;
+      const k = d.toLowerCase();
+      const it = map[k] || (map[k] = { text: d, count: 0, last: "" });
+      it.count++;
+      if (e.date >= it.last) { it.last = e.date; it.text = d; }
+    });
+    return Object.keys(map).map(k => map[k])
+      .sort((a, b) => b.count - a.count || (a.last < b.last ? 1 : a.last > b.last ? -1 : 0))
+      .slice(0, limit || 5).map(x => x.text);
+  }
+  function renderDescSuggest_(card) {
+    const wrap = card && card.querySelector(".desc-suggest");
+    if (!wrap) return;
+    const desc = card.querySelector(".f-desc");
+    const cur = desc ? desc.value.trim().toLowerCase() : "";
+    const list = recentDescriptions_(5).filter(d => d.toLowerCase() !== cur);
+    if (!list.length) { wrap.hidden = true; wrap.innerHTML = ""; return; }
+    wrap.innerHTML = list.map(d => '<button type="button" class="desc-chip" data-desc-pick="' + esc(d) + '">' + esc(d) + "</button>").join("");
+    wrap.hidden = false;
   }
   // Monthly bills (Fixed / Variable items) not yet logged this month. Server game state supplies
   // budget/dueDay/status; entries waiting in the local queue count as logged straight away.

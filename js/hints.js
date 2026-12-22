@@ -26,6 +26,31 @@
     return null;
   }
 
+  // Client-side monthly plan check: compares this month's logged spending with the monthly plan
+  // (sum of Settings item budgets) and raises a gentle hint at 70% / 85% / 100%. Each threshold
+  // has its own id so crossing the next one shows a fresh, calm nudge. Uses the locally known
+  // entries (dashboard cache, queue, recent saves); no amounts are shown, so privacy stays intact.
+  function localBudgetHints_() {
+    const plan = game && game.plan ? Number(game.plan.plannedOutflow) || 0 : 0;
+    if (!(plan > 0) || typeof knownLogEntries_ !== "function") return [];
+    const month = todayISO().slice(0, 7);
+    let spent = 0;
+    knownLogEntries_().forEach(e => {
+      if (String(e.date || "").slice(0, 7) !== month) return;
+      if (typeof isIncomeCat === "function" && isIncomeCat(e.category)) return;
+      if (typeof isTransferCat === "function" && isTransferCat(e.category)) return;
+      const type = opts && opts.types ? opts.types[e.expenseItem] : "";
+      if (type === "Income" || type === "Transfer") return;
+      spent += Number(e.amount) || 0;
+    });
+    if (!(spent > 0)) return [];
+    const ratio = spent / plan;
+    if (ratio >= 1) return [{ id: "budget_100", severity: 3, state: month, text: "This month's plan is fully spent — no stress. A quick look at your top categories can help before the next spend." }];
+    if (ratio >= 0.85) return [{ id: "budget_85", severity: 3, state: month, text: "About 85% of this month's plan is spent — worth a quick glance at your top categories." }];
+    if (ratio >= 0.7) return [{ id: "budget_70", severity: 3, state: month, text: "About 70% of this month's plan is spent — still comfortable, just keep an eye on the next few spends." }];
+    return [];
+  }
+
   // Festive flavor for the bill reminder, shown only while a seasonal theme is active.
   const DUE_SEASON_FLAVOR = {
     raya: "Even the balik kampung budget can spare five seconds. 🌙",
@@ -136,6 +161,7 @@
     const base = (g && Array.isArray(g.hints)) ? g.hints.slice() : [];
     const sh = syncHint_();
     if (sh) base.push(sh);
+    localBudgetHints_().forEach(h => base.push(h));
     const today = todayISO();
     const seen = load(K.hints, {});
     let dirty = false, pendingLog = false;

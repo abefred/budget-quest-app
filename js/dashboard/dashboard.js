@@ -266,15 +266,18 @@
     const hasReceipt = !!(receiptMode() && r.receipt);
     const receiptBtn = hasReceipt ? ` <button type="button" class="receipt-pill" data-receipt="${esc(r.receipt)}" aria-label="View receipt" title="View receipt">🧾</button>` : "";
     const repeatBtn = typeof repeatRowBtnHtml_ === "function" ? repeatRowBtnHtml_(r) : "";
+    const catEmoji = income ? "💵" : (isTransfer(r) ? "↔" : (typeof catIcon === "function" ? catIcon(r.category) : "🏷️"));
+    const amtSign = income ? "+ " : (isTransfer(r) ? "" : "− ");
     return `
       <div class="tx-item ${r.pending ? "is-pending" : ""} ${isTransfer(r) ? "is-transfer" : ""}${income ? " is-income" : ""}${hasReceipt ? " has-receipt" : ""}"${editable ? ` data-edit="${Number(r.row)}" role="button" tabindex="0"` : ""}>
+        <div class="tx-ico" aria-hidden="true">${catEmoji}</div>
         <div class="tx-main">
           <div class="tx-title${loggedTime ? " has-time" : ""}">${loggedTime ? `<span class="tx-time">${esc(loggedTime)}</span> ` : ""}${esc(maskNo(r.expenseItem))}${receiptBtn}${repeatBtn}</div>
           <div class="tx-meta">${meta}</div>
           ${desc ? `<div class="tx-remark" title="${esc(maskNo(desc))}">${esc(maskNo(desc))}</div>` : ""}
         </div>
         <div class="tx-right">
-          <div class="tx-amt">${income ? "+ " : ""}${rm(r.amount)}</div>
+          <div class="tx-amt">${amtSign}${rm(r.amount)}</div>
           ${r.pending ? '<span class="tag-pending">⏳ waiting to sync</span>'
             : (editable ? '' : '<span class="tag-saved">✓ saved</span>')}
         </div>
@@ -335,10 +338,97 @@
     }
   }
 
+  // Secondary dashboard cards (Cash flow, Spending by category) can be collapsed; collapsed is
+  // the default so the overview (companion, totals, entries) comes first and the rest is one tap away.
+  const DASHUI_KEY = "bq.dashui";
+  let dashUi = Object.assign({ cash: true, cat: true }, load(DASHUI_KEY, {}));
+  function dashCollapsed_(name) { return !!(dashUi && dashUi[name]); }
+  function applyDashCollapse_() {
+    [["cash", "cashCard", "cash flow"], ["cat", "catCard", "spending by category"]].forEach(x => {
+      const key = x[0], card = $(x[1]);
+      if (!card) return;
+      const collapsed = dashCollapsed_(key);
+      card.classList.toggle("collapsed", collapsed);
+      card.querySelectorAll('[data-collapse="' + key + '"]').forEach(btn => {
+        btn.setAttribute("aria-expanded", collapsed ? "false" : "true");
+        const label = (collapsed ? "Expand " : "Collapse ") + x[2];
+        btn.setAttribute("aria-label", label);
+        btn.title = label;
+      });
+    });
+  }
+  function toggleDashCard_(name) {
+    if (name !== "cash" && name !== "cat") return;
+    dashUi = Object.assign({}, dashUi);
+    dashUi[name] = !dashUi[name];
+    save(DASHUI_KEY, dashUi);
+    applyDashCollapse_();
+  }
+
+  // Compact period overview: spent / income / net for the selected period (income & net respect
+  // the privacy toggle the same way Cash flow does).
+  function renderDashSummary_(curTotal) {
+    const box = $("dashSummary");
+    if (!box) return;
+    box.hidden = false;
+    const inc = sumOf(currentRows.filter(isIncome));
+    const net = inc - curTotal;
+    const spentEl = $("dashSumSpent"), incEl = $("dashSumIncome"), netEl = $("dashSumNet");
+    if (spentEl) spentEl.textContent = rm(curTotal);
+    if (incEl) incEl.textContent = rmv(inc);
+    if (netEl) netEl.textContent = privacy ? "RM ••••" : (net >= 0 ? "+" : "−") + rm(Math.abs(net));
+    if (incEl && incEl.parentElement) incEl.parentElement.classList.toggle("inc", inc > 0);
+    if (netEl && netEl.parentElement) {
+      netEl.parentElement.classList.toggle("pos", net >= 0);
+      netEl.parentElement.classList.toggle("neg", net < 0);
+    }
+    box.title = privacy ? "Income and net are hidden — use the eye in Cash flow to show them." : "Selected period: spent, income received and net (income − spent). Transfers are not counted.";
+  }
+
+  // Friendly companion line: reacts to the month's spending vs the monthly plan in a calm,
+  // non-judgmental tone. Shown above the dashboard cards (the neon cat gets a voice).
+  function renderCompanion_() {
+    const bar = $("dashCompanion"), txt = $("dashCompanionText"), ico = $("dashCompanionIco");
+    if (!bar || !txt) return;
+    if (ico) ico.textContent = document.documentElement.dataset.theme === "classic" ? "🐾" : "🐱";
+    let msg = "";
+    if (!dash.loaded) {
+      msg = "Hi! I'm your Budget Quest companion. Log an expense and I'll help you keep an eye on the month.";
+    } else {
+      const parts = todayISO().split("-");
+      const y = +parts[0], m = +parts[1], day = +parts[2];
+      const daysInMonth = new Date(Date.UTC(y, m, 0)).getUTCDate();
+      const monthRows = cfRows || [];
+      const monthExp = sumOf(monthRows.filter(counts));
+      const monthInc = sumOf(monthRows.filter(r => !isTransfer(r) && isIncome(r)));
+      const plan = game && game.plan ? Number(game.plan.plannedOutflow) || 0 : 0;
+      if (!(monthExp > 0) && !(monthInc > 0)) {
+        msg = "Hi! I'm here to help. Log your first expense this month and I'll keep watch over your budget with you.";
+      } else if (plan > 0) {
+        const ratio = monthExp / plan;
+        if (ratio >= 1) msg = "This month's plan is fully used — no stress. A quick look at the top categories can help before the next spend.";
+        else if (ratio >= 0.85) msg = "About 85%+ of this month's plan is used. A small glance at the categories might help stretch the rest.";
+        else if (ratio >= 0.7) msg = "About 70%+ of this month's plan is used — still comfortable, just keep an eye on the next few spends.";
+        else if (monthExp <= plan * (day / daysInMonth) * 1.05) msg = "You're doing well — spending is on track with this month's plan so far.";
+        else msg = "Spending is a little ahead of the month's pace, but there's still room to steer. You've got this.";
+      } else if (monthInc > 0) {
+        msg = monthExp <= monthInc ? "You're spending less than the income logged this month — nice work." : "Spending is a little above the income logged this month — worth a peek at the top categories.";
+      } else {
+        const n = monthRows.filter(counts).length;
+        msg = "You've logged " + n + " " + (n === 1 ? "expense" : "expenses") + " this month — keeping track is half the battle.";
+      }
+      if (day === daysInMonth && monthExp > 0) msg = "Last day of the month — open Monthly trends for a quick month-end review.";
+    }
+    txt.textContent = msg;
+    bar.hidden = !msg;
+  }
+
   function renderDashboard() {
     rebuildRows();
     renderChrome();
+    applyDashCollapse_();
     renderHints_();
+    renderCompanion_();
     const pill = $("deltaPill");
 
     if (!dash.loaded) { // nothing real to show yet: dashes and one skeleton, never a fake RM 0.00
@@ -349,6 +439,7 @@
       renderDashStale_();
       $("catCard").hidden = true;
       $("cashCard").hidden = true;
+      $("dashSummary").hidden = true;
       $("entryInfo").hidden = true;
       $("txList").innerHTML = dash.error
         ? `<div class="err-block"><div class="err-title">${esc(dash.error)}</div>` +
@@ -377,9 +468,11 @@
     }
 
     renderDashStale_();
+    renderDashSummary_(curTotal);
     renderCashFlow(animate);
     renderCategories(animate);
     renderEntries();
+    renderCompanion_();
   }
 
 
@@ -501,6 +594,11 @@
   }
 
   function toggleTrend() {
+    if (dashCollapsed_("cash")) { // trends live inside the cash flow card: reveal it first
+      dashUi = Object.assign({}, dashUi, { cash: false });
+      save(DASHUI_KEY, dashUi);
+      applyDashCollapse_();
+    }
     trend.open = !trend.open;
     $("trendCard").hidden = !trend.open;
     const b = $("trendToggle");
