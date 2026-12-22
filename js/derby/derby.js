@@ -238,6 +238,23 @@
   const DERBY_LANE_TOP = 44;
   const DERBY_LANE_GAP = 36;
   const DERBY_LANE_H = 34; // runner box height in logical px (matches CSS --lane-h)
+  // Side-view depth: lanes get taller and runners bigger towards the viewer. The sizes add up to
+  // 6 × DERBY_LANE_GAP so the track keeps its height (CSS .derby-lanes uses the same boundaries).
+  const DERBY_LANE_SIZES = [28, 31, 34, 37, 41, 45];
+  function derbyLaneStart_(i) {
+    let y = DERBY_LANE_TOP;
+    for (let k = 0; k < i; k++) y += DERBY_LANE_SIZES[k];
+    return y;
+  }
+  // Top of a runner's box, placed so its feet and shadow sit on the middle of its lane (the sprite's
+  // ground line is about 2px above the bottom of the box, scaled with depth).
+  function derbyLaneTop_(i) {
+    const feet = derbyLaneStart_(i) + DERBY_LANE_SIZES[i] / 2;
+    return Math.round(feet + 2 * DERBY_LANE_SIZES[i] / DERBY_LANE_GAP - DERBY_LANE_H);
+  }
+  function derbyLaneDepth_(i) {
+    return +(DERBY_LANE_SIZES[i] / DERBY_LANE_GAP).toFixed(3);
+  }
   const DERBY_TRACK_H = 300; // logical scene height (matches CSS .derby-track height)
   const DERBY_RACE_MAX_H = 460; // tallest the fullscreen race arena grows on large screens
   // Small horizontal stagger per lane (px) so the pack doesn't look like one vertical stack;
@@ -2161,7 +2178,8 @@
     cast.forEach((h, i) => {
       const el = document.querySelector('.derby-runner[data-runner="' + h.id + '"]');
       if (el) {
-        el.style.top = (DERBY_LANE_TOP + i * DERBY_LANE_GAP) + "px";
+        el.style.top = derbyLaneTop_(i) + "px";
+        el.style.setProperty("--depth", derbyLaneDepth_(i));
         el.style.zIndex = String(10 + i);
         el.style.setProperty("--d", (i * -0.06).toFixed(2) + "s");
         el.style.setProperty("--fid", (i * 0.37).toFixed(2) + "s");
@@ -2563,7 +2581,7 @@
     set("derbyFar", 0.35);
     set("derbyDirt", 0.9);
     set("derbyLaneGuides", 0.95);
-    set("derbyDecor", 1.0);
+    set("derbyDecor", 0.6); // horizon scenery drifts slower than the lanes
     set("derbyRailTop", 1.0);
     set("derbyRailBot", 1.05);
     set("derbyNear", 1.5);
@@ -2783,7 +2801,7 @@
         const dt = Math.max(0, t - r.eventAt) / 1000;
         const chase = Math.max(0, dt - 0.16);
         if (mouseEl) {
-          const laneTop = DERBY_LANE_TOP + r.laneIdx * DERBY_LANE_GAP;
+          const laneTop = derbyLaneTop_(r.laneIdx);
           const mouseX = r.bx + 31 - 245 * dt;
           const mouseY = laneTop + 23 - Math.abs(Math.sin(dt * 22)) * 6;
           mouseEl.style.display = "block";
@@ -2816,7 +2834,7 @@
         const dt = Math.max(0, t - r.eventAt) / 1000;
         const chase = Math.max(0, dt - 0.14);
         if (toyEl) {
-          const laneTop = DERBY_LANE_TOP + r.laneIdx * DERBY_LANE_GAP;
+          const laneTop = derbyLaneTop_(r.laneIdx);
           const toyX = r.bx + 34 - 255 * dt;
           const toyY = laneTop + 12 - Math.abs(Math.sin(dt * 7.5)) * 21;
           toyEl.style.display = "block";
@@ -2910,7 +2928,7 @@
         el.style.opacity = Math.max(0, 1 - Math.max(0, dt - 0.9) / 0.55).toFixed(2);
         if (dt > 1.45) el.style.visibility = "hidden";
         if (boltEl && dt <= 0.35) {
-          const laneTop = DERBY_LANE_TOP + r.laneIdx * DERBY_LANE_GAP;
+          const laneTop = derbyLaneTop_(r.laneIdx);
           boltEl.style.display = "block";
           boltEl.style.transform = "translate(" + (x + 14).toFixed(1) + "px," + (laneTop - 88).toFixed(1) + "px)";
           boltEl.style.opacity = (1 - dt / 0.35).toFixed(2);
@@ -2945,7 +2963,7 @@
         el.style.opacity = Math.max(0, 1 - dt / 1.0).toFixed(2);
         if (dt > 1.1) el.style.visibility = "hidden";
         if (funnelEl && !r.tornadoSecond) {
-          const laneTop = DERBY_LANE_TOP + r.laneIdx * DERBY_LANE_GAP;
+          const laneTop = derbyLaneTop_(r.laneIdx);
           funnelEl.style.display = "block";
           funnelEl.style.transform = "translate(" + (x0 + 19 + Math.sin(dt * 6) * 8).toFixed(1) + "px," + (laneTop + 41).toFixed(1) + "px)";
           funnelEl.style.opacity = Math.max(0, 1 - Math.max(0, dt - 0.55) / 0.5).toFixed(2);
@@ -2980,7 +2998,7 @@
         }
         const dt = Math.max(0, t - r.eventAt) / 1000;
         const x = G.startX + (r.fallU - camP) * G.D;
-        const laneTop = DERBY_LANE_TOP + r.laneIdx * DERBY_LANE_GAP;
+        const laneTop = derbyLaneTop_(r.laneIdx);
         const hit = Math.min(1, dt / 0.26);
         if (r.rockEl) {
           r.rockEl.style.visibility = "visible";
@@ -3101,7 +3119,7 @@
         if (dt > 1.25) el.style.visibility = "hidden";
         if (boom && dt >= 0 && dt <= 0.75) {
           const k = dt / 0.75;
-          const laneTop = DERBY_LANE_TOP + r.laneIdx * DERBY_LANE_GAP;
+          const laneTop = derbyLaneTop_(r.laneIdx);
           boom.style.display = "block";
           boom.style.transform = "translate(" + (r.bx + 29).toFixed(1) + "px," + (laneTop + 17).toFixed(1) + "px) scale(" + (0.55 + 1.55 * k).toFixed(2) + ") rotate(" + (k * 80).toFixed(0) + "deg)";
           boom.style.opacity = (1 - k).toFixed(2);
@@ -3164,7 +3182,7 @@
           el.classList.add("buck-on");
           if (art && art.style.transform !== "scaleX(-1)") art.style.transform = "scaleX(-1)";
           derbyRace.rider = {
-            at: r.eventAt, x: r.bx + 24, y: DERBY_LANE_TOP + r.laneIdx * DERBY_LANE_GAP + 12,
+            at: r.eventAt, x: r.bx + 24, y: derbyLaneTop_(r.laneIdx) + 12,
             vx: r.flyVx, vy: r.flyVy, spin: r.flySpin
           };
         }
@@ -4483,10 +4501,10 @@
     derbyInited = true;
     const cfg = DERBY_CONFIG;
     const gateStalls = cfg.horses.map((h, i) =>
-      `<span class="derby-stall" style="top:${DERBY_LANE_TOP + i * DERBY_LANE_GAP}px;left:${i * 5}px;--sl:${i}"></span>`
+      `<span class="derby-stall" style="top:${derbyLaneStart_(i) + DERBY_LANE_SIZES[i] - DERBY_LANE_H - 1}px;left:${i * 5}px;--sl:${i};--depth:${derbyLaneDepth_(i)}"></span>`
     ).join("");
     const runners = cfg.horses.map((h, i) =>
-      `<span class="derby-runner" data-runner="${esc(h.id)}" data-species="${esc(h.species)}" style="--c:${esc(h.color)};--c2:${esc(h.accent || "#ffffff")};--c3:${esc(h.detail || "#333333")};--ink:${esc(derbyInkFor_(h.color))};--d:${(i * -0.06).toFixed(2)}s;--fid:${(i * 0.37).toFixed(2)}s;top:${DERBY_LANE_TOP + i * DERBY_LANE_GAP}px;z-index:${10 + i}">` +
+      `<span class="derby-runner" data-runner="${esc(h.id)}" data-species="${esc(h.species)}" style="--c:${esc(h.color)};--c2:${esc(h.accent || "#ffffff")};--c3:${esc(h.detail || "#333333")};--ink:${esc(derbyInkFor_(h.color))};--d:${(i * -0.06).toFixed(2)}s;--fid:${(i * 0.37).toFixed(2)}s;top:${derbyLaneTop_(i)}px;--depth:${derbyLaneDepth_(i)};z-index:${10 + i}">` +
       `<span class="derby-dust" aria-hidden="true"></span>` +
       `<span class="derby-bees" aria-hidden="true"><i></i><i></i><i></i></span>` +
       `<span class="derby-animal">${derbyRunnerArtHtml_(h)}</span>` +
@@ -6551,7 +6569,7 @@
           const sp = document.createElement("span");
           sp.className = cls;
           sp.dataset.fu = fu.toFixed(4);
-          sp.dataset.y = String(DERBY_LANE_TOP + r.laneIdx * DERBY_LANE_GAP + DERBY_LANE_H - 8);
+          sp.dataset.y = String(derbyLaneTop_(r.laneIdx) + DERBY_LANE_H - 8);
           cracksBox.appendChild(sp);
         };
         quakeVictims.forEach(h => { if (runners[cast.indexOf(h)] && runners[cast.indexOf(h)].quakeFall) addDecal("derby-crack", h); });
