@@ -1460,6 +1460,28 @@ check("each biome (including the classic no-modifier track) has a house commenta
   assert.equal(derby.derbyCommentatorForBiome_("volcano", 4).id, derby.DERBY_COMMENTATORS[4 % derby.DERBY_COMMENTATORS.length].id);
 });
 
+check("commentary kicker labels are not repeated in the line below them", () => {
+  const a = byId("mochi"), b = byId("pepper");
+  const norm = s => String(s).toLowerCase().replace(/[^a-z\s]/g, " ").replace(/\s+/g, " ").trim();
+  const pairs = [
+    ["Photo finish", "photo"],
+    ["Event roulette", "roulette"],
+    ["Final stretch", "sprint"],
+    ["First overtake", "overtake"],
+    ["Winner", "win"]
+  ];
+  derby.DERBY_COMMENTATORS.forEach(c => {
+    pairs.forEach(([tag, key]) => {
+      const raw = key === "photo" || key === "roulette" ? c[key] : c[key](a, b);
+      assert.ok(!norm(raw).includes(norm(tag)), c.id + " " + key + " repeats kicker '" + tag + "': " + raw);
+    });
+    assert.ok(!norm(c.gate).includes(norm("Starting grid")), c.id + " gate: " + c.gate);
+    c.start.forEach(s => assert.ok(!norm(s).includes(norm("Race start")), c.id + " start: " + s));
+    assert.ok(!norm(c.lead(a, b)).includes(norm("New leader")), c.id + " lead: " + c.lead(a, b));
+    assert.ok(!norm(c.sprint(a, null)).includes("final sprint"), c.id + " solo sprint: " + c.sprint(a, null));
+  });
+});
+
 check("commentary expressions hold high-energy moods before ambient relaxes them", () => {
   const t0 = 1000;
   let r = derby.derbyCommExprNext_(t0, "excited", 0, "happy");

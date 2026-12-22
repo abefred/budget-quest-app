@@ -1896,11 +1896,11 @@
     const state = derbyProgressState_(derbyRace.runners, t);
     const byId = {};
     state.items.forEach(it => { if (it.id) byId[it.id] = it; });
-    // Keep the 22px portrait medallions spaced from the start (compressing evenly only if a very
+    // Keep the 28px portrait medallions spaced from the start (compressing evenly only if a very
     // narrow bar can't fit them) and slide the pack rightward as the camera advances.
-    const front = 56 + 36 * camP;
+    const front = 58 + 34 * camP;
     const nActive = state.active.length;
-    const baseSpacing = 9.6;
+    const baseSpacing = 10.2;
     const spacing = nActive > 1 ? Math.min(baseSpacing, (front - 4) / (nActive - 1)) : baseSpacing;
     const pickIds = derbyRace.pickIds || [];
     state.active.forEach((id, rank) => {
@@ -3728,7 +3728,7 @@
     const progEl = $("derbyProgress");
     if (progEl) progEl.hidden = !derbyRacing;
     const commEl = $("derbyCommentary");
-    if (commEl) commEl.hidden = !derbyRacing || !!derbyResult;
+    if (commEl) commEl.hidden = !(derbyRacing || (!!derbyResult && derbyResultStage));
     const hudEl = $("derbyRaceHud");
     if (hudEl) {
       hudEl.hidden = !derbyRacing || !!derbyResult;
@@ -4048,6 +4048,7 @@
   function derbyExitResultStage_() {
     if (!derbyResultStage) return;
     derbyResultStage = false;
+    derbyStopCommentary_();
     derbyApplyStageMode_();
     derbyStopAfter_();
     const track = $("derbyTrack");
@@ -4128,11 +4129,11 @@
         h => "Grizzly tank mode: " + h.name + " is unstoppable!"
       ],
       lead: (lh, ph) => ph ? lh.name + " BARGES past " + ph.name + " into the lead!" : lh.name + " TAKES THE LEAD!",
-      overtake: (a, b) => a.name + " just POWERS past " + b.name + " for the first overtake of the race!",
-      sprint: (lh, sh) => "FINAL SPRINT! " + (lh ? lh.name + " is digging deep, but " + (sh ? sh.name + " is charging hard!" : "nobody's backing down!") : "It's wide open!"),
+      overtake: (a, b) => a.name + " just POWERS past " + b.name + " — what a move!",
+      sprint: (lh, sh) => lh ? lh.name + " is digging deep, but " + (sh ? sh.name + " is charging hard!" : "nobody's backing down!") : "It's wide open!",
       win: w => "🏁 " + w.name + " TAKES THE CHECKERED FLAG! WHAT A RACE!",
-      roulette: "🎰 EVENT ROULETTE! HOLD ONTO YOUR HATS, FOLKS!",
-      photo: "📸 PHOTO FINISH! SOMEBODY CHECK THE PIXELS!"
+      roulette: "🎰 HOLD ONTO YOUR HATS, FOLKS!",
+      photo: "📸 SOMEBODY CHECK THE PIXELS! I CAN'T WATCH!"
     },
     {
       id: "polar", name: "Polar Bear", role: "Cool · focused · stylish",
@@ -4151,11 +4152,11 @@
         h => "Smooth sailing for " + h.name + "."
       ],
       lead: (lh, ph) => ph ? lh.name + " glides past " + ph.name + " into first." : lh.name + " takes first, calmly.",
-      overtake: (a, b) => "First overtake: " + a.name + " slips smoothly past " + b.name + ".",
-      sprint: (lh, sh) => "Final sprint! " + (lh ? lh.name + " holds the edge — but " + (sh ? sh.name + " is charging hard on the outside!" : "for now.") : "It's anyone's race."),
+      overtake: (a, b) => a.name + " slips smoothly past " + b.name + ".",
+      sprint: (lh, sh) => lh ? lh.name + " holds the edge — but " + (sh ? sh.name + " is charging hard on the outside!" : "for now.") : "It's anyone's race.",
       win: w => "🏁 " + w.name + " takes the checkered flag — cool as ice.",
-      roulette: "🎰 Event roulette. Let's see what the track has in store.",
-      photo: "📸 Photo finish — breathe, everyone."
+      roulette: "🎰 Let's see what the track has in store.",
+      photo: "📸 Breathe, everyone. Breathe."
     },
     {
       id: "panda", name: "Panda Bear", role: "Expressive · quirky · tweed & crimson",
@@ -4174,11 +4175,11 @@
         h => "Hold my notepad — " + h.name + " is flying!"
       ],
       lead: (lh, ph) => ph ? "Whoa! " + lh.name + " just nipped past " + ph.name + "!" : "Oh! " + lh.name + " sneaks into the lead!",
-      overtake: (a, b) => "Ooh! " + a.name + " just squeezed past " + b.name + " — first overtake!",
-      sprint: (lh, sh) => "Squeaky shoes time — final sprint! " + (lh ? lh.name + (sh ? " is hanging on with " + sh.name + " right behind!" : " is hanging on!") : "Anyone could take it!"),
-      win: w => "🏁 " + w.name + " wins it! Somebody hug a panda!",
+      overtake: (a, b) => "Ooh! " + a.name + " just squeezed past " + b.name + "!",
+      sprint: (lh, sh) => "Squeaky shoes time! " + (lh ? lh.name + (sh ? " is hanging on with " + sh.name + " right behind!" : " is hanging on!") : "Anyone could take it!"),
+      win: w => "🏁 " + w.name + " takes the checkered flag! Somebody hug a panda!",
       roulette: "🎰 Ooh, the wheel is spinning! Please be nice!",
-      photo: "📸 Eek! Photo finish! Somebody check the pixels!"
+      photo: "📸 Eek! Somebody check the pixels!"
     }
   ];
   // House commentator per track. "classic" is the original neutral track with no biome modifiers
@@ -5044,7 +5045,6 @@
       derbyResetForfeit_();
       derbyHideReveal_();
       derbyStopCountdown_();
-      derbyStopCommentary_();
       derbyRacing = false;
       const view = $("view-derby");
       const visible = !view || !view.hidden;
@@ -5052,6 +5052,9 @@
       // Animated path: hold the fullscreen arena behind the result popup, then return to the page
       // when the popup closes. Reduced motion / off-screen finishes exit the arena right away.
       derbyResultStage = !fast && visible;
+      // Keep the commentator on air behind the result popup so the winner call doesn't cut out
+      // abruptly; it stops when the arena closes (popup dismissed / leaving the page).
+      if (!derbyResultStage) derbyStopCommentary_();
       if (!derbyResultStage) {
         derbyApplyStageMode_(); // leave the fullscreen arena; the result returns to the page layout
         G = derbyGeometry_(); // logical geometry for the normal (unzoomed) stage
