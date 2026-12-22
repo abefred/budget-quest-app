@@ -1263,6 +1263,7 @@
   let derbyNotice = ""; // transient helper/error line shown in the status message
   let derbyRacing = false;
   let derbyZoom = 1; // logical->screen scale applied to the scene while the race arena fills the screen
+  let derbyResultStage = false; // keep the fullscreen arena behind the result popup until it is dismissed
   let derbyStageOn = false; // whether the fullscreen race arena layout is currently applied
   let derbyCountingDown = false; // 3-2-1-GO pre-race countdown is playing
   let derbyCountdownTimer = 0; // chained timeout id for the countdown steps
@@ -2509,9 +2510,8 @@
   function derbyNewRound_() {
     if (derbyRacing) return;
     const fromResult = !!derbyResult;
-    if (derbyWinTimer) { clearTimeout(derbyWinTimer); derbyWinTimer = 0; }
-    const box = $("derbyWin");
-    if (box) { box.hidden = true; box.classList.remove("show"); }
+    derbyHideWin_();
+    derbyResultStage = false;
     derbyResult = null;
     derbyRace = null;
     // A fresh round has a new cast, biome and odds: clear the slip, selections and notices.
@@ -2626,6 +2626,7 @@
     derbyWinCountStop_();
     const box = $("derbyWin");
     if (box) { box.hidden = true; box.classList.remove("show", "closing"); }
+    if (derbyResultStage) derbyExitResultStage_();
   }
   // Closing the win screen only dismisses the popup: the race result and the per-bet slip stay
   // on screen for review, and New Odds on the gate starts the next round when the player is ready.
@@ -2646,33 +2647,63 @@
     }, 300);
   }
   function derbyShowWin_(res) {
-    if (!res || !res.won) return;
+    if (!res || !derbyState) return;
     const box = $("derbyWin");
     if (!box) return;
     res.celebrated = true;
+    derbyWinCountStop_();
+    const winCast = derbyCast_();
+    const settled = Array.isArray(res.bets) ? res.bets : [];
+    const winBets = settled.filter(b => b.won);
+    const pushBets = settled.filter(b => b.push);
+    const allPush = res.wonCount === 0 && res.pushCount > 0 && res.totalPayout === res.totalStake;
+    const kind = res.won ? "win" : ((res.push || allPush) ? "push" : "lose");
+    box.classList.remove("is-win", "is-push", "is-lose");
+    box.classList.add("is-" + kind);
     const conf = $("derbyWinConfetti");
     if (conf) {
-      const colors = ["#22d3ee", "#ff4fd8", "#fbbf24", "#a78bfa", "#34d399", "#f97316", "#fde047", "#f8fafc"];
-      let html = "";
-      for (let i = 0; i < 30; i++) {
-        const left = Math.round(Math.random() * 100);
-        const dur = (1.8 + Math.random() * 1.8).toFixed(2);
-        const delay = (Math.random() * 1.6).toFixed(2);
-        const drift = Math.round(Math.random() * 140 - 70);
-        const spin = Math.round(360 + Math.random() * 720);
-        const w = 6 + Math.round(Math.random() * 6);
-        const h = 8 + Math.round(Math.random() * 8);
-        const col = colors[Math.floor(Math.random() * colors.length)];
-        html += `<span class="derby-confetti-piece" style="left:${left}%;width:${w}px;height:${h}px;background:${col};--dur:${dur}s;--delay:${delay}s;--drift:${drift}px;--spin:${spin}deg"></span>`;
+      if (kind === "win") {
+        const colors = ["#22d3ee", "#ff4fd8", "#fbbf24", "#a78bfa", "#34d399", "#f97316", "#fde047", "#f8fafc"];
+        let html = "";
+        for (let i = 0; i < 30; i++) {
+          const left = Math.round(Math.random() * 100);
+          const dur = (1.8 + Math.random() * 1.8).toFixed(2);
+          const delay = (Math.random() * 1.6).toFixed(2);
+          const drift = Math.round(Math.random() * 140 - 70);
+          const spin = Math.round(360 + Math.random() * 720);
+          const w = 6 + Math.round(Math.random() * 6);
+          const h = 8 + Math.round(Math.random() * 8);
+          const col = colors[Math.floor(Math.random() * colors.length)];
+          html += `<span class="derby-confetti-piece" style="left:${left}%;width:${w}px;height:${h}px;background:${col};--dur:${dur}s;--delay:${delay}s;--drift:${drift}px;--spin:${spin}deg"></span>`;
+        }
+        conf.innerHTML = html;
+      } else {
+        conf.innerHTML = "";
       }
-      conf.innerHTML = html;
     }
-    const first = res.first, second = res.second;
-    const isBottom = res.market === "bottom";
-    const lastH = res.last || null;
-    const secondLastH = res.secondLast || null;
-    const winCast = derbyCast_();
-    const winBets = Array.isArray(res.bets) ? res.bets.filter(b => b.won) : [];
+    const first = res.first || null, second = res.second || null;
+    const lastH = res.last || null, secondLastH = res.secondLast || null;
+    const numTag = (place, h) => h ? place + " · #" + derbyHorseNum_(winCast, h) : place;
+    const faceHtml = (h, tag) => h
+      ? `<span class="derby-win-face"><span class="derby-win-face-pic" style="--c:${esc(h.color)};--c2:${esc(h.accent || "#ffffff")};--c3:${esc(h.detail || "#333333")}">` +
+        `<img src="${esc(derbyPortraitSrc_(h))}" alt="${esc(h.name + " — " + tag)}" onerror="this.remove()">${derbyMiniSvg_(h, false)}</span>` +
+        `<span class="derby-win-face-name">${esc(h.name)}</span><span class="derby-win-face-tag">${esc(tag)}</span></span>`
+      : "";
+    // Both markets' finishing pairs are always shown; a pair the slip matched (won or pushed) is highlighted.
+    const hitTop = settled.some(b => (b.won || b.push) && b.market !== "bottom");
+    const hitBottom = settled.some(b => (b.won || b.push) && b.market === "bottom");
+    const resultsEl = $("derbyWinResults");
+    if (resultsEl) {
+      resultsEl.innerHTML =
+        `<div class="derby-win-result${hitTop ? " hit" : ""}">` +
+          `<span class="derby-win-result-tag">⭐ Top 2</span>` +
+          `<span class="derby-win-result-faces">${faceHtml(first, numTag("1st", first))}${faceHtml(second, numTag("2nd", second))}</span>` +
+        `</div>` +
+        `<div class="derby-win-result${hitBottom ? " hit" : ""}">` +
+          `<span class="derby-win-result-tag">🐢 Last 2</span>` +
+          `<span class="derby-win-result-faces">${faceHtml(secondLastH, numTag("2nd last", secondLastH))}${faceHtml(lastH, numTag("last", lastH))}</span>` +
+        `</div>`;
+    }
     const betNames = b => {
       const h1 = derbyCastHorse_(b.aId, winCast), h2 = derbyCastHorse_(b.bId, winCast);
       const n1 = h1 ? derbyHorseNum_(winCast, h1) : "";
@@ -2681,58 +2712,33 @@
       const nm2 = h2 ? h2.name + " " + (h2.icon || "") : "";
       return (b.market === "bottom" ? "🐢 Last 2 " : "⭐ Top 2 ") + n1 + "-" + n2 + " " + nm1 + " & " + nm2;
     };
-    let faceList;
-    if (winBets.length) {
-      const pb = winBets[0];
-      const ha = derbyCastHorse_(pb.aId, winCast), hb = derbyCastHorse_(pb.bId, winCast);
-      faceList = pb.market === "bottom"
-        ? [{ h: ha, tag: "2nd Last" }, { h: hb, tag: "Last" }]
-        : [{ h: ha, tag: "1st" }, { h: hb, tag: "2nd" }];
-    } else {
-      faceList = isBottom
-        ? [{ h: secondLastH, tag: "2nd Last" }, { h: lastH, tag: "Last" }]
-        : [{ h: first, tag: "1st" }, { h: second, tag: "2nd" }];
-    }
-    faceList = faceList.filter(x => x.h);
-    const facesEl = $("derbyWinFaces");
-    let facesShown = false;
-    if (facesEl) {
-      if (faceList.length) {
-        facesEl.innerHTML = faceList.map(x =>
-          `<span class="derby-win-face"><span class="derby-win-face-pic" style="--c:${esc(x.h.color)};--c2:${esc(x.h.accent || "#ffffff")};--c3:${esc(x.h.detail || "#333333")}">` +
-          `<img src="${esc(derbyPortraitSrc_(x.h))}" alt="${esc(x.h.name + " — " + x.tag)}" onerror="this.remove()">${derbyMiniSvg_(x.h, false)}</span>` +
-          `<span class="derby-win-face-name">${esc(x.h.name)}</span><span class="derby-win-face-tag">${x.tag}</span></span>`
-        ).join("");
-        facesEl.hidden = false;
-        facesShown = true;
-      } else {
-        facesEl.innerHTML = "";
-        facesEl.hidden = true;
-      }
-    }
+    let summary = "";
+    const lostAmt = Math.abs(Number(res.net) || Number(res.totalStake) || 0);
+    if (winBets.length > 1) summary = "Won " + winBets.length + " bets: " + winBets.map(betNames).join(" · ");
+    else if (winBets.length === 1) summary = "Won: " + betNames(winBets[0]);
+    else if (kind === "push") summary = "Push" + (settled.length > 1 ? " ×" + pushBets.length : "") + " — stake returned";
+    else if (pushBets.length) summary = "↩ " + pushBets.length + " push · " + (settled.length - pushBets.length) + " lost — returned " + res.totalPayout + " 🐾 · lost " + lostAmt + " 🐾";
+    else if (settled.length) summary = "No winning bet — lost " + lostAmt + " 🐾";
+    if (winBets.length && pushBets.length) summary += " · " + pushBets.length + " push returned";
     const pairEl = $("derbyWinPair");
     if (pairEl) {
-      if (winBets.length > 1) {
-        pairEl.hidden = false;
-        pairEl.textContent = "Won " + winBets.length + " bets: " + winBets.map(betNames).join(" · ");
-      } else if (facesShown && !winBets.length) {
-        pairEl.textContent = "";
-        pairEl.hidden = true;
-      } else if (facesShown && winBets.length === 1) {
-        pairEl.textContent = "";
-        pairEl.hidden = true;
-      } else {
-        pairEl.hidden = false;
-        pairEl.textContent = isBottom
-          ? (secondLastH ? secondLastH.name + " " + (secondLastH.icon || "") : "") + " & " +
-            (lastH ? lastH.name + " " + (lastH.icon || "") : "") + " — Last & 2nd Last"
-          : (first ? first.name + " " + (first.icon || "") : "") + " & " +
-            (second ? second.name + " " + (second.icon || "") : "") + " — 1st & 2nd";
-      }
+      if (summary) { pairEl.hidden = false; pairEl.textContent = summary; }
+      else { pairEl.hidden = true; pairEl.textContent = ""; }
+    }
+    const icoEl = $("derbyWinIco");
+    if (icoEl) icoEl.textContent = kind === "win" ? "🏆" : kind === "push" ? "↩️" : "🏁";
+    const titleEl = $("derbyWinTitle");
+    if (titleEl) titleEl.textContent = kind === "win" ? "You win!" : kind === "push" ? "Push" : "Race finished";
+    const amtEl = $("derbyWinAmt");
+    const btn = $("derbyWinCollect");
+    if (btn) btn.textContent = (Number(res.totalPayout) || 0) > 0 ? "Collect 🐾" : "Close";
+    if (amtEl) {
+      if (kind === "push") amtEl.textContent = "Stake returned";
+      else if (kind === "lose") amtEl.textContent = "Lost " + lostAmt + " 🐾";
     }
     const subEl = $("derbyWinSub");
     if (subEl) {
-      const betCount = Array.isArray(res.bets) ? res.bets.length : 1;
+      const betCount = settled.length || 1;
       subEl.textContent = (betCount > 1 ? "Stake " + res.stake : "Bet " + res.stake) + " · Returned " + res.payout + " 🐾 · Wallet " + derbyState.coins.toLocaleString("en-MY") + " 🐾";
     }
     if (derbyWinCloseTimer) { clearTimeout(derbyWinCloseTimer); derbyWinCloseTimer = 0; }
@@ -2740,16 +2746,17 @@
     box.hidden = false;
     void box.offsetWidth;
     box.classList.add("show");
-    derbyWinCountStart_(res);
-    const btn = $("derbyWinCollect");
+    if (kind === "win") derbyWinCountStart_(res);
     if (btn) { try { btn.focus({ preventScroll: true }); } catch (e) {} }
   }
+  // Show the unified result popup (win, push or no win) after a race. Unlike the old win-only
+  // dialog this runs for every result, still letting a tap finish the payout count early.
   function derbyScheduleWin_(res, delay) {
-    if (!res || !res.won || res.celebrated) return;
+    if (!res || res.celebrated) return;
     if (derbyWinTimer) clearTimeout(derbyWinTimer);
     derbyWinTimer = setTimeout(() => {
       derbyWinTimer = 0;
-      if (derbyResult === res && res.won && !res.celebrated) derbyShowWin_(res);
+      if (derbyResult === res && !res.celebrated) derbyShowWin_(res);
     }, delay || 0);
   }
 
@@ -2801,6 +2808,7 @@
     derbyStopRaceLoop_();
     derbyStopAfter_();
     derbyRacing = false;
+    derbyResultStage = false;
     derbyResetForfeit_();
     derbyHideReveal_();
     // The held stake is forfeited: no payout, recorded as a lost race in the weekly net.
@@ -2935,6 +2943,7 @@
   function derbyResetScene_() {
     if (!derbyInited) return;
     derbyStopCountdown_();
+    derbyResultStage = false;
     derbyApplyStageMode_();
     derbyStopAfter_();
     derbyStopRaceLoop_();
@@ -3352,6 +3361,7 @@
 
   function derbyClearResult_() {
     if (derbyRacing) return;
+    derbyResultStage = false;
     derbyResult = null;
     derbyRace = null;
     derbyResetScene_();
@@ -3376,7 +3386,7 @@
     if (!derbyInited) initDerby_();
     if (!derbyInited) return;
     if (derbyRacing) { derbyTick_(); return; }
-    if (derbyResult && derbyResult.won && !derbyResult.celebrated && derbyRace) {
+    if (derbyResult && !derbyResult.celebrated && derbyRace) {
       const track = $("derbyTrack");
       if (track) track.classList.remove("racing");
       derbyRenderFrame_(derbyRace.endT || (derbyRace.maxFinish + 450), derbyGeometry_());
@@ -3444,6 +3454,7 @@
     // top and the whole page would appear to jump. Hold the view height until the new round returns.
     const viewEl = $("view-derby");
     if (viewEl) {
+      viewEl.classList.toggle("derby-result-clean", !!derbyResult);
       const live = derbyRacing || !!derbyResult;
       if (live && derbyLiveHoldH > 0) viewEl.style.minHeight = derbyLiveHoldH + "px";
       else {
@@ -3677,7 +3688,7 @@
   // (and the runners' on-screen trajectory) stays exactly the same as on the normal stage.
   function derbyApplyStageMode_() {
     const view = $("view-derby"), track = $("derbyTrack"), zoom = $("derbyZoom");
-    const on = !!derbyRacing;
+    const on = !!derbyRacing || (derbyResultStage && !!derbyResult);
     if (view) view.classList.toggle("derby-race-mode", on);
     if (typeof document !== "undefined" && document.documentElement) {
       document.documentElement.classList.toggle("derby-race-lock", on);
@@ -3758,6 +3769,23 @@
     derbyCountingDown = false;
     derbyCountdownStep_(0);
   }
+  // Called once the result popup has closed: drop the fullscreen result arena back to the normal
+  // stage, re-render the final frame in unzoomed coordinates and show the clean post-race page.
+  function derbyExitResultStage_() {
+    if (!derbyResultStage) return;
+    derbyResultStage = false;
+    derbyApplyStageMode_();
+    derbyStopAfter_();
+    const track = $("derbyTrack");
+    if (track) track.classList.remove("racing", "slowmo");
+    if (derbyRace) {
+      // Settle on the finish-line frame so the track keeps the runners/winner visible behind the page.
+      const tEnd = derbyRace.cutT != null ? derbyRace.cutT : (derbyRace.endT || (derbyRace.maxFinish + 450));
+      derbyRenderFrame_(tEnd, derbyGeometry_());
+      derbyRenderOrder_();
+    }
+    derbyUpdateUI_();
+  }
 
   // ======================= race =======================
   function derbyStartRace_() {
@@ -3794,6 +3822,7 @@
     const viewEl = $("view-derby");
     derbyLiveHoldH = viewEl && window.pageYOffset > 0 ? viewEl.offsetHeight : 0;
     derbyStopCountdown_();
+    derbyResultStage = false;
     derbyRacing = true;
     derbyApplyStageMode_();
     const duration = cfg.raceDurationMs;
@@ -4087,8 +4116,16 @@
       derbyHideReveal_();
       derbyStopCountdown_();
       derbyRacing = false;
-      derbyApplyStageMode_(); // leave the fullscreen arena; the result returns to the page layout
-      G = derbyGeometry_(); // logical geometry for the normal (unzoomed) stage
+      const view = $("view-derby");
+      const visible = !view || !view.hidden;
+      const fast = typeof reducedMotion === "function" && reducedMotion();
+      // Animated path: hold the fullscreen arena behind the result popup, then return to the page
+      // when the popup closes. Reduced motion / off-screen finishes exit the arena right away.
+      derbyResultStage = !fast && visible;
+      if (!derbyResultStage) {
+        derbyApplyStageMode_(); // leave the fullscreen arena; the result returns to the page layout
+        G = derbyGeometry_(); // logical geometry for the normal (unzoomed) stage
+      }
       const res = derbySettleSlip_(derbyState, derbyRace.bets, finishers.map(h => h.id), cfg, raceForm, cast, raceBiome);
       derbyState.pendingStake = 0;
       const wk = derbyWeekKey_(Date.now());
@@ -4215,17 +4252,13 @@
       };
       derbyRenderOrder_();
       if (res.won) derbyPopWallet_();
-      const view = $("view-derby");
-      const visible = !view || !view.hidden;
-      const fast = typeof reducedMotion === "function" && reducedMotion();
       if (visible && !fast && res.won) derbyTrackConfetti_(); else derbyClearTrackConfetti_();
       derbyRenderFrame_(fast ? endT : cutT, G);
       if (track && fast) track.classList.remove("racing", "slowmo");
       derbyUpdateUI_();
-      if (res.won) {
-        if (visible) derbyScheduleWin_(derbyResult, fast ? 0 : 650);
-      }
-      // The result is already on screen; let the remaining runners finish and leave behind it.
+      // One unified result popup for every race — win, push or no winning bet.
+      if (visible) derbyScheduleWin_(derbyResult, fast ? 0 : 650);
+      // Keep the arena on screen behind the popup while the remaining runners finish.
       if (visible && !fast) derbyPlayOutAfter_(cutT, G);
       else if (track) track.classList.remove("racing");
     };
