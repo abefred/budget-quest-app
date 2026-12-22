@@ -487,6 +487,7 @@
     if (name === "log") {
       applySeason(); // plays the seasonal greeting if it was waiting for the Log tab
       syncReceiptControls_();
+      if (typeof refreshLogAssist_ === "function") refreshLogAssist_(); // Repeat chips + monthly bills due
     }
     if (name === "game") renderGame();
     if (name === "settings") renderConnection();

@@ -251,6 +251,31 @@ input:focus, select:focus { outline: 2px solid var(--accent); outline-offset: 0;
 .qb-actions .btn { padding: 11px 8px; font-size: 13px; white-space: nowrap; min-width: 0; }
 .qb-actions .btn.soft { flex: 0 0 auto; padding-left: 12px; padding-right: 12px; }
 .qb-actions .btn.primary { flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; }
+/* Log helpers: Repeat chips (frequent everyday spends) and due monthly bills. */
+.repeat-bar { display: flex; align-items: flex-start; gap: 8px; margin: 0 0 10px; min-width: 0; }
+.repeat-title { flex: none; font-size: 11.5px; font-weight: 800; letter-spacing: 0.03em; color: var(--muted); white-space: nowrap; padding-top: 8px; }
+.repeat-chips { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; padding: 1px 0 2px; }
+.repeat-chip { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 5px; max-width: 240px; padding: 7px 11px; border: 1px solid var(--border); border-radius: 999px; background: var(--card); color: var(--text); font: inherit; font-size: 12.5px; font-weight: 700; line-height: 1.1; cursor: pointer; white-space: nowrap; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05); }
+.repeat-chip .rc-ico { font-size: 14px; line-height: 1; flex: none; }
+.repeat-chip .rc-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; max-width: 130px; }
+.repeat-chip .rc-amt { flex: none; color: var(--soft-text); font-weight: 800; font-variant-numeric: tabular-nums; }
+.repeat-chip:active { transform: scale(0.97); border-color: var(--accent); }
+.recurring-card { margin: 0 0 10px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 14px; background: var(--card); }
+.recurring-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 4px; }
+.recurring-title { font-size: 11.5px; font-weight: 800; letter-spacing: 0.03em; color: var(--muted); }
+.recurring-count { font-size: 11px; font-weight: 800; color: var(--soft-text); }
+.recurring-row { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--border); }
+.recurring-row:last-child { border-bottom: none; padding-bottom: 0; }
+.recurring-ico { flex: none; font-size: 17px; line-height: 1; }
+.recurring-main { flex: 1; min-width: 0; }
+.recurring-name { font-size: 13.5px; font-weight: 700; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.recurring-meta { font-size: 11px; color: var(--muted); margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.recurring-row.overdue .recurring-name { color: var(--danger); }
+.recurring-row.due-soon .recurring-meta { color: var(--warn-soft-text); }
+.recurring-amt { flex: none; font-size: 12.5px; font-weight: 800; color: var(--text); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.recurring-log { flex: none; padding: 5px 10px; font-size: 11.5px; border-radius: 999px; }
+.recurring-done { display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 700; color: var(--ok-soft-text); }
+.recurring-more { display: block; margin: 6px 0 0; padding: 2px 0; font: inherit; font-size: 11.5px; font-weight: 700; color: var(--accent); background: transparent; border: none; cursor: pointer; }
 .tag-saved { display: inline-block; margin-top: 6px; font-size: 11px; font-weight: 700; color: var(--ok-soft-text); background: var(--ok-soft); padding: 3px 8px; border-radius: 999px; }
 .row-tools { display: flex; align-items: center; gap: 4px; margin-left: auto; }
 .row-card:only-child .pager { display: none; } /* arrows only matter with 2+ entries */
@@ -493,6 +518,9 @@ html.reorder-drag body { cursor: grabbing; }
 .bill-name { font-weight: 600; }
 .bill-meta { font-size: 12px; color: var(--muted); margin-top: 2px; }
 .bill-amt { font-weight: 700; white-space: nowrap; }
+.bill-right { display: flex; align-items: center; gap: 8px; flex: none; }
+.bill-row .bill-log { padding: 5px 10px; font-size: 11.5px; border-radius: 999px; }
+.bill-row .bill-info { flex: 1; min-width: 0; }
 .bill-overdue .bill-name { color: var(--danger); }
 .bill-mark { display: inline-block; margin-left: 4px; }
 .bill-late .bill-meta { color: #b45309; }

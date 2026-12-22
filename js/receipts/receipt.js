@@ -671,6 +671,7 @@
       renderItems(card);
     });
     updateSaveLabel();
+    if (typeof refreshLogAssist_ === "function") refreshLogAssist_();
   }
 
   function missingPhrase(miss) {
@@ -840,9 +841,11 @@
     save(K.catCount, catCount);
 
     // Everything goes through the queue: saved on the phone first, then synced.
+    rememberRecentEntries_(entries);
     queue = queue.concat(entries);
     persistQueue();
     resetForm();
+    if (typeof refreshLogAssist_ === "function") refreshLogAssist_();
     fxClass_($("saveBtn"), "fx-ok", 540);
     fxClass_(pageCards()[0], "fx-enter", 420);
     try { if (typeof catCelebrate_ === "function") catCelebrate_(); } catch (e) { /* ignore */ }
@@ -1028,9 +1031,11 @@
     save(K.last, lastUsed);
     save(K.catCount, catCount);
     // Everything goes through the queue, exactly like a normal Log save: saved first, then synced.
+    rememberRecentEntries_(entries);
     queue = queue.concat(entries);
     persistQueue();
     closeQuickBatch();
+    if (typeof refreshLogAssist_ === "function") refreshLogAssist_();
     const mainSave = $("saveBtn");
     if (mainSave && typeof fxClass_ === "function") fxClass_(mainSave, "fx-ok", 540);
     try { if (typeof catCelebrate_ === "function") catCelebrate_(); } catch (e) { /* ignore */ }
@@ -1115,6 +1120,262 @@
       if (fresh && fresh.scrollIntoView) { try { fresh.scrollIntoView({ block: "nearest" }); } catch (err) { /* ignore */ } }
       quickBatchUpdate_();
     });
+  }
+
+  // ======================= repeat & recurring helpers =======================
+  // Remember recently saved entries locally so repeat chips and bill prefills work straight away,
+  // even before the next dashboard fetch brings the synced rows back.
+  function rememberRecentEntries_(entries) {
+    try {
+      const list = load(K.recent, []) || [];
+      (entries || []).forEach(e => {
+        if (!e || !e.id) return;
+        list.push({ id: e.id, date: e.date, category: e.category, expenseItem: e.expenseItem, description: e.description, method: e.method, amount: Number(e.amount) || 0 });
+      });
+      save(K.recent, list.slice(-160));
+    } catch (e) { /* storage full or blocked */ }
+  }
+  // All known entries (cached dashboard periods, offline queue, locally remembered saves), deduped by id.
+  function knownLogEntries_() {
+    const map = {};
+    const add = r => {
+      if (!r) return;
+      const id = String(r.id || ("row:" + (r.row != null ? r.row : "") + ":" + (r.date || "") + ":" + (r.expenseItem || r.item || "") + ":" + (r.amount || "")));
+      if (map[id]) return;
+      const item = String(r.expenseItem || r.item || "").trim();
+      const cat = String(r.category || "").trim();
+      const amt = Number(r.amount) || 0;
+      if (!item || !cat || !(amt > 0)) return;
+      const desc = String(r.description != null ? r.description : (r.remark || r.payee || "")).trim();
+      map[id] = { id: id, date: String(r.date || ""), category: cat, expenseItem: item, description: desc, method: String(r.method || "").trim(), amount: amt };
+    };
+    try {
+      const cache = load(K.dash, {}) || {};
+      Object.keys(cache).forEach(k => { ((cache[k] && cache[k].rows) || []).forEach(add); });
+    } catch (e) { /* ignore */ }
+    (queue || []).forEach(add);
+    try { (load(K.recent, []) || []).forEach(add); } catch (e) { /* ignore */ }
+    return Object.keys(map).map(k => map[k]);
+  }
+  function isRecurringBillItem_(item) {
+    const t = opts && opts.types ? opts.types[item] : "";
+    return t === "Fixed" || t === "Variable";
+  }
+  // Frequent everyday expenses (same category + item + description on 2+ entries), best first.
+  // Monthly bills (Fixed/Variable items), income and transfers are excluded — bills have their own card.
+  function repeatTemplates_() {
+    if (!opts) return [];
+    const groups = {};
+    knownLogEntries_().forEach(e => {
+      if (isIncomeCat(e.category) || isTransferCat(e.category)) return;
+      if (isRecurringBillItem_(e.expenseItem)) return;
+      const key = (e.category + "|" + e.expenseItem + "|" + e.description).toLowerCase();
+      let g = groups[key];
+      if (!g) g = groups[key] = { key: key, category: e.category, item: e.expenseItem, description: e.description, method: e.method, amount: e.amount, count: 0, dates: {}, last: "" };
+      g.count++;
+      g.dates[e.date] = 1;
+      if (!g.last || e.date >= g.last) {
+        g.last = e.date;
+        if (e.method) g.method = e.method;
+        if (e.amount > 0) g.amount = e.amount;
+        if (e.description) g.description = e.description;
+      }
+    });
+    return Object.keys(groups).map(k => {
+      const g = groups[k];
+      g.days = Object.keys(g.dates).length;
+      return g;
+    }).filter(g => g.count >= 2)
+      .sort((a, b) => b.count - a.count || (a.last < b.last ? 1 : a.last > b.last ? -1 : 0))
+      .slice(0, 6);
+  }
+  function renderRepeatBar_() {
+    const bar = $("repeatBar"), box = $("repeatChips");
+    if (!bar || !box) return;
+    const tpls = repeatTemplates_();
+    if (!tpls.length) { bar.hidden = true; box.innerHTML = ""; return; }
+    box.innerHTML = tpls.map((t, i) => {
+      const name = t.description || t.item;
+      return '<button type="button" class="repeat-chip" data-repeat="' + i + '" title="Fill the form with ' + esc(name) + '">' +
+        '<span class="rc-ico" aria-hidden="true">' + catIcon(t.category) + "</span>" +
+        '<span class="rc-name">' + esc(name) + "</span>" +
+        '<span class="rc-amt">' + rm(t.amount) + "</span></button>";
+    }).join("");
+    bar.hidden = false;
+  }
+  // Monthly bills (Fixed / Variable items) not yet logged this month. Server game state supplies
+  // budget/dueDay/status; entries waiting in the local queue count as logged straight away.
+  function recurringBills_() {
+    const bills = game && game.bills && Array.isArray(game.bills.items) ? game.bills.items : [];
+    const thisMonth = todayISO().slice(0, 7);
+    const queuedItems = {};
+    (queue || []).forEach(q => { if (q && !q.error && String(q.date || "").slice(0, 7) === thisMonth) queuedItems[String(q.expenseItem || "")] = true; });
+    const all = bills.map(b => {
+      const serverDone = b.status === "paid" || b.status === "late";
+      return Object.assign({}, b, { done: serverDone || !!queuedItems[String(b.item || "")] });
+    });
+    const rank = b => (b.status === "overdue" ? 0 : b.status === "due-soon" ? 1 : 2);
+    const due = all.filter(b => !b.done).sort((a, b) => rank(a) - rank(b) || (Number(a.dueDay) || 99) - (Number(b.dueDay) || 99));
+    return { all: all, due: due };
+  }
+  // Template for a bill's Log action: reuses the last matching entry's description/method/amount
+  // (or the bill's own name and budget when there's no history yet).
+  function billTemplate_(bill) {
+    let last = null;
+    knownLogEntries_().forEach(e => {
+      if (e.expenseItem !== bill.item || e.category !== bill.category) return;
+      if (!last || e.date >= last.date) last = e;
+    });
+    return {
+      date: todayISO(),
+      category: bill.category,
+      item: bill.item,
+      description: last && last.description ? last.description : String(bill.item || ""),
+      method: last && last.method ? last.method : (lastUsed.__method || ""),
+      amount: last && last.amount > 0 ? last.amount : (Number(bill.budget) || 0)
+    };
+  }
+  function billFromButton_(item, category) {
+    return ((game && game.bills && game.bills.items) || []).find(b => String(b.item) === String(item) && String(b.category || "") === String(category || ""))
+      || { item: item, category: category, budget: 0, dueDay: 0 };
+  }
+  function dueLabel_(b) {
+    const day = Number(b.dueDay);
+    if (!(day > 0)) return b.category;
+    const suffix = (day % 10 === 1 && day !== 11) ? "st" : (day % 10 === 2 && day !== 12) ? "nd" : (day % 10 === 3 && day !== 13) ? "rd" : "th";
+    return b.category + " · due " + day + suffix;
+  }
+  function renderRecurringLog_() {
+    const card = $("recurringCard");
+    if (!card) return;
+    const data = recurringBills_();
+    const all = data.all, due = data.due;
+    if (!all.length) { card.hidden = true; card.innerHTML = ""; return; }
+    card.hidden = false;
+    if (!due.length) {
+      card.innerHTML = '<div class="recurring-done">✅ <span>All ' + all.length + " monthly " + (all.length === 1 ? "bill" : "bills") + " logged this month</span></div>";
+      return;
+    }
+    const shown = due.slice(0, 3);
+    const rows = shown.map(b => {
+      const st = b.status === "overdue" ? "overdue" : b.status === "due-soon" ? "due-soon" : "pending";
+      const statusTxt = b.status === "overdue" ? " · overdue" : b.status === "due-soon" ? " · due soon" : "";
+      const ico = typeof billEmoji === "function" ? billEmoji(b.item, b.category) : catIcon(b.category);
+      return '<div class="recurring-row ' + st + '">' +
+        '<span class="recurring-ico" aria-hidden="true">' + ico + "</span>" +
+        '<span class="recurring-main"><div class="recurring-name">' + esc(b.item) + '</div><div class="recurring-meta">' + esc(dueLabel_(b) + statusTxt) + "</div></span>" +
+        '<span class="recurring-amt">' + rm(b.budget || 0) + "</span>" +
+        '<button type="button" class="btn small primary recurring-log" data-recur-log="' + esc(b.item) + '" data-recur-cat="' + esc(b.category) + '">Log</button>' +
+      "</div>";
+    }).join("");
+    const more = due.length > shown.length
+      ? '<button type="button" class="recurring-more" data-recur-progress="1">+' + (due.length - shown.length) + " more in Progress →</button>"
+      : "";
+    card.innerHTML = '<div class="recurring-head"><span class="recurring-title">📅 Monthly bills</span><span class="recurring-count">' + due.length + " due</span></div>" + rows + more;
+  }
+  function refreshLogAssist_() {
+    renderRepeatBar_();
+    renderRecurringLog_();
+  }
+  // Fills the Log card (safe path: review and press Spend/Collect yourself). Reuses a blank card if
+  // there is one, otherwise adds a new page so an in-progress entry is never overwritten.
+  function prefillLogEntry_(tpl) {
+    if (!opts || !tpl) return null;
+    const cards = pageCards();
+    let idx = cards.findIndex(c => readCard(c).blank);
+    let card = idx >= 0 ? cards[idx] : null;
+    if (!card) {
+      card = addRow(todayISO());
+      idx = pageCards().length - 1;
+    }
+    const dateVal = /^\d{4}-\d{2}-\d{2}$/.test(String(tpl.date || "")) ? tpl.date : todayISO();
+    const dateEl = card.querySelector(".f-date");
+    if (dateEl) {
+      dateEl.value = dateVal;
+      dateEl.dispatchEvent(new Event("input", { bubbles: true }));
+      dateEl.dispatchEvent(new Event("change", { bubbles: true }));
+    }
+    card.dataset.picked = "1";
+    card._catTouched = true; card._itemTouched = true; card._methodTouched = true;
+    const catName = tpl.category && opts.categories && opts.categories.some(c => c.name === tpl.category) ? tpl.category : "";
+    if (catName) {
+      chooseCategory(card, catName, false);
+      const cat = opts.categories.find(c => c.name === catName);
+      const items = orderedItems_(cat);
+      const item = tpl.item && items.indexOf(tpl.item) !== -1 ? tpl.item : (items.length === 1 ? items[0] : "");
+      if (item) {
+        card.querySelector(".f-item").value = item;
+        card.querySelectorAll(".items-chips .chip[data-item]").forEach(x => {
+          const on = x.dataset.item === item;
+          x.classList.toggle("on", on);
+          x.setAttribute("aria-pressed", on);
+        });
+        card.querySelector(".items-chips").classList.remove("field-missing");
+      }
+    }
+    const descVal = String(tpl.description || "").trim();
+    if (descVal) {
+      const desc = card.querySelector(".f-desc");
+      if (desc) { desc.value = descVal; setCardDescVisible_(card, true); syncDescClear_(card); }
+    }
+    const method = tpl.method && opts.methods && opts.methods.indexOf(tpl.method) !== -1
+      ? tpl.method
+      : (lastUsed.__method && opts.methods && opts.methods.indexOf(lastUsed.__method) !== -1 ? lastUsed.__method : (orderedMethods_()[0] || ""));
+    if (method) { card._methodTouched = true; setMethod(card, method); card.querySelector(".f-chips").classList.remove("field-missing"); }
+    const amount = Number(tpl.amount);
+    if (amount > 0) {
+      const amtEl = card.querySelector(".f-amt");
+      const val = amount.toFixed(2);
+      amtEl._amt = { mode: "lit", s: val };
+      amtEl.value = val;
+      amtEl.dataset.prev = val;
+      card.querySelector(".amt-box").classList.remove("field-missing");
+    }
+    card.classList.remove("invalid");
+    delete card.dataset.flagged;
+    if (typeof tab !== "undefined" && tab !== "log" && typeof navTab_ === "function") navTab_("log");
+    showPage(idx);
+    if (typeof updateSaveLabel === "function") updateSaveLabel();
+    return card;
+  }
+  function logBillToLog_(item, category) {
+    const bill = billFromButton_(item, category);
+    prefillLogEntry_(billTemplate_(bill));
+    if (typeof toast === "function") {
+      const verb = typeof entryVerb_ === "function" ? entryVerb_([entryKind_(bill.category)]).verb : "Spend";
+      toast("📝 Filled — check it and tap " + verb, { ms: 2200 });
+    }
+  }
+  function initRecurringLog_() {
+    const chips = $("repeatChips");
+    if (chips && !chips.dataset.wired) {
+      chips.dataset.wired = "1";
+      chips.addEventListener("click", e => {
+        const btn = e.target.closest("[data-repeat]");
+        if (!btn) return;
+        const t = repeatTemplates_()[Number(btn.dataset.repeat)];
+        if (!t) return;
+        prefillLogEntry_({
+          date: todayISO(), category: t.category, item: t.item, description: t.description,
+          method: t.method, amount: t.amount
+        });
+        if (typeof fxClass_ === "function") fxClass_(btn, "fx-pop", 240);
+      });
+    }
+    const card = $("recurringCard");
+    if (card && !card.dataset.wired) {
+      card.dataset.wired = "1";
+      card.addEventListener("click", e => {
+        const log = e.target.closest("[data-recur-log]");
+        if (log) {
+          const bill = billFromButton_(log.dataset.recurLog, log.dataset.recurCat);
+          prefillLogEntry_(billTemplate_(bill));
+          if (typeof toast === "function") toast("📝 Filled — check it and tap Spend to log", { ms: 2200 });
+          return;
+        }
+        if (e.target.closest("[data-recur-progress]") && typeof navTab_ === "function") navTab_("game");
+      });
+    }
   }
 
   // Entries are already safe in the local queue once the button is pressed, so the lock only has to

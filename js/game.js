@@ -54,14 +54,23 @@
       };
       const isDone = i => i.status === "paid" || i.status === "late";
       const billRow = i => {
-        let meta = i.category + (i.dueDay ? " · due " + i.dueDay + "th" : "");
+        const dueOrd = d => {
+          d = Number(d) || 0;
+          const suf = (d % 100 >= 11 && d % 100 <= 13) ? "th" : (d % 10 === 1 ? "st" : d % 10 === 2 ? "nd" : d % 10 === 3 ? "rd" : "th");
+          return d + suf;
+        };
+        let meta = i.category + (i.dueDay ? " · due " + dueOrd(i.dueDay) : "");
         if (i.status === "late") meta += " · logged late";
         if (i.status === "overdue") meta += " · overdue";
         if (i.status === "due-soon") meta += " · due soon";
+        const done = isDone(i);
         return `
           <div class="bill-row bill-${i.status}">
-            <div><div class="bill-name">${esc(maskNo(i.item))}</div><div class="bill-meta">${esc(meta)}</div></div>
-            <div class="bill-amt">${i.paid > 0 ? rmv(i.paid) : "~" + rmv(i.budget)} <span class="bill-mark" role="img" aria-label="${mark[i.status][1]}" title="${mark[i.status][1]}">${mark[i.status][0]}</span></div>
+            <div class="bill-info"><div class="bill-name">${esc(maskNo(i.item))}</div><div class="bill-meta">${esc(meta)}</div></div>
+            <div class="bill-right">
+              <div class="bill-amt">${i.paid > 0 ? rmv(i.paid) : "~" + rmv(i.budget)} <span class="bill-mark" role="img" aria-label="${mark[i.status][1]}" title="${mark[i.status][1]}">${mark[i.status][0]}</span></div>
+              ${done ? "" : `<button type="button" class="btn small bill-log" data-logbill="${esc(i.item)}" data-logcat="${esc(i.category)}">Log</button>`}
+            </div>
           </div>`;
       };
       const open = b.items.filter(i => !isDone(i)), done = b.items.filter(isDone);
@@ -90,6 +99,7 @@
       <div class="badge ${x.earned ? "" : "locked"}">
         <div class="b-icon">${esc(x.icon)}</div><div class="b-name">${esc(x.name)}</div><div class="b-desc">${esc(x.desc)}</div>
       </div>`).join("");
+    if (typeof renderRecurringLog_ === "function") renderRecurringLog_();
     if (typeof renderDerby_ === "function") renderDerby_();
   }
 

@@ -83,6 +83,7 @@
     $("addRowBtn").addEventListener("click", addPage);
     $("saveBtn").addEventListener("click", () => submitRows());
     if (typeof initQuickBatch_ === "function") initQuickBatch_();
+    if (typeof initRecurringLog_ === "function") initRecurringLog_();
 
     $("batchBar").addEventListener("click", e => {
       const b = e.target.closest("[data-bb]");
@@ -481,7 +482,9 @@
     // Bills & items editor (opened from Progress and from Settings)
     $("billsList").addEventListener("click", e => {
       if (e.target.closest("[data-togglecleared]")) { toggleCleared(); return; }
-      if (e.target.closest("[data-setbill]")) openItemsEditor("game", false);
+      if (e.target.closest("[data-setbill]")) { openItemsEditor("game", false); return; }
+      const logBill = e.target.closest("[data-logbill]");
+      if (logBill && typeof logBillToLog_ === "function") logBillToLog_(logBill.dataset.logbill, logBill.dataset.logcat);
     });
     $("editBillsBtn").addEventListener("click", () => openItemsEditor("game", false));
     $("addBillsBtn").addEventListener("click", () => openItemsEditor("game", true));
