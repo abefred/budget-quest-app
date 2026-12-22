@@ -1283,6 +1283,8 @@
   let derbyResultSeqRes = null; // result object the recap belongs to
   let derbyWinTypeTimer = 0; // typewriter interval for the result amount
   let derbyWinWalletFinal = 0; // final wallet shown while the payout rolls up
+  let derbyCommentaryState = null; // live race commentator state (lines, flags, timers)
+  let derbyLastQuip = ""; // avoid repeating the same playful result line twice in a row
   let derbyWinCountRes = null; // result whose payout is currently counting up, or null
   let derbyAfterRaf = 0; // post-result play-out loop so stragglers still finish behind the result
   let derbyRaceRaf = 0; // active race-loop requestAnimationFrame id (cancelled on forfeit)
@@ -2951,6 +2953,12 @@
     if (icoEl) icoEl.textContent = kind === "win" ? "🏆" : kind === "push" ? "↩️" : "🏁";
     const titleEl = $("derbyWinTitle");
     if (titleEl) titleEl.textContent = kind === "win" ? "You win!" : kind === "push" ? "Push" : kind === "split" ? "Split result" : "Race finished";
+    const quipEl = $("derbyWinQuip");
+    if (quipEl) {
+      const quip = derbyResultQuip_(res, kind);
+      quipEl.textContent = quip;
+      quipEl.hidden = !quip;
+    }
     const amtEl = $("derbyWinAmt");
     if (amtEl) amtEl.textContent = "";
     const subEl = $("derbyWinSub");
@@ -3159,6 +3167,7 @@
   function derbyResetScene_() {
     if (!derbyInited) return;
     derbyStopCountdown_();
+    derbyStopCommentary_();
     derbyResultStage = false;
     derbyApplyStageMode_();
     derbyStopAfter_();
@@ -3695,6 +3704,8 @@
     }
     const progEl = $("derbyProgress");
     if (progEl) progEl.hidden = !derbyRacing;
+    const commEl = $("derbyCommentary");
+    if (commEl) commEl.hidden = !derbyRacing || !!derbyResult;
     const weekEl = $("derbyWeek");
     if (weekEl) {
       const wn = derbyState.weekNet || 0;
@@ -4020,6 +4031,233 @@
     derbyUpdateUI_();
   }
 
+  // ======================= live race commentary =======================
+  // Purely presentational lines derived from the existing race state: a commentator strip in the
+  // empty band above the race clock reacts to leads, events, disasters, the final sprint and
+  // photo finishes, with species-specific banter between beats.
+  const DERBY_COMMENTARY_AMBIENT = [
+    h => h.name + " is flying down the lane!",
+    h => "Look at " + h.name + " go — those paws are a blur!",
+    h => h.name + " is making a move on the outside!",
+    h => h.name + " looks like a real contender today!",
+    h => "Don't count out " + h.name + " just yet!",
+    h => h.name + " is giving it everything!",
+    h => h.name + " the " + h.speciesName + " is putting on a show!",
+    h => "Somebody stop " + h.name + " — actually, don't!",
+    h => h.name + " is absolutely refusing to slow down!",
+    h => "All eyes on " + h.name + " right now!"
+  ];
+  const DERBY_COMMENTARY_SPECIES = {
+    horse: [
+      h => h.name + " is galloping like a legend!",
+      h => h.name + " means business today!",
+      h => h.name + " is eating up the track!"
+    ],
+    dog: [
+      h => h.name + " is in full zoomies mode!",
+      h => h.name + " is chasing something imaginary — and it's working!",
+      h => "Who let " + h.name + " off the leash?!"
+    ],
+    cat: [
+      h => h.name + " is running like dinner depends on it!",
+      h => h.name + " refuses to be shown up!",
+      h => h.name + " is plotting something fast!"
+    ],
+    rabbit: [
+      h => h.name + " is hopping like rent is due!",
+      h => h.name + " has got some serious bounce today!",
+      h => h.name + " is a blur of ears and determination!"
+    ],
+    snake: [
+      h => h.name + " has NO legs and still keeps up — incredible!",
+      h => h.name + " is slithering like the wind!",
+      h => h.name + " is doing it purely on core strength!"
+    ],
+    tortoise: [
+      h => h.name + " has a need for speed… eventually!",
+      h => h.name + " is pacing themselves. Very poised.",
+      h => h.name + " is playing the long game — literally!"
+    ]
+  };
+  const DERBY_COMMENTARY_START = [
+    "And they're off! Six runners, one finish line!",
+    "And they're off! Hold onto your hats!",
+    "They're away! Somebody call the fun police!",
+    "And they're off! May the odds be ever in your favour!"
+  ];
+  function derbyPickCommentary_(list, st, h) {
+    if (!list || !list.length) return "";
+    let pick = "";
+    for (let k = 0; k < 6; k++) {
+      const item = list[Math.floor(Math.random() * list.length)];
+      const txt = typeof item === "function" ? item(h) : item;
+      if (txt && (!st || txt !== st.line)) { pick = txt; break; }
+    }
+    if (!pick) {
+      const item = list[0];
+      pick = typeof item === "function" ? item(h) : item;
+    }
+    return pick;
+  }
+  function derbyCommentarySay_(text, mood) {
+    if (!text) return;
+    if (!derbyCommentaryState) derbyCommentaryState = { flags: {}, line: "", lastSay: 0, nextAmbientWall: 0, lastCheck: 0, leaderId: "" };
+    const st = derbyCommentaryState;
+    if (st.line === text) return;
+    st.line = text;
+    st.lastSay = performance.now();
+    st.nextAmbientWall = Math.max(st.nextAmbientWall || 0, st.lastSay + 2300);
+    const box = $("derbyCommentary"), txtEl = $("derbyCommentaryText");
+    if (!box || !txtEl) return;
+    txtEl.textContent = text;
+    box.classList.remove("is-hot", "is-lead", "is-idle", "swap");
+    if (mood) box.classList.add("is-" + mood);
+    box.hidden = false;
+    void box.offsetWidth;
+    box.classList.add("swap");
+  }
+  function derbyStopCommentary_() {
+    derbyCommentaryState = null;
+    const box = $("derbyCommentary"), txtEl = $("derbyCommentaryText");
+    if (box) { box.hidden = true; box.classList.remove("is-hot", "is-lead", "is-idle", "swap"); }
+    if (txtEl) txtEl.textContent = "";
+  }
+  function derbyScenarioCommentary_(cast, scenario) {
+    if (!scenario || scenario.type === "clean") return "";
+    const speciesHorse = sp => cast[derbySpeciesIdx_(cast, sp)];
+    const nm = h => (h && h.name) || "Someone";
+    const victims = (scenario.dnf || []).map(i => cast[i]).filter(Boolean);
+    const vNames = victims.map(h => h.name).join(" & ");
+    switch (scenario.type) {
+      case "jet": { const h = speciesHorse("tortoise"); return "🚀 " + nm(h) + " found a jet pack! Somebody call air traffic control!"; }
+      case "legs": { const h = speciesHorse("snake"); return "🦵 Wait — " + nm(h) + " has LEGS now! Run, " + nm(h) + ", run!"; }
+      case "chase": { const r = speciesHorse("rabbit"), d = speciesHorse("dog"); return "🐇 " + nm(r) + " bolted and " + nm(d) + " has decided this is a chase, not a race!"; }
+      case "superjump": { const h = speciesHorse("rabbit"); return "🦘 " + nm(h) + " just activated super jump! Is that even legal?!"; }
+      case "rabbitStop": { const h = speciesHorse("rabbit"); return "🛑 " + nm(h) + " stopped dead near the line! The rest of the field sends its thanks!"; }
+      case "explosion": { const h = cast[(scenario.explodedNum || 1) - 1]; return "💥 KABOOM! " + nm(h) + " has left the chat!"; }
+      case "buck": { const h = speciesHorse("horse"); return "🤠 " + nm(h) + " has had enough — rider ejected, horse heading for the exit!"; }
+      case "fight": { const d = speciesHorse("dog"), c = speciesHorse("cat"); return "💢 " + nm(d) + " and " + nm(c) + " stopped to settle an old score! The race goes on without them!"; }
+      case "mouse": { const h = speciesHorse("cat"); return "🐭 " + nm(h) + " spotted a mouse and abandoned the race for a snack!"; }
+      case "fetch": { const h = speciesHorse("dog"); return "🎾 " + nm(h) + " saw a ball. Priorities, people!"; }
+      case "quake": return "🏚️ EARTHQUAKE! " + (vNames ? vNames + " fell into the cracks!" : "Everyone kept their feet — barely!");
+      case "hurricane": return "🌀 Hurricane headwinds! It's every runner for themselves out there!";
+      case "tornado": return "🌪️ TORNADO! " + (vNames ? vNames + " just got a free flight upgrade!" : "It touched down and left again!");
+      case "flood": return "🌊 FLASH FLOOD! " + (vNames ? vNames + " are going for a swim!" : "The track is now a water feature!");
+      case "storm": return "⚡ THUNDERSTORM! " + (vNames ? "Lightning zapped " + vNames + "!" : "Thunder claps over the track!");
+      case "bees": { const h = cast[(scenario.beeNum || 1) - 1]; return "🐝 Bee swarm! " + nm(h) + " got stung — and immediately found another gear!"; }
+      case "cactus": { const h = cast[(scenario.targetNum || 1) - 1]; return "🌵 Cactus! " + nm(h) + " backed into a prickle — ouch!"; }
+      case "rockfall": return "🪨 ROCKFALL! " + (vNames ? vNames + " are now flat-pack runners!" : "Boulders are bouncing down the track!");
+      case "ice": return "🧊 ICE PATCH! " + (vNames ? vNames + " slid straight into the snowbank!" : "Everybody watch your footing!");
+      case "mud": { const h = cast[(scenario.targetNum || 1) - 1]; return "🕳️ Mud pit! " + nm(h) + " is stuck — lovely day for a mud bath!"; }
+      default: return "";
+    }
+  }
+  function derbyUpdateCommentary_(t) {
+    const st = derbyCommentaryState, race = derbyRace;
+    if (!st || !race || !derbyRacing || derbyResult) return;
+    const now = performance.now();
+    const dur = DERBY_CONFIG.raceDurationMs || 22000;
+    const cast = derbyCast_();
+    const horseById = id => derbyCastHorse_(id, cast);
+    const rv = race.reveal;
+    if (!st.flags.reveal && rv && rv.at > 0 && t >= rv.at) {
+      st.flags.reveal = true;
+      derbyCommentarySay_("🎰 Event roulette! Hold onto your hats, folks!", "hot");
+      return;
+    }
+    if (!st.flags.photo && race.photoFinish && race.slowStart != null && t >= race.slowStart && t < race.slowEnd) {
+      st.flags.photo = true;
+      derbyCommentarySay_("📸 PHOTO FINISH! Somebody check the pixels!", "hot");
+      return;
+    }
+    if (!st.flags.event && race.commentaryEvent && race.commentaryEvent.at > 0 && t >= race.commentaryEvent.at) {
+      st.flags.event = true;
+      derbyCommentarySay_(race.commentaryEvent.text, "hot");
+      return;
+    }
+    if (!st.flags.sprint && t >= dur * ((DERBY_CONFIG.phases && DERBY_CONFIG.phases.sprintStart) || 0.85)) {
+      st.flags.sprint = true;
+      const state = derbyProgressState_(race.runners, t);
+      const leadH = horseById(state.active[0]);
+      derbyCommentarySay_(leadH ? "🏁 Final sprint! " + leadH.name + " is digging deep, but the pack is coming!" : "🏁 Final sprint! It's anyone's race!", "lead");
+      return;
+    }
+    if (!st.flags.winner && race.winnerFinish > 0 && t >= race.winnerFinish) {
+      st.flags.winner = true;
+      const w = horseById(race.winnerId);
+      if (w) { derbyCommentarySay_("🏁 " + w.name + " crosses the line! What a finish!", "lead"); return; }
+    }
+    if (now - (st.lastCheck || 0) > 280) {
+      st.lastCheck = now;
+      const state = derbyProgressState_(race.runners, t);
+      const leadId = state.active[0];
+      const rouletteOn = !!(rv && t >= rv.at && t <= rv.at + (rv.spinMs + rv.holdMs) * rv.slowRate);
+      if (leadId) {
+        if (st.leaderId && leadId !== st.leaderId && !st.flags.winner && !rouletteOn && now - (st.lastSay || 0) > 1700) {
+          const lh = horseById(leadId), ph = horseById(st.leaderId);
+          if (lh) derbyCommentarySay_(ph ? lh.name + " storms past " + ph.name + " into the lead!" : lh.name + " takes the lead!", "lead");
+        }
+        st.leaderId = leadId;
+      }
+      if (now >= (st.nextAmbientWall || 0) && now - (st.lastSay || 0) > 2300 && !st.flags.winner && !rouletteOn) {
+        const activeIds = state.active.slice(0, 5);
+        const pickId = activeIds[Math.floor(Math.random() * activeIds.length)];
+        const h = horseById(pickId) || horseById(leadId);
+        if (h) {
+          const pool = Math.random() < 0.45 && DERBY_COMMENTARY_SPECIES[h.species] ? DERBY_COMMENTARY_SPECIES[h.species] : DERBY_COMMENTARY_AMBIENT;
+          const txt = derbyPickCommentary_(pool, st, h);
+          if (txt) derbyCommentarySay_(txt, "ambient");
+          st.nextAmbientWall = now + 2500 + Math.random() * 700;
+        }
+      }
+    }
+  }
+  function derbyResultQuip_(res, kind) {
+    const cast = derbyCast_();
+    const firstH = res.first || cast[0] || null;
+    const firstName = firstH ? firstH.name : "The winner";
+    const pools = {
+      win: [
+        "The pack delivered!",
+        "Called it!",
+        "Paw-fect run!",
+        firstName + " carried the slip home!",
+        "That's how you pick a winner!",
+        "Somebody frame this bet slip!"
+      ],
+      split: [
+        "One leg landed — the rest got lost in the dust.",
+        "A hit! Just not quite enough of one.",
+        "So close — one leg short.",
+        "Some of it came home; the rest went sightseeing.",
+        "We'll take that nibble and run again.",
+        firstName + " delivered, but the maths said no."
+      ],
+      push: [
+        "Right back where we started.",
+        "A push — nobody loses, nobody wins.",
+        "The stake came home for dinner."
+      ],
+      lose: [
+        "Ouch — the pack had your number.",
+        firstName + " took that one personally.",
+        "Character building, they say.",
+        "The odds board owes you one.",
+        "Your picks took the scenic route.",
+        "Rough race — rematch time!",
+        "No joy this time; the next gate is fresh."
+      ]
+    };
+    const list = pools[kind] || pools.lose;
+    let pick = list[0];
+    for (let k = 0; k < 6; k++) {
+      pick = list[Math.floor(Math.random() * list.length)];
+      if (pick !== derbyLastQuip) break;
+    }
+    derbyLastQuip = pick;
+    return pick;
+  }
+
   // ======================= race =======================
   function derbyStartRace_() {
     if (derbyRacing || derbyResult || !derbyState) return;
@@ -4319,6 +4557,7 @@
       fxType: fxType, fxStart: fxStart, fxEnd: fxEnd, fxRate: fxRate, quake: !!scenario.quake,
       winnerId: finishers[0].id, winnerFinish: finishTimes[finishers[0].id],
       eventText: eventText, eventAt: accidentAt,
+      commentaryEvent: (accidentAt > 0 && eventText) ? { at: accidentAt, text: derbyScenarioCommentary_(cast, scenario) } : null,
       reveal: reveal,
       bets: raceBets, totalStake: totalStake,
       pickIds: pickIds
@@ -4341,6 +4580,11 @@
     derbyRenderFrame_(0, G);
     derbyRenderProgress_(0);
     derbyUpdateUI_();
+    derbyCommentaryState = null;
+    if (!fastMotion) {
+      derbyCommentaryState = { flags: {}, line: "", lastSay: 0, nextAmbientWall: 0, lastCheck: 0, leaderId: "" };
+      derbyCommentarySay_("They're all lined up at the gate… anything can happen!", "idle");
+    }
 
     const finish = () => {
       derbyStopAfter_();
@@ -4348,6 +4592,7 @@
       derbyResetForfeit_();
       derbyHideReveal_();
       derbyStopCountdown_();
+      derbyStopCommentary_();
       derbyRacing = false;
       const view = $("view-derby");
       const visible = !view || !view.hidden;
@@ -4560,6 +4805,7 @@
         derbyUpdateClock_(elapsed, totalWall);
         derbyRevealFrame_(elapsed);
         derbyRenderFrame_(t, G);
+        derbyUpdateCommentary_(t);
         if (t < cutT) derbyRaceRaf = requestAnimationFrame(frame);
         else finish();
       };
@@ -4583,6 +4829,10 @@
           derbyCountingDown = false;
           derbyUpdateUI_();
           if (track) track.classList.add("racing");
+          if (!derbyCommentaryState) derbyCommentaryState = { flags: {}, line: "", lastSay: 0, nextAmbientWall: 0, lastCheck: 0, leaderId: "" };
+          derbyCommentaryState.leaderId = "";
+          derbyCommentaryState.nextAmbientWall = 0;
+          derbyCommentarySay_(derbyPickCommentary_(DERBY_COMMENTARY_START, derbyCommentaryState), "hot");
           startLoop();
           derbyCountdownTimer = setTimeout(() => {
             derbyCountdownTimer = 0;
