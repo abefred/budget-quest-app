@@ -1513,8 +1513,11 @@ html.derby-race-lock, html.derby-race-lock body { overflow: hidden; }
 .derby-slip.has-bets .derby-slip-count { background: #fde047; color: #172033; }
 .derby-slip-totals { min-width: 0; font-size: 11px; font-weight: 700; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: right; font-variant-numeric: tabular-nums; }
 .derby-slip.has-bets .derby-slip-totals { color: var(--text); }
-.derby-slip-chev { font-size: 11px; color: var(--muted); transition: transform 0.15s ease; }
-.derby-slip.open .derby-slip-chev { transform: rotate(180deg); }
+.derby-slip-chev { display: inline-flex; align-items: center; gap: 3px; padding: 3px 8px; border-radius: 999px; background: var(--soft); color: var(--soft-text); font-size: 10px; font-weight: 900; line-height: 1.2; white-space: nowrap; box-shadow: inset 0 0 0 1px var(--border); transition: background-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease; }
+.derby-slip-chev-ico { display: inline-block; font-size: 9px; line-height: 1; transition: transform 0.15s ease; }
+.derby-slip.open .derby-slip-chev-ico { transform: rotate(180deg); }
+.derby-slip.has-bets:not(.open) .derby-slip-chev { background: var(--sel-soft); color: var(--sel-text); box-shadow: inset 0 0 0 1px var(--sel); }
+.derby-slip.is-busy .derby-slip-chev { opacity: 0.75; }
 .derby-slip-body { padding: 0 8px 8px; max-height: min(42vh, 340px); overflow-y: auto; -webkit-overflow-scrolling: touch; }
 .derby-slip-body[hidden] { display: none !important; }
 .derby-slip-empty { padding: 1px 2px 4px; font-size: 11px; line-height: 1.4; font-weight: 600; color: var(--muted); }
@@ -1990,11 +1993,17 @@ code { background: var(--soft); padding: 1px 5px; border-radius: 4px; font-size:
 .cmp-line.prev .cmp-amt { font-weight: 600; color: var(--muted); }
 .cat-row.static { cursor: default; }
 .cat-row.cat-bills { background: var(--field); border: 1px solid var(--border); padding: 7px 8px; margin-left: -8px; margin-right: -8px; margin-bottom: 9px; }
-.cat-row.cat-bills .cat-name { font-weight: 800; }
+.cat-row.cat-bills .cat-name { font-weight: 800; flex: 0 0 auto; overflow: visible; }
+.cat-row.cat-bills .cat-top { flex-wrap: wrap; justify-content: flex-start; align-items: center; gap: 4px 6px; }
+.cat-row.cat-bills .cat-delta { margin-left: auto; }
+.cat-expand-pill { display: inline-flex; align-items: center; gap: 3px; padding: 1px 7px 1px 5px; border-radius: 999px; background: var(--field); border: 1px solid var(--border); color: var(--head); font-size: 9.5px; font-weight: 800; line-height: 1.45; letter-spacing: 0; text-transform: none; white-space: nowrap; }
+.cat-row.cat-bills.expanded .cat-expand-pill { background: var(--soft); border-color: var(--sel); }
+.cat-expand-pill .cat-chev { margin-left: 0; font-size: 9px; color: inherit; }
+.cat-row.cat-bills.expanded .cat-expand-pill .cat-chev { color: var(--head); }
 .cat-row.cat-bills .cmp-bar.cur { background: var(--head); }
 .cat-row.cat-bills .cmp-bar.prev { background: var(--head); opacity: 0.3; }
 .cat-row.cat-bills.active { background: var(--soft); border-color: var(--sel); }
-.cat-chev { display: inline-block; margin-left: 3px; font-size: 10px; color: var(--muted); transition: transform 0.15s ease; vertical-align: 1px; }
+.cat-chev { display: inline-block; font-size: 10px; color: var(--muted); transition: transform 0.15s ease; }
 .cat-row.cat-bills.expanded .cat-chev { transform: rotate(90deg); color: var(--head); }
 .cat-row.cat-billsub { margin: -2px -8px 2px 8px; padding: 4px 8px 5px 10px; border-left: 2px solid var(--border); border-radius: 0 8px 8px 0; background: transparent; }
 .cat-row.cat-billsub .cat-top { font-size: 12.5px; font-weight: 700; margin-bottom: 2px; }

@@ -683,7 +683,7 @@ check("event-line roulette config is sane for the 25s race", () => {
   assert.equal(rv.line, 0.32);
   assert.equal(rv.slowRate, 0.12);
   assert.equal(rv.spinMs, 1500);
-  assert.equal(rv.holdMs, 1800);
+  assert.equal(rv.holdMs, 1200);
   assert.equal(rv.steps, 12);
   assert.equal(rv.preEventSpeed, 0.8);
   assert.ok(rv.line > 0 && rv.line < C.phases.hazardUntil);

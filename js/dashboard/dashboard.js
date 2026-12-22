@@ -566,14 +566,15 @@
         else delta = `<span class="cat-delta ${d < 0 ? "down" : "up"}">${fmtDelta(d)} (${fmtPct(d / i.prev * 100)})</span>`;
       }
       const isBills = i.kind === "bills", isSub = i.kind === "billsub";
-      const nameHtml = isBills ? 'Bills <span class="cat-chev" aria-hidden="true">▸</span>' : esc(i.label);
+      const nameHtml = esc(i.label);
+      const pillHtml = isBills ? '<span class="cat-expand-pill" aria-hidden="true"><span class="cat-chev">▸</span>' + (billsExpanded ? "Hide breakdown" : "Show breakdown") + '</span>' : "";
       const cls = "cat-row" + (i.kind ? " cat-" + i.kind : "") + (isBills && billsExpanded ? " expanded" : "") + (i.key === activeCat ? " active" : "") + (animate ? " cmp-anim" : "");
       const title = isBills ? (billsExpanded ? "Collapse bill categories" : "Expand to see each bill category")
         : isSub ? "Tap to show this bill category's entries"
         : i.kind === "other" ? "Tap to show the remaining categories' entries" : "Tap to filter entries";
       return `
         <div class="${cls}" data-cat="${esc(i.key)}"${isBills ? ' data-bills-toggle="1" aria-expanded="' + (billsExpanded ? "true" : "false") + '"' : ""}${animate ? ` style="--d:${idx * 45}ms"` : ""} title="${esc(title)}">
-          <div class="cat-top"><span class="cat-name">${nameHtml}</span>${delta}</div>
+          <div class="cat-top"><span class="cat-name">${nameHtml}</span>${pillHtml}${delta}</div>
           <div class="cmp-line cur"><div class="bar-bg cmp-track"><div class="cmp-bar cur" style="width:${(i.cur / max) * 100}%"></div></div><span class="cmp-amt">${rm(i.cur)}</span></div>
           ${hasPrev ? `<div class="cmp-line prev"><div class="bar-bg cmp-track"><div class="cmp-bar prev" style="width:${(i.prev / max) * 100}%"></div></div><span class="cmp-amt">${rm(i.prev)}</span></div>` : ""}
         </div>`;

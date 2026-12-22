@@ -26,7 +26,7 @@
       line: 0.32,          // lap fraction where the event trigger line sits
       slowRate: 0.12,      // race-time speed during the roulette (heavy slow-mo, never full stop)
       spinMs: 1500,        // wall time the card roulette flickers before landing
-      holdMs: 1800,        // wall time the landed card stays before normal speed resumes
+      holdMs: 1200,        // wall time the landed card stays before normal speed resumes
       steps: 12,           // number of card switches during the spin
       preEventSpeed: 0.8   // warped runners run at this fraction of pace until their event fires
     },
@@ -41,7 +41,7 @@
     exitSpeed: 165, // px per second
     // Pacing windows as a fraction of the race: calm opening, hazard window (with a telegraph
     // before any accident), wind-down, then a clean final sprint.
-    phases: { quietUntil: 0.28, hazardUntil: 0.72, sprintStart: 0.85, telegraphMs: 600 },
+    phases: { quietUntil: 0.28, hazardUntil: 0.72, sprintStart: 0.82, telegraphMs: 600 },
     // Mixed-species lineup, fastest to slowest by base weight. Numbers on the board are the
     // 1-based positions in this list. The tortoise has a small base weight (4): it is still a
     // heavy longshot but its track-biome boosts and penalties now visibly move the odds.
@@ -1717,6 +1717,8 @@
     slipEl.classList.toggle("is-busy", busy);
     const toggleEl = $("derbySlipToggle");
     if (toggleEl) toggleEl.setAttribute("aria-expanded", derbySlipOpen ? "true" : "false");
+    const chevTxt = $("derbySlipChevTxt");
+    if (chevTxt) chevTxt.textContent = derbySlipOpen ? "Collapse" : "Expand";
     const bodyEl = $("derbySlipBody");
     if (bodyEl) bodyEl.hidden = !derbySlipOpen;
   }
