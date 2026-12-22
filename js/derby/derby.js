@@ -2750,7 +2750,7 @@
     const subEl = $("derbyWinSub");
     if (subEl) subEl.textContent = derbyResultFinalSub_(res);
     const actions = $("derbyWinActions"), btn = $("derbyWinCollect");
-    if (btn) { btn.textContent = "New Odds"; btn.hidden = false; btn.disabled = false; }
+    if (btn) { btn.textContent = "🎲 New Odds"; btn.hidden = false; btn.disabled = false; }
     if (actions) actions.hidden = false;
     const box = $("derbyWin");
     if (box) {
@@ -2959,7 +2959,7 @@
     const missedEl = $("derbyWinMissed");
     if (missedEl) { missedEl.hidden = true; missedEl.textContent = ""; }
     const icoEl = $("derbyWinIco");
-    if (icoEl) icoEl.textContent = kind === "win" ? "🏆" : kind === "push" ? "↩️" : "🏁";
+    if (icoEl) icoEl.innerHTML = kind === "win" ? "🏆" : kind === "push" ? "↩️" : derbyFlagSvg_();
     const titleEl = $("derbyWinTitle");
     if (titleEl) titleEl.textContent = kind === "win" ? "You win!" : kind === "push" ? "Push" : kind === "split" ? "Split result" : "Race finished";
     const quipEl = $("derbyWinQuip");
@@ -2975,7 +2975,7 @@
     const actions = $("derbyWinActions");
     if (actions) actions.hidden = true;
     const btn = $("derbyWinCollect");
-    if (btn) btn.textContent = "New Odds";
+    if (btn) btn.textContent = "🎲 New Odds";
     if (derbyWinCloseTimer) { clearTimeout(derbyWinCloseTimer); derbyWinCloseTimer = 0; }
     box.hidden = false;
     void box.offsetWidth;
@@ -4190,6 +4190,10 @@
       else if (av) av.classList.remove("has-art");
     };
     derbyCommExprNow = expr;
+    if (av) {
+      av.classList.remove("expr-neutral", "expr-excited", "expr-anxious", "expr-surprised", "expr-happy");
+      av.classList.add("expr-" + expr);
+    }
     show.src = derbyCommAsset_(c, expr);
     show.classList.add("is-active");
     hide.classList.remove("is-active");
@@ -4202,7 +4206,7 @@
     const nameEl = $("derbyCommName");
     if (nameEl) { nameEl.textContent = c.name; nameEl.title = c.name + " — " + c.role; }
     const av = $("derbyCommAvatar");
-    if (av) av.classList.remove("has-art");
+    if (av) av.classList.remove("has-art", "expr-neutral", "expr-excited", "expr-anxious", "expr-surprised", "expr-happy");
     const a = $("derbyCommFaceA"), b = $("derbyCommFaceB");
     if (a) { a.classList.remove("is-active"); a.removeAttribute("src"); }
     if (b) { b.classList.remove("is-active"); b.removeAttribute("src"); }
@@ -4373,6 +4377,22 @@
         }
       }
     }
+  }
+  function derbyFlagSvg_() {
+    return '<svg class="derby-flag-svg" viewBox="0 0 64 56" aria-hidden="true">' +
+      '<defs>' +
+        '<pattern id="derbyFlagCheck" width="12" height="12" patternUnits="userSpaceOnUse">' +
+          '<rect width="12" height="12" fill="#f8fafc"/><rect width="6" height="6" fill="#111827"/><rect x="6" y="6" width="6" height="6" fill="#111827"/>' +
+        '</pattern>' +
+        '<clipPath id="derbyFlagClip"><path d="M15 9 C25 3 34 14 46 8 L46 34 C34 40 25 29 15 35 Z"/></clipPath>' +
+      '</defs>' +
+      '<rect x="11" y="5" width="3.5" height="47" rx="1.75" fill="#e5e7eb" stroke="#94a3b8" stroke-width="0.7"/>' +
+      '<circle cx="12.75" cy="5" r="2.6" fill="#fde047"/>' +
+      '<g class="derby-flag-cloth">' +
+        '<g clip-path="url(#derbyFlagClip)"><rect x="15" y="6" width="32" height="32" fill="url(#derbyFlagCheck)"/></g>' +
+        '<path d="M15 9 C25 3 34 14 46 8 L46 34 C34 40 25 29 15 35 Z" fill="none" stroke="#0f172a" stroke-width="1.2" opacity="0.65"/>' +
+      '</g>' +
+    '</svg>';
   }
   function derbyResultQuip_(res, kind) {
     const cast = derbyCast_();
