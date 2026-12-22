@@ -429,8 +429,8 @@
             <span class="pg-count">1 / 1</span>
             <button type="button" class="pg-btn pg-next" aria-label="Next entry">›</button>
           </div>
-          <button type="button" class="row-act-btn" data-open-repeats="1" aria-label="Repeats" title="Saved repeats"><span class="ra-ico" aria-hidden="true">🔁</span><span class="ra-lbl">Repeats</span></button>
-          <button type="button" class="row-act-btn" data-open-batch="1" aria-label="Quick batch" title="Quick batch — add several expenses at once"><span class="ra-ico" aria-hidden="true">⚡</span><span class="ra-lbl">Batch</span></button>
+          <button type="button" class="row-act-btn" data-open-repeats="1" aria-label="Frequent List" title="Frequent List — tap to fill the form with a frequent expense">Frequent List</button>
+          <button type="button" class="row-act-btn" data-open-batch="1" aria-label="Batch" title="Batch — add several expenses at once">Batch</button>
         </div>
         <div class="row-tools">
           <label class="date-chip"><span class="dc-text"></span><input type="date" class="f-date" aria-label="Date"></label>
@@ -447,8 +447,9 @@
       </div>
       <div class="row-extras">
         <button type="button" class="note-toggle">＋ Add note (optional)</button>
-        <button type="button" class="repeat-toggle" aria-pressed="false" title="Save this entry as a repeat for next time">🔁 Repeat</button>
+        <button type="button" class="repeat-toggle" aria-pressed="false" title="Add this entry to your Frequent List when you save it">Repeat</button>
       </div>
+      <div class="repeat-hint" role="status" hidden>This entry will also be saved to your Frequent List — pick it there next time to fill the form in one tap.</div>
       <div class="desc-field" hidden>
         <input type="text" placeholder="e.g. Nasi lemak &amp; kopi, DC fast charge" class="f-desc">
         <span class="paw-steps" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
@@ -1253,21 +1254,21 @@
     const tpl = repeatFromEntry_(r);
     if (!tpl) return "";
     const saved = !!loadRepeats_().find(t => t.key === tpl.key);
-    const label = saved ? "Already in Repeats" : "Add to Repeats";
+    const label = saved ? "In Frequent List — tap to remove" : "Add to Frequent List";
     return '<button type="button" class="rep-pill' + (saved ? " is-saved" : "") + '" data-rep-add="1"' +
       ' data-rep-key="' + esc(tpl.key) + '" data-rep-cat="' + esc(tpl.category) + '" data-rep-item="' + esc(tpl.item) + '"' +
       ' data-rep-desc="' + esc(tpl.description) + '" data-rep-method="' + esc(tpl.method) + '" data-rep-amt="' + esc(String(tpl.amount)) + '"' +
-      ' aria-label="' + esc(label) + '" title="' + esc(label) + '">' + (saved ? "✓🔁" : "🔁") + "</button>";
+      ' aria-label="' + esc(label) + '" title="' + esc(label) + '">' + (saved ? "✓ Frequent" : "＋ Frequent") + "</button>";
   }
   function syncRepeatPills_() {
     const saved = {};
     loadRepeats_().forEach(t => { saved[t.key] = true; });
     document.querySelectorAll("[data-rep-add]").forEach(btn => {
       const on = !!saved[btn.dataset.repKey || ""];
-      const label = on ? "In Repeats — tap to remove" : "Add to Repeats";
+      const label = on ? "In Frequent List — tap to remove" : "Add to Frequent List";
       btn.classList.toggle("is-saved", on);
-      btn.textContent = on ? "✓🔁" : "🔁";
-      btn.setAttribute("aria-label", on ? "In Repeats. Tap to remove" : "Add to Repeats");
+      btn.textContent = on ? "✓ Frequent" : "＋ Frequent";
+      btn.setAttribute("aria-label", on ? "In Frequent List. Tap to remove" : "Add to Frequent List");
       btn.title = label;
     });
   }
@@ -1279,7 +1280,7 @@
     if (!modal) { removeRepeatByKey_(tpl.key); syncRepeatPills_(); if (onDone) onDone(); return; }
     repeatRemovePending = { key: tpl.key, onDone: typeof onDone === "function" ? onDone : null };
     const txt = $("repeatRemoveText");
-    if (txt) txt.textContent = "“" + (tpl.description || tpl.item) + "” will be removed from your Repeats list. Past entries are not changed.";
+    if (txt) txt.textContent = "“" + (tpl.description || tpl.item) + "” will be removed from your Frequent List. Past entries are not changed.";
     modal.hidden = false;
   }
   function closeRemoveRepeat_() {
@@ -1302,7 +1303,7 @@
     syncRepeatPills_();
     if (!$("repeatsModal").hidden) renderRepeatsSheet_();
     if (typeof syncEditRepeatBtn_ === "function") syncEditRepeatBtn_();
-    if (gone && typeof toast === "function") toast("Removed " + esc(gone.description || gone.item) + " from Repeats", { ms: 2000 });
+    if (gone && typeof toast === "function") toast("Removed " + esc(gone.description || gone.item) + " from Frequent List", { ms: 2000 });
     if (onDone) onDone();
   }
   function addRepeatFromRowBtn_(btn) {
@@ -1320,7 +1321,7 @@
     }
     const res = addRepeatFromValues_(vals);
     syncRepeatPills_();
-    if (typeof toast === "function" && res.ok) toast("🔁 Added to Repeats — " + esc(vals.description || vals.item), { ms: 2200 });
+    if (typeof toast === "function" && res.ok) toast("Added to Frequent List — " + esc(vals.description || vals.item), { ms: 2200 });
     const modal = $("repeatsModal");
     if (modal && !modal.hidden) renderRepeatsSheet_();
     if (typeof syncEditRepeatBtn_ === "function") syncEditRepeatBtn_();
@@ -1331,8 +1332,10 @@
     card._saveRepeat = !!on;
     if (btn) {
       btn.setAttribute("aria-pressed", on ? "true" : "false");
-      btn.textContent = on ? "🔁 Repeat ✓" : "🔁 Repeat";
+      btn.textContent = on ? "Repeat ✓" : "Repeat";
     }
+    const hint = card.querySelector(".repeat-hint");
+    if (hint) hint.hidden = !on;
   }
   // Repeats library sheet (view saved repeats, tap one to fill the form, remove).
   function renderRepeatsSheet_() {
@@ -1340,7 +1343,7 @@
     if (!box) return;
     const list = loadRepeats_();
     if (!list.length) {
-      box.innerHTML = '<div class="repeats-empty">No repeats saved yet.<br>Turn on <b>🔁 Repeat</b> when logging a regular expense, or tap <b>🔁</b> on any entry in Entries or Search.</div>';
+      box.innerHTML = '<div class="repeats-empty">Your Frequent List is empty.<br>Turn on <b>Repeat</b> when logging a regular expense, or tap <b>＋ Frequent</b> on any entry in Entries or Search.</div>';
       return;
     }
     box.innerHTML = list.map(t => {
@@ -1352,7 +1355,7 @@
           '<span class="repeat-row-main"><span class="repeat-row-name">' + esc(name) + '</span><span class="repeat-row-meta">' + esc(meta) + "</span></span>" +
           '<span class="repeat-row-amt">' + rm(t.amount) + "</span>" +
         "</button>" +
-        '<button type="button" class="repeat-row-del" data-repeat-del="' + esc(t.key) + '" aria-label="Remove ' + esc(name) + ' from repeats" title="Remove repeat">🗑</button>' +
+        '<button type="button" class="repeat-row-del" data-repeat-del="' + esc(t.key) + '" aria-label="Remove ' + esc(name) + ' from Frequent List" title="Remove from Frequent List">🗑</button>' +
       "</div>";
     }).join("");
   }
@@ -1387,14 +1390,14 @@
     btn.hidden = false;
     btn.classList.toggle("is-saved", saved);
     btn.setAttribute("aria-pressed", saved ? "true" : "false");
-    btn.textContent = saved ? "✓ In Repeats — tap to remove" : "🔁 Add to Repeats";
-    btn.title = saved ? "In Repeats — tap to remove" : "Save this entry as a repeat";
+    btn.textContent = saved ? "✓ In Frequent List — tap to remove" : "＋ Add to Frequent List";
+    btn.title = saved ? "In Frequent List — tap to remove" : "Save this entry to your Frequent List";
   }
   function toggleEditRepeat_() {
     const vals = editRepeatValues_();
     if (!repeatEligibleEntry_(vals)) return;
     const tpl = repeatFromEntry_(vals);
-    if (!tpl) { if (typeof toast === "function") toast("Enter an amount before adding to Repeats", { ms: 2000 }); return; }
+    if (!tpl) { if (typeof toast === "function") toast("Enter an amount before adding to Frequent List", { ms: 2000 }); return; }
     const existing = loadRepeats_().find(t => t.key === tpl.key);
     if (existing) { askRemoveRepeat_(existing, () => syncEditRepeatBtn_()); return; }
     const res = addRepeatFromValues_(vals);
@@ -1402,7 +1405,7 @@
       syncRepeatPills_();
       syncEditRepeatBtn_();
       if (!$("repeatsModal").hidden) renderRepeatsSheet_();
-      if (typeof toast === "function") toast("🔁 Added to Repeats — " + esc(tpl.description || tpl.item), { ms: 2200 });
+      if (typeof toast === "function") toast("Added to Frequent List — " + esc(tpl.description || tpl.item), { ms: 2200 });
     } else if (res.reason === "dupe") {
       syncRepeatPills_();
       syncEditRepeatBtn_();

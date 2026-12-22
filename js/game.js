@@ -69,7 +69,7 @@
             <div class="bill-info"><div class="bill-name">${esc(maskNo(i.item))}</div><div class="bill-meta">${esc(meta)}</div></div>
             <div class="bill-right">
               <div class="bill-amt">${i.paid > 0 ? rmv(i.paid) : "~" + rmv(i.budget)} <span class="bill-mark" role="img" aria-label="${mark[i.status][1]}" title="${mark[i.status][1]}">${mark[i.status][0]}</span></div>
-              ${done ? "" : `<button type="button" class="btn small bill-log" data-logbill="${esc(i.item)}" data-logcat="${esc(i.category)}">Log</button>`}
+              ${done ? "" : `<button type="button" class="btn small primary bill-log" data-logbill="${esc(i.item)}" data-logcat="${esc(i.category)}">Log</button>`}
             </div>
           </div>`;
       };

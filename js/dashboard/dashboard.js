@@ -267,7 +267,7 @@
     const receiptBtn = hasReceipt ? ` <button type="button" class="receipt-pill" data-receipt="${esc(r.receipt)}" aria-label="View receipt" title="View receipt">🧾</button>` : "";
     const repeatBtn = typeof repeatRowBtnHtml_ === "function" ? repeatRowBtnHtml_(r) : "";
     const catEmoji = income ? "💵" : (isTransfer(r) ? "↔" : (typeof catIcon === "function" ? catIcon(r.category) : "🏷️"));
-    const amtSign = income ? "+ " : (isTransfer(r) ? "" : "− ");
+    const amtSign = income ? "+ " : "";
     return `
       <div class="tx-item ${r.pending ? "is-pending" : ""} ${isTransfer(r) ? "is-transfer" : ""}${income ? " is-income" : ""}${hasReceipt ? " has-receipt" : ""}"${editable ? ` data-edit="${Number(r.row)}" role="button" tabindex="0"` : ""}>
         <div class="tx-ico" aria-hidden="true">${catEmoji}</div>
@@ -489,10 +489,15 @@
     card.hidden = false;
     $("cashPeriod").textContent = P.cfLabel;
     const { inc, exp } = cashOf(cfRows);
-    if (!inc && !exp) { body.innerHTML = '<div class="empty">Nothing logged this month yet.</div>'; return; }
+    if (!inc && !exp) {
+      body.innerHTML = '<div class="empty">Nothing logged this month yet.</div>' +
+        '<div class="cf-bar cf-bar-empty" aria-hidden="true"><i class="e" style="flex:1;opacity:0.18"></i></div>';
+      return;
+    }
     if (!inc) {
       body.innerHTML = `<div class="cf-head">${esc(rmv(exp))} spent</div>` +
         '<div class="cf-sub">No income logged this month yet.</div>' +
+        '<div class="cf-bar" aria-hidden="true"><i class="e" style="flex:1"></i></div>' +
         '<button type="button" class="btn soft block cf-cta" data-act="log-income">Collect income</button>';
       return;
     }
@@ -610,6 +615,9 @@
     }
   }
 
+  // Color palette for the compact category-share bar shown while the card is collapsed.
+  const CAT_DIST_COLORS = ["#22d3ee", "#8b5cf6", "#f472b6", "#f59e0b", "#34d399", "#60a5fa", "#fb7185", "#a78bfa", "#2dd4bf", "#fbbf24"];
+
   // Current vs previous period: monthly bills (Fixed & Variable) get their own expandable group bar
   // showing each bill category inside; remaining categories show top 5 plus a tappable Other row.
   function renderCategories(animate) {
@@ -620,6 +628,8 @@
       legend.innerHTML = "";
       insight.hidden = true;
       otherCats = [];
+      const distEmpty = $("catDist");
+      if (distEmpty) { distEmpty.innerHTML = ""; distEmpty.hidden = true; }
       return;
     }
     const curBills = cur.filter(billRow), prvBills = prv.filter(billRow);
@@ -654,6 +664,23 @@
     catRows.forEach(i => rows.push({ key: i.c, label: i.c, cur: i.cur, prev: i.prev }));
     if (rest.length) rows.push({ key: "__other__", label: "Other (" + rest.length + ")", kind: "other", cur: sumOf(rest.map(i => ({ amount: i.cur }))), prev: sumOf(rest.map(i => ({ amount: i.prev }))) });
     const max = Math.max(1, ...rows.map(i => Math.max(i.cur, hasPrev ? i.prev : 0)));
+
+    // Compact share bar (visible while the card is collapsed): one colored segment per category,
+    // sized by its share of this period's spending.
+    const distEl = $("catDist");
+    if (distEl) {
+      const parts = rows.filter(i => i.cur > 0);
+      const tot = parts.reduce((s, i) => s + i.cur, 0);
+      if (!tot) { distEl.innerHTML = ""; distEl.hidden = true; }
+      else {
+        distEl.innerHTML = parts.map((i, idx) => {
+          const pct = i.cur / tot * 100;
+          return '<i style="width:' + pct.toFixed(2) + '%;background:' + CAT_DIST_COLORS[idx % CAT_DIST_COLORS.length] + '" title="' + esc(i.label + " · " + Math.round(pct) + "% · " + rm(i.cur)) + '"></i>';
+        }).join("");
+        distEl.hidden = false;
+        distEl.setAttribute("aria-label", "Spending share: " + parts.map(i => i.label + " " + Math.round(i.cur / tot * 100) + "%").join(", "));
+      }
+    }
 
     legend.innerHTML = hasPrev ? `<span><i class="l-cur"></i>${esc(P.curLegend)}</span><span><i class="l-prev"></i>${esc(P.prevLegend)}</span>` : ""; // a legend only helps when there are two series
     box.innerHTML = rows.map((i, idx) => {

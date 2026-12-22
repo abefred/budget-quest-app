@@ -248,14 +248,10 @@ input:focus, select:focus { outline: 2px solid var(--accent); outline-offset: 0;
 .qb-actions .btn.soft { flex: 0 0 auto; padding-left: 12px; padding-right: 12px; }
 .qb-actions .btn.primary { flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; }
 /* Entry header actions (Repeats / Quick batch) live in the free space left of the date. */
-.row-head-left { display: flex; align-items: center; gap: 6px; min-width: 0; }
-.row-act-btn { display: inline-flex; align-items: center; gap: 3px; padding: 5px 8px; border: 1px solid var(--border); border-radius: 999px; background: var(--field); color: var(--text); font: inherit; font-size: 11.5px; font-weight: 700; line-height: 1.1; white-space: nowrap; cursor: pointer; }
-.row-act-btn .ra-ico { font-size: 12px; line-height: 1; }
+.row-head { flex-wrap: wrap; row-gap: 6px; }
+.row-head-left { display: flex; align-items: center; gap: 6px; min-width: 0; flex-wrap: wrap; }
+.row-act-btn { display: inline-flex; align-items: center; gap: 3px; padding: 5px 9px; border: 1px solid var(--border); border-radius: 999px; background: var(--field); color: var(--text); font: inherit; font-size: 11.5px; font-weight: 700; line-height: 1.1; white-space: nowrap; cursor: pointer; }
 .row-act-btn:active { transform: scale(0.96); border-color: var(--accent); }
-.row-card:not(:only-child) .row-act-btn .ra-lbl { display: none; } /* pager shares the header on multi-entry drafts */
-@media (max-width: 374px) {
-  .row-act-btn .ra-lbl { display: none; }
-}
 /* Note + Repeat sit side by side on the form; Repeat is off by default. */
 .row-extras { display: flex; align-items: stretch; gap: 8px; margin: 0 0 12px; }
 .row-extras:has(.note-toggle[hidden]) { margin-bottom: 8px; }
@@ -263,8 +259,10 @@ input:focus, select:focus { outline: 2px solid var(--accent); outline-offset: 0;
 .repeat-toggle { flex: none; display: inline-flex; align-items: center; gap: 4px; padding: 10px 12px; border: 1px dashed var(--border); border-radius: 10px; background: transparent; color: var(--muted); font: inherit; font-size: 13px; font-weight: 700; white-space: nowrap; cursor: pointer; }
 .repeat-toggle[aria-pressed="true"] { border-style: solid; border-color: var(--accent); background: var(--soft); color: var(--soft-text); }
 .repeat-toggle:active { transform: scale(0.97); }
+.repeat-hint { margin: -4px 0 12px; padding: 8px 10px; border-radius: 10px; background: var(--soft); color: var(--soft-text); font-size: 12px; line-height: 1.4; font-weight: 600; }
+.repeat-hint[hidden] { display: none !important; }
 /* Entry row "add to repeats" pill (Entries list + Search results). */
-.rep-pill { border: 1px solid var(--border); background: var(--field); color: var(--muted); border-radius: 999px; padding: 1px 6px; font-size: 10.5px; line-height: 1.5; cursor: pointer; vertical-align: middle; margin-left: 4px; }
+.rep-pill { border: 1px solid var(--border); background: var(--field); color: var(--muted); border-radius: 999px; padding: 1px 8px; font-size: 10px; font-weight: 800; line-height: 1.6; cursor: pointer; vertical-align: middle; margin-left: 5px; white-space: nowrap; }
 .rep-pill.is-saved { border-color: var(--ok-soft-text); background: var(--ok-soft); color: var(--ok-soft-text); cursor: pointer; }
 /* Repeat control inside the Edit entry modal + remove confirmation. */
 .repeat-edit-btn { display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; box-sizing: border-box; margin: 2px 0 12px; padding: 10px 12px; border: 1px dashed var(--border); border-radius: 10px; background: transparent; color: var(--muted); font: inherit; font-size: 13.5px; font-weight: 700; cursor: pointer; }
@@ -2506,13 +2504,19 @@ details.adv .conn-actions { margin-top: 8px; }
 .card-collapse-btn[aria-expanded="false"] { transform: rotate(180deg); }
 .cat-head { margin-bottom: 8px; }
 .cat-head .hint { display: block; font-weight: 500; font-size: 11px; color: var(--muted); }
-#cashCard.collapsed #cashBody, #cashCard.collapsed .cash-period { display: none; }
+#cashCard.collapsed .cash-period { display: none; }
+#cashCard.collapsed #cashBody > *:not(.cf-bar) { display: none; }
+#cashCard.collapsed #cashBody .cf-bar { margin-top: 4px; }
 #catCard.collapsed #catBody { display: none; }
+#catCard:not(.collapsed) #catDist { display: none; }
+.cat-dist { display: flex; gap: 3px; height: 12px; border-radius: 999px; overflow: hidden; background: var(--track); margin-top: 4px; }
+.cat-dist[hidden] { display: none !important; }
+.cat-dist i { display: block; height: 100%; min-width: 4px; }
 /* Entry rows: category icon + stronger amount hierarchy */
 .tx-ico { flex: none; align-self: center; display: inline-flex; align-items: center; justify-content: center; width: 34px; height: 34px; border-radius: 50%; background: var(--soft); font-size: 17px; line-height: 1; }
 .tx-item.is-income .tx-ico { background: var(--ok-soft); }
 .tx-item.is-transfer .tx-ico { background: var(--field); }
-.tx-amt { font-weight: 800; font-size: 16px; font-variant-numeric: tabular-nums; color: var(--exp); }
+.tx-amt { font-weight: 800; font-size: 16px; font-variant-numeric: tabular-nums; color: var(--text); }
 .tx-item.is-pending .tx-amt { color: var(--muted); }
 /* Recent description suggestions under the Log note field */
 .desc-suggest { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 7px; }
