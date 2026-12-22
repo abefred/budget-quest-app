@@ -3662,7 +3662,8 @@
   }
 
   function derbyResize_() {
-    if (!derbyInited || derbyRacing) return;
+    if (!derbyInited) return;
+    if (derbyRacing) { derbyLayoutRaceHud_(); return; }
     const view = $("view-derby");
     if (!view || view.hidden) return;
     if (derbyResult && derbyRace) {
@@ -3729,7 +3730,10 @@
     const commEl = $("derbyCommentary");
     if (commEl) commEl.hidden = !derbyRacing || !!derbyResult;
     const hudEl = $("derbyRaceHud");
-    if (hudEl) hudEl.hidden = !derbyRacing || !!derbyResult;
+    if (hudEl) {
+      hudEl.hidden = !derbyRacing || !!derbyResult;
+      if (!hudEl.hidden) derbyLayoutRaceHud_();
+    }
     const weekEl = $("derbyWeek");
     if (weekEl) {
       const wn = derbyState.weekNet || 0;
@@ -4013,6 +4017,7 @@
       zoom.style.height = DERBY_TRACK_H + "px";
       zoom.style.transform = "scale(" + Z.toFixed(4) + ")";
     }
+    derbyLayoutRaceHud_();
   }
   function derbyCountdownStep_(step) {
     const view = $("view-derby");
@@ -4176,6 +4181,22 @@
       photo: "📸 Eek! Photo finish! Somebody check the pixels!"
     }
   ];
+  // House commentator per track biome: Polar Bear for the frozen snow and cool wetland tracks,
+  // Brown Bear for the hot desert and rocky mountain tracks, Panda Bear for the lush meadow.
+  const DERBY_COMMENTATOR_BY_BIOME = {
+    snow: "polar",
+    wetland: "polar",
+    desert: "brown",
+    rocky: "brown",
+    meadow: "panda"
+  };
+  function derbyCommentatorForBiome_(biomeId, fallbackIdx) {
+    const want = DERBY_COMMENTATOR_BY_BIOME[biomeId];
+    const found = want ? DERBY_COMMENTATORS.find(c => c.id === want) : null;
+    if (found) return found;
+    const i = typeof fallbackIdx === "number" && fallbackIdx >= 0 ? fallbackIdx : 0;
+    return DERBY_COMMENTATORS[i % DERBY_COMMENTATORS.length];
+  }
   function derbyCommAsset_(c, expr) {
     return "assets/derby/commentators/" + c.id + "-" + expr + ".png";
   }
@@ -4324,31 +4345,13 @@
     if (mood) box.classList.add("is-" + mood);
     box.classList.add("tier-" + tier);
     box.dataset.tier = tier;
-    // Kicker tab (event label) sits on the top-left edge of the panel; racer nameplate on the right.
+    // Kicker tab (event label) sits on the top-left edge of the panel. Racers are already shown
+    // as colour-coded chips inside the line, so there is no separate racer nameplate.
     const kick = $("derbyCommKicker");
     if (kick) {
       const tag = String(o.tag || "");
       kick.textContent = tag;
       kick.hidden = !tag;
-    }
-    const tagEl = $("derbyCommTag");
-    if (tagEl) {
-      const cast = derbyCast_();
-      const fh = o.featuredId ? derbyCastHorse_(o.featuredId, cast) : null;
-      if (fh) {
-        const num = derbyHorseNum_(cast, fh);
-        const pic = $("derbyCommTagPic");
-        if (pic) pic.innerHTML = derbyPortraitImg_(fh, "derby-comm-tag-img") + derbyMiniSvg_(fh, false);
-        const numEl = $("derbyCommTagNum");
-        if (numEl) numEl.textContent = String(num);
-        const nmEl = $("derbyCommTagName");
-        if (nmEl) nmEl.textContent = fh.name;
-        tagEl.style.setProperty("--tc", fh.color);
-        tagEl.style.setProperty("--tk", derbyInkFor_(fh.color));
-        tagEl.hidden = false;
-      } else {
-        tagEl.hidden = true;
-      }
     }
     box.hidden = false;
     void box.offsetWidth;
@@ -4361,7 +4364,6 @@
     if (box) { box.hidden = true; box.classList.remove("is-hot", "is-lead", "is-idle", "tier-ambient", "tier-event", "tier-major", "swap"); }
     if (txtEl) txtEl.textContent = "";
     const kick = $("derbyCommKicker"); if (kick) kick.hidden = true;
-    const tag = $("derbyCommTag"); if (tag) tag.hidden = true;
   }
   function derbyScenarioCommentary_(cast, scenario) {
     if (!scenario || scenario.type === "clean") return "";
@@ -4509,6 +4511,21 @@
   }
   // Compact race status display in the empty band between the progress bar and the track:
   // current leader (with racer portrait), lead overtakes this race, and progress to the finish.
+  // Center the HUD in the band between the progress bar and the top of the track so the space
+  // above and below it is balanced instead of cramming it against the progress bar.
+  function derbyLayoutRaceHud_() {
+    const hud = $("derbyRaceHud"), prog = $("derbyProgress"), track = $("derbyTrack");
+    if (!hud || hud.hidden) return;
+    const t = track ? track.getBoundingClientRect() : null;
+    if (!t || !t.height) return;
+    const p = prog && !prog.hidden ? prog.getBoundingClientRect() : null;
+    const hs = hud.offsetHeight || 46;
+    const minTop = p && p.height ? p.bottom + 10 : 10;
+    const maxBottom = t.top - 10;
+    const avail = maxBottom - minTop;
+    const top = avail > hs ? minTop + (avail - hs) / 2 : Math.max(minTop, maxBottom - hs);
+    hud.style.top = Math.round(top) + "px";
+  }
   function derbyResetRaceHud_() {
     const leadEl = $("derbyHudLeader");
     if (leadEl) { leadEl.dataset.id = ""; leadEl.style.removeProperty("--hc"); leadEl.style.removeProperty("--hink"); leadEl.classList.remove("pop"); }
@@ -4690,8 +4707,10 @@
   function derbyStartRace_() {
     if (derbyRacing || derbyResult || !derbyState) return;
     derbyCloseProfile_();
+    // The biome picks its house commentator (e.g. Polar Bear on snow); the rotation index is
+    // only a fallback if a new biome has no assigned bear yet.
     derbyCommentatorIdx = (derbyCommentatorIdx + 1) % DERBY_COMMENTATORS.length;
-    derbyPrepCommentator_(DERBY_COMMENTATORS[derbyCommentatorIdx]);
+    derbyPrepCommentator_(derbyCommentatorForBiome_(derbyBiome, derbyCommentatorIdx));
     const cfg = DERBY_CONFIG;
     const added = derbyApplyGrant_(derbyState, Date.now());
     if (added > 0) derbySave_();
@@ -5298,6 +5317,7 @@
       derbyWinCountStep_, derbyWinTickMs_, derbyRollPace_, derbyPacedProgress_, derbySettleSlip_,
       derbyResultKind_, derbyResultLostAmt_, derbyResultFinalAmt_,
       DERBY_COMM_TIERS, DERBY_COMM_TIER_GAP, DERBY_COMM_EXPR_HOLD_MS, derbyCommentaryNext_,
-      derbyCommExprNext_, derbyExprForTier_, derbyFirstMentionedId_, derbyNewCommState_, DERBY_COMMENTATORS
+      derbyCommExprNext_, derbyExprForTier_, derbyFirstMentionedId_, derbyNewCommState_, DERBY_COMMENTATORS,
+      DERBY_COMMENTATOR_BY_BIOME, derbyCommentatorForBiome_
     };
   }

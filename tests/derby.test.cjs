@@ -1434,6 +1434,23 @@ check("every commentator has overtake and two-racer sprint lines with both names
   });
 });
 
+check("each biome has a house commentator (Polar Bear on snow, etc.) and the map covers every biome", () => {
+  const ids = derby.DERBY_COMMENTATORS.map(c => c.id);
+  Object.keys(derby.DERBY_BIOMES).forEach(b => {
+    const id = derby.DERBY_COMMENTATOR_BY_BIOME[b];
+    assert.ok(ids.includes(id), b + " -> " + id);
+    assert.equal(derby.derbyCommentatorForBiome_(b).id, id);
+  });
+  assert.equal(derby.derbyCommentatorForBiome_("snow").id, "polar");
+  assert.equal(derby.derbyCommentatorForBiome_("wetland").id, "polar");
+  assert.equal(derby.derbyCommentatorForBiome_("meadow").id, "panda");
+  assert.equal(derby.derbyCommentatorForBiome_("desert").id, "brown");
+  assert.equal(derby.derbyCommentatorForBiome_("rocky").id, "brown");
+  // Unknown biome falls back to the rotation index.
+  assert.equal(derby.derbyCommentatorForBiome_("volcano", 0).id, derby.DERBY_COMMENTATORS[0].id);
+  assert.equal(derby.derbyCommentatorForBiome_("volcano", 4).id, derby.DERBY_COMMENTATORS[1].id);
+});
+
 check("commentary expressions hold high-energy moods before ambient relaxes them", () => {
   const t0 = 1000;
   let r = derby.derbyCommExprNext_(t0, "excited", 0, "happy");
