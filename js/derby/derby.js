@@ -228,6 +228,7 @@
   // stacks (separate from solo Paw Coins), up to 6 players.
   const DERBY_ROOM_KEY = "bq.room";
   const DERBY_PLAYERS_KEY = "bq.players";
+  const DERBY_ROOM_STATS_KEY = "bq.roomstats"; // per-profile room history / leaderboard stats
   const DERBY_ROOM_MAX = 6;
   const DERBY_ROOM_START_COINS = 500; // default room stack per player
   const DERBY_ROOM_CHIP_PRESETS = [250, 500, 1000, 2000]; // quick picks beside the custom amount
@@ -1348,6 +1349,10 @@
   let derbyRoomDraft = null; // { name, avatar } while editing a profile
   let derbyRoomChipsDraft = DERBY_ROOM_START_COINS; // starting chips picked in the lobby (new room)
   let derbyRoomSavedSig = ""; // last persisted room JSON, so periodic UI ticks skip redundant writes
+  let derbyRoomStats = {}; // per-profile all-time room history keyed by profile id (bq.roomstats)
+  let derbyRoomModalNotice = ""; // inline feedback line inside the room modal (loans/leave/kick)
+  let derbyRoomArmKey = ""; // two-tap confirm key for leave/kick inside the room modal
+  let derbyRoomArmTimer = 0; // expiry timer for the two-tap confirm
 
   function derbyLoad_() {
     const raw = load(DERBY_KEY, null);
@@ -1409,7 +1414,7 @@
     if (!list.length) return null;
     const coins = derbyRoomClampChips_(startCoins, DERBY_ROOM_START_COINS);
     return {
-      active: true, round: 0, currentIdx: 0, pending: [], startCoins: coins,
+      active: true, round: 0, currentIdx: 0, pending: [], startCoins: coins, loans: [],
       players: list.map((p, i) => ({
         pid: String(p && p.id != null ? p.id : (p && p.pid != null ? p.pid : "p" + i)),
         name: String((p && p.name) || ("Player " + (i + 1))).trim().slice(0, 16) || ("Player " + (i + 1)),
@@ -1432,6 +1437,87 @@
         // Nobody "leads" with an empty stack; tied positive stacks share the crown.
         leader: list.length > 0 && top > 0 && (Number(x.p && x.p.coins) || 0) === top
       }));
+  }
+  // Hold every non-skipped bettor's stake from their own stack and snapshot the slips for the
+  // race. Each snapshot carries `coins` = the remaining stack AFTER the stake is held, which is
+  // what derbyRoomSettle_ settles from (losses keep the remainder; wins add payout on top).
+  function derbyRoomHoldStakes_(players) {
+    const snap = [], bad = [];
+    (Array.isArray(players) ? players : []).forEach((p, idx) => {
+      if (!p || p.skipped) return;
+      const bets = Array.isArray(p.bets) ? p.bets : [];
+      if (!bets.length) return;
+      const stake = bets.reduce((s, b) => s + Math.max(0, Number(b && b.stake) || 0), 0);
+      const coins = Math.max(0, Math.floor(Number(p.coins) || 0));
+      if (stake > coins) { bad.push(p); return; }
+      snap.push({
+        idx: idx, pid: String(p.pid || ""), name: p.name || "Player", avatar: p.avatar || "", color: p.color || "",
+        stake: stake, coins: coins - stake,
+        bets: bets.map(b => ({
+          id: String(b.id || ""), market: b.market === "bottom" ? "bottom" : "pair", key: String(b.key || ""),
+          aId: String(b.aId || ""), bId: String(b.bId || ""),
+          stake: Math.max(0, Math.floor(Number(b.stake) || 0)), oddsRaw: Number(b.oddsRaw) || 0
+        }))
+      });
+    });
+    return { snap: snap, bad: bad.length ? bad[bad.length - 1] : null };
+  }
+  // Per-profile room history: rounds/rounds won, cumulative net chips, best stack and the last
+  // five round nets. Only players who actually placed a bet are recorded.
+  function derbyRoomStatsNorm_(raw) {
+    const s = raw && typeof raw === "object" ? raw : {};
+    const num = (v, d) => { const n = Math.floor(Number(v)); return isFinite(n) ? n : d; };
+    return {
+      rounds: Math.max(0, num(s.rounds, 0)),
+      wins: Math.max(0, num(s.wins, 0)),
+      netChips: num(s.netChips, 0),
+      bestStack: Math.max(0, num(s.bestStack, 0)),
+      recent: Array.isArray(s.recent) ? s.recent.map(n => num(n, 0)).slice(0, 5) : [],
+      lastAt: Math.max(0, num(s.lastAt, 0))
+    };
+  }
+  function derbyRoomRecordResults_(stats, results, ts) {
+    const out = Object.assign({}, stats && typeof stats === "object" ? stats : {});
+    const now = Number(ts) > 0 ? Number(ts) : Date.now();
+    (Array.isArray(results) ? results : []).forEach(r => {
+      if (!r || !r.pid) return;
+      const hasBet = (Number(r.stake) || 0) > 0 || (Array.isArray(r.bets) && r.bets.length > 0);
+      if (!hasBet) return;
+      const prev = derbyRoomStatsNorm_(out[r.pid]);
+      const net = Math.round(Number(r.net) || 0);
+      const coins = Math.max(0, Math.floor(Number(r.coins) || 0));
+      out[r.pid] = {
+        rounds: prev.rounds + 1,
+        wins: prev.wins + (net > 0 ? 1 : 0),
+        netChips: prev.netChips + net,
+        bestStack: Math.max(prev.bestStack, coins),
+        recent: [net].concat(prev.recent).slice(0, 5),
+        lastAt: now
+      };
+    });
+    return out;
+  }
+  // Leaderboard for saved profiles, ranked by net chips (big wins matter more than many tiny
+  // ones), then wins, then rounds; only players with at least one recorded round appear.
+  function derbyRoomLeaderboard_(stats, profiles) {
+    const map = stats && typeof stats === "object" ? stats : {};
+    const rows = [];
+    (Array.isArray(profiles) ? profiles : []).forEach((p, i) => {
+      if (!p) return;
+      const e = derbyRoomStatsNorm_(map[p.id]);
+      if (e.rounds <= 0) return;
+      rows.push({
+        id: String(p.id || ""), name: p.name || ("Player " + (i + 1)),
+        avatar: p.avatar || DERBY_AVATARS[i % DERBY_AVATARS.length],
+        color: p.color || DERBY_PLAYER_COLORS[i % DERBY_PLAYER_COLORS.length],
+        rounds: e.rounds, wins: e.wins, netChips: e.netChips, bestStack: e.bestStack,
+        recent: e.recent.slice(), lastAt: e.lastAt
+      });
+    });
+    rows.sort((a, b) => (b.netChips - a.netChips) || (b.wins - a.wins) || (b.rounds - a.rounds) ||
+      a.name.localeCompare(b.name));
+    rows.forEach((r, i) => { r.rank = i + 1; });
+    return rows;
   }
   // players: [{ pid, coins (stack AFTER the held stake was deducted), bets:[...] }]. Each slip is
   // settled with the same rules as solo (derbySettleSlip_); payouts are added back to the stack.
@@ -1463,7 +1549,76 @@
     room.currentIdx = 0;
     room.pending = [];
     room.round = (Number(room.round) || 0) + 1;
+    if (!Array.isArray(room.loans)) room.loans = [];
     return room;
+  }
+  // Loans: [{ lenderPid, borrowerPid, amount }], at most one active loan per borrower. Normalise
+  // persisted data defensively (drop invalid rows, unknown players, duplicate borrower loans).
+  function derbyRoomLoansNorm_(rawLoans, players) {
+    const list = Array.isArray(players) ? players : [];
+    const known = {};
+    list.forEach(p => { if (p && p.pid != null) known[String(p.pid)] = true; });
+    const seen = {};
+    const out = [];
+    (Array.isArray(rawLoans) ? rawLoans : []).forEach(l => {
+      if (!l || typeof l !== "object") return;
+      const lender = String(l.lenderPid || "");
+      const borrower = String(l.borrowerPid || "");
+      const amount = Math.floor(Number(l.amount) || 0);
+      if (!lender || !borrower || lender === borrower || amount <= 0) return;
+      if (!known[lender] || !known[borrower] || seen[borrower]) return;
+      seen[borrower] = true;
+      out.push({ lenderPid: lender, borrowerPid: borrower, amount: amount });
+    });
+    return out;
+  }
+  // Chips a player can freely lend/repay: stack minus whatever is already staked in their live slip.
+  function derbyRoomReserved_(p) {
+    return p ? derbyBetsStake_(p.bets) : 0;
+  }
+  function derbyRoomAvailable_(p) {
+    if (!p) return 0;
+    return Math.max(0, Math.floor(Number(p.coins) || 0) - derbyRoomReserved_(p));
+  }
+  // Auto-repay loans after a settled round: every borrower who placed a bet this round repays as
+  // much of their debt as their post-settlement stack allows (lenders receive it immediately).
+  // Non-bettors' loans are untouched; cleared loans drop out; mutates player stacks + loan amounts.
+  function derbyRoomAutoRepay_(loans, players, bettorPids) {
+    const placed = {};
+    (Array.isArray(bettorPids) ? bettorPids : []).forEach(pid => { placed[String(pid)] = true; });
+    const out = [];
+    (Array.isArray(loans) ? loans : []).forEach(l => {
+      if (!l || !l.borrowerPid) return;
+      if (!placed[l.borrowerPid]) { out.push(l); return; }
+      const bor = (players || []).find(p => p && p.pid === l.borrowerPid);
+      const lender = (players || []).find(p => p && p.pid === l.lenderPid);
+      if (!bor || !lender) return;
+      const pay = Math.min(l.amount, Math.max(0, Math.floor(Number(bor.coins) || 0)));
+      if (pay > 0) {
+        bor.coins -= pay;
+        lender.coins += pay;
+        l.amount -= pay;
+      }
+      if (l.amount > 0) out.push(l);
+    });
+    return out;
+  }
+  // Loan overview for one player: total owed (as borrower) / owed to them (as lender), with names.
+  function derbyRoomLoanInfo_(loans, players, pid) {
+    const list = Array.isArray(loans) ? loans : [];
+    const find = q => (Array.isArray(players) ? players : []).find(x => x && x.pid === q) || null;
+    let borrowing = null, lending = [];
+    list.forEach(l => {
+      if (l.borrowerPid === pid) {
+        const lp = find(l.lenderPid);
+        borrowing = { amount: l.amount, lenderPid: l.lenderPid, lenderName: lp ? lp.name : "?" };
+      }
+      if (l.lenderPid === pid) {
+        const bp = find(l.borrowerPid);
+        lending.push({ amount: l.amount, borrowerPid: l.borrowerPid, borrowerName: bp ? bp.name : "?" });
+      }
+    });
+    return { borrowing: borrowing, lending: lending };
   }
   function derbyRoomPlayerNorm_(raw, i) {
     const p = raw && typeof raw === "object" ? raw : {};
@@ -1505,6 +1660,9 @@
     if (!derbyRoomOn_()) return null;
     return derbyRoom.players.find(p => p.pid === pid) || null;
   }
+  function derbyRoomStatsSave_() {
+    save(DERBY_ROOM_STATS_KEY, derbyRoomStats);
+  }
   function derbyRoomSave_() {
     let payload;
     if (!derbyRoom || !derbyRoom.active) {
@@ -1516,6 +1674,7 @@
         currentIdx: Math.max(0, Math.floor(Number(derbyRoom.currentIdx) || 0)),
         startCoins: derbyRoomClampChips_(derbyRoom.startCoins, DERBY_ROOM_START_COINS),
         pending: Array.isArray(derbyRoom.pending) ? derbyRoom.pending.map(x => ({ pid: String(x.pid || ""), stake: Math.max(0, Math.floor(Number(x.stake) || 0)) })) : [],
+        loans: derbyRoomLoansNorm_(derbyRoom.loans, derbyRoom.players),
         players: derbyRoom.players.map((p, i) => derbyRoomPlayerNorm_(p, i)),
         // Persist the round's cast/biome/form too: pair keys are cast positions, so slips saved
         // before a reload must resolve against the same line-up and odds.
@@ -1537,6 +1696,11 @@
   function derbyRoomLoad_() {
     const rawP = load(DERBY_PLAYERS_KEY, null);
     derbyProfiles = Array.isArray(rawP) ? rawP.slice(0, DERBY_ROOM_MAX).map(derbyProfileNorm_) : [];
+    const rawS = load(DERBY_ROOM_STATS_KEY, null);
+    derbyRoomStats = {};
+    if (rawS && typeof rawS === "object") {
+      Object.keys(rawS).forEach(pid => { derbyRoomStats[pid] = derbyRoomStatsNorm_(rawS[pid]); });
+    }
     derbyRoom = null;
     const raw = load(DERBY_ROOM_KEY, null);
     if (raw && raw.active && Array.isArray(raw.players) && raw.players.length) {
@@ -1548,6 +1712,7 @@
         pending: [],
         players: raw.players.slice(0, DERBY_ROOM_MAX).map(derbyRoomPlayerNorm_)
       };
+      room.loans = derbyRoomLoansNorm_(raw.loans, room.players);
       (Array.isArray(raw.pending) ? raw.pending : []).forEach(x => {
         const p = room.players.find(pl => pl.pid === String(x && x.pid || ""));
         const stake = Math.max(0, Math.floor(Number(x && x.stake) || 0));
@@ -1614,9 +1779,15 @@
     settled.players.forEach(r => { byPid[r.pid] = r; });
     let activePid = "";
     snap.players.forEach(s => { if (s.idx === snap.activeIdx) activePid = s.pid; });
+    // Apply settlement payouts to live stacks first, then auto-repay any borrower who bet this
+    // round from what remains in their stack (before standings/history capture the final stack).
+    settled.players.forEach(r => {
+      const p = derbyRoom.players.find(x => x.pid === r.pid);
+      if (p) p.coins = r.coins;
+    });
+    derbyRoom.loans = derbyRoomAutoRepay_(derbyRoom.loans, derbyRoom.players, Object.keys(byPid));
     const roomResults = derbyRoom.players.map(p => {
       const r = byPid[p.pid];
-      if (r) p.coins = r.coins;
       return {
         pid: p.pid, name: p.name, avatar: p.avatar, color: p.color,
         coins: p.coins,
@@ -1628,6 +1799,9 @@
     derbyRoom.pending = [];
     derbyRoomSave_();
     derbyRoomBind_();
+    // Record per-player room history / leaderboard stats once the race settles.
+    derbyRoomStats = derbyRoomRecordResults_(derbyRoomStats, roomResults);
+    derbyRoomStatsSave_();
     const activeLive = derbyRoom.players.find(p => p.pid === activePid) || null;
     let activeR = byPid[activePid];
     if (!activeR) {
@@ -1679,7 +1853,7 @@
     const next = derbyRoomNextIdx_(derbyRoom.currentIdx, true);
     const anyOther = derbyRoom.players.some((p, i) => i !== derbyRoom.currentIdx && !p.skipped);
     if (!anyOther || next === derbyRoom.currentIdx) {
-      derbyNotice = "No other active player to pass to — add a bet or bring a skipped player back.";
+      derbyNotice = "No other active player to pass to — add a bet, tap a skipped player's chip, or Skip to roll new odds.";
       derbyUpdateUI_();
       return;
     }
@@ -1695,26 +1869,211 @@
     const idx = derbyRoom.currentIdx;
     const p = derbyRoom.players[idx];
     if (p.skipped) { p.skipped = false; derbyNotice = ""; derbyRoomBind_(); derbyRoomSave_(); derbyUpdateUI_(); return; }
-    // Skipping drops this player's slip for the round and passes the device on. At least one
-    // other active player must remain so the round still has someone to bet.
-    const next = derbyRoomNextIdx_(idx, true);
-    const anyOther = derbyRoom.players.some((q, i) => i !== idx && !q.skipped);
-    if (!anyOther || next === idx) {
-      derbyNotice = (derbyRoom.players.length < 2 ? "Skipping needs at least 2 players." : "Everyone else is already skipped — someone has to bet.");
+    // If everyone is already out of chips, skipping everyone would just roll a pointless new
+    // round forever — stop and point at loans / Reset stacks instead.
+    const minStake = DERBY_CONFIG.stakes[0] || 10;
+    const anyOtherActive = derbyRoom.players.some((q, i) => i !== idx && !q.skipped);
+    if (!anyOtherActive && derbyRoom.players.every(q => (Number(q.coins) || 0) < minStake && !(q.bets && q.bets.length))) {
+      derbyNotice = "Everyone is out of chips — get a loan, Reset stacks, or End room.";
       derbyUpdateUI_();
       return;
     }
+    // Skipping is symmetric: anyone can skip (it clears their slip for this round and passes the
+    // device on). If that was the last active player, everyone has skipped → no bets to run, so
+    // roll a fresh round with new odds (players, stacks and loans are kept).
     p.bets.length = 0;
     p.pickIds.length = 0;
     p.pickBottomIds.length = 0;
     p.skipped = true;
+    const anyOther = derbyRoom.players.some((q, i) => i !== idx && !q.skipped);
+    if (!anyOther) {
+      derbyNewRound_(); // room branch clears skipped/slips, round++, fresh cast/biome/odds
+      if (typeof toast === "function") toast("Everyone skipped — new odds rolled!", { ms: 2200 });
+      return;
+    }
+    const next = derbyRoomNextIdx_(idx, true);
     derbyRoom.currentIdx = next;
-    const np = derbyRoom.players[next];
-    if (np.skipped) np.skipped = false;
     derbyNotice = p.name + " skipped this round.";
     derbyRoomBind_();
     derbyRoomSave_();
     derbyUpdateUI_();
+  }
+  // Auto-skip a broke player's turn: if the active player has no bets and fewer chips than the
+  // smallest stake, they can't act, so mark them skipped and move to the next active player.
+  // Never skips the last player who can still bet; if nobody can bet, just show a notice so the
+  // room doesn't loop into "everyone skipped → new odds" forever.
+  function derbyRoomAutoSkipBroke_() {
+    if (!derbyRoomOn_() || derbyRacing || derbyResult) return false;
+    const minStake = DERBY_CONFIG.stakes[0] || 10;
+    const skippedNames = [];
+    let changed = false, allBroke = false;
+    for (let guard = 0; guard <= derbyRoom.players.length; guard++) {
+      const active = derbyRoomActiveP_();
+      if (!active || active.skipped) break;
+      if (active.bets.length > 0 || (Number(active.coins) || 0) >= minStake) break;
+      const otherCapable = derbyRoom.players.some(q =>
+        q !== active && !q.skipped && ((Number(q.coins) || 0) >= minStake || (q.bets && q.bets.length > 0)));
+      if (!otherCapable) {
+        allBroke = true;
+        const skippedTxt = skippedNames.length
+          ? skippedNames.join(", ") + (skippedNames.length === 1 ? " is" : " are") + " out of chips — skipped. "
+          : "";
+        derbyNotice = skippedTxt + "Everyone is out of chips — get a loan, Reset stacks, or End room.";
+        break;
+      }
+      active.pickIds.length = 0;
+      active.pickBottomIds.length = 0;
+      active.skipped = true;
+      skippedNames.push(active.name);
+      changed = true;
+      const next = derbyRoomNextIdx_(derbyRoom.currentIdx, true);
+      if (next === derbyRoom.currentIdx) break;
+      derbyRoom.currentIdx = next;
+    }
+    if (skippedNames.length && !allBroke) {
+      derbyNotice = skippedNames.join(", ") + (skippedNames.length === 1 ? " is" : " are") +
+        " out of chips — skipped. Loan them chips or Reset stacks.";
+    }
+    if (changed) {
+      derbyRoomBind_();
+      derbyRoomSave_();
+    }
+    return changed;
+  }
+  function derbyRoomArm_(key) {
+    if (derbyRoomArmKey === key) {
+      derbyRoomArmKey = "";
+      if (derbyRoomArmTimer) { clearTimeout(derbyRoomArmTimer); derbyRoomArmTimer = 0; }
+      return true;
+    }
+    derbyRoomArmKey = key;
+    if (derbyRoomArmTimer) clearTimeout(derbyRoomArmTimer);
+    derbyRoomArmTimer = setTimeout(() => {
+      derbyRoomArmTimer = 0;
+      derbyRoomArmKey = "";
+      derbyRenderRoomModal_();
+    }, 2600);
+    return false;
+  }
+  function derbyRoomRemovePlayer_(pid) {
+    if (!derbyRoomOn_() || derbyRacing || derbyResult) return false;
+    derbyRoomStore_();
+    const idx = derbyRoom.players.findIndex(p => p.pid === pid);
+    if (idx < 0) return false;
+    if (derbyRoom.players.length <= 1) { derbyRoomEnd_(true); return true; }
+    const p = derbyRoom.players[idx];
+    // Settle what they owe as a borrower from their full stack (slip is cleared); forgive any
+    // loans they made as a lender (the borrower keeps those chips).
+    const keepLoans = [];
+    (Array.isArray(derbyRoom.loans) ? derbyRoom.loans : []).forEach(l => {
+      if (l.borrowerPid === pid) {
+        const lender = derbyRoom.players.find(q => q.pid === l.lenderPid);
+        if (lender) {
+          const pay = Math.min(l.amount, Math.max(0, Math.floor(Number(p.coins) || 0)));
+          if (pay > 0) { p.coins -= pay; lender.coins += pay; }
+        }
+        return;
+      }
+      if (l.lenderPid === pid) return;
+      keepLoans.push(l);
+    });
+    derbyRoom.loans = keepLoans;
+    p.bets = [];
+    p.pickIds = [];
+    p.pickBottomIds = [];
+    p.skipped = false;
+    derbyRoom.players.splice(idx, 1);
+    if (derbyRoom.currentIdx > idx) derbyRoom.currentIdx--;
+    else if (derbyRoom.currentIdx >= derbyRoom.players.length) derbyRoom.currentIdx = derbyRoom.players.length - 1;
+    if (derbyRoom.currentIdx < 0) derbyRoom.currentIdx = 0;
+    derbyRoom.pending = (Array.isArray(derbyRoom.pending) ? derbyRoom.pending : []).filter(x => x && x.pid !== pid);
+    derbyNotice = "";
+    if (derbyRoom.players.length && derbyRoom.players.every(q => q.skipped)) {
+      derbyRoom.currentIdx = 0;
+      derbyRoomBind_();
+      derbyRoomSave_();
+      derbyNewRound_(); // everyone left is skipped → fresh round / odds
+    } else {
+      derbyRoomBind_();
+      derbyRoomSave_();
+      derbyUpdateUI_();
+    }
+    return true;
+  }
+  function derbyRoomLoanAction_(act, pid) {
+    if (!derbyRoomOn_() || derbyRacing || derbyResult) return;
+    derbyRoomStore_();
+    const players = derbyRoom.players;
+    if (!Array.isArray(derbyRoom.loans)) derbyRoom.loans = [];
+    if (act === "create") {
+      const lenderEl = $("roomLoanLender"), borrowerEl = $("roomLoanBorrower"), amtEl = $("roomLoanAmt");
+      const lender = players.find(p => p.pid === (lenderEl ? lenderEl.value : ""));
+      const borrower = players.find(p => p.pid === (borrowerEl ? borrowerEl.value : ""));
+      const amount = Math.floor(Number(amtEl ? amtEl.value : 0) || 0);
+      if (!lender || !borrower) { derbyRoomModalNotice = "Pick a lender and a borrower."; derbyRenderRoomModal_(); return; }
+      if (lender.pid === borrower.pid) { derbyRoomModalNotice = "Pick two different players."; derbyRenderRoomModal_(); return; }
+      if (derbyRoom.loans.some(l => l.borrowerPid === borrower.pid)) {
+        derbyRoomModalNotice = borrower.name + " already has an active loan — settle it first.";
+        derbyRenderRoomModal_(); return;
+      }
+      if (!(amount >= 10)) { derbyRoomModalNotice = "Loan amount must be at least 10 🐾."; derbyRenderRoomModal_(); return; }
+      const avail = derbyRoomAvailable_(lender);
+      if (amount > avail) {
+        derbyRoomModalNotice = lender.name + " only has " + avail + " 🐾 free to lend" +
+          (derbyRoomReserved_(lender) > 0 ? " (chips staked on their slip are reserved)." : ".");
+        derbyRenderRoomModal_(); return;
+      }
+      lender.coins -= amount;
+      borrower.coins += amount;
+      if (borrower.skipped) borrower.skipped = false; // receiving a loan brings them back in
+      derbyRoom.loans.push({ lenderPid: lender.pid, borrowerPid: borrower.pid, amount: amount });
+      derbyNotice = "";
+      derbyRoomModalNotice = lender.name + " lent " + borrower.name + " " + amount + " 🐾.";
+    } else if (act === "repay" || act === "call" || act === "kick") {
+      const loan = derbyRoom.loans.find(l => l.borrowerPid === pid);
+      if (!loan) { derbyRenderRoomModal_(); return; }
+      const borrower = players.find(p => p.pid === loan.borrowerPid);
+      const lender = players.find(p => p.pid === loan.lenderPid);
+      if (!borrower || !lender) { derbyRoom.loans = derbyRoom.loans.filter(l => l !== loan); derbyRoomBind_(); derbyRoomSave_(); derbyRenderRoomModal_(); return; }
+      if (act === "kick") {
+        if (!derbyRoomArm_("kick:" + pid)) {
+          derbyRoomModalNotice = "Tap Kick again to remove " + borrower.name + " — their remaining chips go to " + lender.name + ", unpaid debt is written off.";
+          derbyRenderRoomModal_(); return;
+        }
+        const reclaimed = Math.min(loan.amount, Math.max(0, Math.floor(Number(borrower.coins) || 0)));
+        const written = loan.amount - reclaimed;
+        derbyRoomRemovePlayer_(pid);
+        derbyRoomModalNotice = borrower.name + " was kicked — " + lender.name + " reclaimed " + reclaimed + " 🐾" +
+          (written > 0 ? " (shortfall " + written + " 🐾 written off)." : ".");
+        derbyRenderRoomModal_();
+        return;
+      }
+      const avail = derbyRoomAvailable_(borrower);
+      const pay = Math.min(loan.amount, avail);
+      if (pay <= 0) {
+        derbyRoomModalNotice = borrower.name + " has no free chips to " + (act === "repay" ? "repay" : "collect") +
+          " — chips staked on this round's slip are reserved.";
+        derbyRenderRoomModal_(); return;
+      }
+      borrower.coins -= pay;
+      lender.coins += pay;
+      loan.amount -= pay;
+      derbyNotice = "";
+      if (loan.amount <= 0) derbyRoom.loans = derbyRoom.loans.filter(l => l !== loan);
+      if (act === "repay") {
+        derbyRoomModalNotice = borrower.name + " repaid " + pay + " 🐾 to " + lender.name +
+          (loan.amount > 0 ? " — " + loan.amount + " 🐾 still owed." : " — loan cleared.");
+      } else {
+        derbyRoomModalNotice = lender.name + " called the loan — " + pay + " 🐾 collected from " + borrower.name +
+          (loan.amount > 0 ? " — " + loan.amount + " 🐾 short; lender can Kick." : " — loan cleared.");
+      }
+    } else {
+      return;
+    }
+    derbyRoomBind_();
+    derbyRoomSave_();
+    derbyUpdateUI_();
+    derbyRenderRoomModal_();
   }
   function derbyRoomBarHtml_() {
     const activeIdx = derbyRoom.currentIdx;
@@ -1722,16 +2081,20 @@
     const chips = derbyRoom.players.map((p, i) => {
       const isActive = i === activeIdx;
       const betTxt = p.bets.length ? " · " + p.bets.length + " bet" + (p.bets.length === 1 ? "" : "s") : "";
+      const info = derbyRoomLoanInfo_(derbyRoom.loans, derbyRoom.players, p.pid);
+      let loanTxt = "";
+      if (info.borrowing) loanTxt += " · owes " + info.borrowing.amount;
+      if (info.lending.length) loanTxt += " · owed " + info.lending.reduce((s, x) => s + x.amount, 0);
       return `<button type="button" class="derby-rp${isActive ? " is-active" : ""}${p.skipped ? " is-skipped" : ""}" data-room-player="${i}" aria-pressed="${isActive ? "true" : "false"}" style="--pc:${esc(p.color)}" title="Switch to ${esc(p.name)}${p.skipped ? " (skipped)" : ""}">` +
         `<span class="derby-rp-av" aria-hidden="true">${esc(p.avatar)}</span>` +
-        `<span class="derby-rp-txt"><b>${esc(p.name)}</b><small>${Number(p.coins) || 0} 🐾${esc(betTxt)}${p.skipped ? " · skipped" : ""}</small></span>` +
+        `<span class="derby-rp-txt"><b>${esc(p.name)}</b><small>${Number(p.coins) || 0} 🐾${esc(betTxt)}${esc(loanTxt)}${p.skipped ? " · skipped" : ""}</small></span>` +
       `</button>`;
     }).join("");
     return `<div class="derby-room-strip" role="group" aria-label="Room players">${chips}</div>` +
       `<div class="derby-room-ctrls">` +
         `<span class="derby-room-turn">🎮 <b>${esc(activeP ? activeP.name : "Player")}</b>'s turn — pass the device</span>` +
         `<button type="button" class="derby-room-btn" data-room-pass>Pass ➜</button>` +
-        `<button type="button" class="derby-room-btn" data-room-skip>⏭ Skip</button>` +
+        `<button type="button" class="derby-room-btn" data-room-skip>${activeP && activeP.skipped ? "↩ Back in" : "⏭ Skip"}</button>` +
         `<button type="button" class="derby-room-btn" data-room-open>⚙ Room</button>` +
       `</div>`;
   }
@@ -1747,7 +2110,8 @@
     bar.hidden = false;
     const sig = JSON.stringify([
       derbyRoom.currentIdx,
-      derbyRoom.players.map(p => [p.pid, p.name, p.avatar, p.color, p.coins, p.skipped, p.bets.length])
+      derbyRoom.players.map(p => [p.pid, p.name, p.avatar, p.color, p.coins, p.skipped, p.bets.length]),
+      (derbyRoom.loans || []).map(l => [l.lenderPid, l.borrowerPid, l.amount])
     ]);
     if (bar.dataset.sig === sig) return;
     bar.dataset.sig = sig;
@@ -1782,10 +2146,21 @@
     derbyRoom.startCoins = start;
     derbyRoomStore_();
     derbyRoom.players.forEach(p => { p.coins = start; });
+    // Collect outstanding loans from the reset stacks before clearing them: borrower pays from
+    // their fresh stack (down to 0), lender receives it, shortfall is written off.
+    let collected = 0;
+    (Array.isArray(derbyRoom.loans) ? derbyRoom.loans : []).forEach(l => {
+      const bor = derbyRoom.players.find(p => p.pid === l.borrowerPid);
+      const lender = derbyRoom.players.find(p => p.pid === l.lenderPid);
+      if (!bor || !lender) return;
+      const take = Math.min(l.amount, bor.coins);
+      if (take > 0) { bor.coins -= take; lender.coins += take; collected += take; }
+    });
+    derbyRoom.loans = [];
     derbyRoom.pending = [];
     derbyRoomBind_();
     derbyRoomSave_();
-    derbyNotice = "Stacks reset to " + start.toLocaleString("en-MY") + " 🐾 each.";
+    derbyNotice = "Stacks reset to " + start.toLocaleString("en-MY") + " 🐾 each." + (collected > 0 ? " Loans collected first." : "");
     derbyRenderRoomModal_();
     derbyUpdateUI_();
   }
@@ -1870,25 +2245,111 @@
       `</div>` +
     `</div>`;
   }
+  function derbyRoomLeaderboardHtml_() {
+    const rows = derbyRoomLeaderboard_(derbyRoomStats, derbyProfiles);
+    const top = rows[0];
+    const summary = top
+      ? "🏆 Leaderboard · by net chips · " + top.avatar + " " + top.name + " " + (top.netChips > 0 ? "+" : "") + top.netChips + " 🐾"
+      : "🏆 Leaderboard · by net chips";
+    const body = rows.length
+      ? `<div class="derby-lb-list">` + rows.map(r => {
+          const netTxt = (r.netChips > 0 ? "+" : r.netChips < 0 ? "−" : "") + Math.abs(r.netChips);
+          const recent = r.recent.map(n => (n > 0 ? "+" : "") + n).join(" · ");
+          return `<div class="derby-lb-row" style="--pc:${esc(r.color)}">` +
+            `<span class="derby-lb-rank">${r.rank}</span>` +
+            `<span class="derby-room-pav" aria-hidden="true">${esc(r.avatar)}</span>` +
+            `<span class="derby-room-pname"><b>${esc(r.name)}</b>` +
+              `<small>${r.wins}/${r.rounds} round${r.rounds === 1 ? "" : "s"} won · best ${r.bestStack} 🐾</small>` +
+              (recent ? `<small class="derby-lb-recent">Last: ${esc(recent)}</small>` : "") +
+            `</span>` +
+            `<span class="derby-lb-net ${r.netChips > 0 ? "up" : r.netChips < 0 ? "down" : ""}">${esc(netTxt)} 🐾</span>` +
+          `</div>`;
+        }).join("") + `</div>`
+      : `<p class="derby-room-empty">No room races yet — play a round to appear here.</p>`;
+    return `<details class="derby-room-lb"><summary>${esc(summary)}</summary>${body}</details>`;
+  }
+  function derbyRoomLoansHtml_() {
+    const players = derbyRoom.players;
+    const loans = Array.isArray(derbyRoom.loans) ? derbyRoom.loans : [];
+    const byPid = {};
+    players.forEach(p => { byPid[p.pid] = p; });
+    const rows = loans.map(l => {
+      const bor = byPid[l.borrowerPid], lender = byPid[l.lenderPid];
+      if (!bor || !lender) return "";
+      const avail = derbyRoomAvailable_(bor);
+      const repay = Math.min(l.amount, avail);
+      const canKick = avail < l.amount;
+      const kickArmed = derbyRoomArmKey === ("kick:" + bor.pid);
+      return `<div class="derby-loan-row" style="--pc:${esc(bor.color)}">` +
+        `<span class="derby-room-pav" aria-hidden="true">${esc(bor.avatar)}</span>` +
+        `<span class="derby-room-pname"><b>${esc(bor.name)} owes ${esc(lender.name)}</b><small>${l.amount} 🐾 · ${repay > 0 ? repay + " 🐾 free to repay now" : "no free chips (staked slip reserved)"}</small></span>` +
+        `<span class="derby-loan-btns">` +
+          `<button type="button" class="derby-loan-btn" data-loan-repay="${esc(bor.pid)}"${repay > 0 ? "" : " disabled"} title="Borrower repays as much as free chips allow">Repay${repay > 0 ? " " + repay : ""}</button>` +
+          `<button type="button" class="derby-loan-btn" data-loan-call="${esc(bor.pid)}"${repay > 0 ? "" : " disabled"} title="Lender collects as much as the borrower's free chips allow">Call loan</button>` +
+          (canKick ? `<button type="button" class="derby-loan-btn danger${kickArmed ? " is-armed" : ""}" data-loan-kick="${esc(bor.pid)}">${kickArmed ? "Confirm kick" : "Kick " + esc(bor.name)}</button>` : "") +
+        `</span>` +
+      `</div>`;
+    }).join("");
+    const eligibleBorrowers = players.filter(p => !loans.some(l => l.borrowerPid === p.pid));
+    const eligibleLenders = players.filter(p =>
+      derbyRoomAvailable_(p) >= 10 && eligibleBorrowers.some(q => q.pid !== p.pid));
+    let form = "";
+    if (players.length < 2) {
+      form = `<p class="derby-room-empty">Loans need at least 2 players.</p>`;
+    } else if (eligibleLenders.length && eligibleBorrowers.length) {
+      const defLender = eligibleLenders[0];
+      const borrowerOrder = eligibleBorrowers.slice().sort((a, b) => (a.pid === defLender.pid ? 1 : 0) - (b.pid === defLender.pid ? 1 : 0));
+      const lenderOpts = eligibleLenders.map(p =>
+        `<option value="${esc(p.pid)}">${esc(p.avatar + " " + p.name + " · " + derbyRoomAvailable_(p) + " 🐾")}</option>`
+      ).join("");
+      const borrowerOpts = borrowerOrder.map(p =>
+        `<option value="${esc(p.pid)}">${esc(p.avatar + " " + p.name)}</option>`
+      ).join("");
+      form = `<div class="derby-loan-form">` +
+        `<label><span>Lender</span><select id="roomLoanLender">${lenderOpts}</select></label>` +
+        `<label><span>Borrower</span><select id="roomLoanBorrower">${borrowerOpts}</select></label>` +
+        `<label class="derby-loan-amt-field"><span>Amount</span><input id="roomLoanAmt" type="number" inputmode="numeric" min="10" step="10" placeholder="100"></label>` +
+        `<button type="button" class="btn outline" id="roomLoanCreate">🤝 Make loan</button>` +
+      `</div>`;
+    }
+    return `<div class="derby-room-loans">` +
+      `<div class="derby-room-sec">🤝 Loans <span>one loan per borrower</span></div>` +
+      (rows ? `<div class="derby-loan-list">${rows}</div>` : `<p class="derby-room-empty">No active loans.</p>`) +
+      form +
+      `<p class="derby-room-note">Auto-repay: a borrower who bets a round repays as much as their stack allows after settlement. A lender can Call loan or, if the borrower can't cover it, Kick them — remaining chips go to the lender and any shortfall is written off.</p>` +
+    `</div>`;
+  }
   function derbyRoomModalHtml_() {
     if (derbyRoomOn_()) {
       const activeIdx = derbyRoom.currentIdx;
       const start = derbyRoomClampChips_(derbyRoom.startCoins, DERBY_ROOM_START_COINS);
-      const rows = derbyRoom.players.map((p, i) =>
-        `<div class="derby-room-prow${i === activeIdx ? " is-active" : ""}${p.skipped ? " is-skipped" : ""}" style="--pc:${esc(p.color)}">` +
+      const rows = derbyRoom.players.map((p, i) => {
+        const info = derbyRoomLoanInfo_(derbyRoom.loans, derbyRoom.players, p.pid);
+        let loanTxt = "";
+        if (info.borrowing) loanTxt += " · owes " + info.borrowing.amount + " to " + info.borrowing.lenderName;
+        if (info.lending.length) {
+          loanTxt += " · owed " + info.lending.reduce((s, x) => s + x.amount, 0) + " by " +
+            info.lending.map(x => x.borrowerName).join(", ");
+        }
+        const leaveArmed = derbyRoomArmKey === ("leave:" + p.pid);
+        return `<div class="derby-room-prow${i === activeIdx ? " is-active" : ""}${p.skipped ? " is-skipped" : ""}" style="--pc:${esc(p.color)}">` +
           `<span class="derby-room-pav" aria-hidden="true">${esc(p.avatar)}</span>` +
-          `<span class="derby-room-pname"><b>${esc(p.name)}</b><small>${i === activeIdx ? "Active turn · " : ""}${Number(p.coins) || 0} 🐾${p.bets.length ? " · " + p.bets.length + " bet" + (p.bets.length === 1 ? "" : "s") : ""}${p.skipped ? " · skipped" : ""}</small></span>` +
-        `</div>`
-      ).join("");
+          `<span class="derby-room-pname"><b>${esc(p.name)}</b><small>${i === activeIdx ? "Active turn · " : ""}${Number(p.coins) || 0} 🐾${p.bets.length ? " · " + p.bets.length + " bet" + (p.bets.length === 1 ? "" : "s") : ""}${esc(loanTxt)}${p.skipped ? " · skipped" : ""}</small></span>` +
+          `<button type="button" class="derby-room-icon derby-room-leave${leaveArmed ? " is-armed" : ""}" data-room-leave="${esc(p.pid)}" aria-label="Leave room: ${esc(p.name)}">${leaveArmed ? "Sure?" : "Leave"}</button>` +
+        `</div>`;
+      }).join("");
       return `<button type="button" class="derby-profile-close" id="derbyRoomClose" aria-label="Close room">✕</button>` +
         `<div class="derby-room-head"><h3 id="derbyRoomTitle">👥 Pass &amp; play room</h3><p class="derby-room-sub">Round ${Number(derbyRoom.round) || 1} · separate room stacks — your solo Paw Coins are untouched.</p></div>` +
+        (derbyRoomModalNotice ? `<p class="derby-room-lmsg" role="status">${esc(derbyRoomModalNotice)}</p>` : "") +
         `<div class="derby-room-plist">${rows}</div>` +
         derbyRoomChipsPickerHtml_(true) +
+        derbyRoomLoansHtml_() +
+        derbyRoomLeaderboardHtml_() +
         `<div class="derby-room-actions">` +
           `<button type="button" class="btn outline" id="roomResetStacks">♻ Reset stacks to ${start.toLocaleString("en-MY")}</button>` +
           `<button type="button" class="btn outline danger" id="roomEndRoom">🚪 End room</button>` +
         `</div>` +
-        `<p class="derby-room-note">Resetting stacks puts every player back to ${start.toLocaleString("en-MY")} chips. Ending the room closes the session and returns you to solo Paw Coins.</p>`;
+        `<p class="derby-room-note">Resetting stacks puts every player back to ${start.toLocaleString("en-MY")} chips (outstanding loans are collected from the reset first). Ending the room closes the session and returns you to solo Paw Coins.</p>`;
     }
     const sel = derbyRoomSelectedIds_();
     const rows = derbyProfiles.map(p => {
@@ -1912,6 +2373,7 @@
       addBtn +
       editor +
       derbyRoomChipsPickerHtml_(false) +
+      derbyRoomLeaderboardHtml_() +
       `<div class="derby-room-start-row">${startBtn}</div>` +
       `<p class="derby-room-note">Tap a player to include or leave them out. Each player bets on their own slip and passes the device; the race runs once for everyone.</p>`;
   }
@@ -1924,6 +2386,9 @@
     const modal = $("derbyRoomModal");
     if (!modal) return;
     if (derbyRacing) return;
+    derbyRoomModalNotice = "";
+    derbyRoomArmKey = "";
+    if (derbyRoomArmTimer) { clearTimeout(derbyRoomArmTimer); derbyRoomArmTimer = 0; }
     if (derbyProfiles.length && !derbyRoomSel) derbyRoomSel = derbyProfiles.map(p => p.id).slice(0, DERBY_ROOM_MAX);
     if (!derbyRoomOn_() && !derbyProfiles.length) {
       derbyRoomEdit = "new";
@@ -1931,14 +2396,19 @@
     }
     derbyRenderRoomModal_();
     modal.hidden = false;
+    if (typeof document !== "undefined" && document.documentElement) document.documentElement.classList.add("derby-profile-open");
     const closeBtn = $("derbyRoomClose");
     if (closeBtn) { try { closeBtn.focus({ preventScroll: true }); } catch (e) {} }
   }
   function derbyCloseRoomModal_() {
     const modal = $("derbyRoomModal");
     if (modal) modal.hidden = true;
+    if (typeof document !== "undefined" && document.documentElement) document.documentElement.classList.remove("derby-profile-open");
     derbyRoomEdit = null;
     derbyRoomDraft = null;
+    derbyRoomModalNotice = "";
+    derbyRoomArmKey = "";
+    if (derbyRoomArmTimer) { clearTimeout(derbyRoomArmTimer); derbyRoomArmTimer = 0; }
   }
   function derbyRoomReadDraft_() {
     if (!derbyRoomDraft) derbyRoomDraft = { name: "", avatar: derbyProfileAvatarForNew_() };
@@ -1983,6 +2453,7 @@
       derbyRoomSel = (Array.isArray(derbyRoomSel) ? derbyRoomSel : []).filter(x => x !== id);
       if (derbyRoomEdit === id) { derbyRoomEdit = null; derbyRoomDraft = null; }
       derbyProfilesSave_();
+      if (derbyRoomStats && derbyRoomStats[id]) { delete derbyRoomStats[id]; derbyRoomStatsSave_(); }
       derbyRenderRoomModal_();
     } else if (act === "add") {
       derbyRoomEdit = "new";
@@ -2216,18 +2687,25 @@
   function derbySlipSummary_() {
     if (derbyRoomOn_()) {
       let count = 0, stake = 0, ok = true;
+      const pending = [];
       derbyRoom.players.forEach(p => {
         if (p.skipped) return;
         const st = derbyBetsStake_(p.bets);
         count += p.bets.length;
         stake += st;
         if (st > p.coins) ok = false;
+        if (!p.bets.length) pending.push(p.name);
       });
-      return { room: true, hasBets: count > 0, count: count, stake: stake, canRace: count > 0 && stake > 0 && ok };
+      // Every player must resolve their turn: place at least one bet, or Skip. Start unlocks only
+      // once nobody is pending and at least one bet exists.
+      return {
+        room: true, hasBets: count > 0, count: count, stake: stake, pending: pending,
+        canRace: count > 0 && stake > 0 && ok && pending.length === 0
+      };
     }
     const count = derbyBets.length;
     const stake = derbyTotalStake_();
-    return { room: false, hasBets: count > 0, count: count, stake: stake, canRace: count > 0 && stake > 0 && stake <= derbyState.coins };
+    return { room: false, hasBets: count > 0, count: count, stake: stake, pending: [], canRace: count > 0 && stake > 0 && stake <= derbyState.coins };
   }
   function derbyBetReturn_(bet) {
     const shown = derbyDisplayOdds_(Number(bet && bet.oddsRaw) || 0);
@@ -2261,6 +2739,11 @@
       return false;
     }
     derbyBets.push({ id: id, market: mk, key: pair.key, aId: a.id, bId: b.id, stake: stake, oddsRaw: oddsRaw });
+    // Placing a bet resolves the player's turn in a room (and brings a skipped player back in).
+    if (derbyRoomOn_()) {
+      const ap = derbyRoomActiveP_();
+      if (ap && ap.skipped) ap.skipped = false;
+    }
     derbyNotice = "";
     return true;
   }
@@ -2474,7 +2957,9 @@
     const sumNow = derbySlipSummary_();
     if (msgEl && !derbyNotice && sumNow.hasBets && derbyBetsStake_(derbyBets) <= (derbyState ? derbyState.coins : 0)) {
       msgEl.textContent = sumNow.room
-        ? "Ready — " + sumNow.count + " bet" + (sumNow.count === 1 ? "" : "s") + " in the room · total stake " + sumNow.stake + " 🐾. Tap Start Race to run."
+        ? ((sumNow.pending || []).length
+            ? "Waiting for " + sumNow.pending.join(", ") + " to bet or skip before the race can start."
+            : "Ready — " + sumNow.count + " bet" + (sumNow.count === 1 ? "" : "s") + " in the room · total stake " + sumNow.stake + " 🐾. Tap Start Race to run.")
         : "Ready — " + derbyBets.length + " bet" + (derbyBets.length === 1 ? "" : "s") + " · stake " + sumNow.stake + " 🐾. Tap Start Race to run.";
     }
   }
@@ -2486,7 +2971,7 @@
     const totalStake = sum.stake;
     const canRace = sum.canRace;
     const activeP = derbyRoomOn_() ? derbyRoomActiveP_() : null;
-    const activeNoBet = sum.room && !derbyBets.length;
+    const pendingNames = sum.pending || [];
     const btn = $("derbyRaceBtn");
     if (btn && !derbyRacing && !derbyResult) {
       btn.disabled = hasBets ? !canRace : (sum.room ? true : derbyState.coins < DERBY_CONFIG.stakes[0]);
@@ -2497,7 +2982,9 @@
       const sub = $("derbyCtaSub");
       if (sub) {
         sub.textContent = hasBets
-          ? sum.count + " bet" + (sum.count === 1 ? "" : "s") + (activeNoBet ? " · " + (activeP ? activeP.name : "you") + " no bet" : "") + " · " + totalStake + " 🐾"
+          ? (pendingNames.length
+              ? "Waiting for " + pendingNames.join(", ") + " to bet or skip"
+              : sum.count + " bet" + (sum.count === 1 ? "" : "s") + " · " + totalStake + " 🐾")
           : "Tap a pair to add";
         sub.hidden = false;
       }
@@ -4824,6 +5311,30 @@
         if (t.closest("#roomEndRoom")) { derbyRoomLobbyAction_("end"); return; }
         if (t.closest("#roomProfileSave")) { derbyRoomLobbyAction_("save"); return; }
         if (t.closest("#roomProfileCancel")) { derbyRoomLobbyAction_("cancel"); return; }
+        if (t.closest("#roomLoanCreate")) { derbyRoomLoanAction_("create"); return; }
+        const repayEl = t.closest("[data-loan-repay]");
+        if (repayEl) { derbyRoomLoanAction_("repay", repayEl.dataset.loanRepay); return; }
+        const callEl = t.closest("[data-loan-call]");
+        if (callEl) { derbyRoomLoanAction_("call", callEl.dataset.loanCall); return; }
+        const kickEl = t.closest("[data-loan-kick]");
+        if (kickEl) { derbyRoomLoanAction_("kick", kickEl.dataset.loanKick); return; }
+        const leaveEl = t.closest("[data-room-leave]");
+        if (leaveEl && derbyRoomOn_()) {
+          const pid = leaveEl.dataset.roomLeave;
+          const p = derbyRoom.players.find(x => x.pid === pid);
+          if (!p) return;
+          if (!derbyRoomArm_("leave:" + pid)) {
+            derbyRoomModalNotice = "Tap Sure? again to remove " + p.name + " from the room" +
+              (derbyRoom.players.length <= 1 ? " (this closes the room)." : " (what they owe is taken from their stack; loans they made are forgiven).");
+            derbyRenderRoomModal_();
+            return;
+          }
+          const lastOne = derbyRoom.players.length <= 1;
+          derbyRoomModalNotice = p.name + " left the room.";
+          derbyRoomRemovePlayer_(pid);
+          if (!lastOne) derbyRenderRoomModal_();
+          return;
+        }
         const selEl = t.closest("[data-room-sel]");
         if (selEl) { derbyRoomLobbyAction_("sel", selEl.dataset.roomSel); return; }
         const editEl = t.closest("[data-room-edit]");
@@ -4954,8 +5465,12 @@
     if (!derbyState) return;
     const cfg = DERBY_CONFIG;
     const roomOn = derbyRoomOn_();
-    // Keep the active player's slip/stack synced to the room (and persist any slip edits).
-    if (roomOn) derbyRoomStore_();
+    // Keep the active player's slip/stack synced to the room (and persist any slip edits), then
+    // auto-skip a broke active player's turn when someone else can still bet.
+    if (roomOn) {
+      derbyRoomStore_();
+      derbyRoomAutoSkipBroke_();
+    }
     const activeP = roomOn ? derbyRoomActiveP_() : null;
     const capTxt = cfg.maxCoins.toLocaleString("en-MY");
     derbyWalletNodes_().forEach(el => {
@@ -5180,11 +5695,13 @@
         btn.classList.add("playing");
         gateMode = derbyCountingDown ? "counting" : "racing";
       } else {
-        const activeNoBet = roomOn && !derbyBets.length;
+        const pendingNames = slipSum.pending || [];
         btn.disabled = hasBets ? !canRace : (roomOn ? true : derbyState.coins < cfg.stakes[0]);
         setLabel(hasBets ? "🏁 Start Race" : "🎯 Pick a Bet");
         setSub(hasBets
-          ? slipSum.count + " bet" + (slipSum.count === 1 ? "" : "s") + (activeNoBet ? " · " + (activeP ? activeP.name : "you") + " no bet" : "") + " · " + totalStake + " 🐾"
+          ? (pendingNames.length
+              ? "Waiting for " + pendingNames.join(", ") + " to bet or skip"
+              : slipSum.count + " bet" + (slipSum.count === 1 ? "" : "s") + " · " + totalStake + " 🐾")
           : "Tap a pair to add");
         btn.classList.toggle("invite", canRace);
         btn.classList.toggle("place", !hasBets);
@@ -5234,6 +5751,8 @@
             ? "Tap a pair on the odds board, or tap two racers, to add a bet to " + (activeP ? activeP.name + "'s" : "the") + " slip — then pass the device."
             : "Tap a pair on the odds board, or tap two racers, to add a bet to the slip.";
         }
+      } else if (roomOn && (slipSum.pending || []).length) {
+        msg.textContent = "Waiting for " + slipSum.pending.join(", ") + " to bet or skip before the race can start.";
       } else if (derbyBetsStake_(derbyBets) > derbyState.coins) {
         msg.textContent = roomOn && activeP
           ? "Total stake is more than " + activeP.name + "'s chips — lower a stake or remove a bet."
@@ -6294,19 +6813,16 @@
       // Room race: pool every non-skipped player's slip, hold each stake from their own stack
       // and snapshot all slips for settlement. Solo coins / weekly net are left untouched.
       derbyRoomStore_();
-      const snap = [];
-      let bad = null;
-      derbyRoom.players.forEach((p, idx) => {
-        if (p.skipped || !p.bets.length) return;
-        const st = derbyBetsStake_(p.bets);
-        if (st > p.coins) { bad = p; return; }
-        snap.push({
-          idx: idx, pid: p.pid, name: p.name, avatar: p.avatar, color: p.color,
-          stake: st, coinsAfter: p.coins - st, bets: copyBets(p.bets)
-        });
-      });
-      if (bad) {
-        derbyNotice = bad.name + "'s stake is more than their chips — lower a stake or remove a bet.";
+      const waiting = derbyRoom.players.filter(p => !p.skipped && !p.bets.length).map(p => p.name);
+      if (waiting.length) {
+        derbyNotice = "Waiting for " + waiting.join(", ") + " to bet or skip before the race can start.";
+        derbyUpdateUI_();
+        return;
+      }
+      const hold = derbyRoomHoldStakes_(derbyRoom.players);
+      const snap = hold.snap;
+      if (hold.bad) {
+        derbyNotice = hold.bad.name + "'s stake is more than their chips — lower a stake or remove a bet.";
         derbyUpdateUI_();
         return;
       }
@@ -6315,7 +6831,8 @@
         derbyUpdateUI_();
         return;
       }
-      snap.forEach(s => { derbyRoom.players[s.idx].coins = Math.max(0, s.coinsAfter); });
+      // Hold each player's stake; snapshot.coins is the remaining stack that settlement builds on.
+      snap.forEach(s => { derbyRoom.players[s.idx].coins = s.coins; });
       derbyRoom.pending = snap.map(s => ({ pid: s.pid, stake: s.stake }));
       const activeSnap = snap.find(s => s.idx === derbyRoom.currentIdx) || null;
       raceBets = activeSnap ? activeSnap.bets : [];
@@ -6925,6 +7442,8 @@
       DERBY_ROOM_MAX, DERBY_ROOM_START_COINS, DERBY_ROOM_CHIP_PRESETS, DERBY_ROOM_CHIPS_MIN, DERBY_ROOM_CHIPS_MAX,
       DERBY_AVATARS, DERBY_PLAYER_COLORS, derbyRoomClampChips_,
       derbyRoomMake_, derbyRoomStandings_, derbyRoomSettle_, derbyRoomRematch_,
+      derbyRoomHoldStakes_, derbyRoomRecordResults_, derbyRoomLeaderboard_,
+      derbyRoomLoansNorm_, derbyRoomReserved_, derbyRoomAvailable_, derbyRoomAutoRepay_, derbyRoomLoanInfo_,
       DERBY_RACE_METERS, derbyLeaderDistanceM_
     };
   }

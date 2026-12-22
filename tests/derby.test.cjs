@@ -1897,6 +1897,168 @@ check("pass & play room: starting chips default to 500 and accept presets or cus
   assert.equal(custom.startCoins, 1750);
 });
 
+check("pass & play room: losing bettors keep their remaining stack (stake hold regression)", () => {
+  const form = H.map(() => 1);
+  const order = ALL_IDS.slice();
+  const mkBet = (market, aId, bId, stake) => {
+    const key = derby.derbyPairKey_(H, byId(aId), byId(bId));
+    return { id: market + ":" + key, market: market, key: key, aId: aId, bId: bId, stake: stake, oddsRaw: 2 };
+  };
+  // 4 × 10 losing top-2 bets against the actual order → stake 40 held, should keep 460.
+  const losingBets = [
+    mkBet("pair", order[0], order[2], 10),
+    mkBet("pair", order[0], order[3], 10),
+    mkBet("pair", order[0], order[4], 10),
+    mkBet("pair", order[0], order[5], 10)
+  ];
+  const players = [{ pid: "a", name: "A", coins: 500, bets: losingBets }];
+  const hold = derby.derbyRoomHoldStakes_(players);
+  assert.equal(hold.bad, null);
+  assert.equal(hold.snap.length, 1);
+  assert.equal(hold.snap[0].stake, 40);
+  assert.equal(hold.snap[0].coins, 460); // coins AFTER holding the stake, the field settlement builds on
+  assert.equal(players[0].coins, 500); // helper itself doesn't mutate the live player
+  const settledLose = derby.derbyRoomSettle_(hold.snap, order, C, form, H, "meadow").players[0];
+  assert.equal(settledLose.stake, 40);
+  assert.equal(settledLose.payout, 0);
+  assert.equal(settledLose.net, -40);
+  assert.equal(settledLose.coins, 460); // regression: used to become 0
+  // Winning slip: remaining stack + payout.
+  const topKeyBet = mkBet("pair", order[0], order[1], 20);
+  const winHold = derby.derbyRoomHoldStakes_([{ pid: "b", name: "B", coins: 500, bets: [topKeyBet] }]);
+  assert.equal(winHold.snap[0].coins, 480);
+  const settledWin = derby.derbyRoomSettle_(winHold.snap, order, C, form, H, "meadow").players[0];
+  assert.ok(settledWin.payout > 20);
+  assert.equal(settledWin.coins, 480 + settledWin.payout);
+  assert.equal(settledWin.net, settledWin.payout - 20);
+  // Stakes larger than the stack are rejected; skipped players / no-bet players aren't pooled.
+  assert.ok(derby.derbyRoomHoldStakes_([{ pid: "c", coins: 5, bets: [mkBet("pair", order[0], order[1], 10)] }]).bad);
+  assert.equal(derby.derbyRoomHoldStakes_([
+    { pid: "d", coins: 500, skipped: true, bets: [topKeyBet] },
+    { pid: "e", coins: 500, bets: [] }
+  ]).snap.length, 0);
+});
+
+check("room player history and net-chips leaderboard", () => {
+  const profiles = [
+    { id: "a", name: "Aisyah", avatar: "🐱", color: "#e11d48" },
+    { id: "b", name: "Bala", avatar: "🐶", color: "#2563eb" },
+    { id: "c", name: "Chen", avatar: "🦊", color: "#16a34a" }
+  ];
+  // Round 1: A wins +69, B loses −40, C sits out.
+  let stats = derby.derbyRoomRecordResults_({}, [
+    { pid: "a", stake: 10, net: 69, coins: 559, bets: [{}] },
+    { pid: "b", stake: 40, net: -40, coins: 460, bets: [{}, {}] },
+    { pid: "c", stake: 0, net: 0, coins: 500, bets: [] }
+  ], 1000);
+  assert.equal(stats.c, undefined); // no bet → no history
+  assert.deepEqual(stats.a, { rounds: 1, wins: 1, netChips: 69, bestStack: 559, recent: [69], lastAt: 1000 });
+  assert.deepEqual(stats.b, { rounds: 1, wins: 0, netChips: -40, bestStack: 460, recent: [-40], lastAt: 1000 });
+  // Round 2: A small loss −20; B big win +200. C still no races.
+  stats = derby.derbyRoomRecordResults_(stats, [
+    { pid: "a", stake: 20, net: -20, coins: 539, bets: [{}] },
+    { pid: "b", stake: 100, net: 200, coins: 660, bets: [{}] }
+  ], 2000);
+  assert.equal(stats.a.rounds, 2);
+  assert.equal(stats.a.wins, 1);
+  assert.equal(stats.a.netChips, 49);
+  assert.deepEqual(stats.a.recent, [-20, 69]); // newest first
+  assert.equal(stats.a.bestStack, 559);
+  assert.equal(stats.b.rounds, 2);
+  assert.equal(stats.b.wins, 1);
+  assert.equal(stats.b.netChips, 160);
+  assert.deepEqual(stats.b.recent, [200, -40]);
+  assert.equal(stats.b.bestStack, 660);
+  // Leaderboard ranks by net chips: B (+160) ahead of A (+49), C excluded (no races/not saved).
+  let board = derby.derbyRoomLeaderboard_(stats, profiles);
+  assert.deepEqual(board.map(r => r.name), ["Bala", "Aisyah"]);
+  assert.equal(board[0].rank, 1);
+  assert.equal(board[0].netChips, 160);
+  assert.equal(board[1].netChips, 49);
+  // Many small wins can still rank below one big win (net chips weighting).
+  let s2 = {};
+  for (let i = 0; i < 4; i++) s2 = derby.derbyRoomRecordResults_(s2, [{ pid: "c", stake: 10, net: 20, coins: 520, bets: [{}] }], 3000 + i);
+  s2 = derby.derbyRoomRecordResults_(s2, [{ pid: "a", stake: 10, net: 90, coins: 590, bets: [{}] }], 3100);
+  // C: 4 wins / +80 net; A: 1 win / +90 net → A still leads on chips.
+  board = derby.derbyRoomLeaderboard_(s2, profiles);
+  assert.deepEqual(board.map(r => r.name), ["Aisyah", "Chen"]);
+  assert.equal(board[0].wins, 1);
+  assert.ok(board[0].netChips > board[1].netChips);
+  // Recent history is capped at the last 5 rounds; bestStack never decreases.
+  let s3 = {};
+  for (let i = 0; i < 7; i++) s3 = derby.derbyRoomRecordResults_(s3, [{ pid: "a", stake: 10, net: i + 1, coins: 600 - i, bets: [{}] }], i + 1);
+  assert.equal(s3.a.rounds, 7);
+  assert.equal(s3.a.recent.length, 5);
+  assert.deepEqual(s3.a.recent, [7, 6, 5, 4, 3]);
+  assert.equal(s3.a.bestStack, 600);
+  // Empty/deleted profiles aren't shown.
+  assert.deepEqual(derby.derbyRoomLeaderboard_(stats, []), []);
+  assert.deepEqual(derby.derbyRoomLeaderboard_({}, profiles), []);
+});
+
+check("room loans: validation, available chips, auto-repay and overview", () => {
+  const players = [
+    { pid: "a", name: "Aisyah", coins: 500, bets: [{ stake: 100 }, { stake: 50 }] },
+    { pid: "b", name: "Bala", coins: 50, bets: [] },
+    { pid: "c", name: "Chen", coins: 0, bets: [] }
+  ];
+  // Lendable/repaid chips exclude whatever is staked on the player's live slip.
+  assert.equal(derby.derbyRoomReserved_(players[0]), 150);
+  assert.equal(derby.derbyRoomAvailable_(players[0]), 350);
+  assert.equal(derby.derbyRoomAvailable_(players[1]), 50);
+  assert.equal(derby.derbyRoomAvailable_(players[2]), 0);
+  // Loan normalisation: drop self/unknown/bad/duplicate loans.
+  const norm = derby.derbyRoomLoansNorm_([
+    { lenderPid: "a", borrowerPid: "b", amount: 100 },
+    { lenderPid: "a", borrowerPid: "b", amount: 50 }, // duplicate borrower
+    { lenderPid: "b", borrowerPid: "b", amount: 10 }, // self
+    { lenderPid: "x", borrowerPid: "c", amount: 10 }, // unknown lender
+    { lenderPid: "b", borrowerPid: "c", amount: 0 }, // bad amount
+    { lenderPid: "b", borrowerPid: "c", amount: -5 }
+  ], players);
+  assert.deepEqual(norm, [{ lenderPid: "a", borrowerPid: "b", amount: 100 }]);
+  // Overview lists what a player owes / is owed.
+  const infoB = derby.derbyRoomLoanInfo_(norm, players, "b");
+  assert.equal(infoB.borrowing.amount, 100);
+  assert.equal(infoB.borrowing.lenderName, "Aisyah");
+  const infoA = derby.derbyRoomLoanInfo_(norm, players, "a");
+  assert.equal(infoA.borrowing, null);
+  assert.equal(infoA.lending.length, 1);
+  assert.equal(infoA.lending[0].borrowerName, "Bala");
+  // Auto-repay only for borrowers who placed a bet this round; pays up to the remaining stack.
+  const ap = [
+    { pid: "a", name: "Aisyah", coins: 400, bets: [] },
+    { pid: "b", name: "Bala", coins: 240, bets: [{ stake: 10 }] },
+    { pid: "c", name: "Chen", coins: 80, bets: [] }
+  ];
+  const loans = [
+    { lenderPid: "a", borrowerPid: "b", amount: 100 },
+    { lenderPid: "a", borrowerPid: "c", amount: 50 }
+  ];
+  const remaining = derby.derbyRoomAutoRepay_(loans, ap, ["b"]);
+  assert.equal(ap[1].coins, 140); // Bala paid 100 from 240
+  assert.equal(ap[0].coins, 500);
+  assert.equal(remaining.length, 1); // Bala's loan cleared; Chen didn't bet → untouched
+  assert.equal(remaining[0].borrowerPid, "c");
+  assert.equal(ap[2].coins, 80);
+  // Shortfall: borrower pays whatever is left, loan keeps the remainder.
+  const ap2 = [
+    { pid: "a", name: "Aisyah", coins: 400, bets: [] },
+    { pid: "b", name: "Bala", coins: 30, bets: [{ stake: 10 }] }
+  ];
+  const loans2 = [{ lenderPid: "a", borrowerPid: "b", amount: 100 }];
+  const rem2 = derby.derbyRoomAutoRepay_(loans2, ap2, ["b"]);
+  assert.equal(ap2[1].coins, 0);
+  assert.equal(ap2[0].coins, 430);
+  assert.deepEqual(rem2, [{ lenderPid: "a", borrowerPid: "b", amount: 70 }]);
+  // Rematch keeps active loans.
+  const room = derby.derbyRoomMake_([{ id: "a", name: "A" }, { id: "b", name: "B" }], 500);
+  room.loans = [{ lenderPid: "a", borrowerPid: "b", amount: 75 }];
+  derby.derbyRoomRematch_(room);
+  assert.deepEqual(room.loans, [{ lenderPid: "a", borrowerPid: "b", amount: 75 }]);
+  assert.deepEqual(derby.derbyRoomMake_([{ id: "a", name: "A" }], 500).loans, []);
+});
+
 if (failed) {
   console.error("\n" + failed + " Paw Derby check(s) failed.");
   process.exit(1);
