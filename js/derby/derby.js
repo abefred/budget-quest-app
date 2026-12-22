@@ -1285,6 +1285,10 @@
   let derbyWinWalletFinal = 0; // final wallet shown while the payout rolls up
   let derbyCommentaryState = null; // live race commentator state (lines, flags, timers)
   let derbyLastQuip = ""; // avoid repeating the same playful result line twice in a row
+  let derbyLineupRunning = false; // pre-race Starting Lineup card flash is playing
+  let derbyLineupTimer = 0; // timer advancing the lineup cards
+  let derbyLineupOnDone = null; // callback that starts the countdown after the lineup
+  let derbyLineupIndex = 0; // current lineup card index
   let derbyWinCountRes = null; // result whose payout is currently counting up, or null
   let derbyAfterRaf = 0; // post-result play-out loop so stragglers still finish behind the result
   let derbyRaceRaf = 0; // active race-loop requestAnimationFrame id (cancelled on forfeit)
@@ -3029,6 +3033,7 @@
     const stake = derbyRace && Number(derbyRace.totalStake) > 0
       ? Number(derbyRace.totalStake) : derbyTotalStake_();
     derbyStopCountdown_();
+    derbyStopLineup_(false);
     derbyStopRaceLoop_();
     derbyStopAfter_();
     derbyRacing = false;
@@ -3167,6 +3172,7 @@
   function derbyResetScene_() {
     if (!derbyInited) return;
     derbyStopCountdown_();
+    derbyStopLineup_(false);
     derbyStopCommentary_();
     derbyResultStage = false;
     derbyApplyStageMode_();
@@ -3588,8 +3594,16 @@
       // While the recap animates, any tap on it (or its backdrop) skips to the final state.
       if (derbyResultSeqRunning) derbyResultSeqSkip_();
     });
+    const stageSkip = document.querySelector("#view-derby .derby-stage");
+    if (stageSkip) stageSkip.addEventListener("click", e => {
+      if (!derbyLineupRunning) return;
+      // The Start Race click itself bubbles through the stage; don't let it skip its own lineup.
+      if (e.target && e.target.closest && e.target.closest("#derbyStart")) return;
+      derbySkipLineup_();
+    });
     document.addEventListener("keydown", e => {
       if (e.key === "Escape" && winBox && !winBox.hidden && derbyResultSeqRunning) derbyResultSeqSkip_();
+      else if (e.key === "Escape" && derbyLineupRunning) derbySkipLineup_();
     });
     window.addEventListener("resize", derbyResize_);
 
@@ -3705,7 +3719,7 @@
     const progEl = $("derbyProgress");
     if (progEl) progEl.hidden = !derbyRacing;
     const commEl = $("derbyCommentary");
-    if (commEl) commEl.hidden = !derbyRacing || !!derbyResult;
+    if (commEl) commEl.hidden = !derbyRacing || !!derbyResult || derbyLineupRunning;
     const weekEl = $("derbyWeek");
     if (weekEl) {
       const wn = derbyState.weekNet || 0;
@@ -4099,6 +4113,32 @@
     }
     return pick;
   }
+  function derbyEscapeRe_(str) {
+    return String(str).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  }
+  function derbyCommentaryHtml_(text) {
+    const str = String(text || "");
+    const cast = derbyCast_();
+    const names = cast.map(h => h && h.name).filter(Boolean).sort((a, b) => b.length - a.length);
+    if (!names.length) return esc(str);
+    const re = new RegExp("(" + names.map(derbyEscapeRe_).join("|") + ")", "g");
+    let out = "", last = 0, m;
+    while ((m = re.exec(str))) {
+      const name = m[0];
+      const h = cast.find(x => x && x.name === name);
+      if (!h) continue;
+      out += esc(str.slice(last, m.index));
+      const num = derbyHorseNum_(cast, h);
+      out += '<span class="derby-comm-chip" style="--c:' + esc(h.color) + ';--ink:' + esc(derbyInkFor_(h.color)) + '" title="' + esc(h.name + " · " + h.speciesName + " · #" + num) + '">' +
+        '<span class="derby-comm-chip-pic">' + derbyPortraitImg_(h, "derby-comm-chip-img") + derbyMiniSvg_(h, false) + '</span>' +
+        '<span class="derby-comm-chip-num">' + num + '</span>' +
+        '<span class="derby-comm-chip-name">' + esc(h.name) + '</span>' +
+      '</span>';
+      last = m.index + name.length;
+    }
+    out += esc(str.slice(last));
+    return out;
+  }
   function derbyCommentarySay_(text, mood) {
     if (!text) return;
     if (!derbyCommentaryState) derbyCommentaryState = { flags: {}, line: "", lastSay: 0, nextAmbientWall: 0, lastCheck: 0, leaderId: "" };
@@ -4109,7 +4149,7 @@
     st.nextAmbientWall = Math.max(st.nextAmbientWall || 0, st.lastSay + 2300);
     const box = $("derbyCommentary"), txtEl = $("derbyCommentaryText");
     if (!box || !txtEl) return;
-    txtEl.textContent = text;
+    txtEl.innerHTML = derbyCommentaryHtml_(text);
     box.classList.remove("is-hot", "is-lead", "is-idle", "swap");
     if (mood) box.classList.add("is-" + mood);
     box.hidden = false;
@@ -4130,7 +4170,7 @@
     const vNames = victims.map(h => h.name).join(" & ");
     switch (scenario.type) {
       case "jet": { const h = speciesHorse("tortoise"); return "🚀 " + nm(h) + " found a jet pack! Somebody call air traffic control!"; }
-      case "legs": { const h = speciesHorse("snake"); return "🦵 Wait — " + nm(h) + " has LEGS now! Run, " + nm(h) + ", run!"; }
+      case "legs": { const h = speciesHorse("snake"); return "🦵 Wait — " + nm(h) + " has LEGS now! This is not a drill!"; }
       case "chase": { const r = speciesHorse("rabbit"), d = speciesHorse("dog"); return "🐇 " + nm(r) + " bolted and " + nm(d) + " has decided this is a chase, not a race!"; }
       case "superjump": { const h = speciesHorse("rabbit"); return "🦘 " + nm(h) + " just activated super jump! Is that even legal?!"; }
       case "rabbitStop": { const h = speciesHorse("rabbit"); return "🛑 " + nm(h) + " stopped dead near the line! The rest of the field sends its thanks!"; }
@@ -4256,6 +4296,71 @@
     }
     derbyLastQuip = pick;
     return pick;
+  }
+
+  // ======================= pre-race starting lineup =======================
+  const DERBY_SPECIES_TRAITS = {
+    horse: "Fast, dramatic, hates losing.",
+    dog: "Chases balls, never the plan.",
+    rabbit: "Hops first, thinks later.",
+    cat: "Easily distracted. Still quick.",
+    snake: "No legs, no problem.",
+    tortoise: "Slow and sponsored."
+  };
+  function derbyLineupCardHtml_(h, idx, total) {
+    const cast = derbyCast_();
+    const num = derbyHorseNum_(cast, h);
+    const mod = derbyBiomeMod_(h, derbyBiome);
+    let modTxt = "● No track modifier", modCls = "flat";
+    if (mod > 1.0001) { modTxt = "▲ Track boost +" + Math.round((mod - 1) * 100) + "%"; modCls = ""; }
+    else if (mod < 0.9999) { modTxt = "▼ Track penalty −" + Math.round((1 - mod) * 100) + "%"; modCls = "down"; }
+    const trait = DERBY_SPECIES_TRAITS[h.species] || "";
+    const dots = cast.map((_, i) => "<i" + (i <= idx ? ' class="on"' : "") + "></i>").join("");
+    return '<div class="derby-lineup-head"><span>🎙️ Starting lineup ' + (idx + 1) + "/" + total + '</span><span class="derby-lineup-skip">Tap to skip</span></div>' +
+      '<div class="derby-lineup-card" style="--c:' + esc(h.color) + ';--ink:' + esc(derbyInkFor_(h.color)) + '">' +
+        '<span class="derby-lineup-pic">' + derbyPortraitImg_(h, "derby-lineup-img") + derbyMiniSvg_(h, false) + '<span class="derby-lineup-num">' + num + '</span></span>' +
+        '<span class="derby-lineup-info">' +
+          '<span class="derby-lineup-name">' + esc(h.name) + '</span>' +
+          '<span class="derby-lineup-sub">' + esc((h.icon || "") + " " + h.speciesName + " · #" + num + " · " + derbyBiome_(derbyBiome).name + " track") + '</span>' +
+          '<span class="derby-lineup-mod ' + modCls + '">' + esc(modTxt) + '</span>' +
+          (trait ? '<span class="derby-lineup-trait">' + esc(trait) + '</span>' : "") +
+          '<span class="derby-lineup-dots" aria-hidden="true">' + dots + '</span>' +
+        '</span>' +
+      '</div>';
+  }
+  function derbyStopLineup_(advance) {
+    if (derbyLineupTimer) { clearTimeout(derbyLineupTimer); derbyLineupTimer = 0; }
+    const wasRunning = derbyLineupRunning;
+    derbyLineupRunning = false;
+    const el = $("derbyLineup");
+    if (el) { el.hidden = true; el.innerHTML = ""; }
+    const cb = derbyLineupOnDone;
+    derbyLineupOnDone = null;
+    if (advance && wasRunning && cb) cb();
+  }
+  function derbySkipLineup_() {
+    if (!derbyLineupRunning) return;
+    derbyStopLineup_(true);
+  }
+  function derbyStartLineup_(onDone) {
+    const cast = derbyCast_();
+    const el = $("derbyLineup");
+    if (!el || !cast.length) { if (onDone) onDone(); return; }
+    derbyLineupOnDone = onDone;
+    derbyLineupIndex = 0;
+    derbyLineupRunning = true;
+    const comm = $("derbyCommentary");
+    if (comm) comm.hidden = true;
+    el.hidden = false;
+    const showNext = () => {
+      derbyLineupTimer = 0;
+      if (!derbyLineupRunning || !derbyRacing) return;
+      if (derbyLineupIndex >= cast.length) { derbyStopLineup_(true); return; }
+      el.innerHTML = derbyLineupCardHtml_(cast[derbyLineupIndex], derbyLineupIndex, cast.length);
+      derbyLineupIndex++;
+      derbyLineupTimer = setTimeout(showNext, 450);
+    };
+    showNext();
   }
 
   // ======================= race =======================
@@ -4581,10 +4686,7 @@
     derbyRenderProgress_(0);
     derbyUpdateUI_();
     derbyCommentaryState = null;
-    if (!fastMotion) {
-      derbyCommentaryState = { flags: {}, line: "", lastSay: 0, nextAmbientWall: 0, lastCheck: 0, leaderId: "" };
-      derbyCommentarySay_("They're all lined up at the gate… anything can happen!", "idle");
-    }
+    derbyStopCommentary_();
 
     const finish = () => {
       derbyStopAfter_();
@@ -4592,6 +4694,7 @@
       derbyResetForfeit_();
       derbyHideReveal_();
       derbyStopCountdown_();
+      derbyStopLineup_(false);
       derbyStopCommentary_();
       derbyRacing = false;
       const view = $("view-derby");
@@ -4811,36 +4914,41 @@
       };
       derbyRaceRaf = requestAnimationFrame(frame);
     };
-    // Starting countdown: 3 · 2 · 1 · GO! with the gate lamps and stall lights, then the gate
-    // opens and the race loop starts right as GO lands.
-    derbyCountdownStep_(3);
-    derbyCountdownTimer = setTimeout(() => {
-      derbyCountdownTimer = 0;
-      if (!derbyRacing) return;
-      derbyCountdownStep_(2);
+    // Pre-race: flash each racer's Starting Lineup card (tap to skip), then the 3 · 2 · 1 · GO!
+    // countdown with the gate lamps and stall lights; the race loop starts right as GO lands.
+    const beginCountdown = () => {
+      derbyCommentaryState = { flags: {}, line: "", lastSay: 0, nextAmbientWall: 0, lastCheck: 0, leaderId: "" };
+      derbyCommentarySay_("They're all lined up at the gate… anything can happen!", "idle");
+      derbyCountdownStep_(3);
       derbyCountdownTimer = setTimeout(() => {
         derbyCountdownTimer = 0;
         if (!derbyRacing) return;
-        derbyCountdownStep_(1);
+        derbyCountdownStep_(2);
         derbyCountdownTimer = setTimeout(() => {
           derbyCountdownTimer = 0;
           if (!derbyRacing) return;
-          derbyCountdownStep_("go");
-          derbyCountingDown = false;
-          derbyUpdateUI_();
-          if (track) track.classList.add("racing");
-          if (!derbyCommentaryState) derbyCommentaryState = { flags: {}, line: "", lastSay: 0, nextAmbientWall: 0, lastCheck: 0, leaderId: "" };
-          derbyCommentaryState.leaderId = "";
-          derbyCommentaryState.nextAmbientWall = 0;
-          derbyCommentarySay_(derbyPickCommentary_(DERBY_COMMENTARY_START, derbyCommentaryState), "hot");
-          startLoop();
+          derbyCountdownStep_(1);
           derbyCountdownTimer = setTimeout(() => {
             derbyCountdownTimer = 0;
-            derbyCountdownStep_(0);
-          }, 700);
+            if (!derbyRacing) return;
+            derbyCountdownStep_("go");
+            derbyCountingDown = false;
+            derbyUpdateUI_();
+            if (track) track.classList.add("racing");
+            if (!derbyCommentaryState) derbyCommentaryState = { flags: {}, line: "", lastSay: 0, nextAmbientWall: 0, lastCheck: 0, leaderId: "" };
+            derbyCommentaryState.leaderId = "";
+            derbyCommentaryState.nextAmbientWall = 0;
+            derbyCommentarySay_(derbyPickCommentary_(DERBY_COMMENTARY_START, derbyCommentaryState), "hot");
+            startLoop();
+            derbyCountdownTimer = setTimeout(() => {
+              derbyCountdownTimer = 0;
+              derbyCountdownStep_(0);
+            }, 700);
+          }, 600);
         }, 600);
       }, 600);
-    }, 600);
+    };
+    derbyStartLineup_(beginCountdown);
   }
 
   if (typeof module !== "undefined" && module.exports) {
