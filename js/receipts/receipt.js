@@ -492,7 +492,13 @@
     }
     desc.addEventListener("input", () => syncDescClear_(card));
     desc.addEventListener("blur", () => {
-      if (!desc.value.trim()) { desc.value = ""; setCardDescVisible_(card, false); }
+      // Wait a beat before closing an empty note field: tapping a recent-description chip blurs
+      // the input first and fills the text on the chip's click — hiding right away removed the
+      // chips before that click could land.
+      setTimeout(() => {
+        if (document.activeElement === desc) return;
+        if (!desc.value.trim()) { desc.value = ""; setCardDescVisible_(card, false); }
+      }, 250);
     });
 
     // Hidden receipt pickers (the visible trigger is the camera button in the dock; Google mode only).
