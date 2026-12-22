@@ -204,7 +204,7 @@
 
       if (e.target.closest(".del-btn")) {
         const ps = pageCards();
-        if (ps.length <= 1) return;
+        if (ps.length <= 1) { if (typeof resetForm === "function") resetForm(); return; } // single card → Clear/Reset
         const idx = ps.indexOf(card);
         card.remove();
         showPage(Math.min(idx, pageCards().length - 1));
@@ -400,7 +400,10 @@
     $("cancelEditBtn").addEventListener("click", requestCloseEdit);
     $("editModal").addEventListener("input", refreshEditSave);
     $("editModal").addEventListener("change", refreshEditSave);
-    $("editModal").addEventListener("click", e => { if (e.target.id === "editModal") requestCloseEdit(); });
+    $("editModal").addEventListener("click", e => {
+      if (e.target.closest("#e-repeatBtn")) { if (typeof toggleEditRepeat_ === "function") toggleEditRepeat_(); return; }
+      if (e.target.id === "editModal") requestCloseEdit();
+    });
     const edesc = $("e-desc"), edescClear = $("e-descClear");
     if (edesc && edescClear) {
       edesc.addEventListener("input", () => { edescClear.hidden = !edesc.value; });

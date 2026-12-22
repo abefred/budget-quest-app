@@ -916,6 +916,7 @@
         <div class="f"><label for="e-amt">Amount (RM)</label><input type="text" inputmode="decimal" autocomplete="off" class="money" id="e-amt"></div>
         <div class="f"><label for="e-desc">Description</label><div class="desc-field"><input type="text" id="e-desc"><button type="button" class="desc-clear" id="e-descClear" aria-label="Clear description" title="Clear description" hidden>×</button></div></div>
         <div class="f"><label for="e-method">Payment Method</label><select id="e-method"></select></div>
+        <button type="button" class="repeat-edit-btn" id="e-repeatBtn" aria-pressed="false" hidden>🔁 Add to Repeats</button>
         <div class="f receipt-field" id="e-receiptField" hidden>
           <label>Receipt</label>
           <input type="file" id="e-receiptInput" accept="image/jpeg,image/png,image/webp,image/gif,image/heic,image/heif,application/pdf" hidden>
@@ -1050,6 +1051,18 @@
         </div>
         <div class="repeats-list" id="repeatsList"></div>
         <div class="repeats-hint">Tap a repeat to fill the form. Add more with the 🔁 Repeat toggle when logging, or the 🔁 button on any entry in Entries or Search.</div>
+      </div>
+    </div>
+
+    <!-- Confirm removing a saved repeat -->
+    <div class="modal" id="repeatRemoveModal" hidden>
+      <div class="modal-box repeat-remove-box" role="dialog" aria-modal="true" aria-labelledby="repeatRemoveTitle">
+        <h3 id="repeatRemoveTitle">Remove from Repeats?</h3>
+        <p class="repeat-remove-text" id="repeatRemoveText"></p>
+        <div class="modal-actions">
+          <button type="button" class="btn soft" id="repeatRemoveCancel">Cancel</button>
+          <button type="button" class="btn danger-soft" id="repeatRemoveOk">Remove</button>
+        </div>
       </div>
     </div>
 

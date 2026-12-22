@@ -531,11 +531,20 @@
 
   function refreshPager() {
     const ps = pageCards();
+    const single = ps.length <= 1;
     ps.forEach((c, i) => {
       c.querySelector(".pg-count").textContent = (i + 1) + " / " + ps.length;
       c.querySelector(".pg-prev").disabled = i === 0;
       c.querySelector(".pg-next").disabled = i === ps.length - 1;
-      c.querySelector(".del-btn").hidden = ps.length <= 1;
+      const del = c.querySelector(".del-btn");
+      if (del) {
+        del.hidden = false;
+        del.textContent = single ? "Clear" : "🗑";
+        del.classList.toggle("clear-btn", single);
+        const label = single ? "Clear this entry" : "Remove this entry";
+        del.setAttribute("aria-label", label);
+        del.title = label;
+      }
     });
   }
 
@@ -1253,12 +1262,46 @@
     loadRepeats_().forEach(t => { saved[t.key] = true; });
     document.querySelectorAll("[data-rep-add]").forEach(btn => {
       const on = !!saved[btn.dataset.repKey || ""];
-      const label = on ? "Already in Repeats" : "Add to Repeats";
+      const label = on ? "In Repeats — tap to remove" : "Add to Repeats";
       btn.classList.toggle("is-saved", on);
       btn.textContent = on ? "✓🔁" : "🔁";
-      btn.setAttribute("aria-label", label);
+      btn.setAttribute("aria-label", on ? "In Repeats. Tap to remove" : "Add to Repeats");
       btn.title = label;
     });
+  }
+  // Removing a saved repeat asks first (used by the entry pill, the edit modal, and the list trash).
+  let repeatRemovePending = null;
+  function askRemoveRepeat_(tpl, onDone) {
+    if (!tpl) return;
+    const modal = $("repeatRemoveModal");
+    if (!modal) { removeRepeatByKey_(tpl.key); syncRepeatPills_(); if (onDone) onDone(); return; }
+    repeatRemovePending = { key: tpl.key, onDone: typeof onDone === "function" ? onDone : null };
+    const txt = $("repeatRemoveText");
+    if (txt) txt.textContent = "“" + (tpl.description || tpl.item) + "” will be removed from your Repeats list. Past entries are not changed.";
+    modal.hidden = false;
+  }
+  function closeRemoveRepeat_() {
+    const modal = $("repeatRemoveModal");
+    if (modal) modal.hidden = true;
+    repeatRemovePending = null;
+  }
+  function removeRepeatByKey_(key) {
+    const cur = loadRepeats_();
+    const gone = cur.find(t => t.key === key);
+    if (gone) saveRepeats_(cur.filter(t => t.key !== key));
+    return gone;
+  }
+  function confirmRemoveRepeat_() {
+    const pending = repeatRemovePending;
+    if (!pending) { closeRemoveRepeat_(); return; }
+    const key = pending.key, onDone = pending.onDone;
+    closeRemoveRepeat_();
+    const gone = removeRepeatByKey_(key);
+    syncRepeatPills_();
+    if (!$("repeatsModal").hidden) renderRepeatsSheet_();
+    if (typeof syncEditRepeatBtn_ === "function") syncEditRepeatBtn_();
+    if (gone && typeof toast === "function") toast("Removed " + esc(gone.description || gone.item) + " from Repeats", { ms: 2000 });
+    if (onDone) onDone();
   }
   function addRepeatFromRowBtn_(btn) {
     if (!btn) return;
@@ -1267,14 +1310,18 @@
       description: btn.dataset.repDesc, method: btn.dataset.repMethod, amount: Number(btn.dataset.repAmt) || 0
     });
     if (!vals) return;
+    const existing = loadRepeats_().find(t => t.key === vals.key);
+    if (existing) {
+      // Already saved: never add a duplicate — offer to remove it instead.
+      askRemoveRepeat_(existing, () => { syncRepeatPills_(); });
+      return;
+    }
     const res = addRepeatFromValues_(vals);
     syncRepeatPills_();
-    if (typeof toast === "function") {
-      if (res.ok) toast("🔁 Added to Repeats — " + esc(vals.description || vals.item), { ms: 2200 });
-      else if (res.reason === "dupe") toast("Already in Repeats", { ms: 1800 });
-    }
+    if (typeof toast === "function" && res.ok) toast("🔁 Added to Repeats — " + esc(vals.description || vals.item), { ms: 2200 });
     const modal = $("repeatsModal");
     if (modal && !modal.hidden) renderRepeatsSheet_();
+    if (typeof syncEditRepeatBtn_ === "function") syncEditRepeatBtn_();
   }
   function setRepeatToggle_(card, on) {
     if (!card) return;
@@ -1317,6 +1364,48 @@
     const modal = $("repeatsModal");
     if (modal) modal.hidden = true;
   }
+  // Repeat control inside the Edit entry modal (covers entries opened from Dashboard or Search).
+  function editRepeatValues_() {
+    const num = parseFloat($("e-amt") ? $("e-amt").value : "");
+    return {
+      category: $("e-cat") ? $("e-cat").value : "",
+      expenseItem: $("e-item") ? $("e-item").value : "",
+      description: $("e-desc") ? $("e-desc").value.trim() : "",
+      method: $("e-method") ? $("e-method").value : "",
+      amount: isFinite(num) && num > 0 ? num : 0
+    };
+  }
+  function syncEditRepeatBtn_() {
+    const btn = $("e-repeatBtn");
+    if (!btn) return;
+    const vals = editRepeatValues_();
+    if (!repeatEligibleEntry_(vals)) { btn.hidden = true; return; }
+    const tpl = repeatFromEntry_(vals);
+    const saved = !!(tpl && loadRepeats_().some(t => t.key === tpl.key));
+    btn.hidden = false;
+    btn.classList.toggle("is-saved", saved);
+    btn.setAttribute("aria-pressed", saved ? "true" : "false");
+    btn.textContent = saved ? "✓ In Repeats — tap to remove" : "🔁 Add to Repeats";
+    btn.title = saved ? "In Repeats — tap to remove" : "Save this entry as a repeat";
+  }
+  function toggleEditRepeat_() {
+    const vals = editRepeatValues_();
+    if (!repeatEligibleEntry_(vals)) return;
+    const tpl = repeatFromEntry_(vals);
+    if (!tpl) { if (typeof toast === "function") toast("Enter an amount before adding to Repeats", { ms: 2000 }); return; }
+    const existing = loadRepeats_().find(t => t.key === tpl.key);
+    if (existing) { askRemoveRepeat_(existing, () => syncEditRepeatBtn_()); return; }
+    const res = addRepeatFromValues_(vals);
+    if (res.ok) {
+      syncRepeatPills_();
+      syncEditRepeatBtn_();
+      if (!$("repeatsModal").hidden) renderRepeatsSheet_();
+      if (typeof toast === "function") toast("🔁 Added to Repeats — " + esc(tpl.description || tpl.item), { ms: 2200 });
+    } else if (res.reason === "dupe") {
+      syncRepeatPills_();
+      syncEditRepeatBtn_();
+    }
+  }
   function useRepeatByKey_(key) {
     const t = loadRepeats_().find(x => x.key === key);
     if (!t) return;
@@ -1337,18 +1426,21 @@
       if (list) list.addEventListener("click", e => {
         const del = e.target.closest("[data-repeat-del]");
         if (del) {
-          const key = del.dataset.repeatDel;
-          const cur = loadRepeats_();
-          const gone = cur.find(t => t.key === key);
-          saveRepeats_(cur.filter(t => t.key !== key));
-          renderRepeatsSheet_();
-          syncRepeatPills_();
-          if (typeof toast === "function" && gone) toast("Removed " + esc(gone.description || gone.item) + " from Repeats", { ms: 2000 });
+          const t = loadRepeats_().find(x => x.key === del.dataset.repeatDel);
+          if (t) askRemoveRepeat_(t, () => { if (!$("repeatsModal").hidden) renderRepeatsSheet_(); });
           return;
         }
         const use = e.target.closest("[data-repeat-use]");
         if (use) useRepeatByKey_(use.dataset.repeatUse);
       });
+    }
+    const rm = $("repeatRemoveModal");
+    if (rm && !rm.dataset.wired) {
+      rm.dataset.wired = "1";
+      const cancel = $("repeatRemoveCancel"), ok = $("repeatRemoveOk");
+      if (cancel) cancel.addEventListener("click", closeRemoveRepeat_);
+      if (ok) ok.addEventListener("click", confirmRemoveRepeat_);
+      rm.addEventListener("click", e => { if (e.target === rm) closeRemoveRepeat_(); });
     }
     syncRepeatPills_();
   }

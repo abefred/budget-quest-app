@@ -228,7 +228,10 @@
   let editBase = "", editIsBusy = false, discardArmed = false;
   const editSig = () => [$("e-date").value, $("e-cat").value, $("e-item").value, $("e-amt").value, $("e-desc").value, $("e-method").value].join("\u0001");
   const editDirty = () => !!editing && (editSig() !== editBase || !!(editReceipt && (editReceipt.blob || editReceipt.removed)));
-  function refreshEditSave() { $("saveEditBtn").disabled = editIsBusy || !editDirty(); }
+  function refreshEditSave() {
+    $("saveEditBtn").disabled = editIsBusy || !editDirty();
+    if (typeof syncEditRepeatBtn_ === "function") syncEditRepeatBtn_();
+  }
   function requestCloseEdit() {
     if (editDirty() && !discardArmed) {
       discardArmed = true;
@@ -287,6 +290,7 @@
     discardArmed = false;
     $("cancelEditBtn").textContent = "Cancel";
     editBusy(false);
+    if (typeof syncEditRepeatBtn_ === "function") syncEditRepeatBtn_();
     $("editModal").hidden = false;
   }
 

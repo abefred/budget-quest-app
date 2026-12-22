@@ -265,7 +265,16 @@ input:focus, select:focus { outline: 2px solid var(--accent); outline-offset: 0;
 .repeat-toggle:active { transform: scale(0.97); }
 /* Entry row "add to repeats" pill (Entries list + Search results). */
 .rep-pill { border: 1px solid var(--border); background: var(--field); color: var(--muted); border-radius: 999px; padding: 1px 6px; font-size: 10.5px; line-height: 1.5; cursor: pointer; vertical-align: middle; margin-left: 4px; }
-.rep-pill.is-saved { border-color: var(--ok-soft-text); background: var(--ok-soft); color: var(--ok-soft-text); }
+.rep-pill.is-saved { border-color: var(--ok-soft-text); background: var(--ok-soft); color: var(--ok-soft-text); cursor: pointer; }
+/* Repeat control inside the Edit entry modal + remove confirmation. */
+.repeat-edit-btn { display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; box-sizing: border-box; margin: 2px 0 12px; padding: 10px 12px; border: 1px dashed var(--border); border-radius: 10px; background: transparent; color: var(--muted); font: inherit; font-size: 13.5px; font-weight: 700; cursor: pointer; }
+.repeat-edit-btn[hidden] { display: none !important; }
+.repeat-edit-btn.is-saved { border-style: solid; border-color: var(--accent); background: var(--soft); color: var(--soft-text); }
+.repeat-edit-btn:active { transform: scale(0.99); }
+.repeat-remove-box { max-width: 360px; }
+.repeat-remove-text { margin: 0 0 4px; font-size: 13.5px; line-height: 1.45; color: var(--muted); }
+.del-btn.clear-btn { width: auto; padding: 8px 10px; border: 1px solid var(--border); border-radius: 999px; background: var(--field); color: var(--muted); font-size: 11.5px; font-weight: 700; line-height: 1; opacity: 1; }
+.del-btn.clear-btn:active { background: var(--soft); color: var(--soft-text); }
 /* Repeats library sheet. */
 .repeats-sheet { max-height: 82vh; }
 .repeats-list { display: flex; flex-direction: column; gap: 8px; }
