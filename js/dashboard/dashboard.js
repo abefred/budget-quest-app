@@ -263,8 +263,10 @@
     const income = isIncome(r);
     // Day-grouped entries read like a diary: save time before the item name (backdated entries show their logged date too).
     const loggedTime = noDate && r.loggedAt ? loggedWhenShort_(r.loggedAt, r.date) : "";
+    const outScope = !isTransfer(r) && !income && !inScope(r);
     const meta = [noDate ? "" : esc(fmtDMY(r.date)),
-      isTransfer(r) ? "↔ Transfer (not counted)" : income ? "💵 Income" : esc(r.category), r.method ? esc(r.method) : ""].filter(Boolean).join(" · ");
+      isTransfer(r) ? "↔ Transfer (not counted)" : income ? "💵 Income" : esc(r.category), r.method ? esc(r.method) : "",
+      outScope ? '<span class="tx-outscope">not in Everyday total</span>' : ""].filter(Boolean).join(" · ");
     const hasReceipt = !!(receiptMode() && r.receipt);
     const receiptBtn = hasReceipt ? ` <button type="button" class="receipt-pill" data-receipt="${esc(r.receipt)}" aria-label="View receipt" title="View receipt">🧾</button>` : "";
     return `
@@ -379,7 +381,7 @@
     const skipped = currentRows.filter(r => !isTransfer(r) && !isIncome(r) && !inScope(r));
     if (skipped.length) {
       excl.hidden = false;
-      excl.innerHTML = "Excluded: bills &amp; periodic payments · " + esc(rm(sumOf(skipped))) + " (" + skipped.length + ")" +
+      excl.innerHTML = "Excluded from Everyday total: bills &amp; periodic payments · " + esc(rm(sumOf(skipped))) + " (" + skipped.length + ")" +
         ' <button type="button" class="link-btn" data-showall="1">Show all</button>';
     } else if (!hasTypes() && opts) {
       excl.hidden = false;
@@ -583,7 +585,10 @@
 
   function renderEntries() {
     const listBox = $("txList"), info = $("entryInfo"), seg = $("entryScopeSeg"), receiptChip = $("entryReceiptFilter");
-    const base = currentRows.filter(r => isTransfer(r) || isIncome(r) || inScope(r)); // the list follows the chosen scope, like the total
+    // Entries is the full diary for the selected period — include bills/periodic items too, even when
+    // the spending scope is Everyday; the Everyday/All scope only changes the spending totals and
+    // category chart (out-of-scope rows carry a "not in Everyday total" note).
+    const base = currentRows.slice();
     const today = todayISO();
     const includesToday = !!P && today >= P.curEff.start && today <= P.curEff.end;
     const terms = $("entryFilter").value.trim().toLowerCase().split(/\s+/).filter(Boolean);
