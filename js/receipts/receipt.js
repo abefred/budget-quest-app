@@ -1343,7 +1343,7 @@
     if (!box) return;
     const list = loadRepeats_();
     if (!list.length) {
-      box.innerHTML = '<div class="repeats-empty">Nothing here yet — add a regular expense to get started using the steps above.</div>';
+      box.innerHTML = '<div class="repeats-empty">Nothing here yet — tap “How it works” for how to add your regular expenses.</div>';
       return;
     }
     box.innerHTML = list.map(t => {

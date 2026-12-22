@@ -1062,11 +1062,16 @@
           <h3 id="repeatsTitle">Frequent List</h3>
           <button type="button" class="icon-btn plain" id="repeatsClose" aria-label="Close">✕</button>
         </div>
-        <div class="repeats-intro">
-          <p><b>What it is:</b> a shortcut list for expenses you log often — like daily parking or a monthly pass.</p>
-          <p><b>How to use it:</b> tap an item to fill the Log form with its usual category, payment method, description and amount. Check or adjust it, then tap <b>Spend</b> — nothing is logged until you do.</p>
-          <p><b>How to add items:</b> turn on <b>Repeat</b> when logging an expense, or tap <b>＋ Frequent</b> on any entry in Entries or Search. Use 🗑 to remove an item (past entries stay unchanged).</p>
-        </div>
+        <details class="repeats-intro">
+          <summary>
+            <span class="ri-lead">A shortcut list for expenses you log often — like daily parking or a monthly pass.</span>
+            <span class="ri-more">How it works <i class="ri-chev" aria-hidden="true">▾</i></span>
+          </summary>
+          <div class="repeats-intro-body">
+            <p><b>Tap an item</b> to fill the Log form with its usual category, payment method, description and amount. Check or adjust it, then tap <b>Spend</b> — nothing is logged until you do.</p>
+            <p><b>Add items</b> with the <b>Repeat</b> toggle when logging, or tap <b>＋ Frequent</b> on any entry in Entries or Search. Use 🗑 to remove an item (past entries stay unchanged).</p>
+          </div>
+        </details>
         <div class="repeats-list" id="repeatsList"></div>
       </div>
     </div>
