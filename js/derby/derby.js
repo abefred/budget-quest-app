@@ -4181,17 +4181,22 @@
       photo: "📸 Eek! Photo finish! Somebody check the pixels!"
     }
   ];
-  // House commentator per track biome: Polar Bear for the frozen snow and cool wetland tracks,
-  // Brown Bear for the hot desert and rocky mountain tracks, Panda Bear for the lush meadow.
+  // House commentator per track. "classic" is the original neutral track with no biome modifiers
+  // (internally the meadow biome), hosted by Brown Bear — the original/default announcer. Polar
+  // Bear takes the frozen snow track, Panda Bear the lush, watery wetland, and Brown Bear also
+  // covers the hot desert and rocky mountain tracks.
   const DERBY_COMMENTATOR_BY_BIOME = {
-    snow: "polar",
-    wetland: "polar",
+    classic: "brown",
+    meadow: "brown",
     desert: "brown",
     rocky: "brown",
-    meadow: "panda"
+    snow: "polar",
+    wetland: "panda"
   };
   function derbyCommentatorForBiome_(biomeId, fallbackIdx) {
-    const want = DERBY_COMMENTATOR_BY_BIOME[biomeId];
+    // Missing / "none" / "normal" biome means the classic no-modifier track.
+    const key = biomeId == null || biomeId === "" || biomeId === "none" || biomeId === "normal" ? "classic" : String(biomeId);
+    const want = DERBY_COMMENTATOR_BY_BIOME[key];
     const found = want ? DERBY_COMMENTATORS.find(c => c.id === want) : null;
     if (found) return found;
     const i = typeof fallbackIdx === "number" && fallbackIdx >= 0 ? fallbackIdx : 0;

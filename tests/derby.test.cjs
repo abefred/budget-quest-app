@@ -1434,21 +1434,30 @@ check("every commentator has overtake and two-racer sprint lines with both names
   });
 });
 
-check("each biome has a house commentator (Polar Bear on snow, etc.) and the map covers every biome", () => {
+check("each biome (including the classic no-modifier track) has a house commentator", () => {
   const ids = derby.DERBY_COMMENTATORS.map(c => c.id);
   Object.keys(derby.DERBY_BIOMES).forEach(b => {
     const id = derby.DERBY_COMMENTATOR_BY_BIOME[b];
     assert.ok(ids.includes(id), b + " -> " + id);
     assert.equal(derby.derbyCommentatorForBiome_(b).id, id);
   });
+  // Every bear still gets a track to call.
+  ids.forEach(id => assert.ok(Object.values(derby.DERBY_COMMENTATOR_BY_BIOME).includes(id), "unused host " + id));
   assert.equal(derby.derbyCommentatorForBiome_("snow").id, "polar");
-  assert.equal(derby.derbyCommentatorForBiome_("wetland").id, "polar");
-  assert.equal(derby.derbyCommentatorForBiome_("meadow").id, "panda");
+  assert.equal(derby.derbyCommentatorForBiome_("wetland").id, "panda");
   assert.equal(derby.derbyCommentatorForBiome_("desert").id, "brown");
   assert.equal(derby.derbyCommentatorForBiome_("rocky").id, "brown");
+  // Classic track: the original no-modifier track (internally meadow) is hosted by the classic Brown Bear.
+  assert.equal(derby.derbyCommentatorForBiome_("classic").id, "brown");
+  assert.equal(derby.derbyCommentatorForBiome_("meadow").id, "brown");
+  assert.equal(derby.derbyCommentatorForBiome_("none").id, "brown");
+  assert.equal(derby.derbyCommentatorForBiome_("normal").id, "brown");
+  assert.equal(derby.derbyCommentatorForBiome_("").id, "brown");
+  assert.equal(derby.derbyCommentatorForBiome_(null).id, "brown");
+  assert.equal(derby.derbyCommentatorForBiome_(undefined).id, "brown");
   // Unknown biome falls back to the rotation index.
   assert.equal(derby.derbyCommentatorForBiome_("volcano", 0).id, derby.DERBY_COMMENTATORS[0].id);
-  assert.equal(derby.derbyCommentatorForBiome_("volcano", 4).id, derby.DERBY_COMMENTATORS[1].id);
+  assert.equal(derby.derbyCommentatorForBiome_("volcano", 4).id, derby.DERBY_COMMENTATORS[4 % derby.DERBY_COMMENTATORS.length].id);
 });
 
 check("commentary expressions hold high-energy moods before ambient relaxes them", () => {
