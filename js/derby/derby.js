@@ -1288,6 +1288,7 @@
   let derbyActiveCommentator = null; // commentator picked for this race
   let derbyCommFaceOn = false; // A/B portrait image currently visible
   let derbyCommExprNow = ""; // expression currently shown
+  let derbyCommExprHoldUntil = 0; // high-energy expression stays until this wall time before ambient relaxes it
   let derbyLastQuip = ""; // avoid repeating the same playful result line twice in a row
   let derbyWinCountRes = null; // result whose payout is currently counting up, or null
   let derbyAfterRaf = 0; // post-result play-out loop so stragglers still finish behind the result
@@ -1909,6 +1910,7 @@
       dot.classList.remove("out");
       dot.classList.toggle("picked", pickIds.indexOf(id) >= 0);
       dot.classList.toggle("done", it.done);
+      dot.classList.toggle("lead", rank === 0 && !it.done);
       dot.style.left = Math.max(4, front - rank * spacing).toFixed(1) + "%";
     });
     state.items.forEach(it => {
@@ -1916,7 +1918,7 @@
       const dot = document.querySelector('.derby-prog-dot[data-prog-dot="' + it.id + '"]');
       if (!dot) return;
       dot.classList.add("out");
-      dot.classList.remove("picked", "done");
+      dot.classList.remove("picked", "done", "lead");
       dot.style.left = "4%";
     });
   }
@@ -3726,6 +3728,8 @@
     if (progEl) progEl.hidden = !derbyRacing;
     const commEl = $("derbyCommentary");
     if (commEl) commEl.hidden = !derbyRacing || !!derbyResult;
+    const hudEl = $("derbyRaceHud");
+    if (hudEl) hudEl.hidden = !derbyRacing || !!derbyResult;
     const weekEl = $("derbyWeek");
     if (weekEl) {
       const wn = derbyState.weekNet || 0;
@@ -4119,7 +4123,8 @@
         h => "Grizzly tank mode: " + h.name + " is unstoppable!"
       ],
       lead: (lh, ph) => ph ? lh.name + " BARGES past " + ph.name + " into the lead!" : lh.name + " TAKES THE LEAD!",
-      sprint: lh => "FINAL SPRINT! " + (lh ? lh.name + " is digging deep, but nobody's backing down!" : "It's wide open!"),
+      overtake: (a, b) => a.name + " just POWERS past " + b.name + " for the first overtake of the race!",
+      sprint: (lh, sh) => "FINAL SPRINT! " + (lh ? lh.name + " is digging deep, but " + (sh ? sh.name + " is charging hard!" : "nobody's backing down!") : "It's wide open!"),
       win: w => "🏁 " + w.name + " TAKES THE CHECKERED FLAG! WHAT A RACE!",
       roulette: "🎰 EVENT ROULETTE! HOLD ONTO YOUR HATS, FOLKS!",
       photo: "📸 PHOTO FINISH! SOMEBODY CHECK THE PIXELS!"
@@ -4141,7 +4146,8 @@
         h => "Smooth sailing for " + h.name + "."
       ],
       lead: (lh, ph) => ph ? lh.name + " glides past " + ph.name + " into first." : lh.name + " takes first, calmly.",
-      sprint: lh => "Final sprint. " + (lh ? lh.name + " holds the edge — for now." : "It's anyone's race."),
+      overtake: (a, b) => "First overtake: " + a.name + " slips smoothly past " + b.name + ".",
+      sprint: (lh, sh) => "Final sprint! " + (lh ? lh.name + " holds the edge — but " + (sh ? sh.name + " is charging hard on the outside!" : "for now.") : "It's anyone's race."),
       win: w => "🏁 " + w.name + " takes the checkered flag — cool as ice.",
       roulette: "🎰 Event roulette. Let's see what the track has in store.",
       photo: "📸 Photo finish — breathe, everyone."
@@ -4163,7 +4169,8 @@
         h => "Hold my notepad — " + h.name + " is flying!"
       ],
       lead: (lh, ph) => ph ? "Whoa! " + lh.name + " just nipped past " + ph.name + "!" : "Oh! " + lh.name + " sneaks into the lead!",
-      sprint: lh => "Squeaky shoes time — final sprint! " + (lh ? lh.name + " is hanging on!" : "Anyone could take it!"),
+      overtake: (a, b) => "Ooh! " + a.name + " just squeezed past " + b.name + " — first overtake!",
+      sprint: (lh, sh) => "Squeaky shoes time — final sprint! " + (lh ? lh.name + (sh ? " is hanging on with " + sh.name + " right behind!" : " is hanging on!") : "Anyone could take it!"),
       win: w => "🏁 " + w.name + " wins it! Somebody hug a panda!",
       roulette: "🎰 Ooh, the wheel is spinning! Please be nice!",
       photo: "📸 Eek! Photo finish! Somebody check the pixels!"
@@ -4203,6 +4210,7 @@
     derbyActiveCommentator = c;
     derbyCommFaceOn = false;
     derbyCommExprNow = "";
+    derbyCommExprHoldUntil = 0;
     const nameEl = $("derbyCommName");
     if (nameEl) { nameEl.textContent = c.name; nameEl.title = c.name + " — " + c.role; }
     const av = $("derbyCommAvatar");
@@ -4213,16 +4221,36 @@
     DERBY_COMMENTATOR_EXPRESSIONS.forEach(expr => { const im = new Image(); im.src = derbyCommAsset_(c, expr); });
     derbyCommSetExpr_("neutral");
   }
-  function derbyCommentaryExprFor_(mood) {
-    if (mood === "lead") return "excited";
-    if (mood === "hot") return "surprised";
+  // Commentary importance levels: casual observations stay compact, race events get an amber
+  // highlight, major moments (new leader, final stretch, accidents, photo finish, winner) take
+  // over with a larger, dramatic broadcast treatment.
+  const DERBY_COMM_TIERS = { ambient: 0, event: 1, major: 2 };
+  const DERBY_COMM_TIER_GAP = { ambient: 2300, event: 1300, major: 1200 };
+  const DERBY_COMM_EXPR_HOLD_MS = 2100; // high-energy expressions linger this long before ambient lines relax them
+  function derbyExprForTier_(tier, mood) {
+    if (tier === "major") {
+      if (mood === "lead") return "excited";
+      if (mood === "hot") return "surprised";
+    }
+    if (tier === "event") return "surprised";
     return "neutral";
   }
-  function derbyPickCommentary_(list, st, h) {
+  // High-energy expressions are held briefly so an ambient line arriving right after a big moment
+  // doesn't snap the commentator back to neutral.
+  function derbyCommExprNext_(now, current, holdUntil, wanted) {
+    const want = DERBY_COMMENTATOR_EXPRESSIONS.indexOf(wanted) >= 0 ? wanted : "neutral";
+    if (want === "neutral" && current && current !== "neutral" && now < (holdUntil || 0)) {
+      return { expr: current, holdUntil: holdUntil || 0 };
+    }
+    if (want !== "neutral") return { expr: want, holdUntil: Math.max(holdUntil || 0, now + DERBY_COMM_EXPR_HOLD_MS) };
+    return { expr: want, holdUntil: 0 };
+  }
+  function derbyPickCommentary_(list, st, h, rng) {
     if (!list || !list.length) return "";
+    const rand = typeof rng === "function" ? rng : Math.random;
     let pick = "";
     for (let k = 0; k < 6; k++) {
-      const item = list[Math.floor(Math.random() * list.length)];
+      const item = list[Math.floor(rand() * list.length)];
       const txt = typeof item === "function" ? item(h) : item;
       if (txt && (!st || txt !== st.line)) { pick = txt; break; }
     }
@@ -4231,6 +4259,19 @@
       pick = typeof item === "function" ? item(h) : item;
     }
     return pick;
+  }
+  function derbyFirstMentionedId_(cast, text) {
+    const str = String(text || "");
+    let best = "", at = Infinity;
+    (cast || []).forEach(h => {
+      if (!h || !h.name) return;
+      const i = str.indexOf(h.name);
+      if (i >= 0 && i < at) { at = i; best = h.id; }
+    });
+    return best;
+  }
+  function derbyNewCommState_() {
+    return { flags: {}, line: "", lastSay: 0, lastTier: null, nextAmbientWall: 0, lastCheck: 0, leaderId: "", order: null, overtakes: 0 };
   }
   function derbyEscapeRe_(str) {
     return String(str).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -4258,29 +4299,69 @@
     out += esc(str.slice(last));
     return out;
   }
-  function derbyCommentarySay_(text, mood, expr) {
+  // opts: { tier: "ambient" | "event" | "major", mood, expr, tag, featuredId }
+  function derbyCommentarySay_(text, opts) {
     if (!text) return;
-    if (!derbyCommentaryState) derbyCommentaryState = { flags: {}, line: "", lastSay: 0, nextAmbientWall: 0, lastCheck: 0, leaderId: "" };
+    if (!derbyCommentaryState) derbyCommentaryState = derbyNewCommState_();
     const st = derbyCommentaryState;
     if (st.line === text) return;
+    const o = typeof opts === "string" ? { mood: opts } : (opts || {});
+    const tier = DERBY_COMM_TIERS[o.tier] != null ? o.tier : "ambient";
+    const mood = o.mood || "";
+    const wantedExpr = o.expr || derbyExprForTier_(tier, mood);
+    const now = performance.now();
     st.line = text;
-    st.lastSay = performance.now();
-    st.nextAmbientWall = Math.max(st.nextAmbientWall || 0, st.lastSay + 2300);
-    derbyCommSetExpr_(expr || derbyCommentaryExprFor_(mood));
+    st.lastSay = now;
+    st.lastTier = DERBY_COMM_TIERS[tier];
+    st.nextAmbientWall = Math.max(st.nextAmbientWall || 0, now + DERBY_COMM_TIER_GAP.ambient);
+    const ex = derbyCommExprNext_(now, derbyCommExprNow, derbyCommExprHoldUntil, wantedExpr);
+    derbyCommExprHoldUntil = ex.holdUntil;
+    derbyCommSetExpr_(ex.expr);
     const box = $("derbyCommentary"), txtEl = $("derbyCommentaryText");
     if (!box || !txtEl) return;
     txtEl.innerHTML = derbyCommentaryHtml_(text);
-    box.classList.remove("is-hot", "is-lead", "is-idle", "swap");
+    box.classList.remove("is-hot", "is-lead", "is-idle", "tier-ambient", "tier-event", "tier-major", "swap");
     if (mood) box.classList.add("is-" + mood);
+    box.classList.add("tier-" + tier);
+    box.dataset.tier = tier;
+    // Kicker tab (event label) sits on the top-left edge of the panel; racer nameplate on the right.
+    const kick = $("derbyCommKicker");
+    if (kick) {
+      const tag = String(o.tag || "");
+      kick.textContent = tag;
+      kick.hidden = !tag;
+    }
+    const tagEl = $("derbyCommTag");
+    if (tagEl) {
+      const cast = derbyCast_();
+      const fh = o.featuredId ? derbyCastHorse_(o.featuredId, cast) : null;
+      if (fh) {
+        const num = derbyHorseNum_(cast, fh);
+        const pic = $("derbyCommTagPic");
+        if (pic) pic.innerHTML = derbyPortraitImg_(fh, "derby-comm-tag-img") + derbyMiniSvg_(fh, false);
+        const numEl = $("derbyCommTagNum");
+        if (numEl) numEl.textContent = String(num);
+        const nmEl = $("derbyCommTagName");
+        if (nmEl) nmEl.textContent = fh.name;
+        tagEl.style.setProperty("--tc", fh.color);
+        tagEl.style.setProperty("--tk", derbyInkFor_(fh.color));
+        tagEl.hidden = false;
+      } else {
+        tagEl.hidden = true;
+      }
+    }
     box.hidden = false;
     void box.offsetWidth;
     box.classList.add("swap");
   }
   function derbyStopCommentary_() {
     derbyCommentaryState = null;
+    derbyCommExprHoldUntil = 0;
     const box = $("derbyCommentary"), txtEl = $("derbyCommentaryText");
-    if (box) { box.hidden = true; box.classList.remove("is-hot", "is-lead", "is-idle", "swap"); }
+    if (box) { box.hidden = true; box.classList.remove("is-hot", "is-lead", "is-idle", "tier-ambient", "tier-event", "tier-major", "swap"); }
     if (txtEl) txtEl.textContent = "";
+    const kick = $("derbyCommKicker"); if (kick) kick.hidden = true;
+    const tag = $("derbyCommTag"); if (tag) tag.hidden = true;
   }
   function derbyScenarioCommentary_(cast, scenario) {
     if (!scenario || scenario.type === "clean") return "";
@@ -4317,6 +4398,163 @@
     if (t === "jet" || t === "legs" || t === "superjump" || t === "bees") return "excited";
     return "surprised";
   }
+  // Event-driven commentary scheduler. Each tick it looks for a meaningful race event (winner,
+  // photo finish, final stretch, track event, roulette, lead change, first overtake) and falls
+  // back to ambient banter when nothing important is happening. Tier-aware cooldowns and the
+  // seen-flags on `st` prevent repetitive lines; a blocked event simply retries on the next tick.
+  function derbyCommentaryNext_(st, ctx) {
+    if (!st) return null;
+    const race = ctx.race || {}, voice = ctx.voice || {};
+    const t = ctx.t || 0, now = ctx.now || 0, dur = ctx.dur || 25000;
+    const horseById = ctx.horseById || (() => null);
+    const active = (ctx.state && ctx.state.active) || [];
+    const rv = race.reveal;
+    const rouletteOn = !!(rv && t >= rv.at && t <= rv.at + (rv.spinMs + rv.holdMs) * rv.slowRate);
+    const rand = typeof ctx.rng === "function" ? ctx.rng : Math.random;
+    const gapOk = tier => {
+      if (!st.lastSay) return true;
+      const since = now - st.lastSay;
+      const ti = DERBY_COMM_TIERS[tier];
+      if (since < 420) return false;
+      const prev = st.lastTier == null ? DERBY_COMM_TIERS.ambient : st.lastTier;
+      if (ti > prev && since < 650) return false;
+      return since >= DERBY_COMM_TIER_GAP[tier];
+    };
+    // 1. Winner takes the flag.
+    if (!st.flags.winner && race.winnerFinish > 0 && t >= race.winnerFinish) {
+      const w = horseById(race.winnerId);
+      if (w && gapOk("major")) {
+        st.flags.winner = true;
+        return { type: "winner", text: voice.win(w), tier: "major", mood: "lead", expr: "happy", tag: "Winner", featuredId: w.id };
+      }
+      return null;
+    }
+    // 2. Photo finish slow-motion window.
+    if (!st.flags.photo && race.photoFinish && race.slowStart != null && t >= race.slowStart && t < race.slowEnd) {
+      if (!gapOk("major")) return null;
+      st.flags.photo = true;
+      return { type: "photo", text: voice.photo, tier: "major", mood: "hot", expr: "surprised", tag: "Photo finish", featuredId: active[0] || "" };
+    }
+    // 3. Final stretch.
+    if (!st.flags.sprint && t >= ctx.sprintAt) {
+      if (!gapOk("major")) return null;
+      st.flags.sprint = true;
+      const leadId = active[0] || "";
+      return { type: "sprint", text: voice.sprint(horseById(leadId), horseById(active[1])), tier: "major", mood: "lead", expr: "excited", tag: "Final stretch", featuredId: leadId };
+    }
+    // 4. On-track scenario event (disaster / boost).
+    if (!st.flags.event && race.commentaryEvent && race.commentaryEvent.at > 0 && t >= race.commentaryEvent.at) {
+      if (!gapOk("major")) return null;
+      st.flags.event = true;
+      const text = race.commentaryEvent.text;
+      return { type: "event", text: text, tier: "major", mood: "hot", expr: race.commentaryEvent.expr || "surprised", tag: "Track event", featuredId: derbyFirstMentionedId_(ctx.cast, text) };
+    }
+    // 5. Event roulette begins.
+    if (!st.flags.reveal && rv && rv.at > 0 && t >= rv.at) {
+      if (!gapOk("event")) return null;
+      st.flags.reveal = true;
+      return { type: "reveal", text: voice.roulette, tier: "event", mood: "hot", expr: "surprised", tag: "Event roulette" };
+    }
+    // Order-dependent checks are throttled so one snapshot drives lead/overtake/ambient detection.
+    if (now - (st.lastCheck || 0) < 220) return null;
+    st.lastCheck = now;
+    const leadId = active[0] || "";
+    if (leadId) {
+      if (!st.leaderId) st.leaderId = leadId;
+      else if (leadId !== st.leaderId) {
+        // The roulette/accident reshuffled the lead, or the race is already decided: no extra line.
+        if (rouletteOn || st.flags.winner) st.leaderId = leadId;
+        else {
+          if (!gapOk("major")) return null;
+          const lh = horseById(leadId), ph = horseById(st.leaderId);
+          st.leaderId = leadId;
+          st.overtakes = (st.overtakes || 0) + 1;
+          return { type: "lead", text: voice.lead(lh, ph), tier: "major", mood: "lead", expr: "excited", tag: "New leader", featuredId: leadId };
+        }
+      }
+      const order = active.slice(0, 4);
+      if (!st.flags.firstOvertake && st.order && t > dur * 0.05) {
+        for (let i = 1; i < order.length; i++) {
+          const prevIdx = st.order.indexOf(order[i]);
+          if (prevIdx > i || prevIdx < 0) {
+            const passedId = prevIdx > i ? st.order[prevIdx - 1] : st.order[i];
+            const mover = horseById(order[i]), passed = horseById(passedId);
+            if (mover && passed && gapOk("event")) {
+              st.flags.firstOvertake = true;
+              st.order = order;
+              const txt = typeof voice.overtake === "function" ? voice.overtake(mover, passed) : "";
+              if (txt) return { type: "overtake", text: txt, tier: "event", mood: "hot", expr: "excited", tag: "First overtake", featuredId: order[i] };
+            }
+            break;
+          }
+        }
+      }
+      st.order = order;
+    }
+    if (now >= (st.nextAmbientWall || 0) && gapOk("ambient") && !rouletteOn && !st.flags.winner) {
+      const poolIds = active.slice(0, 5);
+      const pickId = poolIds.length ? poolIds[Math.floor(rand() * poolIds.length)] : "";
+      const h = horseById(pickId) || horseById(leadId);
+      if (h) {
+        const speciesPool = DERBY_COMMENTARY_SPECIES[h.species];
+        const pool = rand() < 0.4 && speciesPool ? speciesPool : (voice.ambient && voice.ambient.length ? voice.ambient : DERBY_COMMENTARY_AMBIENT);
+        const txt = derbyPickCommentary_(pool, st, h, rand);
+        if (txt) {
+          st.nextAmbientWall = now + 2400 + rand() * 700;
+          return { type: "ambient", text: txt, tier: "ambient", mood: "", expr: "neutral", featuredId: h.id };
+        }
+      }
+    }
+    return null;
+  }
+  // Compact race status display in the empty band between the progress bar and the track:
+  // current leader (with racer portrait), lead overtakes this race, and progress to the finish.
+  function derbyResetRaceHud_() {
+    const leadEl = $("derbyHudLeader");
+    if (leadEl) { leadEl.dataset.id = ""; leadEl.style.removeProperty("--hc"); leadEl.style.removeProperty("--hink"); leadEl.classList.remove("pop"); }
+    const pic = $("derbyHudLeaderPic"); if (pic) pic.innerHTML = "";
+    const nm = $("derbyHudLeaderName"); if (nm) nm.textContent = "—";
+    const ov = $("derbyHudOvertakes"); if (ov) { ov.dataset.n = "0"; ov.textContent = "0"; ov.classList.remove("pop"); }
+    const pct = $("derbyHudPct"); if (pct) pct.textContent = "0%";
+    const bar = $("derbyHudBar"); if (bar) bar.style.width = "0%";
+  }
+  function derbyUpdateRaceHud_(t, state) {
+    const hud = $("derbyRaceHud");
+    if (!hud || hud.hidden) return;
+    const dur = DERBY_CONFIG.raceDurationMs || 25000;
+    const camP = Math.max(0, Math.min(1, t / dur));
+    const pctTxt = Math.round(camP * 100) + "%";
+    const pctEl = $("derbyHudPct");
+    if (pctEl && pctEl.textContent !== pctTxt) pctEl.textContent = pctTxt;
+    const barEl = $("derbyHudBar");
+    if (barEl) barEl.style.width = (camP * 100).toFixed(1) + "%";
+    const leadId = state && state.active && state.active[0];
+    const leadEl = $("derbyHudLeader");
+    if (leadEl && leadId && leadEl.dataset.id !== leadId) {
+      leadEl.dataset.id = leadId;
+      const cast = derbyCast_();
+      const h = derbyCastHorse_(leadId, cast);
+      if (h) {
+        const pic = $("derbyHudLeaderPic");
+        if (pic) pic.innerHTML = derbyPortraitImg_(h, "derby-hud-pic-img") + derbyMiniSvg_(h, false);
+        const nm = $("derbyHudLeaderName");
+        if (nm) nm.innerHTML = '<span class="derby-hud-num">' + derbyHorseNum_(cast, h) + '</span>' + esc(h.name);
+        leadEl.style.setProperty("--hc", h.color);
+        leadEl.style.setProperty("--hink", derbyInkFor_(h.color));
+        leadEl.classList.remove("pop");
+        void leadEl.offsetWidth;
+        leadEl.classList.add("pop");
+      }
+    }
+    const st = derbyCommentaryState;
+    const ov = (st && st.overtakes) || 0;
+    const ovEl = $("derbyHudOvertakes");
+    if (ovEl && ovEl.dataset.n !== String(ov)) {
+      ovEl.dataset.n = String(ov);
+      ovEl.textContent = String(ov);
+      if (ov > 0) { ovEl.classList.remove("pop"); void ovEl.offsetWidth; ovEl.classList.add("pop"); }
+    }
+  }
   function derbyUpdateCommentary_(t) {
     const st = derbyCommentaryState, race = derbyRace;
     if (!st || !race || !derbyRacing || derbyResult) return;
@@ -4325,58 +4563,13 @@
     const dur = DERBY_CONFIG.raceDurationMs || 25000;
     const cast = derbyCast_();
     const horseById = id => derbyCastHorse_(id, cast);
-    const rv = race.reveal;
-    if (!st.flags.reveal && rv && rv.at > 0 && t >= rv.at) {
-      st.flags.reveal = true;
-      derbyCommentarySay_(voice.roulette, "hot", "excited");
-      return;
-    }
-    if (!st.flags.photo && race.photoFinish && race.slowStart != null && t >= race.slowStart && t < race.slowEnd) {
-      st.flags.photo = true;
-      derbyCommentarySay_(voice.photo, "hot", "anxious");
-      return;
-    }
-    if (!st.flags.event && race.commentaryEvent && race.commentaryEvent.at > 0 && t >= race.commentaryEvent.at) {
-      st.flags.event = true;
-      derbyCommentarySay_(race.commentaryEvent.text, "hot", race.commentaryEvent.expr || "surprised");
-      return;
-    }
-    if (!st.flags.sprint && t >= dur * ((DERBY_CONFIG.phases && DERBY_CONFIG.phases.sprintStart) || 0.85)) {
-      st.flags.sprint = true;
-      const state = derbyProgressState_(race.runners, t);
-      const leadH = horseById(state.active[0]);
-      derbyCommentarySay_(voice.sprint(leadH), "lead", "excited");
-      return;
-    }
-    if (!st.flags.winner && race.winnerFinish > 0 && t >= race.winnerFinish) {
-      st.flags.winner = true;
-      const w = horseById(race.winnerId);
-      if (w) { derbyCommentarySay_(voice.win(w), "lead", "happy"); return; }
-    }
-    if (now - (st.lastCheck || 0) > 280) {
-      st.lastCheck = now;
-      const state = derbyProgressState_(race.runners, t);
-      const leadId = state.active[0];
-      const rouletteOn = !!(rv && t >= rv.at && t <= rv.at + (rv.spinMs + rv.holdMs) * rv.slowRate);
-      if (leadId) {
-        if (st.leaderId && leadId !== st.leaderId && !st.flags.winner && !rouletteOn && now - (st.lastSay || 0) > 1700) {
-          const lh = horseById(leadId), ph = horseById(st.leaderId);
-          if (lh) derbyCommentarySay_(voice.lead(lh, ph), "lead", "excited");
-        }
-        st.leaderId = leadId;
-      }
-      if (now >= (st.nextAmbientWall || 0) && now - (st.lastSay || 0) > 2300 && !st.flags.winner && !rouletteOn) {
-        const activeIds = state.active.slice(0, 5);
-        const pickId = activeIds[Math.floor(Math.random() * activeIds.length)];
-        const h = horseById(pickId) || horseById(leadId);
-        if (h) {
-          const pool = Math.random() < 0.4 && DERBY_COMMENTARY_SPECIES[h.species] ? DERBY_COMMENTARY_SPECIES[h.species] : (voice.ambient && voice.ambient.length ? voice.ambient : DERBY_COMMENTARY_AMBIENT);
-          const txt = derbyPickCommentary_(pool, st, h);
-          if (txt) derbyCommentarySay_(txt, "ambient", "neutral");
-          st.nextAmbientWall = now + 2500 + Math.random() * 700;
-        }
-      }
-    }
+    const state = derbyProgressState_(race.runners, t);
+    const next = derbyCommentaryNext_(st, {
+      t: t, now: now, dur: dur, race: race, state: state, cast: cast, horseById: horseById,
+      voice: voice, sprintAt: dur * ((DERBY_CONFIG.phases && DERBY_CONFIG.phases.sprintStart) || 0.85)
+    });
+    if (next) derbyCommentarySay_(next.text, next);
+    derbyUpdateRaceHud_(t, state);
   }
   function derbyFlagSvg_() {
     return '<svg class="derby-flag-svg" viewBox="0 0 64 56" aria-hidden="true">' +
@@ -5049,9 +5242,10 @@
     // Starting countdown: 3 · 2 · 1 · GO! with the gate lamps and stall lights; the race loop
     // starts right as GO lands.
     const beginCountdown = () => {
-      derbyCommentaryState = { flags: {}, line: "", lastSay: 0, nextAmbientWall: 0, lastCheck: 0, leaderId: "" };
+      derbyCommentaryState = derbyNewCommState_();
+      derbyResetRaceHud_();
       const voice = derbyActiveCommentator || DERBY_COMMENTATORS[0];
-      derbyCommentarySay_(voice.gate, "idle", "neutral");
+      derbyCommentarySay_(voice.gate, { tier: "ambient", mood: "idle", expr: "neutral", tag: "Starting grid" });
       derbyCountdownStep_(3);
       derbyCountdownTimer = setTimeout(() => {
         derbyCountdownTimer = 0;
@@ -5068,11 +5262,11 @@
             derbyCountingDown = false;
             derbyUpdateUI_();
             if (track) track.classList.add("racing");
-            if (!derbyCommentaryState) derbyCommentaryState = { flags: {}, line: "", lastSay: 0, nextAmbientWall: 0, lastCheck: 0, leaderId: "" };
+            if (!derbyCommentaryState) derbyCommentaryState = derbyNewCommState_();
             derbyCommentaryState.leaderId = "";
             derbyCommentaryState.nextAmbientWall = 0;
             const goVoice = derbyActiveCommentator || DERBY_COMMENTATORS[0];
-            derbyCommentarySay_(derbyPickCommentary_(goVoice.start, derbyCommentaryState), "hot", "excited");
+            derbyCommentarySay_(derbyPickCommentary_(goVoice.start, derbyCommentaryState), { tier: "major", mood: "hot", expr: "excited", tag: "Race start", featuredId: "" });
             startLoop();
             derbyCountdownTimer = setTimeout(() => {
               derbyCountdownTimer = 0;
@@ -5102,6 +5296,8 @@
       derbyStormSubsets_, derbyTornadoLeadIdx_, derbyTornadoSubsets_,
       derbyRockfallFallProbs_, derbyRockfallSubsets_, derbyIceSlipProbs_, derbyIceSubsets_,
       derbyWinCountStep_, derbyWinTickMs_, derbyRollPace_, derbyPacedProgress_, derbySettleSlip_,
-      derbyResultKind_, derbyResultLostAmt_, derbyResultFinalAmt_
+      derbyResultKind_, derbyResultLostAmt_, derbyResultFinalAmt_,
+      DERBY_COMM_TIERS, DERBY_COMM_TIER_GAP, DERBY_COMM_EXPR_HOLD_MS, derbyCommentaryNext_,
+      derbyCommExprNext_, derbyExprForTier_, derbyFirstMentionedId_, derbyNewCommState_, DERBY_COMMENTATORS
     };
   }

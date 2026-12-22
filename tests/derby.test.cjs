@@ -1421,6 +1421,130 @@ check("result formatting is strict about net profit, losses, and split tickets",
   assert.ok(/^Net -\d+ 🐾$/.test(derby.derbyResultFinalAmt_(res)), derby.derbyResultFinalAmt_(res));
 });
 
+check("every commentator has overtake and two-racer sprint lines with both names", () => {
+  const a = byId("mochi"), b = byId("pepper");
+  derby.DERBY_COMMENTATORS.forEach(c => {
+    assert.equal(typeof c.overtake, "function", c.id + " overtake");
+    const sp = c.sprint(a, b);
+    assert.ok(sp.includes(a.name) && sp.includes(b.name), c.id + " sprint: " + sp);
+    const ov = c.overtake(a, b);
+    assert.ok(ov.includes(a.name) && ov.includes(b.name), c.id + " overtake: " + ov);
+    const ld = c.lead(a, b);
+    assert.ok(ld.includes(a.name) && ld.includes(b.name), c.id + " lead: " + ld);
+  });
+});
+
+check("commentary expressions hold high-energy moods before ambient relaxes them", () => {
+  const t0 = 1000;
+  let r = derby.derbyCommExprNext_(t0, "excited", 0, "happy");
+  assert.equal(r.expr, "happy");
+  assert.equal(r.holdUntil, t0 + derby.DERBY_COMM_EXPR_HOLD_MS);
+  // Ambient (neutral) arriving inside the hold keeps the energetic face.
+  r = derby.derbyCommExprNext_(t0 + 800, "happy", r.holdUntil, "neutral");
+  assert.equal(r.expr, "happy");
+  assert.equal(r.holdUntil, t0 + derby.DERBY_COMM_EXPR_HOLD_MS);
+  // After the hold expires, ambient returns to neutral.
+  r = derby.derbyCommExprNext_(t0 + derby.DERBY_COMM_EXPR_HOLD_MS + 50, "happy", r.holdUntil, "neutral");
+  assert.equal(r.expr, "neutral");
+  assert.equal(r.holdUntil, 0);
+  // Surprise is a high-energy expression too; calm neutral stays immediate when no hold is active.
+  assert.equal(derby.derbyCommExprNext_(t0, "neutral", 0, "surprised").expr, "surprised");
+  assert.equal(derby.derbyCommExprNext_(t0, "neutral", 0, "neutral").expr, "neutral");
+  // Tier defaults: major lead is excited, major hot is surprised, event is surprised, ambient neutral.
+  assert.equal(derby.derbyExprForTier_("major", "lead"), "excited");
+  assert.equal(derby.derbyExprForTier_("major", "hot"), "surprised");
+  assert.equal(derby.derbyExprForTier_("event", ""), "surprised");
+  assert.equal(derby.derbyExprForTier_("ambient", ""), "neutral");
+});
+
+check("commentary engine: tiers, lead changes, first overtake, milestones and cooldowns", () => {
+  const voice = derby.DERBY_COMMENTATORS[1]; // Polar Bear (cool & composed)
+  const horseById = id => byId(id);
+  const st = derby.derbyNewCommState_();
+  const state = ids => ({ active: ids.slice() });
+  const base = { dur: 25000, race: {}, cast: H, horseById: horseById, voice: voice, sprintAt: 25000 * 0.82, state: state(["mochi", "pepper", "biscuit", "noodle"]) };
+
+  // Quiet opening: ambient banter is the compact tier and keeps the neutral face.
+  let ev = derby.derbyCommentaryNext_(st, Object.assign({}, base, { t: 1000, now: 100000, rng: () => 0.9 }));
+  assert.equal(ev.type, "ambient");
+  assert.equal(ev.tier, "ambient");
+  assert.equal(ev.expr, "neutral");
+  st.line = ev.text; st.lastSay = 100000; st.lastTier = derby.DERBY_COMM_TIERS[ev.tier]; st.nextAmbientWall = 103000;
+
+  // Event roulette: highlighted event tier with a surprised face.
+  ev = derby.derbyCommentaryNext_(st, Object.assign({}, base, { t: 8000, now: 104000, race: { reveal: { at: 8000, slowRate: 0.12, spinMs: 1500, holdMs: 1200 } } }));
+  assert.equal(ev.type, "reveal");
+  assert.equal(ev.tier, "event");
+  assert.equal(ev.expr, "surprised");
+  assert.equal(ev.tag, "Event roulette");
+  st.line = ev.text; st.lastSay = 104000; st.lastTier = 1; st.nextAmbientWall = 106400;
+
+  // Lead change during the event line is held back by the tier cooldown, then fires as a major moment.
+  ev = derby.derbyCommentaryNext_(st, Object.assign({}, base, { t: 9000, now: 104300, state: state(["pepper", "mochi", "biscuit", "noodle"]) }));
+  assert.equal(ev, null);
+  assert.equal(st.overtakes, 0);
+  ev = derby.derbyCommentaryNext_(st, Object.assign({}, base, { t: 9200, now: 105400, state: state(["pepper", "mochi", "biscuit", "noodle"]) }));
+  assert.equal(ev.type, "lead");
+  assert.equal(ev.tier, "major");
+  assert.equal(ev.expr, "excited");
+  assert.equal(ev.tag, "New leader");
+  assert.equal(ev.featuredId, "pepper");
+  assert.equal(st.overtakes, 1);
+  assert.ok(ev.text.includes("Pepper") && ev.text.includes("Mochi"), ev.text);
+  st.line = ev.text; st.lastSay = 105400; st.lastTier = 2;
+
+  // A tick at the same order syncs the snapshot before the next position change.
+  ev = derby.derbyCommentaryNext_(st, Object.assign({}, base, { t: 9500, now: 106700, state: state(["pepper", "mochi", "biscuit", "noodle"]) }));
+  assert.equal(ev, null);
+  assert.equal(st.leaderId, "pepper");
+
+  // First non-lead overtake gets its own event-tier line naming both racers, announced only once.
+  ev = derby.derbyCommentaryNext_(st, Object.assign({}, base, { t: 11000, now: 107000, state: state(["pepper", "biscuit", "mochi", "noodle"]) }));
+  assert.equal(ev.type, "overtake");
+  assert.equal(ev.tier, "event");
+  assert.equal(ev.featuredId, "biscuit");
+  assert.ok(ev.text.includes("Biscuit") && ev.text.includes("Mochi"), ev.text);
+  assert.equal(st.flags.firstOvertake, true);
+  st.line = ev.text; st.lastSay = 107000; st.lastTier = 1;
+  ev = derby.derbyCommentaryNext_(st, Object.assign({}, base, { t: 11500, now: 108700, state: state(["pepper", "noodle", "mochi", "biscuit"]) }));
+  assert.notEqual(ev && ev.type, "overtake");
+
+  // Final stretch is a major line naming the leader and the chaser behind.
+  ev = derby.derbyCommentaryNext_(st, Object.assign({}, base, { t: 21000, now: 112000, state: state(["mochi", "biscuit", "pepper", "noodle"]) }));
+  assert.equal(ev.type, "sprint");
+  assert.equal(ev.tier, "major");
+  assert.equal(ev.expr, "excited");
+  assert.equal(ev.tag, "Final stretch");
+  assert.equal(ev.featuredId, "mochi");
+  assert.ok(ev.text.includes("Mochi") && ev.text.includes("Biscuit"), ev.text);
+  st.line = ev.text; st.lastSay = 112000; st.lastTier = 2;
+
+  // Photo finish: major and surprised.
+  ev = derby.derbyCommentaryNext_(st, Object.assign({}, base, { t: 24500, now: 115000, race: { photoFinish: true, slowStart: 24400, slowEnd: 24900 }, state: state(["mochi", "biscuit", "pepper", "noodle"]) }));
+  assert.equal(ev.type, "photo");
+  assert.equal(ev.tier, "major");
+  assert.equal(ev.expr, "surprised");
+  st.line = ev.text; st.lastSay = 115000; st.lastTier = 2;
+
+  // Winner: major, happy, featured racer is the winner, and announced only once.
+  ev = derby.derbyCommentaryNext_(st, Object.assign({}, base, { t: 25000, now: 118000, race: { winnerFinish: 25000, winnerId: "mochi" }, state: state(["mochi", "biscuit", "pepper", "noodle"]) }));
+  assert.equal(ev.type, "winner");
+  assert.equal(ev.tier, "major");
+  assert.equal(ev.expr, "happy");
+  assert.equal(ev.featuredId, "mochi");
+  assert.ok(ev.text.includes("Mochi"), ev.text);
+  assert.equal(derby.derbyCommentaryNext_(st, Object.assign({}, base, { t: 25200, now: 119000, race: { winnerFinish: 25000, winnerId: "mochi" }, state: state(["mochi", "biscuit", "pepper", "noodle"]) })), null);
+
+  // Track events name the first racer mentioned and carry the scenario expression.
+  const st2 = derby.derbyNewCommState_();
+  st2.leaderId = "mochi";
+  ev = derby.derbyCommentaryNext_(st2, Object.assign({}, base, { t: 12000, now: 150000, state: state(["mochi", "pepper"]), race: { commentaryEvent: { at: 11000, text: "💥 KABOOM! Mochi has left the chat!", expr: "surprised" } } }));
+  assert.equal(ev.type, "event");
+  assert.equal(ev.tier, "major");
+  assert.equal(ev.featuredId, "mochi");
+  assert.equal(derby.derbyFirstMentionedId_(H, "Pepper and Mochi crash"), "pepper");
+});
+
 if (failed) {
   console.error("\n" + failed + " Paw Derby check(s) failed.");
   process.exit(1);

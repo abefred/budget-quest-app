@@ -672,6 +672,23 @@
           <div class="derby-countdown" id="derbyCountdown" hidden aria-hidden="true"><span class="derby-countdown-num" id="derbyCountdownNum">3</span></div>
         </div>
         <div class="derby-progress" id="derbyProgress" hidden aria-hidden="true"></div>
+        <div class="derby-race-hud" id="derbyRaceHud" hidden aria-hidden="true">
+          <div class="derby-hud-stat derby-hud-leader" id="derbyHudLeader">
+            <span class="derby-hud-lab">Leader</span>
+            <span class="derby-hud-leader-row">
+              <span class="derby-hud-pic" id="derbyHudLeaderPic"></span>
+              <span class="derby-hud-name" id="derbyHudLeaderName">—</span>
+            </span>
+          </div>
+          <div class="derby-hud-stat derby-hud-overtakes">
+            <span class="derby-hud-lab">Overtakes</span>
+            <span class="derby-hud-val" id="derbyHudOvertakes">0</span>
+          </div>
+          <div class="derby-hud-stat derby-hud-prog">
+            <span class="derby-hud-lab"><span>To finish</span><b id="derbyHudPct">0%</b></span>
+            <span class="derby-hud-bar"><i id="derbyHudBar"></i></span>
+          </div>
+        </div>
         <div class="derby-commentary" id="derbyCommentary" hidden aria-hidden="true">
           <div class="derby-comm-stage">
             <div class="derby-comm-avatar" id="derbyCommAvatar">
@@ -680,6 +697,12 @@
               <img class="derby-comm-face" id="derbyCommFaceB" alt="" decoding="async">
             </div>
             <div class="derby-comm-panel">
+              <span class="derby-comm-kicker" id="derbyCommKicker" hidden></span>
+              <span class="derby-comm-tag" id="derbyCommTag" hidden>
+                <span class="derby-comm-tag-pic" id="derbyCommTagPic"></span>
+                <span class="derby-comm-tag-num" id="derbyCommTagNum"></span>
+                <span class="derby-comm-tag-name" id="derbyCommTagName"></span>
+              </span>
               <div class="derby-comm-top">
                 <span class="derby-comm-live"><i></i>LIVE</span>
                 <span class="derby-comm-name" id="derbyCommName">RACE COMMENTARY</span>
