@@ -594,11 +594,11 @@ html.derby-race-lock, html.derby-race-lock body { overflow: hidden; }
   margin: 0; z-index: 72;
 }
 /* Live race commentator: sits in the empty band above the race clock during the race. */
-.derby-commentary { position: fixed; left: 50%; bottom: calc(84px + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 71; display: flex; align-items: center; gap: 8px; width: max-content; max-width: calc(100% - 24px); padding: 8px 15px; border-radius: 14px; background: rgba(10, 15, 26, 0.84); border: 1px solid rgba(253, 224, 71, 0.34); color: #fef9c3; font-size: 13px; font-weight: 800; line-height: 1.32; text-align: left; pointer-events: none; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35), 0 0 16px rgba(253, 224, 71, 0.1); }
+.derby-commentary { position: fixed; left: 50%; bottom: calc(84px + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 71; display: flex; align-items: center; gap: 8px; width: min(560px, calc(100% - 24px)); min-height: 64px; box-sizing: border-box; padding: 8px 15px; border-radius: 14px; background: rgba(10, 15, 26, 0.84); border: 1px solid rgba(253, 224, 71, 0.34); color: #fef9c3; font-size: 13px; font-weight: 800; line-height: 1.32; text-align: left; pointer-events: none; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35), 0 0 16px rgba(253, 224, 71, 0.1); }
 .derby-commentary[hidden] { display: none !important; }
 .derby-commentary-mic { flex: none; font-size: 17px; line-height: 1; filter: drop-shadow(0 0 4px rgba(253, 224, 71, 0.65)); animation: derby-mic-pulse 1.6s ease-in-out infinite alternate; }
 @keyframes derby-mic-pulse { from { transform: scale(1) rotate(-4deg); opacity: 0.85; } to { transform: scale(1.12) rotate(4deg); opacity: 1; } }
-.derby-commentary-text { min-width: 0; overflow-wrap: anywhere; }
+.derby-commentary-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 /* Inline racer chip inside commentary lines: tiny portrait + number + bold name. */
 .derby-comm-chip { display: inline-flex; align-items: center; gap: 3px; margin: 0 1px; padding: 0 5px 0 1px; border-radius: 999px; background: color-mix(in srgb, var(--c, #64748b) 26%, rgba(255, 255, 255, 0.06)); vertical-align: middle; line-height: 1.15; white-space: nowrap; }
 .derby-comm-chip-pic { position: relative; display: inline-flex; width: 20px; height: 20px; flex: none; border-radius: 50%; overflow: hidden; border: 1.5px solid var(--c, #fde047); background: var(--c, #64748b); }
@@ -608,12 +608,14 @@ html.derby-race-lock, html.derby-race-lock body { overflow: hidden; }
 .derby-comm-chip-num { display: inline-flex; align-items: center; justify-content: center; min-width: 13px; height: 13px; padding: 0 2px; border-radius: 7px; background: var(--c, #64748b); color: var(--ink, #fff); font-size: 8px; font-weight: 900; line-height: 1; }
 .derby-comm-chip-name { letter-spacing: 0.01em; }
 /* Pre-race Starting Lineup flash cards (bottom band before the countdown). */
-.derby-lineup { position: fixed; left: 50%; bottom: calc(84px + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 71; width: min(348px, calc(100% - 24px)); pointer-events: none; }
+.derby-lineup { position: fixed; left: 50%; top: calc(54px + env(safe-area-inset-top)); transform: translateX(-50%); z-index: 71; width: min(348px, calc(100% - 24px)); pointer-events: none; }
 .derby-lineup[hidden] { display: none !important; }
 .derby-lineup-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin: 0 3px 5px; font-size: 9.5px; font-weight: 900; letter-spacing: 0.12em; text-transform: uppercase; color: #fde047; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.55); }
 .derby-lineup-skip { color: rgba(248, 250, 252, 0.62); letter-spacing: 0.02em; font-weight: 700; text-transform: none; font-size: 9.5px; }
-.derby-lineup-card { position: relative; display: flex; align-items: center; gap: 11px; padding: 10px 12px 10px 10px; border-radius: 16px; background: linear-gradient(180deg, rgba(18, 26, 48, 0.97), rgba(8, 12, 24, 0.97)); border: 1px solid rgba(253, 224, 71, 0.42); box-shadow: 0 8px 22px rgba(0, 0, 0, 0.45), 0 0 18px rgba(253, 224, 71, 0.12); color: #f8fafc; animation: derby-lineup-in 0.22s cubic-bezier(0.22, 0.9, 0.3, 1) both; }
-@keyframes derby-lineup-in { from { opacity: 0; transform: translateX(26px) scale(0.96); } to { opacity: 1; transform: none; } }
+.derby-lineup-card { position: relative; display: flex; align-items: center; gap: 11px; padding: 10px 12px 10px 10px; border-radius: 16px; background: linear-gradient(180deg, rgba(18, 26, 48, 0.97), rgba(8, 12, 24, 0.97)); border: 1px solid rgba(253, 224, 71, 0.42); box-shadow: 0 8px 22px rgba(0, 0, 0, 0.45), 0 0 18px rgba(253, 224, 71, 0.12); color: #f8fafc; animation: derby-lineup-in 0.36s cubic-bezier(0.22, 0.9, 0.3, 1) both; }
+.derby-lineup-card.is-leaving { animation: derby-lineup-out 0.28s cubic-bezier(0.4, 0, 0.6, 1) both; }
+@keyframes derby-lineup-in { from { opacity: 0; transform: translateY(-22px) scale(0.96); } to { opacity: 1; transform: none; } }
+@keyframes derby-lineup-out { from { opacity: 1; transform: none; } to { opacity: 0; transform: translateY(-16px) scale(0.97); } }
 .derby-lineup-pic { position: relative; flex: none; width: 62px; height: 62px; border-radius: 50%; border: 3px solid var(--c, #fde047); background: var(--c, #64748b); box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.24), 0 0 14px rgba(253, 224, 71, 0.22); }
 .derby-lineup-pic .derby-lineup-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 35%; border-radius: 50%; z-index: 1; }
 .derby-lineup-pic .derby-mini { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; overflow: hidden; border-radius: 50%; background: var(--c, #64748b); }
@@ -629,9 +631,10 @@ html.derby-race-lock, html.derby-race-lock body { overflow: hidden; }
 .derby-lineup-dots { display: flex; gap: 4px; margin-top: 5px; }
 .derby-lineup-dots i { width: 5px; height: 5px; border-radius: 50%; background: rgba(255, 255, 255, 0.22); }
 .derby-lineup-dots i.on { background: #fde047; box-shadow: 0 0 6px rgba(253, 224, 71, 0.85); }
-@media (max-height: 620px) {
-  .derby-lineup { bottom: calc(72px + env(safe-area-inset-bottom)); }
-  .derby-lineup-pic { width: 52px; height: 52px; }
+@media (max-height: 720px) {
+  .derby-lineup { top: calc(46px + env(safe-area-inset-top)); }
+  .derby-lineup-card { padding: 7px 10px 7px 8px; }
+  .derby-lineup-pic { width: 50px; height: 50px; }
   .derby-lineup-trait { display: none; }
 }
 .derby-commentary.swap .derby-commentary-text { animation: derby-commentary-in 0.3s cubic-bezier(0.22, 0.8, 0.3, 1) both; }
@@ -640,7 +643,7 @@ html.derby-race-lock, html.derby-race-lock body { overflow: hidden; }
 .derby-commentary.is-hot .derby-commentary-mic { filter: drop-shadow(0 0 5px rgba(251, 146, 60, 0.85)); }
 .derby-commentary.is-lead { border-color: rgba(52, 211, 153, 0.55); color: #d1fae5; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35), 0 0 18px rgba(52, 211, 153, 0.16); }
 @media (max-height: 620px) {
-  .derby-commentary { bottom: calc(72px + env(safe-area-inset-bottom)); padding: 6px 11px; font-size: 11.5px; }
+  .derby-commentary { bottom: calc(72px + env(safe-area-inset-bottom)); min-height: 52px; padding: 6px 11px; font-size: 11.5px; }
 }
 /* 3 · 2 · 1 · GO! countdown overlay */
 .derby-countdown { position: absolute; inset: 0; z-index: 48; display: flex; align-items: center; justify-content: center; pointer-events: none; }
@@ -1989,6 +1992,12 @@ code { background: var(--soft); padding: 1px 5px; border-radius: 4px; font-size:
 .cmp-amt { flex: 0 0 92px; text-align: right; font-size: 13px; font-weight: 800; }
 .cmp-line.prev .cmp-amt { font-weight: 600; color: var(--muted); }
 .cat-row.static { cursor: default; }
+.cat-row.cat-bills { background: var(--field); border: 1px solid var(--border); padding: 7px 8px; margin-left: -8px; margin-right: -8px; margin-bottom: 9px; }
+.cat-row.cat-bills .cat-name { font-weight: 800; }
+.cat-row.cat-bills .cmp-bar.cur { background: var(--head); }
+.cat-row.cat-bills .cmp-bar.prev { background: var(--head); opacity: 0.3; }
+.cat-row.cat-bills.active { background: var(--soft); border-color: var(--sel); }
+.cat-row.cat-other .cat-name { font-weight: 800; }
 .insight { margin-top: 12px; padding: 10px 12px; border-radius: 10px; background: var(--soft); color: var(--soft-text); font-size: 13.5px; line-height: 1.4; }
 
 /* ---- Expense / Income switch on the Log card ---- */

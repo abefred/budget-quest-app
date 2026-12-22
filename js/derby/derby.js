@@ -4352,13 +4352,20 @@
     const comm = $("derbyCommentary");
     if (comm) comm.hidden = true;
     el.hidden = false;
+    const holdMs = 1500, exitMs = 280;
     const showNext = () => {
       derbyLineupTimer = 0;
       if (!derbyLineupRunning || !derbyRacing) return;
       if (derbyLineupIndex >= cast.length) { derbyStopLineup_(true); return; }
       el.innerHTML = derbyLineupCardHtml_(cast[derbyLineupIndex], derbyLineupIndex, cast.length);
       derbyLineupIndex++;
-      derbyLineupTimer = setTimeout(showNext, 1200);
+      derbyLineupTimer = setTimeout(() => {
+        derbyLineupTimer = 0;
+        if (!derbyLineupRunning || !derbyRacing) return;
+        const card = el.querySelector(".derby-lineup-card");
+        if (card) card.classList.add("is-leaving");
+        derbyLineupTimer = setTimeout(showNext, exitMs);
+      }, holdMs);
     };
     showNext();
   }
