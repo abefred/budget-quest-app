@@ -316,6 +316,9 @@ in the OAuth client, and real `drive.file` visibility rules in a user's Drive. T
 credentials should be done by you once after deploying.
 
 ## Version notes
+### v2.2.54 – Paw Derby: near fence blends into the track
+- Removed the flat biome-coloured backing behind the near fence strip (it looked like a sticker band over the track in meadow/desert). The dirt surface now fills the whole track below the far verge, so the transparent gaps between rails/reeds show the continuing ground texture; dirt tile now scales proportionally (`auto 100%`).
+
 ### v2.2.53 – Paw Derby: fast ground scroll, coherent world
 - Restored the quick race feel by reintroducing a shared world scroll factor (`DERBY_GROUND_SCROLL = 3.04`): dirt, lane guides, hazards/cones, cracks, event stripe and finish post all move together at 3.04× camera — so the ground is fast again without sliding independently. Far backdrop stays slower (0.37×) and near foreground faster (1.58×).
 - Restored original gait stride distances (145/174/348/193) to match the faster ground scroll and keep hooves locked to the dirt; runner pack spread/overtakes still use the compact camera D.
