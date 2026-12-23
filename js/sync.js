@@ -10,7 +10,7 @@
       <div class="pending-item ${q.error ? "has-error" : ""}">
         <div>
           <div class="p-title">${esc(q.expenseItem)} · ${rm(q.amount)}</div>
-          <div class="p-meta">${esc(q.date)} · ${esc(q.category)}${q.error ? " · ⚠️ " + esc(q.error) : ""}</div>
+          <div class="p-meta">${esc(q.date)} · ${esc(q.category)}${q.pendingReceipt ? " · 📎 receipt" : ""}${q.error ? " · ⚠️ " + esc(q.error) : ""}</div>
         </div>
         <button type="button" class="link-btn danger" data-del="${esc(q.id)}" aria-label="Remove">✕</button>
       </div>`).join("");
@@ -32,6 +32,17 @@
       while (true) {
         const batch = queue.filter(q => !q.error).slice(0, 50);
         if (!batch.length) break;
+        // Upload any receipt photos that were queued offline before sending the entries. Persist
+        // each Drive id immediately so a later network failure can't orphan an uploaded photo.
+        for (const q of batch) {
+          if (!q.pendingReceipt || q.receiptFileId) continue;
+          const blob = await receiptBlobGet_(q.id);
+          if (!blob) { delete q.pendingReceipt; save(K.queue, queue); continue; }
+          q.receiptFileId = await driveUploadReceipt_(blob, receiptFileName(q.date, q.amount, q.expenseItem, q.id, blob), q.id);
+          delete q.pendingReceipt;
+          save(K.queue, queue);
+          await receiptBlobDelete_(q.id);
+        }
         const res = await api("appendExpenses", {
           rows: batch.map(q => ({
             id: q.id, loggedAt: q.loggedAt, date: q.date, category: q.category, expenseItem: q.expenseItem,

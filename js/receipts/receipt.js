@@ -133,14 +133,12 @@
     if (!card || !receiptMode()) return;
     if (card._receiptBusy || card._scanStatus) return;
     if (card._receipt && card._receipt.blob) { openReceiptSheet(card); return; }
-    if (offline()) { card._receiptError = "Receipts need a connection."; refreshCardReceipt_(card); return; }
     card._receiptError = "";
     refreshCardReceipt_(card);
     openOcrPrompt(card, "gallery");
   }
   function openReceiptSheet(card) {
     receiptSheetCard = card;
-    $("receiptReplaceBtn").disabled = offline();
     $("receiptSheet").hidden = false;
   }
   function closeReceiptSheet() { $("receiptSheet").hidden = true; receiptSheetCard = null; }
@@ -151,7 +149,6 @@
   function receiptReplace() {
     const c = receiptSheetCard; closeReceiptSheet();
     if (!c) return;
-    if (offline()) { c._receiptError = "Receipts need a connection."; refreshCardReceipt_(c); return; }
     c._receiptError = "";
     refreshCardReceipt_(c);
     openOcrPrompt(c, "gallery");
@@ -164,7 +161,6 @@
   function setCardReceiptFile(card, file) {
     if (!file) return;
     if (!receiptMode()) return;
-    if (offline()) { card._receiptError = "Receipts need a connection."; refreshCardReceipt_(card); return; }
     card._receiptBusy = true;
     card._receiptError = "";
     refreshCardReceipt_(card);
@@ -380,7 +376,6 @@
 
   function scanCardReceipt(card, file) {
     if (!file || !receiptMode()) return;
-    if (offline()) { card._receiptError = "Receipts need a connection."; refreshCardReceipt_(card); return; }
     const seq = card._scanSeq = (card._scanSeq || 0) + 1;
     card._receiptBusy = true;
     card._receiptError = "";
@@ -815,51 +810,54 @@
       scanned: !!x.d.scanned
     }));
 
-    // Receipts are online-only: upload the compressed photo or PDF first, then queue the entry with its Drive id.
+    // Receipts upload to Drive when online; when offline (or if the upload drops mid-way) the photo
+    // is stashed in IndexedDB and uploaded with the queued entry on the next sync.
     const withPhotos = targets.map((x, i) => ({ x: x, e: entries[i] })).filter(o => o.x.d.receipt);
-    if (withPhotos.length) {
-      if (offline()) {
-        showPage(rows.indexOf(withPhotos[0].x));
-        window.scrollTo(0, 0);
-        fxClass_(withPhotos[0].x.card, "fx-err", 420);
-        fxClass_($("saveBtn"), "fx-err-btn", 430);
-        logMsg("Receipt upload needs a connection. Reconnect, or remove the receipt to log it offline.", "err");
-        return;
-      }
+    if (withPhotos.length && !offline()) {
       if (saveLock) return;
       const b = $("saveBtn");
       saveLock = true;
       b.disabled = true;
       b.textContent = withPhotos.length > 1 ? "Uploading receipts…" : "Uploading receipt…";
       logMsg("Uploading receipt" + (withPhotos.length > 1 ? "s" : "") + " to your Google Drive…", "");
-      const uploaded = [];
       try {
         for (let k = 0; k < withPhotos.length; k++) {
           const o = withPhotos[k];
           const fname = receiptFileName(o.e.date, o.e.amount, o.e.expenseItem, o.e.id, o.x.d.receipt.blob);
-          const fileId = await driveUploadReceipt_(o.x.d.receipt.blob, fname, o.e.id);
-          uploaded.push(fileId);
-          o.e.receiptFileId = fileId;
+          o.e.receiptFileId = await driveUploadReceipt_(o.x.d.receipt.blob, fname, o.e.id);
         }
         logMsg("");
         saveLock = false;
+        b.disabled = false;
       } catch (err) {
         saveLock = false;
         b.disabled = false;
         updateSaveLabel();
-        for (const id of uploaded) await driveTrashReceipt_(id);
-        if (handleAuth(err)) {
+        const isNet = err && err.code === "network";
+        if (!isNet) {
+          // Auth or non-network error: nothing was logged, so clean up any partial uploads and abort.
+          for (const o of withPhotos) if (o.e.receiptFileId) { await driveTrashReceipt_(o.e.receiptFileId); o.e.receiptFileId = ""; }
+          if (handleAuth(err)) {
+            fxClass_($("saveBtn"), "fx-err-btn", 430);
+            logMsg("Google sign-in expired. Tap \"Sign in again\" above, then try again. Nothing was logged yet.", "err");
+            return;
+          }
+          showPage(rows.indexOf(withPhotos[0].x));
+          window.scrollTo(0, 0);
+          fxClass_(withPhotos[0].x.card, "fx-err", 420);
           fxClass_($("saveBtn"), "fx-err-btn", 430);
-          logMsg("Google sign-in expired. Tap \"Sign in again\" above, then try again. Nothing was logged yet.", "err");
+          logMsg("Couldn't upload the receipt: " + (err && err.message ? err.message : friendlyError(err)) + " Nothing was logged. Try again or remove the receipt.", "err");
           return;
         }
-        const failed = withPhotos[Math.min(uploaded.length, withPhotos.length - 1)].x;
-        showPage(rows.indexOf(failed));
-        window.scrollTo(0, 0);
-        fxClass_(failed.card, "fx-err", 420);
-        fxClass_($("saveBtn"), "fx-err-btn", 430);
-        logMsg("Couldn't upload the receipt: " + (err && err.message ? err.message : friendlyError(err)) + " Nothing was logged. Try again or remove the receipt.", "err");
-        return;
+        // Network dropped mid-upload: keep any photos already in Drive, queue the rest below.
+        logMsg("");
+      }
+    }
+    // Stash any receipt photos that still lack a Drive id (offline, or the upload dropped) for later.
+    for (const o of withPhotos) {
+      if (!o.e.receiptFileId) {
+        try { await receiptBlobPut_(o.e.id, o.x.d.receipt.blob); o.e.pendingReceipt = true; }
+        catch (e) { o.e.pendingReceipt = false; } // IndexedDB unavailable: log the entry without its photo
       }
     }
 

@@ -1,7 +1,7 @@
 "use strict";
 /*! Budget Quest · © 2026 Abe Luther · MIT License */
 // core.js — constants, helpers, shared state, backend interface, toast and privacy toggle.
-  const APP_VERSION = "2.2.66"; // shown in Settings and the "Check for update" toast; keep in step with sw.js VERSION
+  const APP_VERSION = "2.2.67"; // shown in Settings and the "Check for update" toast; keep in step with sw.js VERSION
   // Public OAuth Client ID for Google mode (safe to ship in client-side code — there is NO client secret).
   // Read from config.js (gitignored, see config.example.js) so the real client id is not in the repo;
   // falls back to the placeholder, which keeps Google mode disabled with a friendly message.
@@ -68,6 +68,46 @@
   }
   function save(key, val) {
     try { localStorage.setItem(key, JSON.stringify(val)); } catch (e) { /* storage full or blocked */ }
+  }
+  // IndexedDB for receipt photos queued offline (localStorage can't hold image blobs). Keyed by
+  // entry id; flushed to Drive (and deleted) once the entry syncs.
+  let receiptIdbP_ = null;
+  function receiptIdb_() {
+    if (receiptIdbP_) return receiptIdbP_;
+    receiptIdbP_ = new Promise((resolve, reject) => {
+      let req;
+      try { req = indexedDB.open("bq.receipts", 1); } catch (e) { reject(e); return; }
+      req.onupgradeneeded = () => {
+        const db = req.result;
+        if (!db.objectStoreNames.contains("photos")) db.createObjectStore("photos");
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+    return receiptIdbP_;
+  }
+  function receiptBlobPut_(id, blob) {
+    return receiptIdb_().then(db => new Promise((resolve, reject) => {
+      const tx = db.transaction("photos", "readwrite");
+      tx.objectStore("photos").put(blob, String(id));
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    }));
+  }
+  function receiptBlobGet_(id) {
+    return receiptIdb_().then(db => new Promise((resolve, reject) => {
+      const req = db.transaction("photos", "readonly").objectStore("photos").get(String(id));
+      req.onsuccess = () => resolve(req.result || null);
+      req.onerror = () => reject(req.error);
+    }));
+  }
+  function receiptBlobDelete_(id) {
+    return receiptIdb_().then(db => new Promise((resolve, reject) => {
+      const tx = db.transaction("photos", "readwrite");
+      tx.objectStore("photos").delete(String(id));
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    }));
   }
   function uuid() {
     if (window.crypto && crypto.randomUUID) return crypto.randomUUID();

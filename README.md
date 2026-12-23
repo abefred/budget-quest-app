@@ -316,6 +316,11 @@ in the OAuth client, and real `drive.file` visibility rules in a user's Drive. T
 credentials should be done by you once after deploying.
 
 ## Version notes
+### v2.2.67 – Receipts work offline (scan + queued upload)
+- Receipt scan/attach no longer requires a connection (the on-device OCR reader is loaded from cache after the first online scan).
+- Saving an entry with a receipt while offline now queues the photo in IndexedDB (new `bq.receipts` store) and uploads it to Drive on the next sync, instead of blocking; a mid-upload network drop keeps what uploaded and queues the rest.
+- Pending list shows a "📎 receipt" marker for entries whose photo is still waiting to upload; removing a pending entry cleans up its stashed photo.
+
 ### v2.2.66 – Receipt OCR: 99 Speedmart grocery keyword
 - MCOICOP merchant keyword now matches "99 SPEED MART" (spaced, as thermal OCR prints it) in addition to "99 SPEEDMART", so those receipts map to Food & Dining / Groceries.
 

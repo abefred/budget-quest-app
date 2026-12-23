@@ -322,6 +322,7 @@
       const dropped = queue.find(q => q.id === id);
       queue = queue.filter(q => q.id !== id);
       if (dropped && dropped.receiptFileId && receiptMode()) driveTrashReceipt_(dropped.receiptFileId);
+      if (dropped && dropped.pendingReceipt) { try { receiptBlobDelete_(dropped.id); } catch (e) { /* best effort */ } }
       persistQueue();
       if (tab === "dashboard") renderDashboard();
     });
