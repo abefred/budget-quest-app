@@ -316,6 +316,9 @@ in the OAuth client, and real `drive.file` visibility rules in a user's Drive. T
 credentials should be done by you once after deploying.
 
 ## Version notes
+### v2.2.62 – Receipt OCR: revert contrast/size experiment
+- Reverted the contrast-stretch preprocessing and 1000px working-copy change (back to 1200px, no preprocessing) after it misread amounts on real receipts. Kept the persistent OCR/PDF cache.
+
 ### v2.2.61 – Receipt scan: faster OCR, better faded-receipt accuracy
 - OCR working copy reduced from 1200px to 1000px long edge (~30% less detection work).
 - Added a greyscale + 2–98th percentile contrast-stretch pass to the OCR copy so faded/shadowed thermal receipts detect more reliably.
