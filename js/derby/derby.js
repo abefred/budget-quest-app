@@ -3950,7 +3950,7 @@
       `<span class="derby-stall" style="top:${derbyLaneStart_(i) + DERBY_LANE_SIZES[i] - DERBY_LANE_H - 1}px;left:${i * 5}px;--sl:${i};--depth:${derbyLaneDepth_(i)}"></span>`
     ).join("");
     const runners = cfg.horses.map((h, i) =>
-      `<span class="derby-runner" data-runner="${esc(h.id)}" data-species="${esc(h.species)}" style="--c:${esc(h.color)};--c2:${esc(h.accent || "#ffffff")};--c3:${esc(h.detail || "#333333")};--ink:${esc(derbyInkFor_(h.color))};--d:${(i * -0.06).toFixed(2)}s;--fid:${(i * 0.37).toFixed(2)}s;top:${derbyLaneTop_(i)}px;--depth:${derbyLaneDepth_(i)};z-index:${10 + i}">` +
+      `<span class="derby-runner" data-runner="${esc(h.id)}" data-species="${esc(h.species)}" style="--c:${esc(h.color)};--c2:${esc(h.accent || "#ffffff")};--c3:${esc(h.detail || "#333333")};--ink:${esc(derbyInkFor_(h.color))};--d:${(i * -0.06).toFixed(2)}s;--fid:${(i * 0.37).toFixed(2)}s;--p1:${i % 4};--p2:${(i + 2) % 4};top:${derbyLaneTop_(i)}px;--depth:${derbyLaneDepth_(i)};z-index:${10 + i}">` +
       `<span class="derby-dust" aria-hidden="true"></span>` +
       `<span class="derby-bees" aria-hidden="true"><i></i><i></i><i></i></span>` +
       `<span class="derby-animal">${derbyRunnerArtHtml_(h)}</span>` +

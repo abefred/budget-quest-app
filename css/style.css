@@ -1146,10 +1146,19 @@ html.derby-race-lock, html.derby-race-lock body { overflow: hidden; }
 .derby-runner::before { content: ""; position: absolute; left: 3px; right: 3px; bottom: -2px; height: 9px; border-radius: 50%; pointer-events: none; background: radial-gradient(ellipse at center, rgba(24, 13, 4, 0.72) 0, rgba(24, 13, 4, 0.5) 44%, rgba(24, 13, 4, 0) 78%); }
 .derby-runner.airborne::before { display: none; }
 .derby-runner.fighting::before, .derby-runner.buck-on::before { opacity: 0; }
-.derby-dust { position: absolute; left: 1px; bottom: -6px; width: 16px; height: 9px; pointer-events: none; z-index: 0; opacity: 0; }
-.derby-dust::before, .derby-dust::after { content: ""; position: absolute; border-radius: 50%; background: radial-gradient(circle, var(--dust) 0 35%, rgba(255, 255, 255, 0) 72%); }
-.derby-dust::before { left: 2px; bottom: 0; width: 9px; height: 8px; }
-.derby-dust::after { left: 8px; bottom: 2px; width: 6px; height: 6px; opacity: 0.75; }
+/* Dust puffs: 4-cell white alpha-mask strip (dust-puff.webp, 128x80 cells), tinted by background-color
+   so --dust recolours them per biome. Each pseudo-element masks one cell; --p1/--p2 (set per runner in
+   derby.js) pick which shapes, and the pair cycles with the half-cycle delay. */
+.derby-dust { position: absolute; left: -1px; bottom: -5px; width: 20px; height: 11px; pointer-events: none; z-index: 0; opacity: 0; }
+.derby-dust::before, .derby-dust::after {
+  content: ""; position: absolute; background-color: var(--dust);
+  -webkit-mask-image: url("../assets/derby/props/dust-puff.webp"); mask-image: url("../assets/derby/props/dust-puff.webp");
+  -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat;
+  -webkit-mask-size: 400% 100%; mask-size: 400% 100%;
+  -webkit-mask-position: calc(var(--puff, 0) * 33.3333%) 0; mask-position: calc(var(--puff, 0) * 33.3333%) 0;
+}
+.derby-dust::before { left: 0; bottom: 0; width: 15px; height: 9.375px; --puff: var(--p1, 0); }
+.derby-dust::after { left: 9px; bottom: 1px; width: 9px; height: 5.625px; opacity: 0.75; --puff: var(--p2, 1); }
 .derby-track.racing .derby-runner:not(.airborne):not(.fighting):not(.buck-on) .derby-dust { opacity: 0.9; animation: derby-dust-puff var(--dust-dur, 0.46s) ease-out infinite; }
 .derby-track.racing .derby-runner:not(.airborne):not(.fighting):not(.buck-on) .derby-dust::after { animation: derby-dust-puff var(--dust-dur, 0.46s) ease-out infinite; animation-delay: calc(var(--dust-dur, 0.46s) * -0.5); }
 @keyframes derby-dust-puff {
@@ -1162,6 +1171,11 @@ html.derby-race-lock, html.derby-race-lock body { overflow: hidden; }
 .derby-runner[data-species="cat"] { --dust-dur: 0.42s; }
 .derby-runner[data-species="snake"] { --dust-dur: 0.62s; }
 .derby-runner[data-species="tortoise"] { --dust-dur: 0.9s; }
+/* Dust picks up the track's ground colour. Kept before the .picked rule so a picked racer stays yellow. */
+.derby-track[data-biome="desert"] .derby-runner { --dust: rgba(244, 212, 160, 0.9); }
+.derby-track[data-biome="rocky"] .derby-runner { --dust: rgba(214, 182, 152, 0.88); }
+.derby-track[data-biome="snow"] .derby-runner { --dust: rgba(238, 247, 255, 0.92); }
+.derby-track[data-biome="wetland"] .derby-runner { --dust: rgba(146, 122, 92, 0.85); }
 .derby-animal { position: absolute; inset: 0; pointer-events: none; }
 /* Depth by lane (--depth is set per lane in derby.js). `scale` leaves the per-frame transforms alone. */
 .derby-animal, .derby-runner::before, .derby-stall { scale: var(--depth, 1); transform-origin: center bottom; }
