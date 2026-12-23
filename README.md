@@ -316,6 +316,9 @@ in the OAuth client, and real `drive.file` visibility rules in a user's Drive. T
 credentials should be done by you once after deploying.
 
 ## Version notes
+### v2.2.36 – derby refactor: extract commentary content
+- Moved Paw Derby commentary content (line pools, commentator personas, expression helpers) out of `derby.js` into `js/derby/commentary.js` (internal, no behaviour change).
+
 ### v2.2.35 – derby refactor: extract odds
 - Moved Paw Derby pure game logic (pacing, accident scenarios, odds, settlement, race timing) out of `derby.js` into `js/derby/odds.js` (internal, no behaviour change).
 
