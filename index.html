@@ -276,7 +276,6 @@
       <div class="brand"><span class="brand-ico">🪙</span> Budget Quest<span id="seasonIco" class="season-ico" aria-hidden="true" hidden></span></div>
       <div class="top-right">
         <span id="syncPill" class="pill">…</span>
-        <button id="searchBtn" type="button" class="icon-btn" aria-label="Search all entries">🔍</button>
         <button id="refreshBtn" type="button" class="icon-btn" aria-label="Refresh">↻</button>
         <button id="settingsBtn" type="button" class="icon-btn" aria-label="Settings"><span class="gear-ico" aria-hidden="true">⚙️</span></button>
       </div>
@@ -294,6 +293,7 @@
     </div>
 
     <main>
+      <button id="searchBar" type="button" class="search-bar" aria-label="Search entries"><span class="sb-ico" aria-hidden="true">🔍</span><span class="sb-label">Search entries</span></button>
       <div id="views">
       <!-- LOG -->
       <section id="view-log" class="view">
@@ -571,7 +571,6 @@
         <div class="card">
           <div class="search-row">
             <input type="search" class="field" id="searchInput" placeholder="Search all entries" autocomplete="off">
-            <button id="searchGoBtn" type="button" class="btn primary">Search</button>
           </div>
           <div id="searchResults"></div>
         </div>

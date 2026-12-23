@@ -561,6 +561,28 @@ html.reorder-drag body { cursor: grabbing; }
 .bulk-action.danger { background: var(--danger-soft); color: var(--danger-soft-text); }
 .bulk-action.danger.armed { background: var(--danger); color: #fff; }
 
+/* ---------- search bar (top of Log/Dashboard/Game) ---------- */
+.search-bar {
+  display: flex; align-items: center; gap: 9px;
+  width: 100%; box-sizing: border-box;
+  padding: 12px 14px; margin: 0 0 12px;
+  border: 1px solid var(--border); border-radius: 12px;
+  background: var(--card); color: var(--muted);
+  font: inherit; font-size: 15px; font-weight: 600; text-align: left; cursor: pointer;
+}
+.search-bar:active { background: var(--soft); }
+.search-bar .sb-ico { font-size: 16px; line-height: 1; }
+.search-bar .sb-label { flex: 1; min-width: 0; }
+body[data-tab="search"] .search-bar,
+body[data-tab="settings"] .search-bar,
+body[data-tab="items"] .search-bar,
+body[data-tab="derby"] .search-bar { display: none; }
+
+/* ---------- recent searches ---------- */
+.recent-searches { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.recent-chip { border: 1px solid var(--border); border-radius: 999px; background: var(--field); color: var(--text); font: inherit; font-size: 13.5px; font-weight: 600; padding: 8px 13px; cursor: pointer; }
+.recent-chip:active { background: var(--soft); }
+
 /* ---------- game ---------- */
 .game-card { background: linear-gradient(135deg, #1b4332, #2d6a4f); color: #fff; border: none; }
 .lvl-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; }

@@ -8,11 +8,27 @@
   const SEARCH_HELP_HTML = '<div class="search-empty">Search by <strong>item, category, description, amount</strong> or <strong>month</strong>.' +
     '<div class="search-hint">Try “dec 2026”, “TnG” or “Food”.</div></div>';
 
+  function recentSearches_() { return load(K.recentSearch, []) || []; }
+  function rememberRecentSearch_(q) {
+    if (!q) return;
+    const list = recentSearches_().filter(x => x !== q);
+    list.unshift(q);
+    save(K.recentSearch, list.slice(0, 5));
+  }
+  function searchEmptyHtml_() {
+    const recent = recentSearches_();
+    const chips = recent.length
+      ? '<div class="recent-searches">' + recent.map(s =>
+          `<button type="button" class="recent-chip" data-recent="${esc(s)}">${esc(s)}</button>`).join("") + "</div>"
+      : "";
+    return chips + SEARCH_HELP_HTML;
+  }
+
   async function runSearch() {
     clearTimeout(searchTimer);
     const q = $("searchInput").value.trim();
     const box = $("searchResults");
-    if (q.length < 2) { box.innerHTML = SEARCH_HELP_HTML; return; }
+    if (q.length < 2) { box.innerHTML = searchEmptyHtml_(); return; }
     if (offline()) { box.innerHTML = '<div class="empty">📴 Search needs a connection.</div>'; return; }
     const seq = ++searchSeq;
     if (!box.querySelector(".tx-item")) box.innerHTML = '<div class="empty">Searching...</div>'; // keep old results visible on a re-run
@@ -20,6 +36,7 @@
       const res = await api("searchExpenses", { query: q });
       if (seq !== searchSeq) return;
       renderSearch(res, q);
+      if (res.rows.length) rememberRecentSearch_(q); // only remember queries that actually matched
     } catch (e) {
       if (seq !== searchSeq || handleAuth(e)) return;
       box.innerHTML = `<div class="empty">${esc(friendlyError(e))}</div>`;

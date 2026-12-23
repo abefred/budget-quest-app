@@ -470,7 +470,6 @@
     document.querySelectorAll(".view").forEach(v => { v.hidden = v.id !== "view-" + name; });
     if ($("logDock")) $("logDock").hidden = name !== "log";
     document.querySelectorAll(".tabbar button").forEach(b => b.classList.toggle("active", b.dataset.tab === name));
-    $("searchBtn").classList.toggle("active", name === "search");
     $("settingsBtn").classList.toggle("active", name === "settings");
     window.scrollTo(0, 0);
     if (name === "log") {

@@ -69,7 +69,7 @@
     }));
     document.querySelectorAll("[data-privacy-toggle]").forEach(b => b.addEventListener("click", togglePrivacy));
     applyPrivacy();
-    $("searchBtn").addEventListener("click", () => { if (tab === "search") navBack_(prevTab || "log"); else navTab_("search"); });
+    $("searchBar").addEventListener("click", () => { if (tab === "search") navBack_(prevTab || "log"); else navTab_("search"); });
     $("searchBackBtn").addEventListener("click", () => { if (typeof bulkExitSelect_ === "function") bulkExitSelect_(); navBack_(prevTab || "log"); });
     $("settingsBtn").addEventListener("click", () => { if (tab === "settings") navBack_(prevTab || "log"); else navTab_("settings"); });
     $("settingsBackBtn").addEventListener("click", () => navBack_(prevTab || "log"));
@@ -359,6 +359,8 @@
     });
 
     const openFromList = e => {
+      const rc = e.target.closest("[data-recent]");
+      if (rc) { $("searchInput").value = rc.dataset.recent; if (typeof runSearch === "function") runSearch(); return; }
       if (typeof bulkIsSelecting_ === "function" && bulkIsSelecting_()) {
         const b = e.target.closest("[data-edit]");
         if (b) { e.preventDefault(); if (typeof bulkToggleRow_ === "function") bulkToggleRow_(Number(b.dataset.edit)); return; }
@@ -448,7 +450,6 @@
       if (card) setKind(card, "income");
     });
 
-    $("searchGoBtn").addEventListener("click", runSearch);
     $("searchInput").addEventListener("input", () => { clearTimeout(searchTimer); searchTimer = setTimeout(runSearch, 400); });
     $("searchInput").addEventListener("keydown", e => { if (e.key === "Enter") runSearch(); });
 
