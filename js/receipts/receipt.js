@@ -62,7 +62,7 @@
     const busy = !!(card._receiptBusy || card._scanStatus);
     const off = offline();
     const isErr = !busy && !!card._receiptError && !/^Read/.test(card._receiptError); // OCR success notes stay neutral
-    btn.disabled = busy || (off && !has);
+    btn.disabled = busy; // attach/scan now work offline (the photo queues for later upload)
     btn.classList.toggle("has-receipt", has);
     btn.classList.toggle("busy", busy);
     btn.classList.toggle("has-error", isErr);
@@ -70,14 +70,13 @@
     if (badge) { badge.hidden = !(has || busy); badge.textContent = busy ? "…" : "✓"; }
     const label = busy ? (card._scanStatus || "Preparing receipt…")
       : has ? "Receipt attached — view, replace or remove"
-      : off ? "Receipts need a connection" : "Attach receipt";
+      : "Attach receipt";
     btn.setAttribute("aria-label", label);
     btn.title = label;
     if (st && txt) {
       let msg = "";
       if (busy) msg = card._scanStatus || "Preparing receipt…";
       else if (card._receiptError) msg = card._receiptError;
-      else if (off && !has) msg = "Receipts need a connection.";
       st.hidden = !msg;
       st.className = "receipt-status" + (isErr ? " err" : "");
       txt.textContent = msg;

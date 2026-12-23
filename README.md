@@ -316,6 +316,9 @@ in the OAuth client, and real `drive.file` visibility rules in a user's Drive. T
 credentials should be done by you once after deploying.
 
 ## Version notes
+### v2.2.68 – Receipt button stays enabled offline
+- The dock receipt/camera button was still disabled (and labeled "Receipts need a connection") when offline; it now stays enabled so scan/attach works offline after the OCR reader is cached.
+
 ### v2.2.67 – Receipts work offline (scan + queued upload)
 - Receipt scan/attach no longer requires a connection (the on-device OCR reader is loaded from cache after the first online scan).
 - Saving an entry with a receipt while offline now queues the photo in IndexedDB (new `bq.receipts` store) and uploads it to Drive on the next sync, instead of blocking; a mid-upload network drop keeps what uploaded and queues the rest.
