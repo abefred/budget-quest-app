@@ -3,6 +3,7 @@
 // entries.js — search, edit/delete modals, receipt viewer and optimistic delete.
   // ======================= search =======================
   let searchSeq = 0, searchTimer = null;
+  let lastSearchRes = null, lastSearchQ = "";
 
   const SEARCH_HELP_HTML = '<div class="search-empty">Search by <strong>item, category, description, amount</strong> or <strong>month</strong>.' +
     '<div class="search-hint">Try “dec 2026”, “TnG” or “Food”.</div></div>';
@@ -26,6 +27,7 @@
   }
 
   function renderSearch(res, q) {
+    lastSearchRes = res; lastSearchQ = q;
     const box = $("searchResults");
     if (!res.rows.length) {
       box.innerHTML = `<div class="empty">No entries match "${esc(q)}".</div>
@@ -36,6 +38,11 @@
     const more = res.truncated ? ` · showing the latest ${res.rows.length}` : "";
     box.innerHTML = `<div class="search-sum">${res.total} match${res.total === 1 ? "" : "es"} · ${rm(res.sum)}${more}</div>` +
       res.rows.map(r => txRowHtml(r)).join("");
+  }
+
+  // Re-render the current search result without a network round-trip (used after a bulk update).
+  function renderSearchLast_() {
+    if (lastSearchRes) renderSearch(lastSearchRes, lastSearchQ);
   }
 
   // ======================= edit / delete =======================
@@ -550,4 +557,214 @@
   }
   let pendingDelete = null;
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden" && pendingDelete) pendingDelete.flush(); });
+
+  // ======================= bulk edit (multi-select) =======================
+  // Search → Select toggles a selection mode over the results; each row then toggles a check
+  // instead of opening Edit. The bottom bar offers Recategorize and Delete, applied to every
+  // selected row through the bulk backend actions (updateExpenses / deleteExpenses). Bulk edits
+  // are non-optimistic: the Sheet is changed first, then the local list, and a row the server
+  // refuses (changed/moved elsewhere) is reported and skipped rather than silently overwritten.
+  let selectMode = false;
+  let bulkDeleteArmed = false;
+  const selectedRows = new Map(); // row -> row object (search result / dashboard row)
+
+  function bulkSelected_() { return Array.from(selectedRows.values()); }
+
+  function bulkApplySelectedClasses_() {
+    selectedRows.forEach((r, row) => {
+      const el = document.querySelector(`#searchResults [data-edit="${row}"]`);
+      if (el) el.classList.add("is-selected");
+    });
+  }
+
+  function renderBulkBar_() {
+    const bar = $("bulkBar");
+    if (!bar) return;
+    bar.hidden = !selectMode;
+    if (!selectMode) return;
+    const n = selectedRows.size;
+    const sum = bulkSelected_().reduce((s, r) => s + (Number(r.amount) || 0), 0);
+    const cnt = $("bulkCount");
+    if (cnt) cnt.textContent = n ? `${n} selected · ${rm(sum)}` : "0 selected";
+    const recat = $("bulkRecatBtn"), del = $("bulkDeleteBtn");
+    if (recat) recat.disabled = !n;
+    if (del) del.disabled = !n;
+  }
+
+  function bulkClear_() {
+    selectedRows.clear();
+    bulkDeleteArmed = false;
+    const del = $("bulkDeleteBtn");
+    if (del) { del.textContent = "🗑 Delete"; del.classList.remove("armed"); }
+    document.querySelectorAll("#searchResults .tx-item.is-selected").forEach(el => el.classList.remove("is-selected"));
+    renderBulkBar_();
+  }
+
+  function bulkSetMode_(on) {
+    selectMode = on;
+    const view = $("view-search"), btn = $("searchSelectBtn");
+    if (view) view.classList.toggle("is-selecting", on);
+    if (btn) btn.textContent = on ? "Done" : "Select";
+    if (!on) bulkClear_();
+    renderBulkBar_();
+  }
+
+  function bulkExitSelect_() { if (selectMode) bulkSetMode_(false); }
+  function bulkIsSelecting_() { return selectMode; }
+
+  function bulkToggleRow_(row) {
+    const r = rowIndex[row];
+    if (!r) return;
+    if (selectedRows.has(row)) selectedRows.delete(row);
+    else selectedRows.set(row, r);
+    const el = document.querySelector(`#searchResults [data-edit="${row}"]`);
+    if (el) el.classList.toggle("is-selected", selectedRows.has(row));
+    bulkDeleteArmed = false;
+    const del = $("bulkDeleteBtn");
+    if (del) { del.textContent = "🗑 Delete"; del.classList.remove("armed"); }
+    renderBulkBar_();
+  }
+
+  // ----- Recategorize: move every selected row to a new category + item -----
+  function bulkFillItems_(catName) {
+    const cat = opts && opts.categories ? opts.categories.find(c => c.name === catName) : null;
+    const items = cat ? orderedItems_(cat) : [];
+    const sel = $("bulkRecatItem");
+    if (!sel) return;
+    sel.innerHTML = items.length
+      ? items.map(i => `<option value="${esc(i)}">${esc(i)}</option>`).join("")
+      : '<option value="">No items</option>';
+    sel.value = items.length ? items[0] : "";
+  }
+
+  function bulkRecatMsg_(text) {
+    const m = $("bulkRecatMsg");
+    if (!m) return;
+    m.textContent = text || "";
+    m.hidden = !text;
+    m.className = "msg err";
+  }
+
+  function openBulkRecat_() {
+    const n = selectedRows.size;
+    if (!n) return;
+    const count = $("bulkRecatCount");
+    if (count) count.textContent = `${n} ${n === 1 ? "entry" : "entries"} will move to a new category & item.`;
+    const catSel = $("bulkRecatCat");
+    const cats = orderedCategories_();
+    if (!catSel) return;
+    catSel.innerHTML = cats.map(c => `<option value="${esc(c.name)}">${esc(catIcon(c.name))} ${esc(c.name)}</option>`).join("");
+    // Default to the most common category among the selection, else the first one.
+    const tally = {};
+    bulkSelected_().forEach(r => { tally[r.category] = (tally[r.category] || 0) + 1; });
+    const best = Object.keys(tally).sort((a, b) => tally[b] - tally[a])[0];
+    catSel.value = best || (cats[0] ? cats[0].name : "");
+    bulkFillItems_(catSel.value);
+    bulkRecatMsg_("");
+    const save = $("bulkRecatSave");
+    if (save) { save.disabled = false; save.textContent = "Apply"; }
+    $("bulkRecatModal").hidden = false;
+  }
+
+  async function bulkRecatSave_() {
+    const catName = $("bulkRecatCat").value;
+    const item = $("bulkRecatItem").value;
+    if (!catName) { bulkRecatMsg_("Pick a category."); return; }
+    if (!item) { bulkRecatMsg_("Pick an item."); return; }
+    if (offline()) { bulkRecatMsg_("Editing needs a connection."); return; }
+    const save = $("bulkRecatSave");
+    save.disabled = true; save.textContent = "Applying…";
+    const items = bulkSelected_().map(r => ({
+      row: r.row,
+      original: originalOf(r),
+      updated: { date: r.date, category: catName, expenseItem: item, description: descOf(r), method: r.method, amount: Number(r.amount).toFixed(2) }
+    }));
+    try {
+      const res = await api("updateExpenses", { items });
+      if (!res.ok) { bulkRecatMsg_(res.message || "Update refused."); save.disabled = false; save.textContent = "Apply"; return; }
+      const accepted = new Set(res.results.filter(x => x.ok).map(x => x.row));
+      const failed = res.results.filter(x => !x.ok).length;
+      // Apply the change locally to the rows the server accepted, then drop them from the selection
+      // (failed rows stay selected so the user can retry or review them).
+      bulkSelected_().forEach(r => { if (accepted.has(r.row)) { r.category = catName; r.expenseItem = item; } });
+      accepted.forEach(row => selectedRows.delete(row));
+      renderSearchLast_();
+      bulkApplySelectedClasses_();
+      renderBulkBar_();
+      $("bulkRecatModal").hidden = true;
+      invalidateDashboard(); loadDashboard(); refreshGame();
+      const n = accepted.size;
+      if (failed) toast(`⚠️ ${n} updated, ${failed} skipped (changed elsewhere)`, { ms: 5000 });
+      else toast(`✅ ${n} ${n === 1 ? "entry" : "entries"} recategorized`, { ms: 2200 });
+      if (!selectedRows.size) bulkSetMode_(false);
+    } catch (e) {
+      if (handleAuth(e)) { save.disabled = false; save.textContent = "Apply"; return; }
+      bulkRecatMsg_(friendlyError(e));
+      save.disabled = false; save.textContent = "Apply";
+    }
+  }
+
+  // ----- Delete: two-tap arm, then remove every selected row -----
+  async function bulkDelete_() {
+    const n = selectedRows.size;
+    if (!n) return;
+    const del = $("bulkDeleteBtn");
+    if (!bulkDeleteArmed) {
+      bulkDeleteArmed = true;
+      del.textContent = "Tap again";
+      del.classList.add("armed");
+      return;
+    }
+    if (offline()) { toast("📴 Deleting needs a connection", { ms: 3000 }); return; }
+    del.disabled = true; del.textContent = "Deleting…";
+    const items = bulkSelected_().map(r => ({ row: r.row, original: originalOf(r) }));
+    try {
+      const res = await api("deleteExpenses", { items });
+      if (!res.ok) {
+        toast("⚠️ " + (res.message || "Delete refused"), { ms: 5000 });
+        bulkDeleteArmed = false;
+        del.classList.remove("armed");
+        del.textContent = "🗑 Delete";
+        del.disabled = false;
+        return;
+      }
+      const ok = res.results.filter(x => x.ok).length;
+      const failed = res.results.filter(x => !x.ok).length;
+      // Deletes shift sheet rows below the removed ones, so the row numbers are stale now — leave
+      // select mode and re-query so the list shows fresh, correctly-numbered rows.
+      bulkSetMode_(false);
+      if ($("searchInput").value.trim().length >= 2) runSearch();
+      invalidateDashboard(); loadDashboard(); refreshGame();
+      if (failed) toast(`⚠️ ${ok} deleted, ${failed} skipped (changed elsewhere)`, { ms: 5000 });
+      else toast(`🗑 Deleted ${ok} ${ok === 1 ? "entry" : "entries"}`, { ms: 2200 });
+    } catch (e) {
+      if (handleAuth(e)) {
+        bulkDeleteArmed = false;
+        del.classList.remove("armed");
+        del.textContent = "🗑 Delete";
+        del.disabled = false;
+        return;
+      }
+      toast("⚠️ " + friendlyError(e), { ms: 6000 });
+      bulkDeleteArmed = false;
+      del.classList.remove("armed");
+      del.textContent = "🗑 Delete";
+      del.disabled = false;
+    }
+  }
+
+  function initBulkEdit_() {
+    const view = $("view-search");
+    if (!view || view.dataset.bulkWired) return;
+    view.dataset.bulkWired = "1";
+    $("searchSelectBtn").addEventListener("click", () => bulkSetMode_(!selectMode));
+    $("bulkCancel").addEventListener("click", () => bulkSetMode_(false));
+    $("bulkRecatBtn").addEventListener("click", openBulkRecat_);
+    $("bulkDeleteBtn").addEventListener("click", bulkDelete_);
+    $("bulkRecatClose").addEventListener("click", () => { $("bulkRecatModal").hidden = true; });
+    $("bulkRecatCancel").addEventListener("click", () => { $("bulkRecatModal").hidden = true; });
+    $("bulkRecatModal").addEventListener("click", e => { if (e.target.id === "bulkRecatModal") $("bulkRecatModal").hidden = true; });
+    $("bulkRecatCat").addEventListener("change", e => bulkFillItems_(e.target.value));
+    $("bulkRecatSave").addEventListener("click", bulkRecatSave_);
+  }
 

@@ -455,6 +455,8 @@
       }
       itemsEd.leaving = true;
     }
+    // Leaving Search drops its multi-select mode so a stale selection never leaks into another tab.
+    if (name !== "search" && typeof bulkExitSelect_ === "function") bulkExitSelect_();
     const fromTab = tab;
     // Search, Settings, Bills & items and Paw Derby are overlays on top of a main tab; remember where the back arrow goes.
     const overlay = name === "search" || name === "settings" || name === "items" || name === "derby";

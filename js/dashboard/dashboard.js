@@ -270,6 +270,7 @@
     const amtSign = income ? "+ " : "";
     return `
       <div class="tx-item ${r.pending ? "is-pending" : ""} ${isTransfer(r) ? "is-transfer" : ""}${income ? " is-income" : ""}${hasReceipt ? " has-receipt" : ""}"${editable ? ` data-edit="${Number(r.row)}" role="button" tabindex="0"` : ""}>
+        <span class="tx-check" aria-hidden="true"></span>
         <div class="tx-ico" aria-hidden="true">${catEmoji}</div>
         <div class="tx-main">
           <div class="tx-title${loggedTime ? " has-time" : ""}">${loggedTime ? `<span class="tx-time">${esc(loggedTime)}</span> ` : ""}${esc(maskNo(r.expenseItem))}${receiptBtn}${repeatBtn}</div>

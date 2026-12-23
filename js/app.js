@@ -70,7 +70,7 @@
     document.querySelectorAll("[data-privacy-toggle]").forEach(b => b.addEventListener("click", togglePrivacy));
     applyPrivacy();
     $("searchBtn").addEventListener("click", () => { if (tab === "search") navBack_(prevTab || "log"); else navTab_("search"); });
-    $("searchBackBtn").addEventListener("click", () => navBack_(prevTab || "log"));
+    $("searchBackBtn").addEventListener("click", () => { if (typeof bulkExitSelect_ === "function") bulkExitSelect_(); navBack_(prevTab || "log"); });
     $("settingsBtn").addEventListener("click", () => { if (tab === "settings") navBack_(prevTab || "log"); else navTab_("settings"); });
     $("settingsBackBtn").addEventListener("click", () => navBack_(prevTab || "log"));
     $("refreshBtn").addEventListener("click", () => { toast("Refreshing…", { ms: 1200 }); refreshAll(true); });
@@ -86,6 +86,7 @@
     if (typeof initQuickBatch_ === "function") initQuickBatch_();
     if (typeof initRecurringLog_ === "function") initRecurringLog_();
     if (typeof initRepeatsUi_ === "function") initRepeatsUi_();
+    if (typeof initBulkEdit_ === "function") initBulkEdit_();
 
     $("batchBar").addEventListener("click", e => {
       const b = e.target.closest("[data-bb]");
@@ -358,6 +359,10 @@
     });
 
     const openFromList = e => {
+      if (typeof bulkIsSelecting_ === "function" && bulkIsSelecting_()) {
+        const b = e.target.closest("[data-edit]");
+        if (b) { e.preventDefault(); if (typeof bulkToggleRow_ === "function") bulkToggleRow_(Number(b.dataset.edit)); return; }
+      }
       const rp = e.target.closest("[data-rep-add]");
       if (rp) { e.preventDefault(); e.stopPropagation(); if (typeof addRepeatFromRowBtn_ === "function") addRepeatFromRowBtn_(rp); return; }
       const rb = e.target.closest("[data-receipt]");
@@ -381,6 +386,10 @@
     $("searchResults").addEventListener("click", openFromList);
     const openOnKey = e => {
       if (e.key !== "Enter" && e.key !== " ") return;
+      if (typeof bulkIsSelecting_ === "function" && bulkIsSelecting_()) {
+        const b = e.target.closest("[data-edit]");
+        if (b) { e.preventDefault(); if (typeof bulkToggleRow_ === "function") bulkToggleRow_(Number(b.dataset.edit)); return; }
+      }
       if (e.target.closest("[data-rep-add]")) return; // the repeat pill handles its own button activation
       const rb = e.target.closest("[data-receipt]");
       if (rb) { e.preventDefault(); openReceiptViewer(rb.dataset.receipt); return; }

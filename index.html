@@ -566,6 +566,7 @@
         <div class="search-head">
           <button id="searchBackBtn" type="button" class="icon-btn plain" aria-label="Back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
           <h2>Search</h2>
+          <button id="searchSelectBtn" type="button" class="btn soft search-select">Select</button>
         </div>
         <div class="card">
           <div class="search-row">
@@ -573,6 +574,14 @@
             <button id="searchGoBtn" type="button" class="btn primary">Search</button>
           </div>
           <div id="searchResults"></div>
+        </div>
+        <div id="bulkBar" class="bulk-bar" hidden>
+          <button id="bulkCancel" type="button" class="bulk-cancel" aria-label="Cancel selection">✕</button>
+          <span id="bulkCount" class="bulk-count">0 selected</span>
+          <div class="bulk-actions">
+            <button id="bulkRecatBtn" type="button" class="bulk-action">🏷️ Category</button>
+            <button id="bulkDeleteBtn" type="button" class="bulk-action danger">🗑 Delete</button>
+          </div>
         </div>
       </section>
 
@@ -1203,6 +1212,24 @@
         <div class="modal-actions rename-actions">
           <button type="button" class="btn soft" id="renameCancel">Cancel</button>
           <button type="button" class="btn primary" id="renameSave">Rename</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Bulk recategorize sheet (Search → Select → Category) -->
+    <div class="modal sheet-back" id="bulkRecatModal" hidden>
+      <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="bulkRecatTitle">
+        <div class="sheet-head">
+          <h3 id="bulkRecatTitle">Recategorize</h3>
+          <button type="button" class="icon-btn plain" id="bulkRecatClose" aria-label="Close">✕</button>
+        </div>
+        <div class="muted small" id="bulkRecatCount"></div>
+        <div class="f" style="margin-top:10px"><label for="bulkRecatCat">Category</label><select id="bulkRecatCat"></select></div>
+        <div class="f"><label for="bulkRecatItem">Item</label><select id="bulkRecatItem"></select></div>
+        <div class="msg err" id="bulkRecatMsg" hidden></div>
+        <div class="modal-actions">
+          <button type="button" class="btn soft" id="bulkRecatCancel">Cancel</button>
+          <button type="button" class="btn primary" id="bulkRecatSave">Apply</button>
         </div>
       </div>
     </div>
