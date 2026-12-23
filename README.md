@@ -330,6 +330,99 @@ credentials should be done by you once after deploying.
 - New `tests/backend-bulk.test.cjs` runs the real `Code.gs` bulk actions against an in-memory Sheet.
   Service worker cache bumped to `bq-v2.2.31`.
 
+### v2.2.30 – Paw Derby all-broke dead-end prompt
+- When every room player is below the 10-chip minimum, show a clear notice with direct Reset stacks and two-tap End room actions instead of text alone.
+
+### v2.2.29 – Paw Derby room modal scroll fix
+- Opening the room modal resets scroll to top; kick/leave/loan return to top; a Close button always exits long settings.
+
+### v2.2.28 – Paw Derby room rules, loans, history & leaderboard
+- Post-stake stack preserved (losing 40 from 500 leaves 460); everyone must bet or skip before Start; broke players auto-skip; per-player Leave; tracked loans with auto-repay, manual repay, call loan and lender kick; per-profile room history and net-chips leaderboard.
+
+### v2.2.27 – Paw Derby finish accuracy
+- Finish line offset to the runner's nose; a leader-to-finish distance readout replaces the race clock; the result waits until every finisher has cleared the post.
+
+### v2.2.26 – Paw Derby finish post parallax fix
+- Finish post scrolls at the same world factor as the runners so each crosses at its registered finish.
+
+### v2.2.25 – Paw Derby lane perspective
+- Lanes widen and runners scale toward the viewer; scenery moves to a far horizon strip.
+
+### v2.2.24 – Paw Derby room bet-slip recap + configurable stacks
+- Per-player recap in turn after a room race; Starting chips picker (250/500/1,000/2,000 + custom 100–10,000).
+
+### v2.2.23 – Paw Derby same-device pass & play room
+- Up to 6 local players with saved profiles and separate chip stacks; lobby, player switching, per-player slips, pooled race, standings with Rematch/Exit.
+
+### v2.2.22 – Paw Derby racer profile athlete chart
+- Inline 5-axis radar (Speed, Strength, Agility, Stamina, Luck) in each racer's colour.
+
+### v2.2.18 – Log-style Edit modal (through v2.2.21)
+- Edit modal rebuilt with the Log form's controls (category tiles, item chips, payment chips, cents-first amount, calculator, clearable description); receipt thumbnail becomes a tappable zoom; Frequent List and Batch tucked under one Tools menu.
+
+### v2.2.10 – Dashboard & Log polish (through v2.2.17)
+- Friendly companion line; compact Spent/Income/Net strip; collapsible Cash flow and Spending cards; recent-description chips; Frequent List intro; note-field clear-× and validation fixes.
+
+### v2.2.7 – Repeat & recurring spending helpers (through v2.2.9)
+- Repeat chips prefill frequent spends; Monthly bills card with due-bill Log buttons; Frequent List library (save/tap/remove) with add-to-repeats pills on entries and search.
+
+### v2.2.6 – Paw Derby commentary variation + Log Quick batch
+- More per-bear commentary variants plus hot-mic jabs; the Log gets a Quick batch sheet (shared date/category/method, per-row item/amount/note, one save through the queue).
+
+### v2.2.0 – Paw Derby broadcast commentators (through v2.2.5)
+- Commentator bears (Brown, Polar, Panda) with expression sprites, a live broadcast strip, tiered event commentary, a race HUD, and biome-tied commentators.
+
+### v2.1.18 – Bills chart group + racer profiles (through v2.1.20)
+- Expandable Bills breakdown by category; tappable Other filters entries; racer profiles before betting.
+
+### v2.1.14 – Entries full-period diary + total spending (through v2.1.17)
+- Entries lists the full period; total spending counts every expense (excluding only income and transfers).
+
+### v2.1.8 – Paw Derby unified result popup (through v2.1.13)
+- One fullscreen result for every race; tap-to-skip recap; live commentary and playful result lines; payout accounting tests.
+
+### v2.1.4 – Paw Derby fullscreen race arena (through v2.1.7)
+- Larger racers, lane bands, starting lamps, a 3-2-1-GO! countdown, and a fullscreen race mode that hides the betting UI.
+
+### v2.1.0 – Paw Derby bottom-sheet bet slip
+- The slip becomes a fixed bottom sheet with a peek bar that auto-folds during races and unfolds on results.
+
+### v2.0.0 – Paw Derby multi-bet slip
+- Tap odds/racers to build a multi-bet slip; per-row stakes with steppers, combined settlement and a win dialog.
+
+### v1.39.0 – Guided app tour
+- Skip, replay and a startup toggle.
+
+### v1.38.0 – Clearable description
+- Enter focuses the amount field; persistent clear button on description fields.
+
+### v1.37.0 – Receipt category/item inference
+- Infer category/item and skip customer names as merchant.
+
+### v1.36.0 – Dashboard motion
+- Animate the hero total, category bars and trend chart.
+
+### v1.35.0 – PDF receipts
+- On-device text extraction and previews.
+
+### v1.34.0 – Log form redesign
+- Icons, calculator amount display, selection checkmarks, and a receipt camera button in the Log dock.
+
+### v1.33.0 – Tidier entries & search
+- Entries list, search row and cash-flow notes.
+
+### v1.32.0 – Dashboard declutter
+- Bills checklist and privacy toggles.
+
+### v1.31.0 – app.js split into feature files
+- One file per feature area.
+
+### v1.30.0 – Seasonal typing intro & idle reminders
+- Seasonal greeting animation, idle-gated Log reminders, clearer card chips.
+
+### v1.29.0 – Per-bill emoji & clearer bill status
+- Per-bill emoji and clearer status marks; Safari-safe receipt parsing.
+
 ### v1.28.0 – Rewards for early bills, clean months and receipts
 - **Early Bird (+15 XP):** a monthly bill logged 3 or more days before its due day.
 - **Clean sweep (+100 XP):** every monthly bill logged on or before its due day in one month (on top of
