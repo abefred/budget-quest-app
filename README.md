@@ -316,6 +316,10 @@ in the OAuth client, and real `drive.file` visibility rules in a user's Drive. T
 credentials should be done by you once after deploying.
 
 ## Version notes
+### v2.2.51 – Paw Derby: real cone kick physics
+- Replaced the hand-keyed CSS cone keyframes with a small track-local rigid-body simulation (precomputed once into a pose table keyed by race time so seeks/restarts stay deterministic): parabolic punt (vx≈83, vy≈-170 px/s, g=900), fan-style spin about its centre, shape-aware ground contact using a 4-point truncated-cone silhouette, bounces with energy loss (restitution 0.45, friction 0.7, spin damping 0.6), then settles onto its side (rest angle ~103°) while sliding to a stop (~1.27s total, ~54px travel).
+- Cone hit time is stored per hazard and physics elapses in race time; the knocked cone stays resting until it scrolls off-screen.
+
 ### v2.2.50 – Paw Derby: slower countdown, cone tumble physics, lighter rendering
 - Pre-race countdown pacing: 900ms pause after the gate opens, then 3 · 2 · 1 at 850ms per beat and GO held 950ms (`DERBY_CONFIG.countdown`).
 - Knocked traffic cones now punt forward/up, spin 1¼ turns, hit the ground, bounce twice and come to rest lying on their side; the knocked state persists until the cone scrolls off (no more springing up and down).

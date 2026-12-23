@@ -1845,20 +1845,122 @@
     set("derbyRailBot", 1.05);
     set("derbyNear", 1.5);
   }
-  function derbyUpdateHazards_(camP, G) {
+  // Kicked-cone physics: the cone is simulated once in its own track-local coordinates (x along
+  // the track, y = centre height where 0 is the ground and negative is up) and baked into a short
+  // table of pose samples. It is a tiny rigid-body approximation: the silhouette is a triangle
+  // (apex + two base corners at 20×24 logical px), so the lowest point of the rotated shape sets
+  // the floor contact; gravity pulls the centre along a parabola while the angle spins about the
+  // centre (the "fan" tumble), each hard hit loses vertical/horizontal/spin energy, and the cone
+  // settles onto its nearest side. Elapsed RACE time indexes the table, so rendering stays
+  // deterministic when the frame is redrawn/seeking and the camera never affects the motion.
+  const DERBY_CONE_POSE = (() => {
+    const W = 20, H = 24, TOP = 9; // base full width, height, top-rim width (px)
+    const G = 900;
+    // Resting on its side: the slanted side edge (top rim → base corner) lies flat on the ground.
+    const REST = Math.PI / 2 + Math.atan(((W - TOP) / 2) / H);
+    const PTS = [[-W / 2, H / 2], [W / 2, H / 2], [-TOP / 2, -H / 2], [TOP / 2, -H / 2]];
+    const lowest = a => {
+      const s = Math.sin(a), c = Math.cos(a);
+      let m = -Infinity;
+      for (let i = 0; i < PTS.length; i++) {
+        const y = PTS[i][0] * s + PTS[i][1] * c;
+        if (y > m) m = y;
+      }
+      return m;
+    };
+    const dt = 1 / 120;
+    const racerSpeed = 38; // logical track px/s, used to scale the punt
+    const c = {
+      x: 0, y: -H / 2, angle: 0,
+      vx: 60 + racerSpeed * 0.6,
+      vy: -170,
+      spin: 8 + racerSpeed * 0.02,
+      state: "air"
+    };
+    const frames = [{ x: 0, y: -H / 2, a: 0 }];
+    for (let i = 0; i < 360; i++) {
+      c.x += c.vx * dt;
+      if (c.state === "air") {
+        c.vy += G * dt;
+        c.y += c.vy * dt;
+        c.angle += c.spin * dt;
+        const floor = -lowest(c.angle);
+        if (c.y >= floor) {
+          c.y = floor;
+          if (c.vy > 60) {
+            c.vy *= -0.45; // bounce with energy loss
+            c.vx *= 0.7;   // ground friction
+            c.spin *= 0.6; // impact damps the tumble
+          } else {
+            c.vy = 0;
+            c.state = "settle";
+          }
+        }
+      } else {
+        // Settle: ease onto the nearest side angle while sliding to a stop.
+        const targets = [REST, -REST].map(r => r + 2 * Math.PI * Math.round((c.angle - r) / (2 * Math.PI)));
+        targets.sort((a, b) => Math.abs(a - c.angle) - Math.abs(b - c.angle));
+        const target = targets[0];
+        c.angle += (target - c.angle) * (1 - Math.exp(-12 * dt));
+        c.vx *= Math.exp(-5 * dt);
+        c.y = -lowest(c.angle);
+        if (Math.abs(target - c.angle) < 0.005 && Math.abs(c.vx) < 2) {
+          c.angle = target;
+          c.y = -lowest(target);
+          c.vx = 0;
+          c.state = "rest";
+        }
+      }
+      frames.push({ x: c.x, y: c.y, a: c.angle });
+      if (c.state === "rest") break;
+    }
+    return { frames: frames, dt: dt, H: H };
+  })();
+  function derbyConePose_(sec) {
+    const fr = DERBY_CONE_POSE.frames;
+    const u = Math.max(0, sec / DERBY_CONE_POSE.dt);
+    const i = Math.min(fr.length - 1, Math.floor(u));
+    const j = Math.min(fr.length - 1, i + 1);
+    const k = Math.min(1, u - i);
+    const a = fr[i], b = fr[j];
+    return {
+      x: a.x + (b.x - a.x) * k,
+      y: a.y + (b.y - a.y) * k,
+      a: a.a + (b.a - a.a) * k
+    };
+  }
+  function derbyUpdateHazards_(camP, G, t) {
     const track = $("derbyTrack");
     if (!track) return;
+    const duration = DERBY_CONFIG.raceDurationMs || 16000;
     track.querySelectorAll(".derby-hazard").forEach(el => {
       const hp = Number(el.dataset.hp) || 0;
       const x = G.startX + (hp - camP) * G.D;
-      if (x < -50 || x > G.W + 50) { el.style.visibility = "hidden"; el.classList.remove("hit"); return; }
+      if (x < -50 || x > G.W + 50) {
+        el.style.visibility = "hidden";
+        el.classList.remove("hit");
+        el._hitT = null;
+        return;
+      }
       el.style.visibility = "visible";
       // The pack passes each prop around camP = hp; kick up dust / ripples for that moment.
-      // A knocked cone stays down (one-shot tumble animation) until it scrolls off; puddles ripple
-      // only while the pack is passing through.
+      // A knocked cone is simulated forward from the moment of contact and rests on its side
+      // until it scrolls off; puddles ripple only while the pack is passing through.
       if (el.classList.contains("hz-cone")) {
-        if (derbyRacing && camP >= hp - 0.005) el.classList.add("hit");
-        else if (!derbyRacing) el.classList.remove("hit");
+        if (derbyRacing && camP >= hp - 0.005) {
+          if (el._hitT == null) {
+            el._hitT = typeof t === "number"
+              ? t
+              : Math.max(0, (camP - (hp - 0.005)) * duration);
+          }
+          el.classList.add("hit");
+          const nowT = typeof t === "number" ? t : el._hitT;
+          const pose = derbyConePose_(Math.max(0, (nowT - el._hitT) / 1000));
+          el.style.transform = "translate(" + (x + pose.x).toFixed(1) + "px," + (pose.y + DERBY_CONE_POSE.H / 2).toFixed(1) + "px) rotate(" + pose.a.toFixed(3) + "rad)";
+          return;
+        }
+        el.classList.remove("hit");
+        el._hitT = null;
       } else {
         el.classList.toggle("hit", !!derbyRacing && camP >= hp - 0.005 && camP <= hp + 0.045);
       }
@@ -2002,7 +2104,7 @@
         evEl.hidden = false;
       } else if (!evEl.hidden) evEl.hidden = true;
     }
-    derbyUpdateHazards_(camP, G);
+    derbyUpdateHazards_(camP, G, t);
     // Ground decals (quake cracks, ice patches) stay in the ground (world-anchored by progress)
     // once the disaster hits. Elements with data-dyn are driven by the runner branches instead.
     const cracksNow = $("derbyCracks");

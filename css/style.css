@@ -1587,27 +1587,12 @@ html.derby-race-lock, html.derby-race-lock body { overflow: hidden; }
 @keyframes derby-winner-ring { 0% { transform: scale(0.7); opacity: 0; } 100% { transform: scale(1); opacity: 1; } }
 @keyframes derby-photo-pop { from { transform: translateX(-50%) scale(0.7); opacity: 0; } to { transform: translateX(-50%) scale(1); opacity: 1; } }
 .derby-hazard { position: absolute; left: 0; top: calc(var(--gnd-y) - 16px); z-index: 12; pointer-events: none; visibility: hidden; will-change: transform; }
-.hz-cone { top: calc(var(--gnd-y) - 25px); width: 20px; height: 24px; background: url("../assets/derby/props/cone.webp") center bottom / contain no-repeat; filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.3)); }
+.hz-cone { top: calc(var(--gnd-y) - 25px); width: 20px; height: 24px; transform-origin: 50% 50%; background: url("../assets/derby/props/cone.webp") center bottom / contain no-repeat; filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.3)); }
 .hz-puddle { top: calc(var(--gnd-y) - 15px); width: 46px; height: 12px; background: url("../assets/derby/props/puddle.webp") center / contain no-repeat; }
-/* Props react as the pack passes them so they aren't just static scenery. A clipped cone gets
-   punted forward and up, tumbles through a full spin, hits the ground, bounces twice and comes
-   to rest lying on its side (one-shot animation; the hit class persists until it scrolls off). */
-.hz-cone.hit { animation: derby-cone-knock 1.05s cubic-bezier(0.22, 0.65, 0.35, 1) both; transform-origin: 50% 100%; }
+/* Props react as the pack passes them so they aren't just static scenery. A clipped cone is
+   driven by a small rigid-body simulation in derby.js (parabolic punt, fan-like tumble about its
+   centre, bouncing with energy loss, settling on its side); only the dust puff is CSS. */
 .hz-cone.hit::after { content: ""; position: absolute; left: -4px; bottom: -1px; width: 22px; height: 13px; pointer-events: none; background: radial-gradient(ellipse at 55% 55%, rgba(255, 244, 224, 0.9) 0 24%, rgba(255, 244, 224, 0) 70%); animation: derby-hz-puff 0.5s ease-out both; }
-/* Use the individual rotate/translate properties so the inline X translate from JS stays put.
-   The small negative y values in the landing frames compensate for the base corners dipping
-   as the cone tilts around its bottom centre, keeping it planted on the ground line. */
-@keyframes derby-cone-knock {
-  0% { translate: 0 0; rotate: 0deg; }
-  10% { translate: 4px -13px; rotate: 55deg; }
-  26% { translate: 11px -18px; rotate: 160deg; }
-  42% { translate: 19px -10px; rotate: 268deg; }
-  54% { translate: 24px -2.5px; rotate: 345deg; }
-  64% { translate: 27px -8px; rotate: 390deg; }
-  76% { translate: 29px -9px; rotate: 428deg; }
-  84% { translate: 31px -11px; rotate: 443deg; }
-  92%, 100% { translate: 32px -10px; rotate: 450deg; }
-}
 @keyframes derby-hz-puff { 0% { transform: translate(4px, 2px) scale(0.45); opacity: 0.9; } 100% { transform: translate(-14px, -7px) scale(1.25); opacity: 0; } }
 .hz-puddle.hit { filter: drop-shadow(0 0 5px rgba(125, 211, 252, 0.75)); }
 .hz-puddle.hit::after { content: ""; position: absolute; inset: -3px -6px; border-radius: 50%; border: 1.5px solid rgba(186, 230, 253, 0.8); pointer-events: none; animation: derby-puddle-ripple 0.62s ease-out infinite; }
