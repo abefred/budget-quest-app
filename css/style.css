@@ -1112,6 +1112,13 @@ html.derby-race-lock, html.derby-race-lock body { overflow: hidden; }
   background-image: linear-gradient(180deg, var(--line) 0 1px, transparent 1px 27.13px, var(--line) 27.13px 28.13px, transparent 28.13px 56.85px, var(--line) 56.85px 58.05px, transparent 58.05px 89.69px, var(--line) 89.69px 91.19px, transparent 91.19px 126.4px, var(--line) 126.4px 128.4px, transparent 128.4px 168px, var(--line) 168px 170.5px, transparent 170.5px);
   opacity: 0.85;
 }
+/* Bottom edge of the front lane: closes the track against the near foreground strip (otherwise
+   dark biomes like wetland let lane 6 bleed into the dark fence/ground). Sits just above the
+   near layer (z 11) so the foreground art can't cover the line. */
+.derby-lanes::after {
+  content: ""; position: absolute; left: 0; right: 0; bottom: 4px; height: 2px; z-index: 12;
+  background: var(--line); opacity: 0.85; pointer-events: none;
+}
 .derby-track[data-biome="snow"] .derby-lanes { --band-a: rgba(255, 255, 255, 0.26); --band-b: rgba(51, 65, 85, 0.22); --line: rgba(15, 23, 42, 0.42); }
 /* Lane-center guide dashes taper with depth: short/faint/thin at the back lane boundary (g0),
    growing longer, brighter and thicker toward the front (g4), matching the perspective lanes. */

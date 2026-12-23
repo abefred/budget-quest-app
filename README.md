@@ -316,6 +316,9 @@ in the OAuth client, and real `drive.file` visibility rules in a user's Drive. T
 credentials should be done by you once after deploying.
 
 ## Version notes
+### v2.2.55 – Paw Derby: bottom lane boundary line
+- Added a matching boundary line along the bottom edge of lane 6 (above the near foreground strip) so dark biomes like wetland no longer read as an extra-wide track bleeding into the dark fence/ground.
+
 ### v2.2.54 – Paw Derby: near fence blends into the track
 - Removed the flat biome-coloured backing behind the near fence strip (it looked like a sticker band over the track in meadow/desert). The dirt surface now fills the whole track below the far verge, so the transparent gaps between rails/reeds show the continuing ground texture; dirt tile now scales proportionally (`auto 100%`).
 
