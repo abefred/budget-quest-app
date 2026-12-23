@@ -4468,13 +4468,17 @@
         if (!live) derbyLiveHoldH = 0;
       }
     }
+    // Keep the race overlay (progress strip, leader HUD, distance dial and forfeit row) on screen
+    // through the fullscreen result stage too, so it doesn't vanish abruptly the instant the last
+    // runner crosses; it only clears when the arena returns to the normal page layout.
+    const stageHud = derbyRacing || (!!derbyResult && derbyResultStage);
     const progEl = $("derbyProgress");
-    if (progEl) progEl.hidden = !derbyRacing;
+    if (progEl) progEl.hidden = !stageHud;
     const commEl = $("derbyCommentary");
-    if (commEl) commEl.hidden = !(derbyRacing || (!!derbyResult && derbyResultStage));
+    if (commEl) commEl.hidden = !stageHud;
     const hudEl = $("derbyRaceHud");
     if (hudEl) {
-      hudEl.hidden = !derbyRacing || !!derbyResult;
+      hudEl.hidden = !stageHud;
       if (!hudEl.hidden) derbyLayoutRaceHud_();
     }
     const weekEl = $("derbyWeek");
@@ -4687,12 +4691,13 @@
       if (art) art.classList.toggle("is-armed", gateMode === "idle" && canRace);
     }
     const clockEl = $("derbyClock");
-    if (clockEl) clockEl.hidden = !derbyRacing;
+    if (clockEl) clockEl.hidden = !stageHud;
     const clockRowEl = $("derbyClockRow");
-    if (clockRowEl) clockRowEl.hidden = !derbyRacing;
+    if (clockRowEl) clockRowEl.hidden = !stageHud;
     const forfeitEl = $("derbyForfeitBtn");
     if (forfeitEl) {
-      forfeitEl.hidden = !derbyRacing;
+      forfeitEl.hidden = !stageHud;
+      forfeitEl.disabled = !derbyRacing;
       if (!derbyRacing && (derbyForfeitTimer || forfeitEl.classList.contains("armed"))) derbyResetForfeit_();
     }
 

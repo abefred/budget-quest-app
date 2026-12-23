@@ -1019,6 +1019,7 @@ html.derby-race-lock, html.derby-race-lock body { overflow: hidden; }
   -webkit-appearance: none; appearance: none; -webkit-tap-highlight-color: transparent; touch-action: manipulation; transition: background-color 0.12s ease, color 0.12s ease, border-color 0.12s ease;
 }
 .derby-forfeit[hidden] { display: none !important; }
+.derby-forfeit:disabled { opacity: 0.45; cursor: default; pointer-events: none; }
 .derby-forfeit:active { transform: scale(0.96); }
 .derby-forfeit.armed { border-color: #dc2626; background: #fee2e2; color: #991b1b; }
 :root[data-theme="neon"] .derby-forfeit { background: var(--n-chip); border-color: var(--n-line); color: var(--head); }

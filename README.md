@@ -316,6 +316,9 @@ in the OAuth client, and real `drive.file` visibility rules in a user's Drive. T
 credentials should be done by you once after deploying.
 
 ## Version notes
+### v2.2.57 – Paw Derby: keep race HUD through the finish
+- Top progress strip, leader/overtakes/distance HUD, bottom leader-distance dial and the Forfeit button no longer vanish the instant the last runner crosses; they stay on screen through the fullscreen result stage and clear only when the arena returns to the page layout (Forfeit disabled once the race is over).
+
 ### v2.2.56 – Paw Derby: bottom lane line behind gate posts
 - Lowered the new bottom lane boundary line to z-index 5 (below the starting-gate posts at z 6) so the front-lane gate post overlaps the line naturally instead of the line drawing across the post.
 
