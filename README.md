@@ -316,6 +316,11 @@ in the OAuth client, and real `drive.file` visibility rules in a user's Drive. T
 credentials should be done by you once after deploying.
 
 ## Version notes
+### v2.2.47 – Paw Derby: track art in neon theme + grounded finish pole
+- Neon theme now keeps the per-biome far/dirt art (night-tinted with CSS filters) instead of overriding it with the old grandstand and speckle gradients.
+- Near foreground strips get a per-biome backing colour sampled from their own ground, so the transparent gaps between fence rails no longer show the bright track background band.
+- Near finish pole extended down to the foreground ground line (top 228 → bottom 296) and centred on the stripe's bottom end so it reads as planted in the scene.
+
 ### v2.2.46 – Paw Derby: per-biome track art + finish pole alignment
 - Added illustrated track art for all five biomes (`assets/derby/track/<biome>-{far,near,dirt}.webp`) generated from the supplied sheets: far/near strips chroma-keyed off magenta with edge colour-bleed cleanup, horizontally mirrored for a seamless repeat, and dirt textures wrap-blended into 384×228 seamless tiles.
 - Near/far/dirt layers swap per biome; old tint filters and small decor props are retired; meadow/wetland sky palettes updated to match the transparent far strips; new WebPs added to the service-worker shell cache.
