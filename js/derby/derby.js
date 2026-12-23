@@ -10,11 +10,11 @@
 // every pair still returns ~94% over time. Paw Coins are free on a timer and never
 // touch XP, streaks or the Sheet.
 // Racer art (inline SVG) lives in js/derby/art.js and the gait animation in js/derby/gait.js.
-  // Constants, pure odds/settlement math and commentary content live in derby/config.js, derby/odds.js
-  // and derby/commentary.js
-  // loaded first in the browser, and required here under Node so the remaining code reads them as globals.
+  // Constants, pure odds/settlement math and commentary content live in derby/constants.js,
+  // derby/odds.js and derby/commentary.js — loaded first in the browser, and required here under
+  // Node so the remaining code reads them as globals.
   if (typeof module !== "undefined" && module.exports && typeof require === "function") {
-    require("./config.js");
+    require("./constants.js");
     require("./odds.js");
     require("./commentary.js");
   }

@@ -316,6 +316,9 @@ in the OAuth client, and real `drive.file` visibility rules in a user's Drive. T
 credentials should be done by you once after deploying.
 
 ## Version notes
+### v2.2.37 – derby refactor fix: constants filename
+- Renamed `js/derby/config.js` → `js/derby/constants.js`. The bare `config.js` name collided with the gitignored root `config.js` (`.gitignore`), so the derby constants file was never committed/deployed and the app crashed on load (`DERBY_CONFIG is not defined`).
+
 ### v2.2.36 – derby refactor: extract commentary content
 - Moved Paw Derby commentary content (line pools, commentator personas, expression helpers) out of `derby.js` into `js/derby/commentary.js` (internal, no behaviour change).
 
