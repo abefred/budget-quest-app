@@ -925,17 +925,17 @@ html.derby-race-lock, html.derby-race-lock body { overflow: hidden; }
 .gate-art { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .gate-sign-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; display: block; user-select: none; -webkit-user-drag: none; filter: drop-shadow(0 4px 6px rgba(0, 0, 0, 0.35)); }
 .gate-lamp {
-  position: absolute; top: 7.58%; width: 5.6%; aspect-ratio: 1; transform: translate(-50%, -50%);
+  position: absolute; top: 7.58%; width: 6.4%; aspect-ratio: 1; transform: translate(-50%, -50%);
   border-radius: 50%; pointer-events: none;
-  background: radial-gradient(circle at 40% 35%, #fffbe6 0 18%, #ffd35a 34% 62%, #d98a12 78%, #7a4f12 100%);
-  box-shadow: 0 0 6px 2px rgba(255, 211, 90, 0.65);
-  opacity: 0.72; transition: opacity 0.15s ease, background 0.15s ease, box-shadow 0.15s ease;
+  background: radial-gradient(circle at 38% 34%, #fffef2 0 22%, #ffe98a 38% 62%, #ffb52e 80%, #c67812 100%);
+  box-shadow: 0 0 7px 2px rgba(255, 224, 120, 0.95), 0 0 16px 5px rgba(255, 176, 46, 0.65), 0 0 28px 10px rgba(255, 150, 20, 0.32);
+  opacity: 0.95; transition: opacity 0.15s ease, background 0.15s ease, box-shadow 0.15s ease;
 }
 .gate-art.is-armed .gate-lamp { animation: gh-pulse 1.1s ease-in-out infinite alternate; }
 .gate-art.is-armed .gate-lamp:nth-of-type(2) { animation-delay: 0.14s; }
 .gate-art.is-armed .gate-lamp:nth-of-type(3) { animation-delay: 0.28s; }
 .gate-art.is-armed .gate-lamp:nth-of-type(4) { animation-delay: 0.42s; }
-@keyframes gh-pulse { from { opacity: 0.3; } to { opacity: 1; } }
+@keyframes gh-pulse { from { opacity: 0.68; } to { opacity: 1; } }
 /* Starting-line countdown lights: the four gate lamps fill red one per beat, then all flash green at GO. */
 #view-derby.cd-3 .gate-art .gate-lamp,
 #view-derby.cd-2 .gate-art .gate-lamp,
@@ -1347,13 +1347,14 @@ html.derby-race-lock, html.derby-race-lock body { overflow: hidden; }
 /* One gentle breathing bulb per starting stall before the race, red during 3-2-1, green at GO.
    Sits over the brass lamp socket at the top of the painted stall post. */
 .derby-stall::before {
-  content: ""; position: absolute; left: 50%; top: 0; width: 5.5px; height: 5.5px; margin-left: -2.75px; border-radius: 50%;
-  background: #fde68a; box-shadow: 0 0 4px 1px rgba(253, 224, 71, 0.65), 0 0 0 1px rgba(20, 15, 5, 0.45);
-  opacity: 0.55; animation: derby-startlight-breathe 2.4s ease-in-out infinite; animation-delay: calc(var(--sl, 0) * -0.36s);
+  content: ""; position: absolute; left: 50%; top: 0; width: 6px; height: 6px; margin-left: -3px; border-radius: 50%;
+  background: radial-gradient(circle at 36% 34%, #fffef0 0 20%, #fde68a 52%, #f59e0b 100%);
+  box-shadow: 0 0 5px 1.5px rgba(253, 224, 71, 0.9), 0 0 11px 4px rgba(253, 196, 40, 0.5), 0 0 0 1px rgba(20, 15, 5, 0.45);
+  opacity: 0.9; animation: derby-startlight-breathe 2.4s ease-in-out infinite; animation-delay: calc(var(--sl, 0) * -0.36s);
 }
 @keyframes derby-startlight-breathe {
-  0%, 100% { opacity: 0.35; box-shadow: 0 0 2px rgba(253, 224, 71, 0.35), 0 0 0 1px rgba(20, 15, 5, 0.4); }
-  50% { opacity: 0.95; box-shadow: 0 0 8px 2px rgba(253, 224, 71, 0.8), 0 0 0 1px rgba(20, 15, 5, 0.45); }
+  0%, 100% { opacity: 0.7; box-shadow: 0 0 3px 1px rgba(253, 224, 71, 0.55), 0 0 8px 2px rgba(253, 196, 40, 0.3), 0 0 0 1px rgba(20, 15, 5, 0.4); }
+  50% { opacity: 1; box-shadow: 0 0 6px 2px rgba(253, 224, 71, 0.95), 0 0 12px 5px rgba(253, 196, 40, 0.55), 0 0 0 1px rgba(20, 15, 5, 0.45); }
 }
 #view-derby.cd-3 .derby-stall::before,
 #view-derby.cd-2 .derby-stall::before,

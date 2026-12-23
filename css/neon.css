@@ -840,7 +840,8 @@
   :root[data-theme="neon"] .derby-post-pole.near { background: repeating-linear-gradient(180deg, #f472b6 0 10px, #fde047 10px 20px); }
   :root[data-theme="neon"] .derby-post-pole.far::before { box-shadow: 0 1px 3px rgba(0, 0, 0, 0.45), 0 0 8px rgba(253, 224, 71, 0.5); }
   :root[data-theme="neon"] .derby-runner { --dust: rgba(255, 228, 204, 0.72); }
-  :root[data-theme="neon"] .derby-stall { filter: brightness(0.72) saturate(0.8) drop-shadow(0 1px 1px rgba(0, 0, 0, 0.35)); }
+  /* Keep the painted wooden stalls un-tinted (matching the gate sign) so the lamp bulb keeps its full glow. */
+  :root[data-theme="neon"] .derby-stall { filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.35)); }
   /* Night odds board: brighter heat-map figures so the tiers stay legible on navy. */
   :root[data-theme="neon"] .derby-cell.tier-0 .derby-cell-odds { color: #67e8f9; }
   :root[data-theme="neon"] .derby-cell.tier-1 .derby-cell-odds { color: #6ee7b7; }

@@ -316,6 +316,10 @@ in the OAuth client, and real `drive.file` visibility rules in a user's Drive. T
 credentials should be done by you once after deploying.
 
 ## Version notes
+### v2.2.49 – Paw Derby: brighter gate lamps and stall bulbs
+- Gate sign lamps glow brighter with a larger warm halo (idle opacity 0.95; armed pulse 0.68–1.0 instead of dimming to 0.3).
+- Stall post bulbs are brighter with a stronger amber glow, and the neon theme no longer darkens the stall posts with a filter that dimmed the bulbs.
+
 ### v2.2.48 – Paw Derby: painted starting gate, stalls, cone and puddle
 - Starting-gate board replaced with the painted `gate-sign.webp` sign (checkered trim, brass lamp sockets) with DOM lamp-glow overlays preserving the armed pulse and 3·2·1·GO red/green countdown lights; CTA button re-fitted to its cream panel.
 - Starting stalls use the painted wooden `gate-stall.webp` posts (lamp bulb sits on the brass socket peak; night-tinted in neon theme).
