@@ -317,10 +317,12 @@ credentials should be done by you once after deploying.
 
 ## Version notes
 ### v2.2.31 – Bulk edit, Quick Batch date range and a real search bar
-- **Bulk edit in Search.** Tap **Select** in Search, tick rows, then **🏷️ Category** to recategorize the whole
-  selection or **🗑 Delete** (tap twice) to remove it. A row another device changed or moved is refused and
-  skipped with a count, never silently overwritten. Backed by new `updateExpenses` / `deleteExpenses` actions
-  in both backends (per-row `rowMatches_`; deletes validate first then run bottom-up so earlier rows don't shift).
+- **Bulk edit in Search.** Tap **Select** in Search and tick rows, then act on the whole selection:
+  **🏷️ Category** (recategorize), **📅 Date** (set a date or shift ±days), **💳 Method**, **📝 Note**
+  (find-and-replace, or set a common note), **💰 Amount** (add / subtract RM, or scale by %), or **🗑 Delete**
+  (tap twice). A row another device changed or moved is refused and skipped with a count, never silently
+  overwritten. Backed by new `updateExpenses` / `deleteExpenses` actions in both backends (per-row
+  `rowMatches_`; deletes validate first then run bottom-up so earlier rows don't shift).
 - **Quick Batch date range.** The ⚡ Batch sheet gains a **One day / Date range** toggle; in range mode pick
   **From / To** plus **Every day** or **Weekdays**, and every filled row is created once per qualifying day
   (e.g. RM12 parking, weekdays 1–31 Dec). The total shows the day × row math and saves cap at 200 entries.

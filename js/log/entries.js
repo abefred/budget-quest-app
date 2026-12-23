@@ -770,6 +770,197 @@
     }
   }
 
+  // ----- Shared update commit + per-row full updated object -----
+  function bulkBaseUpdated_(r) {
+    return {
+      date: r.date,
+      category: r.category,
+      expenseItem: r.expenseItem,
+      description: descOf(r),
+      method: r.method,
+      amount: Number(r.amount).toFixed(2)
+    };
+  }
+
+  async function bulkCommitUpdate_(items, verb) {
+    if (offline()) { toast("📴 Editing needs a connection", { ms: 3000 }); return false; }
+    let res;
+    try {
+      res = await api("updateExpenses", { items });
+    } catch (e) {
+      if (handleAuth(e)) return false;
+      toast("⚠️ " + friendlyError(e), { ms: 6000 });
+      return false;
+    }
+    if (!res.ok) { toast("⚠️ " + (res.message || "Update refused"), { ms: 5000 }); return false; }
+    const accepted = new Set(res.results.filter(x => x.ok).map(x => x.row));
+    const failed = res.results.filter(x => !x.ok).length;
+    items.forEach(it => {
+      const r = rowIndex[it.row];
+      if (!r || !accepted.has(it.row)) return;
+      const u = it.updated;
+      r.date = u.date; r.category = u.category; r.expenseItem = u.expenseItem;
+      r.description = u.description; r.method = u.method; r.amount = Number(u.amount);
+    });
+    accepted.forEach(row => selectedRows.delete(row));
+    renderSearchLast_();
+    bulkApplySelectedClasses_();
+    renderBulkBar_();
+    invalidateDashboard(); loadDashboard(); refreshGame();
+    const n = accepted.size;
+    if (failed) toast(`⚠️ ${n} updated, ${failed} skipped (changed elsewhere)`, { ms: 5000 });
+    else toast(`✅ ${n} ${n === 1 ? "entry" : "entries"} ${verb}`, { ms: 2200 });
+    if (!selectedRows.size) bulkSetMode_(false);
+    return true;
+  }
+
+  function shiftDate_(iso, n) {
+    const d = new Date(iso + "T00:00:00");
+    d.setDate(d.getDate() + n);
+    return toISO(d);
+  }
+
+  // ----- Re-date: set a specific date, or shift every row by ±N days -----
+  let bulkDateMode = "set"; // "set" | "shift"
+  function bulkDateSetMode_(mode) {
+    bulkDateMode = mode;
+    document.querySelectorAll("#bulkDateModal [data-bdate]").forEach(b => {
+      const on = b.dataset.bdate === mode;
+      b.classList.toggle("on", on);
+      b.setAttribute("aria-pressed", on);
+    });
+    const setF = $("bulkDateSetField"), shiftF = $("bulkDateShiftField");
+    if (setF) setF.hidden = mode !== "set";
+    if (shiftF) shiftF.hidden = mode !== "shift";
+    bulkDateMsg_("");
+  }
+  function bulkDateMsg_(text) { const m = $("bulkDateMsg"); if (m) { m.textContent = text || ""; m.hidden = !text; m.className = "msg err"; } }
+
+  function openBulkDate_() {
+    const n = selectedRows.size;
+    if (!n) return;
+    $("bulkDateCount").textContent = n + (n === 1 ? " entry" : " entries") + " will be re-dated.";
+    if ($("bulkDateInput")) $("bulkDateInput").value = "";
+    if ($("bulkDateShift")) $("bulkDateShift").value = "1";
+    bulkDateSetMode_("set");
+    $("bulkDateModal").hidden = false;
+  }
+
+  async function bulkDateSave_() {
+    if (offline()) { bulkDateMsg_("Editing needs a connection."); return; }
+    let transform;
+    if (bulkDateMode === "set") {
+      const date = ($("bulkDateInput") && $("bulkDateInput").value) || "";
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) { bulkDateMsg_("Pick a date."); return; }
+      transform = r => { const u = bulkBaseUpdated_(r); u.date = date; return u; };
+    } else {
+      const shift = parseInt(($("bulkDateShift") && $("bulkDateShift").value) || "", 10);
+      if (!shift) { bulkDateMsg_("Enter a number of days to shift (e.g. 3 or -3)."); return; }
+      transform = r => { const u = bulkBaseUpdated_(r); u.date = shiftDate_(r.date, shift); return u; };
+    }
+    const items = bulkSelected_().map(r => ({ row: r.row, original: originalOf(r), updated: transform(r) }));
+    if (await bulkCommitUpdate_(items, "re-dated")) $("bulkDateModal").hidden = true;
+  }
+
+  // ----- Change payment method -----
+  function openBulkMethod_() {
+    const n = selectedRows.size;
+    if (!n) return;
+    $("bulkMethodCount").textContent = n + (n === 1 ? " entry" : " entries") + " will change method.";
+    const sel = $("bulkMethodSel");
+    const methods = orderedMethods_();
+    sel.innerHTML = methods.map(m => `<option value="${esc(m)}">${esc(methodLabel(m))}</option>`).join("");
+    const tally = {};
+    bulkSelected_().forEach(r => { tally[r.method] = (tally[r.method] || 0) + 1; });
+    const best = Object.keys(tally).sort((a, b) => tally[b] - tally[a])[0];
+    sel.value = best || (methods[0] || "");
+    $("bulkMethodModal").hidden = false;
+  }
+
+  async function bulkMethodSave_() {
+    const method = $("bulkMethodSel").value;
+    if (!method) return;
+    if (offline()) { toast("📴 Editing needs a connection", { ms: 3000 }); return; }
+    const items = bulkSelected_().map(r => {
+      const u = bulkBaseUpdated_(r); u.method = method;
+      return { row: r.row, original: originalOf(r), updated: u };
+    });
+    if (await bulkCommitUpdate_(items, "updated")) $("bulkMethodModal").hidden = true;
+  }
+
+  // ----- Note: find & replace, or set a whole note -----
+  function bulkNoteMsg_(text) { const m = $("bulkNoteMsg"); if (m) { m.textContent = text || ""; m.hidden = !text; m.className = "msg err"; } }
+
+  function openBulkNote_() {
+    const n = selectedRows.size;
+    if (!n) return;
+    $("bulkNoteCount").textContent = n + (n === 1 ? " entry" : " entries") + " will be updated.";
+    if ($("bulkNoteFind")) $("bulkNoteFind").value = "";
+    if ($("bulkNoteReplace")) $("bulkNoteReplace").value = "";
+    bulkNoteMsg_("");
+    $("bulkNoteModal").hidden = false;
+  }
+
+  async function bulkNoteSave_() {
+    const find = ($("bulkNoteFind") && $("bulkNoteFind").value) || "";
+    const replace = ($("bulkNoteReplace") && $("bulkNoteReplace").value) || "";
+    if (!find && !replace) { bulkNoteMsg_("Enter text to find or to replace with."); return; }
+    if (offline()) { bulkNoteMsg_("Editing needs a connection."); return; }
+    const items = bulkSelected_().map(r => {
+      const cur = descOf(r) || "";
+      const u = bulkBaseUpdated_(r);
+      u.description = find ? cur.split(find).join(replace) : replace;
+      return { row: r.row, original: originalOf(r), updated: u };
+    });
+    if (await bulkCommitUpdate_(items, "updated")) $("bulkNoteModal").hidden = true;
+  }
+
+  // ----- Amount: add / subtract a fixed amount, or scale by a percentage -----
+  let bulkAmtOp = "add"; // "add" | "subtract" | "scale"
+  function bulkAmtSetOp_(op) {
+    bulkAmtOp = op;
+    document.querySelectorAll("#bulkAmtModal [data-bamt]").forEach(b => {
+      const on = b.dataset.bamt === op;
+      b.classList.toggle("on", on);
+      b.setAttribute("aria-pressed", on);
+    });
+    const label = $("bulkAmtLabel");
+    if (label) label.textContent = op === "scale" ? "Percent (100 = unchanged)" : (op === "add" ? "Amount to add (RM)" : "Amount to subtract (RM)");
+    bulkAmtMsg_("");
+  }
+  function bulkAmtMsg_(text) { const m = $("bulkAmtMsg"); if (m) { m.textContent = text || ""; m.hidden = !text; m.className = "msg err"; } }
+
+  function openBulkAmt_() {
+    const n = selectedRows.size;
+    if (!n) return;
+    $("bulkAmtCount").textContent = n + (n === 1 ? " entry" : " entries") + " will be adjusted.";
+    if ($("bulkAmtValue")) $("bulkAmtValue").value = "";
+    bulkAmtSetOp_("add");
+    $("bulkAmtModal").hidden = false;
+  }
+
+  async function bulkAmtSave_() {
+    const val = parseFloat(($("bulkAmtValue") && $("bulkAmtValue").value) || "");
+    if (!(val > 0)) { bulkAmtMsg_("Enter a positive number."); return; }
+    if (bulkAmtOp === "scale" && val > 1000) { bulkAmtMsg_("Percent looks too large (max 1000)."); return; }
+    if (offline()) { bulkAmtMsg_("Editing needs a connection."); return; }
+    const planned = bulkSelected_().map(r => {
+      const old = Number(r.amount) || 0;
+      let next = bulkAmtOp === "add" ? old + val : bulkAmtOp === "subtract" ? old - val : old * val / 100;
+      return { r, next: Math.round(next * 100) / 100 };
+    });
+    const bad = planned.filter(p => !(p.next > 0));
+    if (bad.length) {
+      bulkAmtMsg_(bad.length + (bad.length === 1 ? " entry would" : " entries would") + " drop to RM0 or less — use a smaller amount.");
+      return;
+    }
+    const items = planned.map(p => {
+      const u = bulkBaseUpdated_(p.r); u.amount = p.next.toFixed(2);
+      return { row: p.r.row, original: originalOf(p.r), updated: u };
+    });
+    if (await bulkCommitUpdate_(items, "adjusted")) $("bulkAmtModal").hidden = true;
+  }
+
   function initBulkEdit_() {
     const view = $("view-search");
     if (!view || view.dataset.bulkWired) return;
@@ -777,11 +968,32 @@
     $("searchSelectBtn").addEventListener("click", () => bulkSetMode_(!selectMode));
     $("bulkCancel").addEventListener("click", () => bulkSetMode_(false));
     $("bulkRecatBtn").addEventListener("click", openBulkRecat_);
+    $("bulkDateBtn").addEventListener("click", openBulkDate_);
+    $("bulkMethodBtn").addEventListener("click", openBulkMethod_);
+    $("bulkNoteBtn").addEventListener("click", openBulkNote_);
+    $("bulkAmtBtn").addEventListener("click", openBulkAmt_);
     $("bulkDeleteBtn").addEventListener("click", bulkDelete_);
+
     $("bulkRecatClose").addEventListener("click", () => { $("bulkRecatModal").hidden = true; });
     $("bulkRecatCancel").addEventListener("click", () => { $("bulkRecatModal").hidden = true; });
     $("bulkRecatModal").addEventListener("click", e => { if (e.target.id === "bulkRecatModal") $("bulkRecatModal").hidden = true; });
     $("bulkRecatCat").addEventListener("change", e => bulkFillItems_(e.target.value));
     $("bulkRecatSave").addEventListener("click", bulkRecatSave_);
+
+    // Generic close/cancel/backdrop + save wiring for the four new sheets.
+    [["bulkDateModal", "bulkDateClose", "bulkDateCancel", "bulkDateSave", bulkDateSave_],
+     ["bulkMethodModal", "bulkMethodClose", "bulkMethodCancel", "bulkMethodSave", bulkMethodSave_],
+     ["bulkNoteModal", "bulkNoteClose", "bulkNoteCancel", "bulkNoteSave", bulkNoteSave_],
+     ["bulkAmtModal", "bulkAmtClose", "bulkAmtCancel", "bulkAmtSave", bulkAmtSave_]].forEach(([modalId, closeId, cancelId, saveId, fn]) => {
+      const modal = $(modalId);
+      $(closeId).addEventListener("click", () => { modal.hidden = true; });
+      $(cancelId).addEventListener("click", () => { modal.hidden = true; });
+      modal.addEventListener("click", e => { if (e.target.id === modalId) modal.hidden = true; });
+      $(saveId).addEventListener("click", fn);
+    });
+
+    // Mode/op toggles inside the new sheets.
+    document.querySelectorAll("#bulkDateModal [data-bdate]").forEach(b => b.addEventListener("click", () => bulkDateSetMode_(b.dataset.bdate)));
+    document.querySelectorAll("#bulkAmtModal [data-bamt]").forEach(b => b.addEventListener("click", () => bulkAmtSetOp_(b.dataset.bamt)));
   }
 

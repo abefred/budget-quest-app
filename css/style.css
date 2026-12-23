@@ -557,15 +557,18 @@ html.reorder-drag body { cursor: grabbing; }
 #view-search.is-selecting .tx-item.is-selected .tx-check { background: var(--sel); border-color: var(--sel); }
 #view-search.is-selecting .tx-item.is-selected .tx-check::after { content: "✓"; position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 13px; line-height: 1; color: #fff; font-weight: 900; }
 .tx-item.is-selected { background: var(--sel-soft); }
-.bulk-bar { position: fixed; left: 0; right: 0; bottom: calc(var(--tabh) + env(safe-area-inset-bottom) + 6px); z-index: 35; width: calc(100% - 16px); max-width: 560px; margin: 0 auto; display: flex; align-items: center; gap: 8px; border: 1px solid var(--border); border-radius: 16px; background: var(--card); box-shadow: 0 10px 28px rgba(0, 0, 0, 0.28); padding: 8px 10px; }
+.bulk-bar { position: fixed; left: 0; right: 0; bottom: calc(var(--tabh) + env(safe-area-inset-bottom) + 6px); z-index: 35; width: calc(100% - 16px); max-width: 560px; margin: 0 auto; display: flex; flex-direction: column; gap: 6px; border: 1px solid var(--border); border-radius: 16px; background: var(--card); box-shadow: 0 10px 28px rgba(0, 0, 0, 0.28); padding: 8px 10px; }
 .bulk-bar[hidden] { display: none; }
+.bulk-top { display: flex; align-items: center; gap: 8px; }
 .bulk-cancel { flex: none; width: 32px; height: 32px; border: none; border-radius: 50%; background: var(--soft); color: var(--soft-text); font-size: 15px; line-height: 1; cursor: pointer; }
 .bulk-count { flex: 1; min-width: 0; font-size: 13px; font-weight: 700; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.bulk-actions { display: flex; gap: 6px; flex: none; }
-.bulk-action { border: none; border-radius: 10px; padding: 10px 12px; font-size: 13px; font-weight: 700; cursor: pointer; background: var(--soft); color: var(--soft-text); white-space: nowrap; }
+.bulk-actions { display: flex; gap: 6px; flex: none; overflow-x: auto; -webkit-overflow-scrolling: touch; padding-bottom: 2px; }
+.bulk-action { flex: none; border: none; border-radius: 10px; padding: 10px 12px; font-size: 13px; font-weight: 700; cursor: pointer; background: var(--soft); color: var(--soft-text); white-space: nowrap; }
 .bulk-action:disabled { opacity: 0.5; cursor: not-allowed; }
 .bulk-action.danger { background: var(--danger-soft); color: var(--danger-soft-text); }
 .bulk-action.danger.armed { background: var(--danger); color: #fff; }
+.bulk-seg { width: 100%; }
+.bulk-seg button { flex: 1; }
 
 /* ---------- search bar (top of Log/Dashboard/Game) ---------- */
 .search-bar {

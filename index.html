@@ -575,10 +575,16 @@
           <div id="searchResults"></div>
         </div>
         <div id="bulkBar" class="bulk-bar" hidden>
-          <button id="bulkCancel" type="button" class="bulk-cancel" aria-label="Cancel selection">✕</button>
-          <span id="bulkCount" class="bulk-count">0 selected</span>
+          <div class="bulk-top">
+            <button id="bulkCancel" type="button" class="bulk-cancel" aria-label="Cancel selection">✕</button>
+            <span id="bulkCount" class="bulk-count">0 selected</span>
+          </div>
           <div class="bulk-actions">
             <button id="bulkRecatBtn" type="button" class="bulk-action">🏷️ Category</button>
+            <button id="bulkDateBtn" type="button" class="bulk-action">📅 Date</button>
+            <button id="bulkMethodBtn" type="button" class="bulk-action">💳 Method</button>
+            <button id="bulkNoteBtn" type="button" class="bulk-action">📝 Note</button>
+            <button id="bulkAmtBtn" type="button" class="bulk-action">💰 Amount</button>
             <button id="bulkDeleteBtn" type="button" class="bulk-action danger">🗑 Delete</button>
           </div>
         </div>
@@ -1245,6 +1251,88 @@
         <div class="modal-actions">
           <button type="button" class="btn soft" id="bulkRecatCancel">Cancel</button>
           <button type="button" class="btn primary" id="bulkRecatSave">Apply</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Bulk re-date sheet (Search → Select → Date) -->
+    <div class="modal sheet-back" id="bulkDateModal" hidden>
+      <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="bulkDateTitle">
+        <div class="sheet-head">
+          <h3 id="bulkDateTitle">Change date</h3>
+          <button type="button" class="icon-btn plain" id="bulkDateClose" aria-label="Close">✕</button>
+        </div>
+        <div class="muted small" id="bulkDateCount"></div>
+        <div class="seg mini bulk-seg" role="group" aria-label="Date mode" style="margin-top:10px">
+          <button type="button" class="on" data-bdate="set" aria-pressed="true">Set date</button>
+          <button type="button" data-bdate="shift" aria-pressed="false">Shift days</button>
+        </div>
+        <div class="f" id="bulkDateSetField" style="margin-top:10px"><label for="bulkDateInput">Move to</label><input type="date" id="bulkDateInput"></div>
+        <div class="f" id="bulkDateShiftField" hidden>
+          <label for="bulkDateShift">Shift by (days, negative goes back)</label>
+          <input type="number" id="bulkDateShift" value="1" step="1" min="-365" max="365" inputmode="numeric">
+        </div>
+        <div class="msg err" id="bulkDateMsg" hidden></div>
+        <div class="modal-actions">
+          <button type="button" class="btn soft" id="bulkDateCancel">Cancel</button>
+          <button type="button" class="btn primary" id="bulkDateSave">Apply</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Bulk payment-method sheet (Search → Select → Method) -->
+    <div class="modal sheet-back" id="bulkMethodModal" hidden>
+      <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="bulkMethodTitle">
+        <div class="sheet-head">
+          <h3 id="bulkMethodTitle">Change payment method</h3>
+          <button type="button" class="icon-btn plain" id="bulkMethodClose" aria-label="Close">✕</button>
+        </div>
+        <div class="muted small" id="bulkMethodCount"></div>
+        <div class="f" style="margin-top:10px"><label for="bulkMethodSel">Paid with</label><select id="bulkMethodSel"></select></div>
+        <div class="msg err" id="bulkMethodMsg" hidden></div>
+        <div class="modal-actions">
+          <button type="button" class="btn soft" id="bulkMethodCancel">Cancel</button>
+          <button type="button" class="btn primary" id="bulkMethodSave">Apply</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Bulk note sheet (Search → Select → Note) -->
+    <div class="modal sheet-back" id="bulkNoteModal" hidden>
+      <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="bulkNoteTitle">
+        <div class="sheet-head">
+          <h3 id="bulkNoteTitle">Edit note</h3>
+          <button type="button" class="icon-btn plain" id="bulkNoteClose" aria-label="Close">✕</button>
+        </div>
+        <div class="muted small" id="bulkNoteCount"></div>
+        <div class="f" style="margin-top:10px"><label for="bulkNoteFind">Find (blank = replace whole note)</label><input type="text" id="bulkNoteFind" maxlength="120" autocomplete="off" placeholder="e.g. old shop name"></div>
+        <div class="f"><label for="bulkNoteReplace">Replace with</label><input type="text" id="bulkNoteReplace" maxlength="120" autocomplete="off" placeholder="New note text"></div>
+        <div class="msg err" id="bulkNoteMsg" hidden></div>
+        <div class="modal-actions">
+          <button type="button" class="btn soft" id="bulkNoteCancel">Cancel</button>
+          <button type="button" class="btn primary" id="bulkNoteSave">Apply</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Bulk amount sheet (Search → Select → Amount) -->
+    <div class="modal sheet-back" id="bulkAmtModal" hidden>
+      <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="bulkAmtTitle">
+        <div class="sheet-head">
+          <h3 id="bulkAmtTitle">Adjust amount</h3>
+          <button type="button" class="icon-btn plain" id="bulkAmtClose" aria-label="Close">✕</button>
+        </div>
+        <div class="muted small" id="bulkAmtCount"></div>
+        <div class="seg mini bulk-seg" role="group" aria-label="Amount operation" style="margin-top:10px">
+          <button type="button" class="on" data-bamt="add" aria-pressed="true">Add RM</button>
+          <button type="button" data-bamt="subtract" aria-pressed="false">Subtract RM</button>
+          <button type="button" data-bamt="scale" aria-pressed="false">Scale %</button>
+        </div>
+        <div class="f" style="margin-top:10px"><label for="bulkAmtValue" id="bulkAmtLabel">Amount to add (RM)</label><input type="number" id="bulkAmtValue" step="0.01" min="0" inputmode="decimal" placeholder="0.00"></div>
+        <div class="msg err" id="bulkAmtMsg" hidden></div>
+        <div class="modal-actions">
+          <button type="button" class="btn soft" id="bulkAmtCancel">Cancel</button>
+          <button type="button" class="btn primary" id="bulkAmtSave">Apply</button>
         </div>
       </div>
     </div>
