@@ -316,6 +316,10 @@ in the OAuth client, and real `drive.file` visibility rules in a user's Drive. T
 credentials should be done by you once after deploying.
 
 ## Version notes
+### v2.2.53 – Paw Derby: fast ground scroll, coherent world
+- Restored the quick race feel by reintroducing a shared world scroll factor (`DERBY_GROUND_SCROLL = 3.04`): dirt, lane guides, hazards/cones, cracks, event stripe and finish post all move together at 3.04× camera — so the ground is fast again without sliding independently. Far backdrop stays slower (0.37×) and near foreground faster (1.58×).
+- Restored original gait stride distances (145/174/348/193) to match the faster ground scroll and keep hooves locked to the dirt; runner pack spread/overtakes still use the compact camera D.
+
 ### v2.2.52 – Paw Derby: ground speed matched to the world
 - Removed the 3.2× background scroll multiplier: the dirt texture and lane guides now scroll in the same camera/world coordinate system as runners, hazards (including the resting cone), the event stripe and the finish post, so the ground no longer appears to slide on its own. Far backdrop stays slower (0.35×) and the near foreground faster (1.6×) as depth parallax.
 - Scaled gait stride distances by 1/3.04 so runner leg cadence stays the same and hooves remain locked to the slower ground scroll.

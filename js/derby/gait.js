@@ -10,11 +10,10 @@
   // ======================= gait (distance-locked sprite frames) =======================
   const DERBY_SPRITE_FRAMES = 8;
   // Ground distance (logical px) covered per full 8-frame run cycle, tuned per species so the
-  // cadence matches each animal's natural rhythm at race speed. The ground plane now scrolls at
-  // the world/camera rate (was 3.04× faster before it was matched to hazards and runners), so
-  // the stride distances are divided by that old 3.04 factor to keep the same frame cadence and
-  // keep hooves/feet locked to the ground texture.
-  const DERBY_SPRITE_STRIDE_PX = { horse: 47.7, dog: 47.7, cat: 47.7, rabbit: 57.2, tortoise: 114.5, snake: 63.5 };
+  // cadence matches each animal's natural rhythm at race speed — the ground plane scrolls at
+  // ~3× camera speed (DERBY_GROUND_SCROLL), so these strides match the fast-moving dirt and
+  // lane guides and keep hooves/feet locked to the ground.
+  const DERBY_SPRITE_STRIDE_PX = { horse: 145, dog: 145, cat: 145, rabbit: 174, tortoise: 348, snake: 193 };
   // Body lift (CSS px) locked to the same cycle phase as the frames: peak is the cycle
   // fraction where the sprite is airborne (frame 3 is the flight pose for the leapers),
   // width is how much of the cycle the lift spans, humps is how many lifts per cycle.

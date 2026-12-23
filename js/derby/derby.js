@@ -1831,23 +1831,23 @@
       D: Math.max(Math.round(460 * scale), Math.round(W * 2.4 * scale))
     };
   }
-  // Parallax scroll. One camera unit moves the ground plane D px — the same coordinate system
-  // runners, hazards, the event stripe and the finish post use — so the dirt texture and lane
-  // guides stay locked to the hooves and a resting cone doesn't slide against the ground. The far
-  // backdrop drifts slower and the near foreground fence faster (closer to the camera).
+  // Parallax scroll. The ground plane moves at DERBY_GROUND_SCROLL × the camera D — the same
+  // coordinate factor hazards, the event stripe and the finish post use — so dirt, lane guides,
+  // resting cones and hooves all share one speed. Far backdrop drifts slower (0.37×) and the near
+  // foreground fence faster (1.58×) for depth.
   function derbySetScroll_(camP, G) {
-    const scroll = camP * G.D;
+    const scroll = camP * G.D * DERBY_GROUND_SCROLL;
     const set = (id, f) => {
       const el = $(id);
       if (el) el.style.backgroundPositionX = (-(scroll * f)).toFixed(1) + "px";
     };
-    set("derbyFar", 0.35);
+    set("derbyFar", 0.37);
     set("derbyDirt", 1.0);
     set("derbyLaneGuides", 1.0);
     set("derbyDecor", 0.6); // horizon scenery drifts slower than the lanes
     set("derbyRailTop", 1.0);
     set("derbyRailBot", 1.05);
-    set("derbyNear", 1.6);
+    set("derbyNear", 1.58);
   }
   // Kicked-cone physics: the cone is simulated once in its own track-local coordinates (x along
   // the track, y = centre height where 0 is the ground and negative is up) and baked into a short
@@ -1939,7 +1939,7 @@
     const duration = DERBY_CONFIG.raceDurationMs || 16000;
     track.querySelectorAll(".derby-hazard").forEach(el => {
       const hp = Number(el.dataset.hp) || 0;
-      const x = G.startX + (hp - camP) * G.D;
+      const x = G.startX + (hp - camP) * G.D * DERBY_GROUND_SCROLL;
       if (x < -50 || x > G.W + 50) {
         el.style.visibility = "hidden";
         el.classList.remove("hit");
@@ -2117,7 +2117,7 @@
       Array.prototype.forEach.call(cracksNow.children, el => {
         if (el.dataset.dyn) return;
         const fu = Number(el.dataset.fu) || 0;
-        const x = G.startX + (fu - camP) * G.D;
+        const x = G.startX + (fu - camP) * G.D * DERBY_GROUND_SCROLL;
         if (!showDecals || x < -50 || x > G.W + 50) { el.style.visibility = "hidden"; return; }
         el.style.visibility = "visible";
         el.style.transform = "translate(" + x.toFixed(1) + "px," + (Number(el.dataset.y) || 0) + "px)";
@@ -2126,7 +2126,7 @@
     const trig = $("derbyTrigger");
     if (trig) {
       const lineP = (DERBY_CONFIG.reveal && DERBY_CONFIG.reveal.line) || 0.32;
-      const tx = G.startX + (lineP - camP) * G.D;
+      const tx = G.startX + (lineP - camP) * G.D * DERBY_GROUND_SCROLL;
       if (tx < -40 || tx > G.W + 40) {
         trig.style.visibility = "hidden";
       } else {
@@ -2137,7 +2137,7 @@
     const post = $("derbyPost");
     // Same 1.0 parallax as the runners, with the line shifted to the runner's nose/front so the
     // checkered line meets the animal exactly when its finish registers.
-    if (post) post.style.setProperty("--post-x", (G.startX + DERBY_RUNNER_FRONT - 8 + (1 - camP) * G.D).toFixed(1) + "px");
+    if (post) post.style.setProperty("--post-x", (G.startX + DERBY_RUNNER_FRONT - 8 + (1 - camP) * G.D * DERBY_GROUND_SCROLL).toFixed(1) + "px");
     const gate = $("derbyGate");
     if (gate) gate.style.transform = "translateX(" + (G.startX + 50 - camP * G.D * 6).toFixed(1) + "px)";
     derbySetScroll_(camP, G);
@@ -3828,7 +3828,7 @@
     const toyEl = $("derbyToy");
     if (toyEl) toyEl.style.display = "none";
     const post = $("derbyPost");
-    if (post) post.style.setProperty("--post-x", (G.startX + DERBY_RUNNER_FRONT - 8 + G.D).toFixed(1) + "px");
+    if (post) post.style.setProperty("--post-x", (G.startX + DERBY_RUNNER_FRONT - 8 + G.D * DERBY_GROUND_SCROLL).toFixed(1) + "px");
     const trig = $("derbyTrigger");
     if (trig) {
       const lineP = (DERBY_CONFIG.reveal && DERBY_CONFIG.reveal.line) || 0.32;

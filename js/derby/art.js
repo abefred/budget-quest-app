@@ -6,7 +6,11 @@
   // ======================= animal art (inline SVG icons, side view facing right) =======================
   // Body-part geometry for the SVG silhouette icons; also keeps the runner proportions (leg pivot
   // points, snake wave) in one place. The on-track runners use the PNG sprite strips instead.
-  const DERBY_GROUND_SCROLL = 1.0; // matches the dirt/lane-guide ground layer factor in derbySetScroll_
+  // World scroll speed: the ground plane (dirt, lane guides, hazards, event stripe, finish post)
+  // moves this many track-px per camera unit, while runners' pack spread still uses the compact
+  // camera D so overtakes stay readable. Every ground-anchored element uses this same factor, so
+  // the dirt texture, resting cones and hooves all move together.
+  const DERBY_GROUND_SCROLL = 3.04;
   const DERBY_GAIT = {
     // Leg fields: hx/hy hip, lu/ll thigh+shin length, offset = stride fraction where stance starts,
     // dxTouch/dxLift = foot x relative to the hip at touch-down and lift-off, lift = peak swing
