@@ -316,6 +316,13 @@ in the OAuth client, and real `drive.file` visibility rules in a user's Drive. T
 credentials should be done by you once after deploying.
 
 ## Version notes
+### v2.2.41 – Paw Derby: bib numbers, finish beat, depth cues
+- Number badges are now race bibs worn on the runner's own rear flank/shell (per-species anchors), depth-scaled and riding the gait bob, so they can never cover a racer in another lane.
+- Snow track darkened slightly, with darker rims on the rabbit and dog and stronger contact shadows / sprite outlines for contrast.
+- Finish stripe now runs from the far edge down under the near fence; a bigger matching near-end pole stands at the front fence (far pole keeps the checkered flag).
+- Winner-cross beat: a one-shot gold flash over the track and a small confetti burst at the winner's lane when the leader crosses (skipped under reduced motion).
+- Lane guide dashes taper with depth: shorter, thinner and fainter toward the back lane.
+
 ### v2.2.40 – Paw Derby: perspective polish
 - Finish line is now a checkered ground stripe skewed to match the lane perspective (back lanes left, front lanes right, tapering thinner with depth); the plane pole and flag stand only at the far/back end, scaled to the back-lane depth.
 - Lane number badges are pinned above each runner's head, follow the depth projection, and bob with the gait (--bounce) instead of floating off to the left.

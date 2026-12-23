@@ -2010,7 +2010,7 @@
     const post = $("derbyPost");
     // Same 1.0 parallax as the runners, with the line shifted to the runner's nose/front so the
     // checkered line meets the animal exactly when its finish registers.
-    if (post) post.style.transform = "translateX(" + (G.startX + DERBY_RUNNER_FRONT - 8 + (1 - camP) * G.D).toFixed(1) + "px)";
+    if (post) post.style.setProperty("--post-x", (G.startX + DERBY_RUNNER_FRONT - 8 + (1 - camP) * G.D).toFixed(1) + "px");
     const gate = $("derbyGate");
     if (gate) gate.style.transform = "translateX(" + (G.startX + 50 - camP * G.D * 6).toFixed(1) + "px)";
     derbySetScroll_(camP, G);
@@ -2502,6 +2502,10 @@
       el.classList.toggle("winner", r.horse.id === derbyRace.winnerId && t >= r.finish);
       derbyDriveGait_(el, derbyGroundDist_(r, t, camP, G));
     });
+    if (derbyRacing && !derbyRace.winnerBeat && derbyRace.winnerFinish > 0 && t >= derbyRace.winnerFinish) {
+      derbyRace.winnerBeat = true;
+      derbyFinishBeat_();
+    }
     derbyRenderProgress_(t);
     if (derbyResult && derbyResult.orderTimes) derbyRenderOrder_(t);
   }
@@ -3489,6 +3493,44 @@
   function derbyClearTrackConfetti_() {
     const box = $("derbyTrackConfetti");
     if (box) box.innerHTML = "";
+    const flash = $("derbyFinishFlash");
+    if (flash) flash.classList.remove("on");
+    const burst = $("derbyFinishBurst");
+    if (burst) burst.innerHTML = "";
+  }
+  // One-shot beat as the winner crosses the wire (independent of bet outcome): a quick gold flash
+  // over the track plus a small confetti burst at the winner's lane on the finish stripe. The
+  // burst lives inside the scrolled .derby-post wrapper so its coordinates follow the post.
+  function derbyFinishBeat_() {
+    if (!derbyRace || (typeof reducedMotion === "function" && reducedMotion())) return;
+    const flash = $("derbyFinishFlash");
+    if (flash) {
+      flash.classList.remove("on");
+      void flash.offsetWidth;
+      flash.classList.add("on");
+    }
+    const burst = $("derbyFinishBurst");
+    if (!burst) return;
+    const w = derbyRace.runners.find(r => r.horse && r.horse.id === derbyRace.winnerId) || derbyRace.runners[0];
+    const idx = w ? w.laneIdx : 0;
+    const d = derbyLaneDepth_(idx);
+    const feetY = derbyLaneStart_(idx) + DERBY_LANE_SIZES[idx] / 2 + 2 * d;
+    burst.style.left = (-11 + 19 * d).toFixed(1) + "px";
+    burst.style.top = feetY.toFixed(1) + "px";
+    const colors = ["#22d3ee", "#ff4fd8", "#fbbf24", "#a78bfa", "#34d399", "#f97316", "#fde047", "#f8fafc"];
+    let html = "";
+    for (let i = 0; i < 18; i++) {
+      const ang = -Math.PI / 2 + (Math.random() - 0.5) * 2.4;
+      const dist = 24 + Math.random() * 44;
+      const bx = Math.cos(ang) * dist;
+      const by = Math.sin(ang) * dist * 0.8 - 6;
+      const streamer = Math.random() < 0.3;
+      const wPx = streamer ? 2 : 2 + Math.random() * 3;
+      const hPx = 4 + Math.random() * 4;
+      const col = colors[Math.floor(Math.random() * colors.length)];
+      html += `<i style="width:${wPx.toFixed(1)}px;height:${hPx.toFixed(1)}px;background:${col};border-radius:${streamer ? "999px" : "1.5px"};--bx:${bx.toFixed(1)}px;--by:${by.toFixed(1)}px;--br:${Math.round(200 + Math.random() * 520)}deg;animation-delay:${(Math.random() * 0.06).toFixed(2)}s"></i>`;
+    }
+    burst.innerHTML = html;
   }
   // Two-wave confetti and streamers falling across the track for ~3.5s after the result lands.
   function derbyTrackConfetti_() {
@@ -3632,6 +3674,10 @@
     const bolt = $("derbyBolt");
     if (bolt) { bolt.style.display = "none"; bolt.style.opacity = ""; }
     derbyUpdateHazards_(0, G);
+    const finishFlash = $("derbyFinishFlash");
+    if (finishFlash) finishFlash.classList.remove("on");
+    const finishBurst = $("derbyFinishBurst");
+    if (finishBurst) finishBurst.innerHTML = "";
     const photo = $("derbyPhoto");
     if (photo) {
       photo.hidden = true;
@@ -3655,7 +3701,7 @@
     const toyEl = $("derbyToy");
     if (toyEl) toyEl.style.display = "none";
     const post = $("derbyPost");
-    if (post) post.style.transform = "translateX(" + (G.startX + DERBY_RUNNER_FRONT - 8 + G.D).toFixed(1) + "px)";
+    if (post) post.style.setProperty("--post-x", (G.startX + DERBY_RUNNER_FRONT - 8 + G.D).toFixed(1) + "px");
     const trig = $("derbyTrigger");
     if (trig) {
       const lineP = (DERBY_CONFIG.reveal && DERBY_CONFIG.reveal.line) || 0.32;
@@ -3798,7 +3844,7 @@
         <div class="derby-layer derby-near" id="derbyNear"></div>
         <span class="derby-fx" id="derbyFx" aria-hidden="true"></span>
         <div class="derby-gate" id="derbyGate">${gateStalls}</div>
-        <div class="derby-post" id="derbyPost"><span class="derby-post-stripe"></span><span class="derby-post-pole"></span></div>
+        <div class="derby-post" id="derbyPost"><span class="derby-post-stripe"></span><span class="derby-post-pole far"></span><span class="derby-post-pole near"></span><span class="derby-finish-burst" id="derbyFinishBurst" aria-hidden="true"></span></div>
         <div class="derby-trigger" id="derbyTrigger" aria-hidden="true"><span class="derby-trigger-lab">⚡ EVENT</span></div>
         <div class="derby-cracks" id="derbyCracks" aria-hidden="true"></div>
         ${hazards}
@@ -3813,6 +3859,7 @@
         <div class="derby-order" id="derbyOrder"></div>
       </div>
       </div>
+      <span class="derby-finish-flash" id="derbyFinishFlash" aria-hidden="true"></span>
       <div class="derby-speed" aria-hidden="true"></div>
       <div class="derby-winner-card" id="derbyWinnerCard" hidden aria-hidden="true"></div>
       <div class="derby-track-confetti" id="derbyTrackConfetti" aria-hidden="true"></div>

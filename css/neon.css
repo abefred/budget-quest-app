@@ -815,7 +815,7 @@
   :root[data-theme="neon"] .derby-track[data-biome="rocky"] { --nsky1: #1e2440; --nsky2: #2d2f58; --ngnd1: #6b5a58; --ngnd2: #54464c; --ngr1: #2c2c55; --ngr2: #16173a; }
   :root[data-theme="neon"] .derby-track[data-biome="snow"] { --nsky1: #16305a; --nsky2: #274a7c; --ngnd1: #a9c4dc; --ngnd2: #8fb0cc; --ngr1: #1d3a68; --ngr2: #0f2448; }
   :root[data-theme="neon"] .derby-track[data-biome="wetland"] { --nsky1: #10322f; --nsky2: #1d4a44; --ngnd1: #5e5a44; --ngnd2: #474436; --ngr1: #163c38; --ngr2: #0b2424; }
-  :root[data-theme="neon"] .derby-track[data-biome="snow"] .derby-dirt { opacity: 0.85; filter: grayscale(0.75) brightness(1.5); }
+  :root[data-theme="neon"] .derby-track[data-biome="snow"] .derby-dirt { opacity: 0.85; filter: grayscale(0.75) brightness(1.22); }
   :root[data-theme="neon"] .derby-track[data-biome="desert"] .derby-near,
   :root[data-theme="neon"] .derby-track[data-biome="rocky"] .derby-near,
   :root[data-theme="neon"] .derby-track[data-biome="wetland"] .derby-near { filter: brightness(0.55) saturate(0.82) hue-rotate(8deg) sepia(0.35) blur(0.6px); }
@@ -834,7 +834,11 @@
     background-size: 43px 29px, 61px 37px, 100% 11px;
   }
   :root[data-theme="neon"] .derby-lane-guides {
-    --guide: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='26' height='28' viewBox='0 0 26 28'%3E%3Cpath d='M0 0.5 H16' fill='none' stroke='%23ffe4cf' stroke-opacity='0.26' stroke-width='1' stroke-dasharray='2 9'/%3E%3C/svg%3E");
+    --g0: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='26' height='28' viewBox='0 0 26 28'%3E%3Cpath d='M0 0.5 H26' fill='none' stroke='%23ffe4cf' stroke-opacity='0.20' stroke-width='0.7' stroke-dasharray='2 11'/%3E%3C/svg%3E");
+    --g1: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='26' height='28' viewBox='0 0 26 28'%3E%3Cpath d='M0 0.5 H26' fill='none' stroke='%23ffe4cf' stroke-opacity='0.23' stroke-width='0.85' stroke-dasharray='4 9'/%3E%3C/svg%3E");
+    --g2: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='26' height='28' viewBox='0 0 26 28'%3E%3Cpath d='M0 0.5 H26' fill='none' stroke='%23ffe4cf' stroke-opacity='0.26' stroke-width='1' stroke-dasharray='6 7'/%3E%3C/svg%3E");
+    --g3: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='26' height='28' viewBox='0 0 26 28'%3E%3Cpath d='M0 0.5 H26' fill='none' stroke='%23ffe4cf' stroke-opacity='0.29' stroke-width='1.2' stroke-dasharray='8 5'/%3E%3C/svg%3E");
+    --g4: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='26' height='28' viewBox='0 0 26 28'%3E%3Cpath d='M0 0.5 H26' fill='none' stroke='%23ffe4cf' stroke-opacity='0.32' stroke-width='1.4' stroke-dasharray='10 3'/%3E%3C/svg%3E");
   }
   :root[data-theme="neon"] .derby-lanes { --line: rgba(165, 243, 252, 0.5); }
   :root[data-theme="neon"] .derby-rail { background-image: repeating-linear-gradient(90deg, #a5f3fc 0 5px, transparent 5px 96px); }
@@ -843,7 +847,8 @@
     background: repeating-linear-gradient(180deg, #f472b6 0 8px, #fde047 8px 16px);
     box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.35), 0 2px 5px rgba(0, 0, 0, 0.4), 0 0 10px rgba(244, 114, 182, 0.55);
   }
-  :root[data-theme="neon"] .derby-post-pole::before { box-shadow: 0 1px 3px rgba(0, 0, 0, 0.45), 0 0 8px rgba(253, 224, 71, 0.5); }
+  :root[data-theme="neon"] .derby-post-pole.near { background: repeating-linear-gradient(180deg, #f472b6 0 10px, #fde047 10px 20px); }
+  :root[data-theme="neon"] .derby-post-pole.far::before { box-shadow: 0 1px 3px rgba(0, 0, 0, 0.45), 0 0 8px rgba(253, 224, 71, 0.5); }
   :root[data-theme="neon"] .derby-runner { --dust: rgba(255, 228, 204, 0.72); }
   :root[data-theme="neon"] .derby-stall { background: linear-gradient(180deg, #fde047 0 6px, transparent 6px), repeating-linear-gradient(180deg, #a5f3fc 0 6px, #3b4380 6px 8px); }
   /* Night odds board: brighter heat-map figures so the tiers stay legible on navy. */
