@@ -407,9 +407,10 @@
       const parsed = Object.assign(parseReceiptText(res.text, null, res.confs), matchReceiptCategory_(res.text, opts));
       const filled = applyParsedReceipt(card, parsed);
       if (filled.length) card._scanned = true;
-      if (filled.length) card._receiptError = "Read: " + filled.join(", ") + " · OCR: " + ocrDump.slice(0, 240);
-      else if (parsed.amount == null && !parsed.date && !parsed.merchant) card._receiptError = "No fields · OCR: " + ocrDump.slice(0, 240);
-      else card._receiptError = "Fields already set · OCR: " + ocrDump.slice(0, 240);
+      const amtNote = "amt=" + (parsed.amount == null ? "null" : parsed.amount) + " fill=" + (filled.join(",") || "none");
+      if (filled.length) card._receiptError = amtNote + " · OCR: " + ocrDump;
+      else if (parsed.amount == null && !parsed.date && !parsed.merchant) card._receiptError = amtNote + " · OCR: " + ocrDump;
+      else card._receiptError = amtNote + " · OCR: " + ocrDump;
       refreshCardReceipt_(card);
       updateSaveLabel();
     }).catch(err => {
