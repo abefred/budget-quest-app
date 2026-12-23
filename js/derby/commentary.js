@@ -283,15 +283,16 @@
   ];
   // House commentator per track. "classic" is the original neutral track with no biome modifiers
   // (internally the meadow biome), hosted by Brown Bear — the original/default announcer. Polar
-  // Bear takes the frozen snow track, Panda Bear the lush, watery wetland, and Brown Bear also
-  // covers the hot desert and rocky mountain tracks.
+  // Bear takes frozen Japan, Panda Bear calls India and Brazil, and Brown Bear covers the USA and
+  // Australian tracks.
   const DERBY_COMMENTATOR_BY_BIOME = {
     classic: "brown",
     meadow: "brown",
-    desert: "brown",
-    rocky: "brown",
-    snow: "polar",
-    wetland: "panda"
+    japan: "polar",
+    usa: "brown",
+    india: "panda",
+    australia: "brown",
+    brazil: "panda"
   };
   function derbyCommentatorForBiome_(biomeId, fallbackIdx) {
     // Missing / "none" / "normal" biome means the classic no-modifier track.

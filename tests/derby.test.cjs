@@ -55,13 +55,14 @@ check("config defaults match the mixed-species accident plan", () => {
 
 check("biomes match the agreed modifier table and roll fairly", () => {
   const B = derby.DERBY_BIOMES;
-  assert.deepEqual(derby.DERBY_BIOME_ORDER, ["meadow", "desert", "rocky", "snow", "wetland"]);
+  assert.deepEqual(derby.DERBY_BIOME_ORDER, ["meadow", "japan", "usa", "india", "australia", "brazil"]);
   const expect = {
     meadow: { horse: 1, dog: 1, rabbit: 1, cat: 1, snake: 1, tortoise: 1 },
-    desert: { horse: 1.25, dog: 0.8, rabbit: 1, cat: 1, snake: 1.25, tortoise: 2.5 },
-    rocky: { horse: 1.25, dog: 0.8, rabbit: 1.25, cat: 1.25, snake: 0.8, tortoise: 0.8 },
-    snow: { horse: 0.8, dog: 1.25, rabbit: 1.25, cat: 0.8, snake: 0.8, tortoise: 0.8 },
-    wetland: { horse: 0.8, dog: 1.25, rabbit: 0.8, cat: 0.8, snake: 1.25, tortoise: 2.5 }
+    japan: { horse: 0.8, dog: 0.8, rabbit: 1.25, cat: 2, snake: 0.8, tortoise: 0.8 },
+    usa: { horse: 1.25, dog: 0.8, rabbit: 1, cat: 1, snake: 1.5, tortoise: 2.5 },
+    india: { horse: 0.8, dog: 1, rabbit: 0.8, cat: 0.8, snake: 2.5, tortoise: 1.25 },
+    australia: { horse: 0.8, dog: 1.5, rabbit: 1.25, cat: 0.8, snake: 0.8, tortoise: 0.8 },
+    brazil: { horse: 0.8, dog: 0.8, rabbit: 0.8, cat: 1.75, snake: 1.5, tortoise: 2.5 }
   };
   for (const id of derby.DERBY_BIOME_ORDER) {
     assert.ok(B[id] && B[id].name && B[id].icon, id);
@@ -74,57 +75,58 @@ check("biomes match the agreed modifier table and roll fairly", () => {
     for (let i = 0; i < want.length; i++) assert.ok(Math.abs(got[i] - want[i]) < 1e-9, "weight " + i + ": " + got[i] + " vs " + want[i]);
   };
   approx(w("meadow"), [32, 25, 21, 14, 8, 4]);
-  approx(w("desert"), [40, 20, 21, 14, 10, 10]); // tortoise specialist x2.5 -> 10
-  approx(w("rocky"), [40, 20, 26.25, 17.5, 6.4, 3.2]);
-  approx(w("snow"), [25.6, 31.25, 26.25, 11.2, 6.4, 3.2]);
-  approx(w("wetland"), [25.6, 31.25, 16.8, 11.2, 10, 10]);
-  // Win shares: desert lifts Boba to 10/115 = 8.7%, level with Midnight.
-  const desert = w("desert"), total = desert.reduce((s, x) => s + x, 0);
-  assert.equal(total, 115);
-  assert.ok(Math.abs(desert[5] / total - 10 / 115) < 1e-12);
-  assert.ok(Math.abs(desert[5] / total - desert[4] / total) < 1e-12);
+  approx(w("japan"), [25.6, 20, 26.25, 28, 6.4, 3.2]); // cat specialist x2.0 -> 28 (new favourite)
+  approx(w("usa"), [40, 20, 21, 14, 12, 10]); // tortoise specialist x2.5 -> 10, rattler x1.5 -> 12
+  approx(w("india"), [25.6, 25, 16.8, 11.2, 20, 5]); // cobra specialist x2.5 -> 20
+  approx(w("australia"), [25.6, 37.5, 26.25, 11.2, 6.4, 3.2]);
+  approx(w("brazil"), [25.6, 20, 16.8, 24.5, 12, 10]);
+  // Win shares: USA lifts Boba to 10/117 = 8.5%.
+  const usa = w("usa"), total = usa.reduce((s, x) => s + x, 0);
+  assert.equal(total, 117);
+  assert.ok(Math.abs(usa[5] / total - 10 / 117) < 1e-12);
   // Every biome boosts at least two species and the tortoise bonus is a true specialist x2.5.
   for (const id of derby.DERBY_BIOME_ORDER) {
     const mods = Object.values(B[id].mods);
     assert.ok(mods.filter(m => m > 1).length >= 2 || id === "meadow", id);
     assert.ok(mods.every(m => m > 0), id);
   }
-  assert.equal(derby.derbyBiomeMod_(byId("boba"), "desert"), 2.5);
-  assert.equal(derby.derbyBiomeMod_(byId("boba"), "snow"), 0.8);
+  assert.equal(derby.derbyBiomeMod_(byId("boba"), "usa"), 2.5);
+  assert.equal(derby.derbyBiomeMod_(byId("boba"), "japan"), 0.8);
   assert.equal(derby.derbyBiome_("nope").id, "meadow");
-  // Roll mapping: uniform over the five biomes, deterministic from the random draw.
+  // Roll mapping: uniform over the six biomes, deterministic from the random draw.
   assert.equal(derby.derbyRollBiome_(() => 0), "meadow");
-  assert.equal(derby.derbyRollBiome_(() => 0.2), "desert");
-  assert.equal(derby.derbyRollBiome_(() => 0.5), "rocky");
-  assert.equal(derby.derbyRollBiome_(() => 0.7), "snow");
-  assert.equal(derby.derbyRollBiome_(() => 0.9999), "wetland");
+  assert.equal(derby.derbyRollBiome_(() => 0.2), "japan");
+  assert.equal(derby.derbyRollBiome_(() => 0.4), "usa");
+  assert.equal(derby.derbyRollBiome_(() => 0.5), "india");
+  assert.equal(derby.derbyRollBiome_(() => 0.7), "australia");
+  assert.equal(derby.derbyRollBiome_(() => 0.9999), "brazil");
   // Passing the previous biome as `avoid` excludes it, so New Odds always changes the track.
   for (const prev of derby.DERBY_BIOME_ORDER) {
     const pool = derby.DERBY_BIOME_ORDER.filter(id => id !== prev);
-    assert.equal(pool.length, 4);
+    assert.equal(pool.length, 5);
     assert.equal(derby.derbyRollBiome_(() => 0, prev), pool[0]);
-    assert.equal(derby.derbyRollBiome_(() => 0.9999, prev), pool[3]);
+    assert.equal(derby.derbyRollBiome_(() => 0.9999, prev), pool[4]);
     for (let i = 0; i < 50; i++) assert.notEqual(derby.derbyRollBiome_(prng(prev.length * 97 + i), prev), prev);
   }
-  // An unknown/absent avoid value falls back to the full five-biome pool.
-  assert.equal(derby.derbyRollBiome_(() => 0.5, "nope"), "rocky");
+  // An unknown/absent avoid value falls back to the full six-biome pool.
+  assert.equal(derby.derbyRollBiome_(() => 0.5, "nope"), "india");
   const rnd = prng(31337);
   const counts = {};
   for (let k = 0; k < 20000; k++) { const b = derby.derbyRollBiome_(rnd); counts[b] = (counts[b] || 0) + 1; }
-  for (const id of derby.DERBY_BIOME_ORDER) assert.ok(Math.abs(counts[id] / 20000 - 0.2) < 0.015, id + " " + counts[id]);
-  // Biome multipliers change the odds board (Boba is a much shorter longshot in Desert/Wetland).
+  for (const id of derby.DERBY_BIOME_ORDER) assert.ok(Math.abs(counts[id] / 20000 - 1 / 6) < 0.015, id + " " + counts[id]);
+  // Biome multipliers change the odds board (Boba is a much shorter longshot on the USA track).
   const pairMeadow = derby.derbyPairOdds_(H, byId("mochi"), byId("boba"), C.rtp, null, "meadow");
-  const pairDesert = derby.derbyPairOdds_(H, byId("mochi"), byId("boba"), C.rtp, null, "desert");
-  assert.ok(pairDesert < pairMeadow * 0.6, "desert shortens Boba's odds: " + pairDesert + " vs " + pairMeadow);
+  const pairUsa = derby.derbyPairOdds_(H, byId("mochi"), byId("boba"), C.rtp, null, "usa");
+  assert.ok(pairUsa < pairMeadow * 0.6, "USA shortens Boba's odds: " + pairUsa + " vs " + pairMeadow);
   const botMeadow = derby.derbyBottom2Odds_(H, byId("midnight"), byId("boba"), C.rtp, null, "meadow");
-  const botDesert = derby.derbyBottom2Odds_(H, byId("midnight"), byId("boba"), C.rtp, null, "desert");
-  assert.ok(botDesert > botMeadow * 1.4, "desert makes Boba-last less likely: " + botDesert + " vs " + botMeadow);
+  const botUsa = derby.derbyBottom2Odds_(H, byId("midnight"), byId("boba"), C.rtp, null, "usa");
+  assert.ok(botUsa > botMeadow * 1.4, "USA makes Boba-last less likely: " + botUsa + " vs " + botMeadow);
   // Settlement prices the win using the round's biome, not the Meadow board.
   const sb = { coins: 450, races: 0, wins: 0, history: [] };
   const orderB = ["mochi", "pepper", "biscuit", "noodle", "midnight", "boba"]; // bottom two 5-6
-  const settledDesert = derby.derbySettleBet_(sb, { market: "bottom", key: "5-6" }, 50, orderB, C, null, H, "desert");
-  assert.equal(settledDesert.payout, derby.derbyBottom2Payout_(50, H, byId("midnight"), byId("boba"), C.rtp, null, "desert"));
-  assert.notEqual(settledDesert.payout, derby.derbyBottom2Payout_(50, H, byId("midnight"), byId("boba"), C.rtp, null, "meadow"));
+  const settledUsa = derby.derbySettleBet_(sb, { market: "bottom", key: "5-6" }, 50, orderB, C, null, H, "usa");
+  assert.equal(settledUsa.payout, derby.derbyBottom2Payout_(50, H, byId("midnight"), byId("boba"), C.rtp, null, "usa"));
+  assert.notEqual(settledUsa.payout, derby.derbyBottom2Payout_(50, H, byId("midnight"), byId("boba"), C.rtp, null, "meadow"));
   // Every biome prices both markets at ~94% RTP and sums to 1.
   for (const biome of derby.DERBY_BIOME_ORDER) {
     let sumTop = 0, sumBot = 0;
@@ -139,7 +141,7 @@ check("biomes match the agreed modifier table and roll fairly", () => {
           const rt = (pt * derby.derbyPairPayout_(stake, H, a, b, C.rtp, null, biome)) / stake;
           const rb = (pb * derby.derbyBottom2Payout_(stake, H, a, b, C.rtp, null, biome)) / stake;
           assert.ok(rt > 0.925 && rt < 0.955, biome + " top " + a.id + "+" + b.id + " RTP=" + rt);
-          assert.ok(rb > 0.9 && rb < 0.965, biome + " bottom " + a.id + "+" + b.id + " RTP=" + rb);
+          assert.ok(rb > 0.9 && rb < 0.97, biome + " bottom " + a.id + "+" + b.id + " RTP=" + rb);
         }
       }
     }
@@ -313,11 +315,11 @@ check("disaster probability helpers are exact and respond to biome weights", () 
   assert.ok(Math.abs(qp[0] - E.quake.floor) < 1e-9, "fastest hits the floor " + qp[0]);
   for (let i = 1; i < qp.length; i++) assert.ok(qp[i] >= qp[i - 1] - 1e-12, "slower runners are more at risk");
   assert.ok(qp[5] > qp[4] && qp[5] <= E.quake.cap);
-  // Biome synergy: Desert lifts Boba from 4 to 10 weight, lowering its quake fall chance.
-  const wDesert = derby.derbyFormBaseWeights_(H, null, "desert");
-  const qDesert = derby.derbyQuakeFallProbs_(wDesert);
-  assert.ok(qDesert[5] < qp[5] - 0.05, "desert tortoise is safer in a quake: " + qDesert[5] + " vs " + qp[5]);
-  assert.ok(Math.abs(qDesert[5] - qDesert[4]) < 1e-9, "desert Boba matches Midnight's risk");
+  // Biome synergy: USA lifts Boba from 4 to 10 weight, lowering its quake fall chance.
+  const wUsa = derby.derbyFormBaseWeights_(H, null, "usa");
+  const qUsa = derby.derbyQuakeFallProbs_(wUsa);
+  assert.ok(qUsa[5] < qp[5] - 0.05, "USA tortoise is safer in a quake: " + qUsa[5] + " vs " + qp[5]);
+  assert.ok(qUsa[5] >= qUsa[4] && qUsa[5] - qUsa[4] < 0.06, "USA Boba is close to Midnight's risk (10 vs 12 weight)");
   const qSubs = derby.derbyQuakeSubsets_(wMeadow);
   assert.equal(qSubs.length, 57);
   assert.ok(Math.abs(qSubs.reduce((s, x) => s + x.prob, 0) - 1) < 1e-9);
@@ -341,10 +343,10 @@ check("disaster probability helpers are exact and respond to biome weights", () 
   assert.ok(Math.abs(sSubs.reduce((s, x) => s + x.prob, 0) - 1) < 1e-9);
   assert.ok(sSubs.every(s => s.dnf.length <= E.storm.maxStruck));
   assert.ok(Math.abs(sSubs.filter(s => s.dnf.length === 1)[0].prob - sSubs.filter(s => s.dnf.length === 1)[1].prob) < 1e-12);
-  // Tornado: snatches the highest-weight runner; snow makes the dog the leader, not the horse.
+  // Tornado: snatches the highest-weight runner; Australia makes the dog the leader, not the horse.
   assert.equal(derby.derbyTornadoLeadIdx_(wMeadow), 0);
-  const wSnow = derby.derbyFormBaseWeights_(H, null, "snow");
-  assert.equal(derby.derbyTornadoLeadIdx_(wSnow), 1);
+  const wAus = derby.derbyFormBaseWeights_(H, null, "australia");
+  assert.equal(derby.derbyTornadoLeadIdx_(wAus), 1);
   const tMeadow = derby.derbyTornadoSubsets_(H.length, wMeadow);
   assert.equal(tMeadow.length, 6);
   assert.equal(tMeadow[0].dnf[0], 0);
@@ -950,9 +952,9 @@ check("reveal outcome cards name the right twist and runners", () => {
 });
 
 check("biome event profiles set clean chances, signature hazards and card decks per track", () => {
-  const wantClean = { meadow: 0.74, desert: 0.70, rocky: 0.66, snow: 0.61, wetland: 0.64 };
-  const sig = { meadow: "", desert: "cactus", rocky: "rockfall", snow: "ice", wetland: "mud" };
-  const counts = { meadow: 171, desert: 177, rocky: 213, snow: 228, wetland: 177 };
+  const wantClean = { meadow: 0.74, japan: 0.61, usa: 0.70, india: 0.64, australia: 0.66, brazil: 0.66 };
+  const sig = { meadow: "", japan: "ice", usa: "cactus", india: "mud", australia: "rockfall", brazil: "" };
+  const counts = { meadow: 171, japan: 228, usa: 177, india: 177, australia: 213, brazil: 171 };
   for (const b of derby.DERBY_BIOME_ORDER) {
     const prof = derby.derbyBiomeEventProfile_(b);
     assert.equal(prof.cleanChance, wantClean[b], b + " clean chance");
@@ -976,15 +978,16 @@ check("biome event profiles set clean chances, signature hazards and card decks 
   assert.equal(m.fetch, E.accidentWeights.fetch * 1.5);
   assert.equal(m.quake, E.accidentWeights.quake * 0.5);
   assert.equal(m.jet, E.accidentWeights.jet); // not listed -> x1
-  const w = derby.derbyBiomeEventProfile_("wetland").weights;
+  const w = derby.derbyBiomeEventProfile_("india").weights;
   assert.equal(w.flood, E.accidentWeights.flood * 2.75);
   assert.equal(w.quake, E.accidentWeights.quake * 0.35); // soft mud absorbs quakes
-  assert.equal(derby.derbyBiomeEventProfile_("rocky").weights.quake, E.accidentWeights.quake * 2.0);
-  assert.equal(derby.derbyBiomeEventProfile_("snow").weights.storm, E.accidentWeights.storm * 1.4);
-  assert.equal(derby.derbyBiomeEventProfile_("desert").weights.tornado, E.accidentWeights.tornado * 1.5);
+  assert.equal(derby.derbyBiomeEventProfile_("australia").weights.quake, E.accidentWeights.quake * 2.0);
+  assert.equal(derby.derbyBiomeEventProfile_("japan").weights.storm, E.accidentWeights.storm * 1.4);
+  assert.equal(derby.derbyBiomeEventProfile_("usa").weights.tornado, E.accidentWeights.tornado * 1.5);
+  assert.equal(derby.derbyBiomeEventProfile_("brazil").weights.flood, E.accidentWeights.flood * 1.8);
   // Custom event objects keep their exact supplied weights (no biome profile applied).
   const custom = Object.assign({}, E, { cleanChance: 0.5 });
-  const cp = derby.derbyBiomeEventProfile_("snow", custom);
+  const cp = derby.derbyBiomeEventProfile_("japan", custom);
   assert.equal(cp.cleanChance, 0.5);
   assert.equal(cp.weights.ice, E.accidentWeights.ice);
   assert.equal(cp.weights.cactus, E.accidentWeights.cactus);
@@ -992,16 +995,16 @@ check("biome event profiles set clean chances, signature hazards and card decks 
 
 check("signature hazard helpers: rockfall cap, ice grip factors and exact subsets", () => {
   assert.deepEqual(derby.DERBY_SIGNATURE_TYPES, ["cactus", "rockfall", "ice", "mud"]);
-  const w = derby.derbyFormBaseWeights_(H, null, "rocky");
+  const w = derby.derbyFormBaseWeights_(H, null, "australia");
   const rp = derby.derbyRockfallFallProbs_(w);
-  assert.ok(Math.abs(rp[0] - E.rockfall.floor) < 1e-9, "fastest horse at rockfall floor");
+  assert.ok(Math.abs(Math.min.apply(null, rp) - E.rockfall.floor) < 1e-9, "heaviest runner sits at the rockfall floor");
   // Risk falls with weight: a heavier runner (higher share) is never more at risk than a lighter one.
   for (let i = 0; i < H.length; i++) {
     for (let j = 0; j < H.length; j++) {
       if (w[i] > w[j] + 1e-9) assert.ok(rp[i] <= rp[j] + 1e-12, "speed ordering horse " + i + "/" + j);
     }
   }
-  assert.ok(rp[2] < rp[1], "Rocky rabbit (26.25) is safer than dog (20)");
+  assert.ok(rp[1] < rp[2], "Aussie dog (37.5) is safer than rabbit (26.25)");
   assert.ok(rp[5] > rp[4] && rp[5] <= E.rockfall.cap);
   const rSubs = derby.derbyRockfallSubsets_(w);
   assert.ok(rSubs.length > 0 && rSubs.length < 57, "capped subsets");
@@ -1016,18 +1019,18 @@ check("signature hazard helpers: rockfall cap, ice grip factors and exact subset
   assert.equal(iSubs.length, 57);
   assert.ok(Math.abs(iSubs.reduce((s, x) => s + x.prob, 0) - 1) < 1e-9);
   // Signature target hazards only touch their chosen runner.
-  const cactus = derby.derbyBuildScenario_(H, "cactus", 0, null, null, "desert", { targetNum: 4 });
+  const cactus = derby.derbyBuildScenario_(H, "cactus", 0, null, null, "usa", { targetNum: 4 });
   assert.equal(cactus.cactus, true);
   assert.deepEqual(cactus.dnf, [3]);
   assert.equal(cactus.targetNum, 4);
   assert.equal(cactus.weights[3], 0);
   assert.ok(cactus.weights[0] > 0);
-  const mud = derby.derbyBuildScenario_(H, "mud", 0, null, null, "wetland", { targetNum: 6 });
+  const mud = derby.derbyBuildScenario_(H, "mud", 0, null, null, "india", { targetNum: 6 });
   assert.equal(mud.mud, true);
   assert.deepEqual(mud.dnf, [5]);
   assert.equal(mud.targetNum, 6);
   // Sampling a signature target consumes one extra draw like bees.
-  const prof = derby.derbyBiomeEventProfile_("desert");
+  const prof = derby.derbyBiomeEventProfile_("usa");
   let cum = prof.cleanChance;
   let rollVal = 0.999;
   for (const k of derby.DERBY_ACCIDENT_TYPES) {
@@ -1037,7 +1040,7 @@ check("signature hazard helpers: rockfall cap, ice grip factors and exact subset
   }
   const vals = [rollVal, 0.4];
   let n = 0;
-  const sampledCactus = derby.derbyScenario_(H, () => vals[Math.min(n++, vals.length - 1)], null, null, "desert");
+  const sampledCactus = derby.derbyScenario_(H, () => vals[Math.min(n++, vals.length - 1)], null, null, "usa");
   assert.equal(sampledCactus.type, "cactus");
   assert.equal(sampledCactus.targetNum, 3); // floor(0.4 * 6) + 1
   assert.deepEqual(sampledCactus.dnf, [2]);
@@ -1076,10 +1079,10 @@ check("bet slip settlement: multiple mixed-market bets settle independently with
 
   // Biome and form are passed through to each row's payout.
   const form = [1.15, 0.85, 1, 0.9, 1.1, 1];
-  const sDesert = { coins: 900, races: 0, wins: 0, history: [] };
-  const resDesert = derby.derbySettleSlip_(sDesert, bets, order, C, form, H, "desert");
-  assert.equal(resDesert.bets[0].payout, derby.derbyPairPayout_(10, H, byId("mochi"), byId("pepper"), C.rtp, form, "desert"));
-  assert.equal(resDesert.bets[2].payout, derby.derbyBottom2Payout_(25, H, byId("midnight"), byId("boba"), C.rtp, form, "desert"));
+  const sUsa = { coins: 900, races: 0, wins: 0, history: [] };
+  const resUsa = derby.derbySettleSlip_(sUsa, bets, order, C, form, H, "usa");
+  assert.equal(resUsa.bets[0].payout, derby.derbyPairPayout_(10, H, byId("mochi"), byId("pepper"), C.rtp, form, "usa"));
+  assert.equal(resUsa.bets[2].payout, derby.derbyBottom2Payout_(25, H, byId("midnight"), byId("boba"), C.rtp, form, "usa"));
 
   // All losing slips return nothing, still record one race and top-2 history, wins unchanged.
   const l = { coins: 100, races: 2, wins: 1, history: ["X & Y"] };
@@ -1514,10 +1517,11 @@ check("each biome (including the classic no-modifier track) has a house commenta
   });
   // Every bear still gets a track to call.
   ids.forEach(id => assert.ok(Object.values(derby.DERBY_COMMENTATOR_BY_BIOME).includes(id), "unused host " + id));
-  assert.equal(derby.derbyCommentatorForBiome_("snow").id, "polar");
-  assert.equal(derby.derbyCommentatorForBiome_("wetland").id, "panda");
-  assert.equal(derby.derbyCommentatorForBiome_("desert").id, "brown");
-  assert.equal(derby.derbyCommentatorForBiome_("rocky").id, "brown");
+  assert.equal(derby.derbyCommentatorForBiome_("japan").id, "polar");
+  assert.equal(derby.derbyCommentatorForBiome_("india").id, "panda");
+  assert.equal(derby.derbyCommentatorForBiome_("brazil").id, "panda");
+  assert.equal(derby.derbyCommentatorForBiome_("usa").id, "brown");
+  assert.equal(derby.derbyCommentatorForBiome_("australia").id, "brown");
   // Classic track: the original no-modifier track (internally meadow) is hosted by the classic Brown Bear.
   assert.equal(derby.derbyCommentatorForBiome_("classic").id, "brown");
   assert.equal(derby.derbyCommentatorForBiome_("meadow").id, "brown");

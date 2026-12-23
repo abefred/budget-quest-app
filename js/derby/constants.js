@@ -66,27 +66,31 @@
   // species weights (built into every odds computation): +25% for a favoured species, -20% for
   // a hampered one, 1 = unaffected. The tortoise is a biome specialist: its favoured biomes
   // (Desert, Wetland) give it x2.5 instead, so the boost visibly moves the board.
-  const DERBY_BIOME_ORDER = ["meadow", "desert", "rocky", "snow", "wetland"];
+  const DERBY_BIOME_ORDER = ["meadow", "japan", "usa", "india", "australia", "brazil"];
   const DERBY_BIOMES = {
     meadow: {
-      id: "meadow", name: "Meadow", icon: "🌿", hazard: "", note: "Neutral ground — everyone at base speed",
+      id: "meadow", name: "Meadow", icon: "🌿", hazard: "", note: "Home track — neutral ground, everyone at base speed",
       mods: { horse: 1, dog: 1, rabbit: 1, cat: 1, snake: 1, tortoise: 1 }
     },
-    desert: {
-      id: "desert", name: "Desert", icon: "🏜️", hazard: "Cactus", note: "Mustangs & desert natives shine; dogs and rabbits suffer",
-      mods: { horse: 1.25, dog: 0.8, rabbit: 1, cat: 1, snake: 1.25, tortoise: 2.5 }
+    japan: {
+      id: "japan", name: "Japan", icon: "⛩️", hazard: "Ice slide", note: "Snowy Fuji track — cats and rabbits thrive; horse, dog, snake, tortoise struggle",
+      mods: { horse: 0.8, dog: 0.8, rabbit: 1.25, cat: 2, snake: 0.8, tortoise: 0.8 }
     },
-    rocky: {
-      id: "rocky", name: "Rocky dirt", icon: "🪨", hazard: "Rockfall", note: "Trail horse, rabbit, cat thrive; dog, snake, tortoise struggle",
-      mods: { horse: 1.25, dog: 0.8, rabbit: 1.25, cat: 1.25, snake: 0.8, tortoise: 0.8 }
+    usa: {
+      id: "usa", name: "USA", icon: "🌵", hazard: "Cactus", note: "Route 66 desert — mustangs, rattlers and desert tortoises shine; dog struggles",
+      mods: { horse: 1.25, dog: 0.8, rabbit: 1, cat: 1, snake: 1.5, tortoise: 2.5 }
     },
-    snow: {
-      id: "snow", name: "Snow", icon: "❄️", hazard: "Ice slide", note: "Dogs and rabbits love the cold; horse, cat, snake, tortoise slow",
-      mods: { horse: 0.8, dog: 1.25, rabbit: 1.25, cat: 0.8, snake: 0.8, tortoise: 0.8 }
+    india: {
+      id: "india", name: "India", icon: "🛕", hazard: "Mud pit & floods", note: "Monsoon trail — cobras rule, tortoise and dog hold up; horse, rabbit, cat sink",
+      mods: { horse: 0.8, dog: 1, rabbit: 0.8, cat: 0.8, snake: 2.5, tortoise: 1.25 }
     },
-    wetland: {
-      id: "wetland", name: "Wetland", icon: "🌾", hazard: "Mud pit & floods", note: "Dog, snake and marsh tortoise thrive; horse, rabbit, cat sink",
-      mods: { horse: 0.8, dog: 1.25, rabbit: 0.8, cat: 0.8, snake: 1.25, tortoise: 2.5 }
+    australia: {
+      id: "australia", name: "Australia", icon: "🦘", hazard: "Rockfall", note: "Red outback quarry — dogs and rabbits bound ahead; horse, cat, snake, tortoise struggle",
+      mods: { horse: 0.8, dog: 1.5, rabbit: 1.25, cat: 0.8, snake: 0.8, tortoise: 0.8 }
+    },
+    brazil: {
+      id: "brazil", name: "Brazil", icon: "🌴", hazard: "Flash floods", note: "Amazon rainforest — jaguars, anacondas and river turtles thrive; horse, dog, rabbit lag",
+      mods: { horse: 0.8, dog: 0.8, rabbit: 0.8, cat: 1.75, snake: 1.5, tortoise: 2.5 }
     }
   };
   // Base 70% of races are clean and follow base speed; each biome overrides the clean chance and
@@ -128,23 +132,7 @@
           cactus: 0, rockfall: 0, ice: 0, mud: 0
         }
       },
-      desert: {
-        cleanChance: 0.70,
-        accidentMods: {
-          tornado: 1.5, buck: 1.3, fetch: 1.2, cone: 1.1,
-          flood: 0.2, storm: 0.4, bees: 0.5,
-          cactus: 1, rockfall: 0, ice: 0, mud: 0
-        }
-      },
-      rocky: {
-        cleanChance: 0.66,
-        accidentMods: {
-          quake: 2.0, buck: 1.2, superjump: 1.1, cone: 1.4,
-          flood: 0.25, hurricane: 0.5, bees: 0.5,
-          cactus: 0, rockfall: 1, ice: 0, mud: 0
-        }
-      },
-      snow: {
+      japan: {
         cleanChance: 0.61,
         accidentMods: {
           storm: 1.4, hurricane: 1.4, rabbitStop: 1.3, cone: 0.8,
@@ -152,12 +140,36 @@
           cactus: 0, rockfall: 0, ice: 1, mud: 0
         }
       },
-      wetland: {
+      usa: {
+        cleanChance: 0.70,
+        accidentMods: {
+          tornado: 1.5, buck: 1.3, fetch: 1.2, cone: 1.1,
+          flood: 0.2, storm: 0.4, bees: 0.5,
+          cactus: 1, rockfall: 0, ice: 0, mud: 0
+        }
+      },
+      india: {
         cleanChance: 0.64,
         accidentMods: {
           flood: 2.75, hurricane: 1.4, storm: 1.2, cone: 0.7,
           quake: 0.35, tornado: 0.5, bees: 0.7,
           cactus: 0, rockfall: 0, ice: 0, mud: 1
+        }
+      },
+      australia: {
+        cleanChance: 0.66,
+        accidentMods: {
+          quake: 2.0, buck: 1.2, superjump: 1.1, cone: 1.4,
+          flood: 0.25, hurricane: 0.5, bees: 0.5,
+          cactus: 0, rockfall: 1, ice: 0, mud: 0
+        }
+      },
+      brazil: {
+        cleanChance: 0.66,
+        accidentMods: {
+          flood: 1.8, chase: 1.5, superjump: 1.2, bees: 1.5,
+          storm: 1.2, hurricane: 0.8, quake: 0.5, tornado: 0.5, cone: 0.8,
+          cactus: 0, rockfall: 0, ice: 0, mud: 0
         }
       }
     },

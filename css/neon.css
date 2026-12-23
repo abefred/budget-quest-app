@@ -809,14 +809,16 @@
       linear-gradient(180deg, var(--nsky1, #131a45) 0, var(--nsky2, #22265f) var(--bg-sky, 40px), var(--ngnd1, #6f4d5c) var(--bg-sky, 40px), var(--ngnd2, #4d364d) var(--bg-gnd, 268px), var(--ngr1, #1b2056) var(--bg-gnd, 268px), var(--ngr2, #0d1132) 100%);
     box-shadow: inset 0 16px 14px -14px rgba(0, 0, 0, 0.55), inset 0 -16px 14px -14px rgba(0, 0, 0, 0.5), 0 0 18px rgba(34, 211, 238, 0.18);
   }
-  /* Night biome palettes: warm desert, dusty rock, icy snow, green-black wetland. */
-  :root[data-theme="neon"] .derby-track[data-biome="desert"] { --nsky1: #3a2340; --nsky2: #4a2a44; --ngnd1: #8a5a4a; --ngnd2: #6d4640; --ngr1: #3f2a4a; --ngr2: #241733; }
-  :root[data-theme="neon"] .derby-track[data-biome="rocky"] { --nsky1: #1e2440; --nsky2: #2d2f58; --ngnd1: #6b5a58; --ngnd2: #54464c; --ngr1: #2c2c55; --ngr2: #16173a; }
-  :root[data-theme="neon"] .derby-track[data-biome="snow"] { --nsky1: #16305a; --nsky2: #274a7c; --ngnd1: #a9c4dc; --ngnd2: #8fb0cc; --ngr1: #1d3a68; --ngr2: #0f2448; }
-  :root[data-theme="neon"] .derby-track[data-biome="wetland"] { --nsky1: #10322f; --nsky2: #1d4a44; --ngnd1: #5e5a44; --ngnd2: #474436; --ngr1: #163c38; --ngr2: #0b2424; }
-  :root[data-theme="neon"] .derby-track[data-biome="desert"] .derby-near,
-  :root[data-theme="neon"] .derby-track[data-biome="rocky"] .derby-near,
-  :root[data-theme="neon"] .derby-track[data-biome="wetland"] .derby-near { filter: brightness(0.55) saturate(0.82) hue-rotate(8deg) sepia(0.35); }
+  /* Night biome palettes: warm USA desert, dusty Australia, icy Japan, green-black India/Brazil. */
+  :root[data-theme="neon"] .derby-track[data-biome="usa"] { --nsky1: #3a2340; --nsky2: #4a2a44; --ngnd1: #8a5a4a; --ngnd2: #6d4640; --ngr1: #3f2a4a; --ngr2: #241733; }
+  :root[data-theme="neon"] .derby-track[data-biome="australia"] { --nsky1: #1e2440; --nsky2: #2d2f58; --ngnd1: #6b5a58; --ngnd2: #54464c; --ngr1: #2c2c55; --ngr2: #16173a; }
+  :root[data-theme="neon"] .derby-track[data-biome="japan"] { --nsky1: #16305a; --nsky2: #274a7c; --ngnd1: #a9c4dc; --ngnd2: #8fb0cc; --ngr1: #1d3a68; --ngr2: #0f2448; }
+  :root[data-theme="neon"] .derby-track[data-biome="india"] { --nsky1: #10322f; --nsky2: #1d4a44; --ngnd1: #5e5a44; --ngnd2: #474436; --ngr1: #163c38; --ngr2: #0b2424; }
+  :root[data-theme="neon"] .derby-track[data-biome="brazil"] { --nsky1: #123030; --nsky2: #1c4a40; --ngnd1: #5a6040; --ngnd2: #464a34; --ngr1: #143c34; --ngr2: #0a2420; }
+  :root[data-theme="neon"] .derby-track[data-biome="usa"] .derby-near,
+  :root[data-theme="neon"] .derby-track[data-biome="australia"] .derby-near,
+  :root[data-theme="neon"] .derby-track[data-biome="india"] .derby-near,
+  :root[data-theme="neon"] .derby-track[data-biome="brazil"] .derby-near { filter: brightness(0.55) saturate(0.82) hue-rotate(8deg) sepia(0.35); }
   /* Night-tint the biome far backdrop and dirt texture (instead of replacing them), so every
      biome keeps its own scenery in the neon theme. */
   :root[data-theme="neon"] .derby-far { filter: brightness(0.52) saturate(0.72) hue-rotate(195deg) contrast(1.05); }

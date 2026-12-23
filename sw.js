@@ -1,6 +1,6 @@
 // Budget Quest service worker: opens instantly and works offline.
 // Bump VERSION whenever you change any file in SHELL so phones pick up the update.
-const VERSION = "bq-v2.2.75";
+const VERSION = "bq-v2.2.76";
 // Large, rarely-changing runtime engines (on-device OCR ~26 MB + PDF.js ~4 MB) live in their own
 // cache so an app version bump does NOT force a re-download on the next receipt scan. Bump this
 // only if those files actually change.
@@ -78,18 +78,21 @@ const SHELL = [
   "assets/derby/track/meadow-far.webp",
   "assets/derby/track/meadow-near.webp",
   "assets/derby/track/meadow-dirt.webp",
-  "assets/derby/track/desert-far.webp",
-  "assets/derby/track/desert-near.webp",
-  "assets/derby/track/desert-dirt.webp",
-  "assets/derby/track/rocky-far.webp",
-  "assets/derby/track/rocky-near.webp",
-  "assets/derby/track/rocky-dirt.webp",
-  "assets/derby/track/snow-far.webp",
-  "assets/derby/track/snow-near.webp",
-  "assets/derby/track/snow-dirt.webp",
-  "assets/derby/track/wetland-far.webp",
-  "assets/derby/track/wetland-near.webp",
-  "assets/derby/track/wetland-dirt.webp",
+  "assets/derby/track/japan-far.webp",
+  "assets/derby/track/japan-near.webp",
+  "assets/derby/track/japan-dirt.webp",
+  "assets/derby/track/usa-far.webp",
+  "assets/derby/track/usa-near.webp",
+  "assets/derby/track/usa-dirt.webp",
+  "assets/derby/track/india-far.webp",
+  "assets/derby/track/india-near.webp",
+  "assets/derby/track/india-dirt.webp",
+  "assets/derby/track/australia-far.webp",
+  "assets/derby/track/australia-near.webp",
+  "assets/derby/track/australia-dirt.webp",
+  "assets/derby/track/brazil-far.webp",
+  "assets/derby/track/brazil-near.webp",
+  "assets/derby/track/brazil-dirt.webp",
   "assets/derby/props/gate-sign.webp",
   "assets/derby/props/gate-stall.webp",
   "assets/derby/props/cone.webp",
