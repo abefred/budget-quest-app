@@ -316,6 +316,11 @@ in the OAuth client, and real `drive.file` visibility rules in a user's Drive. T
 credentials should be done by you once after deploying.
 
 ## Version notes
+### v2.2.40 – Paw Derby: perspective polish
+- Finish line is now a checkered ground stripe skewed to match the lane perspective (back lanes left, front lanes right, tapering thinner with depth); the plane pole and flag stand only at the far/back end, scaled to the back-lane depth.
+- Lane number badges are pinned above each runner's head, follow the depth projection, and bob with the gait (--bounce) instead of floating off to the left.
+- Cooler blue haze over the back lanes; removed the repeating vertical stripe layer from the dirt texture (both themes); the near verge fence/bushes are larger and softly blurred as the closest layer.
+
 ### v2.2.39 – Paw Derby: perspective track lanes
 - Lane depth is now a true perspective projection (`f / (f + z)`, `DERBY_LANE_FOCAL = 4.5`) instead of a linear size ramp: back lanes are shorter and packed tighter, front lanes taller and spread wider, and runners scale with the same projection.
 - Lane bands, boundary lines (thinner toward the back) and guide lines updated to the new cumulative boundaries; back lanes get a subtle darkening for depth.

@@ -3798,7 +3798,7 @@
         <div class="derby-layer derby-near" id="derbyNear"></div>
         <span class="derby-fx" id="derbyFx" aria-hidden="true"></span>
         <div class="derby-gate" id="derbyGate">${gateStalls}</div>
-        <div class="derby-post" id="derbyPost"></div>
+        <div class="derby-post" id="derbyPost"><span class="derby-post-stripe"></span><span class="derby-post-pole"></span></div>
         <div class="derby-trigger" id="derbyTrigger" aria-hidden="true"><span class="derby-trigger-lab">⚡ EVENT</span></div>
         <div class="derby-cracks" id="derbyCracks" aria-hidden="true"></div>
         ${hazards}
