@@ -316,6 +316,10 @@ in the OAuth client, and real `drive.file` visibility rules in a user's Drive. T
 credentials should be done by you once after deploying.
 
 ## Version notes
+### v2.2.42 – Paw Derby: animated rabbit idle
+- Rabbit (Biscuit) gets a 5-frame animated pre-race idle strip (`biscuit-idle.png`, 5 × 192×112 cells, grass/pant loop at 1.8s) replacing the CSS fidget for that species; still disabled under reduced motion.
+- Fixed per-species CSS fidget specificity so dog/cat/snake/tortoise use their own cadences instead of all inheriting the horse loop.
+
 ### v2.2.41 – Paw Derby: bib numbers, finish beat, depth cues
 - Number badges are now race bibs worn on the runner's own rear flank/shell (per-species anchors), depth-scaled and riding the gait bob, so they can never cover a racer in another lane.
 - Snow track darkened slightly, with darker rims on the rabbit and dog and stronger contact shadows / sprite outlines for contrast.
