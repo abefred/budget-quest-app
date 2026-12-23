@@ -485,7 +485,7 @@
     async call(action, args, timeoutMs) {
       const a = args || {};
       gTimeoutMs = timeoutMs || 25000;
-      gRetry5xx = !(action === "appendExpenses" || action === "updateExpense" || action === "deleteExpense" || action === "saveSettings");
+      gRetry5xx = !(action === "appendExpenses" || action === "updateExpense" || action === "deleteExpense" || action === "updateExpenses" || action === "deleteExpenses" || action === "saveSettings");
       await googleEnsureUpgrades_();
       switch (action) {
         case "ping": await sheetMeta_(true); return { pong: true, time: new Date().toISOString() };
@@ -497,6 +497,8 @@
         case "appendExpenses": return appendExpensesImpl_(a);
         case "updateExpense": return updateExpense_(a);
         case "deleteExpense": return deleteExpense_(a);
+        case "updateExpenses": return updateExpenses_(a);
+        case "deleteExpenses": return deleteExpenses_(a);
         case "getSettings": return getSettings_();
         case "saveSettings": return saveSettings_(a);
         default: throw new ApiError("Unknown action", "bad_action");

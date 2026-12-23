@@ -91,6 +91,8 @@ const API_ACTIONS = {
   appendExpenses: a => appendExpenses(a),
   updateExpense: a => updateExpense(a),
   deleteExpense: a => deleteExpense(a),
+  updateExpenses: a => updateExpenses(a),
+  deleteExpenses: a => deleteExpenses(a),
   exportAll: () => exportAll_(),
   getSettings: () => getSettings_(),
   saveSettings: a => saveSettings_(a)
@@ -1105,6 +1107,79 @@ function deleteExpense(payload) {
     sheet.deleteRow(payload.row);
     return { ok: true, message: "Entry deleted." };
   });
+}
+
+// Bulk edit: many existing entries in one request. Each item carries its own `original`
+// signature (rowMatches_) so a row another device changed/moved is refused individually and
+// the app can roll back only that one. Updates never shift rows, so they apply in any order;
+// deletes run bottom-up so earlier row numbers don't shift the ones still to be removed.
+function updateExpenses(payload) {
+  return withLock_(() => updateExpensesImpl_(payload));
+}
+
+function updateExpensesImpl_(payload) {
+  const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEET_NAME);
+  if (!sheet) return { ok: false, message: "Expense Log not found." };
+
+  const items = payload && Array.isArray(payload.items) ? payload.items : [];
+  if (!items.length) return { ok: true, results: [], count: 0 };
+  if (items.length > 100) return { ok: false, message: "Too many entries in one edit.", results: [], count: 0 };
+
+  const results = [];
+  const writes = [];
+  items.forEach(it => {
+    const u = it && it.updated;
+    const amount = u ? parseFloat(u.amount) : NaN;
+    if (!u || !/^\d{4}-\d{2}-\d{2}$/.test(String(u.date || "")) || !u.category || !u.expenseItem || !(amount > 0)) {
+      results.push({ row: it && it.row, ok: false, message: "Please fill in the date, category, item and a positive amount." });
+      return;
+    }
+    if (!rowMatches_(sheet, it.row, it.original)) {
+      results.push({ row: it && it.row, ok: false, message: STALE_MSG });
+      return;
+    }
+    // Columns A-F only; column G ("Old Payee") keeps any archived legacy payee untouched.
+    // Receipts (column J) are intentionally left alone — bulk actions never change them.
+    writes.push({ row: it.row, vals: [
+      u.date,
+      String(u.category).trim(),
+      String(u.expenseItem).trim(),
+      String(u.description != null ? u.description : (u.remark || "")).trim(),
+      String(u.method || "").trim(),
+      Number(amount.toFixed(2))
+    ] });
+    results.push({ row: it.row, ok: true, message: "Entry updated." });
+  });
+  writes.forEach(w => sheet.getRange(w.row, 1, 1, 6).setValues([w.vals]));
+  return { ok: true, results: results, count: writes.length };
+}
+
+function deleteExpenses(payload) {
+  return withLock_(() => deleteExpensesImpl_(payload));
+}
+
+function deleteExpensesImpl_(payload) {
+  const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEET_NAME);
+  if (!sheet) return { ok: false, message: "Expense Log not found." };
+
+  const items = payload && Array.isArray(payload.items) ? payload.items : [];
+  if (!items.length) return { ok: true, results: [], count: 0 };
+  if (items.length > 100) return { ok: false, message: "Too many entries in one delete.", results: [], count: 0 };
+
+  // Validate every row against its current contents first (so a stale row is refused before
+  // anything is deleted), then remove bottom-up so earlier row numbers don't shift the rest.
+  const results = [];
+  const toDelete = [];
+  items.forEach(it => {
+    if (!rowMatches_(sheet, it && it.row, it && it.original)) {
+      results.push({ row: it && it.row, ok: false, message: STALE_MSG });
+      return;
+    }
+    toDelete.push(it.row);
+    results.push({ row: it.row, ok: true, message: "Entry deleted." });
+  });
+  toDelete.sort((a, b) => b - a).forEach(r => sheet.deleteRow(r));
+  return { ok: true, results: results, count: toDelete.length };
 }
 
 function validEntry_(r) {

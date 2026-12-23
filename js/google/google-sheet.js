@@ -1156,6 +1156,82 @@
     return { ok: true, message: "Entry deleted." };
   }
 
+  // Port of Code.gs updateExpenses. Same read-before-write stale guard per row; updates don't
+  // shift rows so they apply in any order. Receipts (column J) are intentionally left alone —
+  // bulk actions never change them. No server lock: two devices can still race, the later write wins.
+  async function updateExpenses_(payload) {
+    const meta = await sheetMeta_();
+    if (!meta.sheets[SHEET_NAME]) return { ok: false, message: "Expense Log not found." };
+
+    const items = payload && Array.isArray(payload.items) ? payload.items : [];
+    if (!items.length) return { ok: true, results: [], count: 0 };
+    if (items.length > 100) return { ok: false, message: "Too many entries in one edit.", results: [], count: 0 };
+
+    const results = [];
+    const writes = [];
+    for (const it of items) {
+      const u = it && it.updated;
+      const amount = u ? parseFloat(u.amount) : NaN;
+      if (!u || !/^\d{4}-\d{2}-\d{2}$/.test(String(u.date || "")) || !u.category || !u.expenseItem || !(amount > 0)) {
+        results.push({ row: it && it.row, ok: false, message: "Please fill in the date, category, item and a positive amount." });
+        continue;
+      }
+      const row = Number(it.row);
+      const cur = await readLogRow_(row);
+      if (!rowMatches_(cur, it.original)) {
+        results.push({ row: row, ok: false, message: STALE_MSG });
+        continue;
+      }
+      writes.push({ row: row, vals: [[
+        u.date,
+        String(u.category).trim(),
+        String(u.expenseItem).trim(),
+        String(u.description != null ? u.description : (u.remark || "")).trim(),
+        String(u.method || "").trim(),
+        Number(amount.toFixed(2))
+      ]].map(toSheetRow_) });
+      results.push({ row: row, ok: true, message: "Entry updated." });
+    }
+    for (const w of writes) {
+      await sheetUpdate_(`'${SHEET_NAME}'!A${w.row}:F${w.row}`, w.vals, "USER_ENTERED");
+    }
+    return { ok: true, results: results, count: writes.length };
+  }
+
+  // Port of Code.gs deleteExpenses. Validates every row first (so a stale row is refused before
+  // anything is deleted), then removes bottom-up in one batch so earlier row numbers don't shift
+  // the rows still to be removed. Receipts for deleted rows are trashed after the deletes land.
+  async function deleteExpenses_(payload) {
+    const meta = await sheetMeta_();
+    const sh = meta.sheets[SHEET_NAME];
+    if (!sh) return { ok: false, message: "Expense Log not found." };
+
+    const items = payload && Array.isArray(payload.items) ? payload.items : [];
+    if (!items.length) return { ok: true, results: [], count: 0 };
+    if (items.length > 100) return { ok: false, message: "Too many entries in one delete.", results: [], count: 0 };
+
+    const results = [];
+    const toDelete = []; // { row, receipt }
+    for (const it of items) {
+      const row = Number(it && it.row);
+      const cur = await readLogRow_(row);
+      if (!rowMatches_(cur, it && it.original)) {
+        results.push({ row: row, ok: false, message: STALE_MSG });
+        continue;
+      }
+      toDelete.push({ row: row, receipt: String(cur[9] || "").trim() });
+      results.push({ row: row, ok: true, message: "Entry deleted." });
+    }
+    toDelete.sort((a, b) => b.row - a.row);
+    if (toDelete.length) {
+      await sheetsBatchUpdate_(toDelete.map(d => ({
+        deleteDimension: { range: { sheetId: sh.sheetId, dimension: "ROWS", startIndex: d.row - 1, endIndex: d.row } }
+      })));
+    }
+    for (const d of toDelete) if (d.receipt) await driveTrashReceipt_(d.receipt);
+    return { ok: true, results: results, count: toDelete.length };
+  }
+
   // --- One-time upgrades (port of Code.gs runUpgrades_, migrateDescription_, upgradeSettingsTransfer_) ---
 
   // Port of Code.gs migrateDescription_: old layout (D = Payee / Merchant, G = Remark) -> new layout
