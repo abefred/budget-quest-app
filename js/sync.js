@@ -7,10 +7,10 @@
     card.hidden = queue.length === 0;
     $("pendingCount").textContent = queue.length ? "(" + queue.length + ")" : "";
     $("pendingList").innerHTML = queue.map(q => `
-      <div class="pending-item ${q.error ? "has-error" : ""}" data-del="${esc(q.id)}">
+      <div class="pending-item ${q.error ? "has-error" : ""}${pendingArmed_(q.id) ? " is-armed" : ""}" data-del="${esc(q.id)}">
         <div>
           <div class="p-title">${esc(q.expenseItem)} · ${rm(q.amount)}</div>
-          <div class="p-meta">${esc(q.date)} · ${esc(q.category)}${q.pendingReceipt ? " · 📎 receipt" : ""}${q.error ? " · ⚠️ " + esc(q.error) : ""}</div>
+          <div class="p-meta">${pendingArmed_(q.id) ? "⚠️ Tap again to remove" : (esc(q.date) + " · " + esc(q.category) + (q.pendingReceipt ? " · 📎 receipt" : "") + (q.error ? " · ⚠️ " + esc(q.error) : ""))}</div>
         </div>
         <button type="button" class="link-btn danger" aria-label="Remove">✕</button>
       </div>`).join("");
@@ -26,6 +26,27 @@
     if (dropped.pendingReceipt) { try { receiptBlobDelete_(dropped.id); } catch (e) { /* best effort */ } }
     persistQueue();
     return true;
+  }
+  // Two-tap confirmation for removing a queued entry (matching the Edit modal's delete): the first
+  // tap arms the row, the second tap deletes; a 2.6s timer disarms if left alone.
+  let pendingArmId = null, pendingArmTimer = 0;
+  function pendingArmed_(id) { return pendingArmId === id; }
+  function tapPendingRemove_(id) {
+    if (pendingArmed_(id)) {
+      pendingArmId = null;
+      if (pendingArmTimer) clearTimeout(pendingArmTimer);
+      removePending_(id);
+      return true;
+    }
+    pendingArmId = id;
+    if (pendingArmTimer) clearTimeout(pendingArmTimer);
+    pendingArmTimer = setTimeout(() => {
+      pendingArmId = null;
+      renderPending();
+      if (typeof renderEntries === "function") renderEntries();
+    }, 2600);
+    renderPending();
+    return false;
   }
 
   async function flushQueue(manual) {

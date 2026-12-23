@@ -316,6 +316,9 @@ in the OAuth client, and real `drive.file` visibility rules in a user's Drive. T
 credentials should be done by you once after deploying.
 
 ## Version notes
+### v2.2.71 – Two-tap confirm for removing pending entries
+- Removing a pending entry (pending card or Entries list) now needs two taps: first tap arms the row ("⚠️ Tap again to remove"), second tap deletes, matching the Edit modal's delete; a 2.6s timeout disarms.
+
 ### v2.2.70 – Delete pending entries from the Entries list
 - Pending ("waiting to sync") rows in the Dashboard Entries list are now tappable to remove the queued entry (with a ✕ affordance), matching the pending card; shared removal logic cleans up any stashed receipt photo.
 

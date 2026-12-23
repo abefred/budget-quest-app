@@ -321,8 +321,8 @@
       if (!item) return;
       const id = item.dataset && item.dataset.del;
       if (!id) return;
-      removePending_(id);
-      if (tab === "dashboard") renderDashboard();
+      const done = tapPendingRemove_(id);
+      if (done && tab === "dashboard") renderDashboard();
     });
     $("syncBtn").addEventListener("click", () => flushQueue(true));
 
@@ -369,7 +369,13 @@
       const rb = e.target.closest("[data-receipt]");
       if (rb) { e.preventDefault(); e.stopPropagation(); openReceiptViewer(rb.dataset.receipt); return; }
       const dl = e.target.closest("[data-del]");
-      if (dl) { e.preventDefault(); removePending_(dl.dataset.del); if (typeof renderDashboard === "function") renderDashboard(); return; }
+      if (dl) {
+        e.preventDefault();
+        const done = tapPendingRemove_(dl.dataset.del);
+        if (done && typeof rebuildRows === "function") rebuildRows();
+        if (typeof renderEntries === "function") renderEntries();
+        return;
+      }
       const b = e.target.closest("[data-edit]");
       if (b) openEdit(Number(b.dataset.edit));
     };
@@ -397,7 +403,13 @@
       const rb = e.target.closest("[data-receipt]");
       if (rb) { e.preventDefault(); openReceiptViewer(rb.dataset.receipt); return; }
       const dl = e.target.closest("[data-del]");
-      if (dl) { e.preventDefault(); removePending_(dl.dataset.del); if (typeof renderDashboard === "function") renderDashboard(); return; }
+      if (dl) {
+        e.preventDefault();
+        const done = tapPendingRemove_(dl.dataset.del);
+        if (done && typeof rebuildRows === "function") rebuildRows();
+        if (typeof renderEntries === "function") renderEntries();
+        return;
+      }
       const b = e.target.closest("[data-edit]");
       if (b) { e.preventDefault(); openEdit(Number(b.dataset.edit)); }
     };
