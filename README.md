@@ -316,6 +316,11 @@ in the OAuth client, and real `drive.file` visibility rules in a user's Drive. T
 credentials should be done by you once after deploying.
 
 ## Version notes
+### v2.2.61 – Receipt scan: faster OCR, better faded-receipt accuracy
+- OCR working copy reduced from 1200px to 1000px long edge (~30% less detection work).
+- Added a greyscale + 2–98th percentile contrast-stretch pass to the OCR copy so faded/shadowed thermal receipts detect more reliably.
+- On-device OCR (~26 MB) and PDF.js (~4 MB) engines now cache in a persistent cache (`bq-assets-v1`) that survives app version bumps, so a release no longer forces a re-download on the next scan.
+
 ### v2.2.60 – Paw Derby: countdown shows the "1" beat
 - Fixed the countdown scheduler so "1" is held for its full step before GO! appears (previously 1 was drawn and immediately replaced by GO!, showing 3 · 2 · GO!).
 

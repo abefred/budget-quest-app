@@ -1,6 +1,10 @@
 // Budget Quest service worker: opens instantly and works offline.
 // Bump VERSION whenever you change any file in SHELL so phones pick up the update.
-const VERSION = "bq-v2.2.60";
+const VERSION = "bq-v2.2.61";
+// Large, rarely-changing runtime engines (on-device OCR ~26 MB + PDF.js ~4 MB) live in their own
+// cache so an app version bump does NOT force a re-download on the next receipt scan. Bump this
+// only if those files actually change.
+const ASSET_CACHE = "bq-assets-v1";
 const SHELL = [
   "./",
   "index.html",
@@ -117,7 +121,7 @@ self.addEventListener("message", event => {
 self.addEventListener("activate", event => {
   event.waitUntil(
     caches.keys()
-      .then(keys => Promise.all(keys.filter(k => k !== VERSION).map(k => caches.delete(k))))
+      .then(keys => Promise.all(keys.filter(k => k !== VERSION && k !== ASSET_CACHE).map(k => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });
@@ -150,7 +154,9 @@ self.addEventListener("fetch", event => {
 
   // Everything else: cached copy first, refresh in the background.
   event.respondWith((async () => {
-    const cache = await caches.open(VERSION);
+    // Route the large engine assets to the persistent cache; everything else stays version-keyed.
+    const isAsset = /\/ocr\/ppocr\/|\/pdf\//.test(url.pathname);
+    const cache = await caches.open(isAsset ? ASSET_CACHE : VERSION);
     const hit = await cache.match(req);
     const update = fetch(req)
       .then(res => { if (res.ok) cache.put(req, res.clone()); return res; })

@@ -183,7 +183,7 @@
   // Detection cost grows with the square of the image dimensions and PP-OCR's detector works
   // well around 1000–1200px. The attached receipt stays at RECEIPT_MAX_EDGE (1600) for
   // readability; OCR gets a smaller working copy so scanning finishes faster.
-  const RECEIPT_OCR_MAX_EDGE = 1200;
+  const RECEIPT_OCR_MAX_EDGE = 1000;
   let ocrScriptPromise = null, ppOcrPromise = null, ppOcr = null;
   let ocrChain = Promise.resolve();
   let ocrPromptCtx = null; // { card, which } while the scan confirmation is open
@@ -247,8 +247,41 @@
     return ppOcrPromise;
   }
 
-  // Downscales the OCR working copy (never the attached receipt) when it exceeds RECEIPT_OCR_MAX_EDGE.
-  // Resolves to the original blob if decoding/resizing fails, so scanning always has a fallback.
+  // Boosts contrast for OCR: phone photos of thermal receipts are often faded or shadowed, which
+  // is exactly when the detector misses the small amounts. Convert to greyscale, then stretch the
+  // 2nd–98th percentile luminance band to full range so text goes black and paper goes white.
+  function enhanceOcrCanvas_(cv) {
+    try {
+      const ctx = cv.getContext("2d");
+      const img = ctx.getImageData(0, 0, cv.width, cv.height);
+      const d = img.data, n = d.length / 4;
+      const luma = new Uint8Array(n);
+      for (let i = 0, j = 0; i < d.length; i += 4, j++) {
+        luma[j] = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+      }
+      const hist = new Uint32Array(256);
+      for (let j = 0; j < n; j++) hist[luma[j]]++;
+      const loTarget = n * 0.02, hiTarget = n * 0.02;
+      let lo = 0, hi = 255, acc = 0;
+      for (let k = 0; k < 256; k++) { acc += hist[k]; if (acc >= loTarget) { lo = k; break; } }
+      acc = 0;
+      for (let k = 255; k >= 0; k--) { acc += hist[k]; if (acc >= hiTarget) { hi = k; break; } }
+      if (hi - lo < 16) { lo = 0; hi = 255; } // near-flat image: skip the stretch
+      const range = Math.max(1, hi - lo);
+      for (let j = 0; j < n; j++) {
+        let v = (luma[j] - lo) * (255 / range);
+        v = v < 0 ? 0 : (v > 255 ? 255 : v);
+        d[j * 4] = d[j * 4 + 1] = d[j * 4 + 2] = v;
+      }
+      ctx.putImageData(img, 0, 0);
+    } catch (e) {
+      // Best-effort: leave the canvas unchanged on any failure.
+    }
+  }
+
+  // Downscales the OCR working copy (never the attached receipt) and applies a contrast/greyscale
+  // pass for faded receipts. Resolves to the original blob if decoding/resizing fails, so scanning
+  // always has a fallback.
   function shrinkImageForOcr_(blob) {
     return new Promise(resolve => {
       const url = URL.createObjectURL(blob);
@@ -256,9 +289,9 @@
       img.onload = () => {
         try {
           const w = img.naturalWidth || img.width, h = img.naturalHeight || img.height;
+          if (!w || !h) { URL.revokeObjectURL(url); resolve(blob); return; }
           const max = Math.max(w, h);
-          if (!w || !h || max <= RECEIPT_OCR_MAX_EDGE) { URL.revokeObjectURL(url); resolve(blob); return; }
-          const scale = RECEIPT_OCR_MAX_EDGE / max;
+          const scale = Math.min(1, RECEIPT_OCR_MAX_EDGE / max);
           const cw = Math.max(1, Math.round(w * scale)), ch = Math.max(1, Math.round(h * scale));
           const cv = document.createElement("canvas");
           cv.width = cw; cv.height = ch;
@@ -268,7 +301,8 @@
           ctx.imageSmoothingEnabled = true;
           ctx.imageSmoothingQuality = "high";
           ctx.drawImage(img, 0, 0, cw, ch);
-          cv.toBlob(b => { URL.revokeObjectURL(url); resolve(b || blob); }, "image/jpeg", 0.88);
+          enhanceOcrCanvas_(cv);
+          cv.toBlob(b => { URL.revokeObjectURL(url); resolve(b || blob); }, "image/jpeg", 0.92);
         } catch (e) {
           URL.revokeObjectURL(url);
           resolve(blob);
