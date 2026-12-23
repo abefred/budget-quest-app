@@ -1,6 +1,6 @@
 // Budget Quest service worker: opens instantly and works offline.
 // Bump VERSION whenever you change any file in SHELL so phones pick up the update.
-const VERSION = "bq-v2.2.58";
+const VERSION = "bq-v2.2.59";
 const SHELL = [
   "./",
   "index.html",
@@ -91,6 +91,10 @@ const SHELL = [
   "assets/derby/props/cone.webp",
   "assets/derby/props/puddle.webp",
   "assets/derby/props/speed-streaks.webp",
+  "assets/derby/props/count-3.webp",
+  "assets/derby/props/count-2.webp",
+  "assets/derby/props/count-1.webp",
+  "assets/derby/props/count-go.webp",
   "icons/icon-192.png",
   "icons/icon-512.png",
   "icons/icon-maskable-512.png",

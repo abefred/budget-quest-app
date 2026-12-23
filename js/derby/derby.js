@@ -4836,7 +4836,8 @@
     }
     const go = step === "go";
     if (num) {
-      num.textContent = go ? "GO!" : String(step);
+      num.textContent = "";
+      num.dataset.step = go ? "go" : String(step);
       num.classList.toggle("go", go);
       num.classList.remove("pop");
       void num.offsetWidth; // restart the pop animation on every beat

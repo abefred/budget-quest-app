@@ -316,6 +316,10 @@ in the OAuth client, and real `drive.file` visibility rules in a user's Drive. T
 credentials should be done by you once after deploying.
 
 ## Version notes
+### v2.2.59 – Paw Derby: glossy arcade countdown art
+- Replaced the CSS-text 3 · 2 · 1 · GO! countdown with the supplied glossy arcade glyph sheet, sliced into four transparent WebP sprites (`count-3/2/1/go.webp`) and driven via `data-step` on the countdown element; pop/GO animations and timing unchanged.
+- New countdown sprites added to the service-worker shell cache.
+
 ### v2.2.58 – Paw Derby: anime speed streaks, lane-guide dashes removed
 - Removed the uniform per-lane guide dashes from the track surface (retired `.derby-lane-guides`).
 - Replaced the old uniform sprint speed-bar overlay with a randomized tapered streak tile (`assets/derby/props/speed-streaks.webp`, seamless 600×300 logical tile): irregular lengths, thickness, gaps and opacity, drawn on a world layer behind the runners (z 8) scrolling at 1.35× ground speed — faint while racing (0.46), strong in the sprint (0.95), eased back for slow-mo (0.26), hidden under reduced motion.
