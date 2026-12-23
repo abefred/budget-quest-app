@@ -1934,6 +1934,37 @@
       a: a.a + (b.a - a.a) * k
     };
   }
+  // Cone trip hazard: one traffic cone sits world-anchored in the tripped runner's lane, just
+  // ahead of its nose. It waits for the runner, then reuses the baked DERBY_CONE_POSE tumble from
+  // the impact point while the runner's progress curve stalls and then surges to catch up.
+  function derbyUpdateTripCone_(t, camP, G) {
+    const cone = $("derbyTripCone");
+    if (!cone) return;
+    const race = derbyRace;
+    const r = race && race.coneRunner;
+    if (!r || !(r.eventAt > 0) || !derbyRacing) { cone.style.visibility = "hidden"; return; }
+    const depth = derbyLaneDepth_(r.laneIdx);
+    const laneTop = derbyLaneTop_(r.laneIdx);
+    const cw = 20 * depth, ch = 24 * depth;
+    const feetY = laneTop + DERBY_LANE_H - 2 * depth;
+    if (r.coneC == null) {
+      const pTrip = Math.max(0, Math.min(1, derbyRunnerProgress_(r, r.eventAt)));
+      // The sprite scales about the box centre-bottom, so its nose (local x≈48 of 58) sits at
+      // 29 + 19·depth from the runner anchor; add a few px so the cone is just ahead of it.
+      r.coneC = pTrip + (29 + 23 * depth) / G.D;
+    }
+    const hit = t >= r.eventAt;
+    const pose = hit ? derbyConePose_(Math.max(0, (t - r.eventAt) / 1000)) : { x: 0, y: -12, a: 0 };
+    const x = G.startX + (r.coneC - camP) * G.D + pose.x * depth;
+    if (x < -60 || x > G.W + 80) { cone.style.visibility = "hidden"; return; }
+    cone.style.visibility = "visible";
+    cone.style.width = cw.toFixed(1) + "px";
+    cone.style.height = ch.toFixed(1) + "px";
+    cone.style.top = (feetY + 1 - ch).toFixed(1) + "px";
+    cone.style.zIndex = String(10 + r.laneIdx);
+    cone.style.transform = "translate(" + x.toFixed(1) + "px," + ((pose.y + 12) * depth).toFixed(1) + "px) rotate(" + pose.a.toFixed(3) + "rad)";
+    cone.classList.toggle("hit", hit);
+  }
   function derbyUpdateHazards_(camP, G, t) {
     const track = $("derbyTrack");
     if (!track) return;
@@ -2162,6 +2193,7 @@
       if (!el) return;
       const art = r.art || (r.art = el.querySelector(".derby-animal"));
       if (r.eventAt > 0) el.classList.toggle("telegraph", t >= r.eventAt - lead && t < r.eventAt);
+      if (r.cone) el.classList.toggle("trip-on", t >= r.eventAt && t < r.eventAt + r.tripMs);
       if (r.jet && t >= r.eventAt) el.classList.add("jet-on");
       if (r.legs && t >= r.eventAt) el.classList.add("legs-on");
       if (r.chase && t >= r.eventAt) el.classList.add("chase-on");
@@ -2634,6 +2666,7 @@
       derbyRace.winnerBeat = true;
       derbyFinishBeat_();
     }
+    derbyUpdateTripCone_(t, camP, G);
     derbyRenderProgress_(t);
     if (derbyResult && derbyResult.orderTimes) derbyRenderOrder_(t);
   }
@@ -3786,7 +3819,7 @@
     const G = derbyGeometry_();
     if (track) {
       track.querySelectorAll(".derby-runner").forEach(el => {
-        el.classList.remove("jet-on", "legs-on", "chase-on", "fighting", "buck-on", "telegraph", "airborne", "picked", "winner", "superjump-on", "freeze-on", "mouse-on", "fetch-on", "fallen", "swept", "struck", "tornado-on", "bees-on", "cactus-on", "mud-on", "rock-on", "ice-on");
+        el.classList.remove("jet-on", "legs-on", "chase-on", "fighting", "buck-on", "telegraph", "airborne", "picked", "winner", "superjump-on", "freeze-on", "mouse-on", "fetch-on", "fallen", "swept", "struck", "tornado-on", "bees-on", "trip-on", "cactus-on", "mud-on", "rock-on", "ice-on");
         el.style.opacity = "";
         el.style.visibility = "";
         el.style.transform = "translate(" + G.startX + "px,0px)";
@@ -3797,6 +3830,8 @@
     }
     const cracksBox = $("derbyCracks");
     if (cracksBox) cracksBox.innerHTML = "";
+    const tripCone = $("derbyTripCone");
+    if (tripCone) { tripCone.style.visibility = "hidden"; tripCone.classList.remove("hit"); }
     const funnel = $("derbyFunnel");
     if (funnel) { funnel.style.display = "none"; funnel.style.opacity = ""; }
     const bolt = $("derbyBolt");
@@ -3978,6 +4013,7 @@
         <div class="derby-cracks" id="derbyCracks" aria-hidden="true"></div>
         ${hazards}
         ${runners}
+        <span class="derby-trip-cone hz-cone" id="derbyTripCone" aria-hidden="true"></span>
         <span class="derby-flyer" id="derbyRider" aria-hidden="true"><svg viewBox="0 0 16 18" aria-hidden="true"><circle cx="8" cy="5" r="3.4" fill="#f6d7b0" stroke="#5b4636" stroke-width=".6"/><path d="M4.6 4.2 C5.2 1 10.8 1 11.4 4.2 Z" fill="#1e293b"/><path d="M3.4 15.4 C4 10.4 12 10.4 12.6 15.4 Z" fill="#f8fafc" stroke="#334155" stroke-width=".7"/></svg></span>
         <span class="derby-brawl" id="derbyBrawl" aria-hidden="true">💢</span>
         <span class="derby-mouse" id="derbyMouse" aria-hidden="true">🐭</span>
@@ -5029,6 +5065,7 @@
       case "rockfall": return "🪨 ROCKFALL! " + (vNames ? vNames + " are now flat-pack runners!" : "Boulders are bouncing down the track!");
       case "ice": return "🧊 ICE PATCH! " + (vNames ? vNames + " slid straight into the snowbank!" : "Everybody watch your footing!");
       case "mud": { const h = cast[(scenario.targetNum || 1) - 1]; return "🕳️ Mud pit! " + nm(h) + " is stuck — lovely day for a mud bath!"; }
+      case "cone": { const h = cast[(scenario.targetNum || 1) - 1]; return "🚧 Cone trip! " + nm(h) + " just ate a traffic cone — up and running again though!"; }
       default: return "";
     }
   }
@@ -5556,6 +5593,7 @@
     const iceVictims = scenario.ice ? dnfHorses : [];
     const cactusVictim = scenario.cactus && scenario.targetNum ? cast[scenario.targetNum - 1] : null;
     const mudVictim = scenario.mud && scenario.targetNum ? cast[scenario.targetNum - 1] : null;
+    const coneVictim = scenario.cone && scenario.targetNum ? cast[scenario.targetNum - 1] : null;
     // Short on-track callout so an accident is never missed during the hazard window.
     let eventText = "";
     if (scenario.type === "jet") {
@@ -5612,6 +5650,8 @@
         : "🧊 Ice patch! Watch your footing!";
     } else if (scenario.mud && mudVictim) {
       eventText = "🕳️ Mud pit! " + mudVictim.name + " got bogged down!";
+    } else if (scenario.cone && coneVictim) {
+      eventText = "🚧 Cone trip! " + coneVictim.name + " tripped over a cone!";
     }
     const pickIds = [];
     raceBets.forEach(b => {
@@ -5637,6 +5677,7 @@
       const isIce = !!scenario.ice && dnfIdx.indexOf(idx) >= 0;
       const isCactus = !!cactusVictim && h === cactusVictim;
       const isMud = !!mudVictim && h === mudVictim;
+      const isCone = !!coneVictim && h === coneVictim;
       const isBee = !!beeTarget && h === beeTarget;
       const isDNF = isExp || isBuck || isFight || isRabbitStop || isMouse || isFetch ||
         isQuakeFall || isFloodSwept || isStruck || isTornado || isRockfall || isIce || isCactus || isMud;
@@ -5651,9 +5692,9 @@
       const superJump = scenario.superJump && isRabbit && !isDNF;
       const bees = isBee && !isDNF;
       const involved = isExp || isBuck || isFight || isRabbitStop || isMouse || isFetch ||
-        isQuakeFall || isFloodSwept || isStruck || isTornado || isRockfall || isIce || isCactus || isMud || bees ||
+        isQuakeFall || isFloodSwept || isStruck || isTornado || isRockfall || isIce || isCactus || isMud || isCone || bees ||
         superJump || jet || legs || chaseDog || chaseRabbit;
-      if (el) el.classList.remove("jet-on", "legs-on", "chase-on", "fighting", "buck-on", "telegraph", "airborne", "picked", "winner", "superjump-on", "freeze-on", "mouse-on", "fetch-on", "fallen", "swept", "struck", "tornado-on", "bees-on", "cactus-on", "mud-on", "rock-on", "ice-on");
+      if (el) el.classList.remove("jet-on", "legs-on", "chase-on", "fighting", "buck-on", "telegraph", "airborne", "picked", "winner", "superjump-on", "freeze-on", "mouse-on", "fetch-on", "fallen", "swept", "struck", "tornado-on", "bees-on", "trip-on", "cactus-on", "mud-on", "rock-on", "ice-on");
       if (el && pickIds.indexOf(h.id) >= 0) el.classList.add("picked");
       if (art) art.style.transform = "";
       const isLateDnf = isQuakeFall || isFloodSwept || isStruck || isTornado || isRockfall || isIce || isCactus || isMud;
@@ -5686,6 +5727,8 @@
         ice: isIce,
         cactus: isCactus,
         mud: isMud,
+        cone: isCone,
+        tripAt: 0, tripMs: 0,
         bees: bees,
         superJump: superJump,
         flyVx: -30 - Math.random() * 40,
@@ -5722,7 +5765,19 @@
     // just short of the line, so the rest of the pack visibly sweeps past it.
     let accidentAt = scenario.type === "clean" ? 0 : minAt + Math.random() * (maxAt - minAt);
     if (scenario.rabbitStop) accidentAt = duration * (0.86 + Math.random() * 0.05);
-    runners.forEach(r => { r.eventAt = r.involved ? accidentAt : 0; });
+    const coneCfg = DERBY_EVENTS.coneTrip || {};
+    const coneStopMin = Number(coneCfg.stopMinMs) > 0 ? Number(coneCfg.stopMinMs) : 600;
+    const coneStopMax = Math.max(coneStopMin, Number(coneCfg.stopMaxMs) > 0 ? Number(coneCfg.stopMaxMs) : 850);
+    runners.forEach(r => {
+      r.eventAt = r.involved ? accidentAt : 0;
+      if (r.cone) {
+        r.tripAt = accidentAt;
+        r.tripMs = coneStopMin + Math.random() * (coneStopMax - coneStopMin);
+      }
+    });
+    const coneRunner = runners.find(r => r.cone) || null;
+    const tripConeEl = $("derbyTripCone");
+    if (tripConeEl) { tripConeEl.style.visibility = "hidden"; tripConeEl.classList.remove("hit"); }
     // Disaster slow-motion window: the world crawls while the quake shakes / twister passes /
     // water sweeps in / lightning flashes / bees swarm, then resumes.
     const D = DERBY_EVENTS.disasters || {};
@@ -5765,7 +5820,7 @@
       explodedHorse: explodedHorse, fightMeetX: null, fightCamP0: 0, rider: null, photoFinish: photoFinish,
       slowStart: plan.slowStart, slowEnd: plan.slowEnd, slowRate: plan.slowRate,
       fxType: fxType, fxStart: fxStart, fxEnd: fxEnd, fxRate: fxRate, quake: !!scenario.quake,
-      winnerId: finishers[0].id, winnerFinish: finishTimes[finishers[0].id],
+      winnerId: finishers[0].id, winnerFinish: finishTimes[finishers[0].id], coneRunner: coneRunner,
       eventText: eventText, eventAt: accidentAt,
       commentaryEvent: (accidentAt > 0 && eventText) ? { at: accidentAt, text: derbyScenarioCommentary_(cast, scenario), expr: derbyScenarioExpr_(scenario) } : null,
       reveal: reveal,
@@ -5911,6 +5966,10 @@
         prefix = mudVictim
           ? "🕳️ Mud pit! " + mudVictim.name + " " + (mudVictim.icon || "") + " got bogged down! "
           : "🕳️ Mud pit! Someone sank into the bog! ";
+      } else if (scenario.cone) {
+        prefix = coneVictim
+          ? "🚧 Cone trip! " + coneVictim.name + " " + (coneVictim.icon || "") + " tripped over a cone! "
+          : "🚧 Cone trip! Someone tripped over a cone! ";
       }
       const nBets = res.bets.length;
       const allPush = res.wonCount === 0 && res.pushCount > 0 && res.totalPayout === res.totalStake;

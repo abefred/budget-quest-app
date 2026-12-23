@@ -111,6 +111,7 @@
       flood: 12,     // flash flood: stragglers and water-haters swept away (DNF, speed + swimmer)
       storm: 12,     // thunderstorm: lightning strikes up to 2 random runners (DNF, pure luck)
       bees: 10,      // bee swarm: one random runner gets stung and bolts ahead (panic speed surge)
+      cone: 12,      // cone trip: a traffic cone appears ahead of one random runner, trips them, they stop briefly then chase the pack (no DNF)
       cactus: 12,    // desert signature: a runner backs into a cactus (DNF, random target)
       rockfall: 14,  // rocky signature: boulders tumble down; slow runners get flattened (DNF)
       ice: 14,       // snow signature: ice patch; poor grip slides a runner out of control (DNF)
@@ -122,7 +123,7 @@
       meadow: {
         cleanChance: 0.74,
         accidentMods: {
-          bees: 1.6, fetch: 1.5, mouse: 1.5, fight: 1.2,
+          bees: 1.6, fetch: 1.5, mouse: 1.5, fight: 1.2, cone: 1,
           quake: 0.5, hurricane: 0.5, tornado: 0.6, flood: 0.5,
           cactus: 0, rockfall: 0, ice: 0, mud: 0
         }
@@ -130,7 +131,7 @@
       desert: {
         cleanChance: 0.70,
         accidentMods: {
-          tornado: 1.5, buck: 1.3, fetch: 1.2,
+          tornado: 1.5, buck: 1.3, fetch: 1.2, cone: 1.1,
           flood: 0.2, storm: 0.4, bees: 0.5,
           cactus: 1, rockfall: 0, ice: 0, mud: 0
         }
@@ -138,7 +139,7 @@
       rocky: {
         cleanChance: 0.66,
         accidentMods: {
-          quake: 2.0, buck: 1.2, superjump: 1.1,
+          quake: 2.0, buck: 1.2, superjump: 1.1, cone: 1.4,
           flood: 0.25, hurricane: 0.5, bees: 0.5,
           cactus: 0, rockfall: 1, ice: 0, mud: 0
         }
@@ -146,7 +147,7 @@
       snow: {
         cleanChance: 0.61,
         accidentMods: {
-          storm: 1.4, hurricane: 1.4, rabbitStop: 1.3,
+          storm: 1.4, hurricane: 1.4, rabbitStop: 1.3, cone: 0.8,
           flood: 0.3, tornado: 0.5, bees: 0.2,
           cactus: 0, rockfall: 0, ice: 1, mud: 0
         }
@@ -154,7 +155,7 @@
       wetland: {
         cleanChance: 0.64,
         accidentMods: {
-          flood: 2.75, hurricane: 1.4, storm: 1.2,
+          flood: 2.75, hurricane: 1.4, storm: 1.2, cone: 0.7,
           quake: 0.35, tornado: 0.5, bees: 0.7,
           cactus: 0, rockfall: 0, ice: 0, mud: 1
         }
@@ -171,6 +172,9 @@
     tornadoExtraChance: 0.15,
     // Bee swarm: the stung runner's weight is set to this (panic sprint).
     beeBoostWeight: 45,
+    // Cone trip: the tripped runner's finish weight is scaled by weightMod (a brief stall costs
+    // them ground, so they're less likely to win) and they stop for stopMinMs..stopMaxMs race time.
+    coneTrip: { weightMod: 0.55, stopMinMs: 600, stopMaxMs: 850 },
     // Earthquake / rockfall: fall chance = clamp((threshold - share) * slope + floor, floor, cap).
     quake: { threshold: 0.28, slope: 2.5, floor: 0.08, cap: 0.65 },
     rockfall: { threshold: 0.26, slope: 3.0, floor: 0.05, cap: 0.75, maxDnf: 3 },
@@ -200,7 +204,7 @@
       mud: { raceMs: 600, rate: 0.4 }
     }
   };
-  const DERBY_ACCIDENT_TYPES = ["jet", "legs", "chase", "superjump", "explosion", "buck", "fight", "rabbitStop", "mouse", "fetch", "quake", "hurricane", "tornado", "flood", "storm", "bees", "cactus", "rockfall", "ice", "mud"];
+  const DERBY_ACCIDENT_TYPES = ["jet", "legs", "chase", "superjump", "explosion", "buck", "fight", "rabbitStop", "mouse", "fetch", "quake", "hurricane", "tornado", "flood", "storm", "bees", "cone", "cactus", "rockfall", "ice", "mud"];
   const DERBY_SIGNATURE_TYPES = ["cactus", "rockfall", "ice", "mud"];
   // Card faces flickered by the event-line roulette. The landed card uses the same icon/title
   // plus a one-line detail naming the runner(s) involved.
@@ -222,6 +226,7 @@
     flood: { icon: "🌊", title: "Flash flood!" },
     storm: { icon: "⚡", title: "Thunderstorm!" },
     bees: { icon: "🐝", title: "Bee swarm!" },
+    cone: { icon: "🚧", title: "Cone trip!" },
     cactus: { icon: "🌵", title: "Cactus!" },
     rockfall: { icon: "🪨", title: "Rockfall!" },
     ice: { icon: "🧊", title: "Ice slide!" },

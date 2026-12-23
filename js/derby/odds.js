@@ -43,6 +43,24 @@
     const p = uu + lead * Math.sin(2 * Math.PI * uu) + ripple * Math.sin(4 * Math.PI * uu);
     return Math.max(0, Math.min(1, p));
   }
+  // Progress curve with a cone-trip stall: at tripAt the runner stops for tripMs (crawling a tiny
+  // bit while tangled with the cone), then runs the remaining distance slightly faster so it still
+  // crosses the wire at its pre-rolled finish time. Monotonic, 0 at start, 1 at finish.
+  function derbyTripProgress_(r, tt, fin) {
+    const a1 = Number(r.paceA1) || 0;
+    const a2 = Number(r.paceA2) || 0;
+    const at = x => (a1 || a2) ? derbyPacedProgress_(x / fin, a1, a2) : Math.max(0, Math.min(1, x / fin));
+    const ev = Math.max(0, Math.min(fin, Number(r.tripAt) || 0));
+    const stop = Math.max(0, Math.min(Number(r.tripMs) || 0, Math.max(0, fin - ev - 1)));
+    if (!(ev > 0) || !(stop > 0)) return at(tt);
+    if (tt <= ev) return at(tt);
+    const p0 = at(ev);
+    const tA = ev + stop;
+    const crawl = 0.12; // still inches forward a touch during the stall
+    const pA = p0 + (at(tA) - p0) * crawl;
+    if (tt <= tA) return p0 + (at(tA) - p0) * crawl * ((tt - ev) / stop);
+    return pA + (1 - pA) * ((tt - tA) / Math.max(1e-9, fin - tA));
+  }
   // Lap progress for a runner at race time t (1 at its own finish; past the finish it keeps
   // climbing at the runner's own finishing pace so the progress bar keeps the true order).
   function derbyRunnerProgress_(r, t) {
@@ -51,7 +69,9 @@
     if (!(fin > 0)) return 0;
     const tt = Math.max(0, Number(t) || 0);
     if (tt >= fin) return tt / fin;
+    if (r.tripAt > 0 && r.tripMs > 0 && !(r.warp)) return derbyTripProgress_(r, tt, fin);
     if (!r.warp) {
+      if (r.tripAt > 0 && r.tripMs > 0) return derbyTripProgress_(r, tt, fin);
       const a1 = Number(r.paceA1) || 0;
       const a2 = Number(r.paceA2) || 0;
       if (!a1 && !a2) return tt / fin;
@@ -71,6 +91,17 @@
     const fin = r.finish > 0 ? r.finish : (r.time > 0 ? r.time : 0);
     if (!(fin > 0)) return 0;
     const L = Math.max(0, Math.min(1, Number(line) || 0));
+    if (r.tripAt > 0 && r.tripMs > 0 && !r.warp) {
+      if (L <= 0) return 0;
+      if (L >= 1) return fin;
+      // Trip curve is piecewise but monotonic: bisect on the same progress function used to draw it.
+      let lo = 0, hi = fin;
+      for (let i = 0; i < 32; i++) {
+        const mid = (lo + hi) / 2;
+        if (derbyRunnerProgress_(r, mid) < L) lo = mid; else hi = mid;
+      }
+      return (lo + hi) / 2;
+    }
     if (!r.warp) {
       const a1 = Number(r.paceA1) || 0;
       const a2 = Number(r.paceA2) || 0;
@@ -166,6 +197,10 @@
       const i = Math.max(0, Math.min(list.length - 1, (Number(sc.targetNum) || 1) - 1));
       const h = list[i];
       out.sub = nm(h) ? nm(h) + " backed into a cactus!" : "A runner backed into a cactus!";
+    } else if (type === "cone") {
+      const i = Math.max(0, Math.min(list.length - 1, (Number(sc.targetNum) || 1) - 1));
+      const h = list[i];
+      out.sub = nm(h) ? nm(h) + " tripped over a cone!" : "A runner tripped over a cone!";
     } else if (type === "rockfall") {
       const names = (Array.isArray(sc.dnf) ? sc.dnf : []).map(i => nm(list[i])).filter(Boolean);
       out.sub = names.length >= 2 ? names[0] + " & " + names[1] + " flattened!"
@@ -536,6 +571,12 @@
       targetNum = Math.max(1, Math.min(horses.length, Number(o.targetNum) || 1));
       w[targetNum - 1] = 0;
       dnf.push(targetNum - 1);
+    } else if (t === "cone") {
+      // Cone trip: no DNF — the tripped runner loses time and is less likely to finish well.
+      targetNum = Math.max(1, Math.min(horses.length, Number(o.targetNum) || 1));
+      const ct = E.coneTrip || DERBY_EVENTS.coneTrip || {};
+      const mod = Number(ct.weightMod);
+      w[targetNum - 1] *= mod > 0 ? mod : 0.55;
     } else if (t === "hurricane") {
       const hm = E.hurricaneMods || DERBY_EVENTS.hurricaneMods || {};
       horses.forEach((h, i) => {
@@ -554,8 +595,9 @@
       quake: t === "quake", hurricane: t === "hurricane", tornado: t === "tornado",
       flood: t === "flood", storm: t === "storm", bees: t === "bees",
       cactus: t === "cactus", rockfall: t === "rockfall", ice: t === "ice", mud: t === "mud",
+      cone: t === "cone",
       beeNum: t === "bees" ? beeNum : 0,
-      targetNum: (t === "cactus" || t === "mud") ? targetNum : 0,
+      targetNum: (t === "cactus" || t === "mud" || t === "cone") ? targetNum : 0,
       explodedNum: t === "explosion" ? ex : 0,
       dnf: dnf, weights: w
     };
@@ -567,7 +609,7 @@
   // Subset types (DNF outcome is a distribution over DNF subsets) and target types (one random
   // runner is picked 1..n) must agree between the scenario list and the sampler.
   const DERBY_SUBSET_TYPES = ["quake", "flood", "storm", "tornado", "rockfall", "ice"];
-  const DERBY_TARGET_TYPES = ["bees", "cactus", "mud"];
+  const DERBY_TARGET_TYPES = ["bees", "cone", "cactus", "mud"];
   function derbyDisasterSubsets_(type, horses, baseWeights, ev) {
     if (type === "quake") return derbyQuakeSubsets_(baseWeights, ev);
     if (type === "flood") return derbyFloodSubsets_(horses, baseWeights, ev);

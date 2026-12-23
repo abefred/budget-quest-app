@@ -1186,6 +1186,14 @@ html.derby-race-lock, html.derby-race-lock body { overflow: hidden; }
 .derby-track.racing .derby-runner:not(.buck-on):not(.freeze-on) .derby-sprite { background-image: var(--sprite-run, none); background-size: 800% 100%; background-position: calc(var(--frame, 0) * -58px) 0; }
 /* Gait-driven body lift (set by derbyDriveGait_) and matching ground-shadow scale. */
 .derby-track.racing .derby-runner:not(.buck-on):not(.freeze-on):not(.airborne):not(.fighting) .derby-sprite { transform: translateY(var(--bounce, 0px)); }
+/* Cone trip: the runner stops in its idle pose and wobbles on the cone for the stall window; the
+   progress curve then surges to make the lost ground back up. */
+.derby-track.racing .derby-runner.trip-on .derby-sprite { background-image: var(--sprite-idle, none); background-size: 600% 100%; background-position: 0 0; animation: none; }
+.derby-track.racing .derby-runner.trip-on:not(.buck-on):not(.freeze-on):not(.airborne):not(.fighting) .derby-sprite { transform: none; }
+.derby-track.racing .derby-runner.trip-on[data-species="rabbit"] .derby-sprite { background-size: 500% 100%; }
+.derby-runner.trip-on .derby-animal { animation: derby-trip-wobble 0.32s ease-in-out infinite; }
+@keyframes derby-trip-wobble { 0%, 100% { transform: rotate(0deg); } 30% { transform: rotate(-8deg) translateY(-1px); } 65% { transform: rotate(6deg); } }
+.derby-runner.trip-on .derby-dust { animation: none !important; opacity: 0 !important; }
 .derby-track.racing .derby-runner:not(.buck-on):not(.freeze-on):not(.airborne):not(.fighting)::before { transform: scaleX(var(--shadow-x, 1)); opacity: var(--shadow-o, 1); }
 .derby-runner.buck-on .derby-sprite { background-image: var(--sprite-buck, none); background-size: contain; background-position: center bottom; }
 /* Pre-race idle: every runner plays its own frame strip (<id>-idle.png, 192×112 cells — rabbit
@@ -1597,6 +1605,9 @@ html.derby-race-lock, html.derby-race-lock body { overflow: hidden; }
 @keyframes derby-photo-pop { from { transform: translateX(-50%) scale(0.7); opacity: 0; } to { transform: translateX(-50%) scale(1); opacity: 1; } }
 .derby-hazard { position: absolute; left: 0; top: calc(var(--gnd-y) - 16px); z-index: 12; pointer-events: none; visibility: hidden; will-change: transform; }
 .hz-cone { top: calc(var(--gnd-y) - 25px); width: 20px; height: 24px; transform-origin: 50% 50%; background: url("../assets/derby/props/cone.webp") center bottom / contain no-repeat; filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.3)); }
+/* Cone trip disaster: a lane-scaled traffic cone spawned in the tripped runner's lane. It sits
+   world-anchored until impact, then uses the same DERBY_CONE_POSE tumble and puff as the props. */
+.derby-trip-cone { position: absolute; left: 0; top: 0; pointer-events: none; visibility: hidden; will-change: transform; }
 .hz-puddle { top: calc(var(--gnd-y) - 15px); width: 46px; height: 12px; background: url("../assets/derby/props/puddle.webp") center / contain no-repeat; }
 /* Props react as the pack passes them so they aren't just static scenery. A clipped cone is
    driven by a small rigid-body simulation in derby.js (parabolic punt, fan-like tumble about its
@@ -2164,6 +2175,7 @@ html.derby-race-lock, html.derby-race-lock body { overflow: hidden; }
   .derby-dust { display: none; }
   .derby-runner.picked::after { display: none; }
   .derby-runner.winner::after { animation: none; }
+  .derby-runner.trip-on .derby-animal { animation: none; }
   .derby-event { animation: none; }
   .derby-fx, .derby-funnel svg, .derby-bees i, .derby-decor::before, .derby-decor::after, .derby-ticker-track { animation: none; }
   .derby-streaks { display: none; }
