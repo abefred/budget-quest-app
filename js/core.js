@@ -1,7 +1,7 @@
 "use strict";
 /*! Budget Quest · © 2026 Abe Luther · MIT License */
 // core.js — constants, helpers, shared state, backend interface, toast and privacy toggle.
-  const APP_VERSION = "2.2.55"; // shown in Settings and the "Check for update" toast; keep in step with sw.js VERSION
+  const APP_VERSION = "2.2.56"; // shown in Settings and the "Check for update" toast; keep in step with sw.js VERSION
   // Public OAuth Client ID for Google mode (safe to ship in client-side code — there is NO client secret).
   // Read from config.js (gitignored, see config.example.js) so the real client id is not in the repo;
   // falls back to the placeholder, which keeps Google mode disabled with a friendly message.

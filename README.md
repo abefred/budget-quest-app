@@ -316,6 +316,9 @@ in the OAuth client, and real `drive.file` visibility rules in a user's Drive. T
 credentials should be done by you once after deploying.
 
 ## Version notes
+### v2.2.56 – Paw Derby: bottom lane line behind gate posts
+- Lowered the new bottom lane boundary line to z-index 5 (below the starting-gate posts at z 6) so the front-lane gate post overlaps the line naturally instead of the line drawing across the post.
+
 ### v2.2.55 – Paw Derby: bottom lane boundary line
 - Added a matching boundary line along the bottom edge of lane 6 (above the near foreground strip) so dark biomes like wetland no longer read as an extra-wide track bleeding into the dark fence/ground.
 

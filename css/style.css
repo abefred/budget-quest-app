@@ -1114,9 +1114,10 @@ html.derby-race-lock, html.derby-race-lock body { overflow: hidden; }
 }
 /* Bottom edge of the front lane: closes the track against the near foreground strip (otherwise
    dark biomes like wetland let lane 6 bleed into the dark fence/ground). Sits just above the
-   near layer (z 11) so the foreground art can't cover the line. */
+   near layer (top = 256px, so this 254–256px line isn't covered), but below the starting-gate
+   posts (z 6) so those posts stand cleanly in front of it instead of colliding with the line. */
 .derby-lanes::after {
-  content: ""; position: absolute; left: 0; right: 0; bottom: 4px; height: 2px; z-index: 12;
+  content: ""; position: absolute; left: 0; right: 0; bottom: 4px; height: 2px; z-index: 5;
   background: var(--line); opacity: 0.85; pointer-events: none;
 }
 .derby-track[data-biome="snow"] .derby-lanes { --band-a: rgba(255, 255, 255, 0.26); --band-b: rgba(51, 65, 85, 0.22); --line: rgba(15, 23, 42, 0.42); }
