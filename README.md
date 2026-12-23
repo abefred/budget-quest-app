@@ -316,6 +316,10 @@ in the OAuth client, and real `drive.file` visibility rules in a user's Drive. T
 credentials should be done by you once after deploying.
 
 ## Version notes
+### v2.2.38 – Paw Derby: party leaderboard + result-screen cleanup
+- Added a 🏆 Leaderboard button to the pass-&-play room bar, opening a read-only leaderboard sheet (all-time net chips per profile).
+- Removed the "Exit room" button from the room result screen (End room stays in the ⚙ Room modal); the primary button now reads "Next round".
+
 ### v2.2.37 – derby refactor fix: constants filename
 - Renamed `js/derby/config.js` → `js/derby/constants.js`. The bare `config.js` name collided with the gitignored root `config.js` (`.gitignore`), so the derby constants file was never committed/deployed and the app crashed on load (`DERBY_CONFIG is not defined`).
 

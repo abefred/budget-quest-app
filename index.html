@@ -823,7 +823,6 @@
             <div class="derby-win-amt" id="derbyWinAmt"></div>
             <div class="derby-win-sub" id="derbyWinSub"></div>
             <div class="derby-win-actions" id="derbyWinActions" hidden>
-              <button type="button" class="btn outline" id="derbyWinExit" hidden>🚪 Exit room</button>
               <button type="button" class="btn primary" id="derbyWinCollect">🎲 New Odds</button>
             </div>
           </div>
@@ -837,6 +836,15 @@
         <div class="modal" id="derbyRoomModal" hidden role="dialog" aria-modal="true" aria-labelledby="derbyRoomTitle">
           <div class="modal-box derby-room-box">
             <div id="derbyRoomBody"></div>
+          </div>
+        </div>
+        <div class="modal" id="derbyLbModal" hidden role="dialog" aria-modal="true" aria-labelledby="derbyLbTitle">
+          <div class="modal-box derby-lb-box">
+            <div class="sheet-head">
+              <h3 id="derbyLbTitle">🏆 Party leaderboard</h3>
+              <button type="button" class="icon-btn plain" id="derbyLbClose" aria-label="Close">✕</button>
+            </div>
+            <div id="derbyLbBody"></div>
           </div>
         </div>
       </section>

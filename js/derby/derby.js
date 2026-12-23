@@ -831,6 +831,7 @@
         `<span class="derby-room-turn">🎮 <b>${esc(activeP ? activeP.name : "Player")}</b>'s turn — pass the device</span>` +
         `<button type="button" class="derby-room-btn" data-room-pass>Pass ➜</button>` +
         `<button type="button" class="derby-room-btn" data-room-skip>${activeP && activeP.skipped ? "↩ Back in" : "⏭ Skip"}</button>` +
+        `<button type="button" class="derby-room-btn" data-room-lb title="Party leaderboard">🏆 Leaderboard</button>` +
         `<button type="button" class="derby-room-btn" data-room-open>⚙ Room</button>` +
       `</div>`;
   }
@@ -981,28 +982,49 @@
       `</div>` +
     `</div>`;
   }
+  function derbyRoomLeaderboardRows_(rows) {
+    if (!rows || !rows.length) return `<p class="derby-room-empty">No room races yet — play a round to appear here.</p>`;
+    return `<div class="derby-lb-list">` + rows.map(r => {
+      const netTxt = (r.netChips > 0 ? "+" : r.netChips < 0 ? "−" : "") + Math.abs(r.netChips);
+      const recent = r.recent.map(n => (n > 0 ? "+" : "") + n).join(" · ");
+      return `<div class="derby-lb-row" style="--pc:${esc(r.color)}">` +
+        `<span class="derby-lb-rank">${r.rank}</span>` +
+        `<span class="derby-room-pav" aria-hidden="true">${esc(r.avatar)}</span>` +
+        `<span class="derby-room-pname"><b>${esc(r.name)}</b>` +
+          `<small>${r.wins}/${r.rounds} round${r.rounds === 1 ? "" : "s"} won · best ${r.bestStack} 🐾</small>` +
+          (recent ? `<small class="derby-lb-recent">Last: ${esc(recent)}</small>` : "") +
+        `</span>` +
+        `<span class="derby-lb-net ${r.netChips > 0 ? "up" : r.netChips < 0 ? "down" : ""}">${esc(netTxt)} 🐾</span>` +
+      `</div>`;
+    }).join("") + `</div>`;
+  }
   function derbyRoomLeaderboardHtml_() {
     const rows = derbyRoomLeaderboard_(derbyRoomStats, derbyProfiles);
     const top = rows[0];
     const summary = top
       ? "🏆 Leaderboard · by net chips · " + top.avatar + " " + top.name + " " + (top.netChips > 0 ? "+" : "") + top.netChips + " 🐾"
       : "🏆 Leaderboard · by net chips";
-    const body = rows.length
-      ? `<div class="derby-lb-list">` + rows.map(r => {
-          const netTxt = (r.netChips > 0 ? "+" : r.netChips < 0 ? "−" : "") + Math.abs(r.netChips);
-          const recent = r.recent.map(n => (n > 0 ? "+" : "") + n).join(" · ");
-          return `<div class="derby-lb-row" style="--pc:${esc(r.color)}">` +
-            `<span class="derby-lb-rank">${r.rank}</span>` +
-            `<span class="derby-room-pav" aria-hidden="true">${esc(r.avatar)}</span>` +
-            `<span class="derby-room-pname"><b>${esc(r.name)}</b>` +
-              `<small>${r.wins}/${r.rounds} round${r.rounds === 1 ? "" : "s"} won · best ${r.bestStack} 🐾</small>` +
-              (recent ? `<small class="derby-lb-recent">Last: ${esc(recent)}</small>` : "") +
-            `</span>` +
-            `<span class="derby-lb-net ${r.netChips > 0 ? "up" : r.netChips < 0 ? "down" : ""}">${esc(netTxt)} 🐾</span>` +
-          `</div>`;
-        }).join("") + `</div>`
-      : `<p class="derby-room-empty">No room races yet — play a round to appear here.</p>`;
-    return `<details class="derby-room-lb"><summary>${esc(summary)}</summary>${body}</details>`;
+    return `<details class="derby-room-lb"><summary>${esc(summary)}</summary>${derbyRoomLeaderboardRows_(rows)}</details>`;
+  }
+  function derbyLeaderboardSheetHtml_() {
+    const rows = derbyRoomLeaderboard_(derbyRoomStats, derbyProfiles);
+    const top = rows[0];
+    const head = top
+      ? "🏆 Leaderboard · by net chips · " + top.avatar + " " + top.name + " " + (top.netChips > 0 ? "+" : "") + top.netChips + " 🐾"
+      : "🏆 Leaderboard · by net chips";
+    return `<p class="derby-lb-sheet-head">${esc(head)}</p>` + derbyRoomLeaderboardRows_(rows);
+  }
+  function derbyOpenLeaderboardSheet_() {
+    const modal = $("derbyLbModal");
+    if (!modal || derbyRacing) return;
+    const body = $("derbyLbBody");
+    if (body) body.innerHTML = derbyLeaderboardSheetHtml_();
+    modal.hidden = false;
+    modal.scrollTop = 0;
+  }
+  function derbyCloseLeaderboardSheet_() {
+    const modal = $("derbyLbModal");
+    if (modal) modal.hidden = true;
   }
   function derbyRoomLoansHtml_() {
     const players = derbyRoom.players;
@@ -3135,8 +3157,6 @@
       btn.disabled = false;
       btn.textContent = hasNext ? "Next: " + nextP.avatar + " " + nextP.name + " ➜" : "🏁 See results";
     }
-    const exitBtn = $("derbyWinExit");
-    if (exitBtn) exitBtn.hidden = true;
     const token = seq.token;
     derbySeqAfter_(() => {
       if (derbyRoomSeq === seq && seq.token === token && seq.phase === "held" && derbyResultSeqRunning) {
@@ -3156,7 +3176,7 @@
       derbyRoomSeqNextSlip_();
     }
   }
-  // Final room screen: standings, active player's result, Rematch / Exit room.
+  // Final room screen: standings, active player's result, Next round.
   function derbyRoomSeqShowFinal_(res) {
     derbySeqClearTimers_();
     derbyWinCountStop_();
@@ -3217,13 +3237,11 @@
     const actions = $("derbyWinActions");
     if (actions) actions.hidden = false;
     const btn = $("derbyWinCollect");
-    if (btn) { btn.textContent = "🔄 Rematch"; btn.hidden = false; btn.disabled = false; }
-    const exitBtn = $("derbyWinExit");
-    if (exitBtn) { exitBtn.hidden = false; exitBtn.disabled = false; }
+    if (btn) { btn.textContent = "Next round"; btn.hidden = false; btn.disabled = false; }
     if (btn) { try { btn.focus({ preventScroll: true }); } catch (e) {} }
   }
   // Room result popup: plays each bettor's slip recap (rows in, scroll, outcomes, keep winners /
-  // drop losers) in turn, then reveals the room standings with Rematch / Exit room.
+  // drop losers) in turn, then reveals the room standings with a Next round button.
   function derbyShowRoomWin_(res) {
     const box = $("derbyWin");
     if (!box || !res || !res.room) return;
@@ -3278,8 +3296,6 @@
     const box = $("derbyWin");
     if (!box) return;
     if (res.room) { res.celebrated = true; derbyShowRoomWin_(res); return; }
-    const exitBtn = $("derbyWinExit");
-    if (exitBtn) exitBtn.hidden = true;
     const resElTop = $("derbyWinResults");
     if (resElTop) resElTop.classList.remove("room-board");
     box.classList.remove("is-room");
@@ -3878,6 +3894,8 @@
       if (roomPassBtn) { derbyRoomPass_(); return; }
       const roomSkipBtn = t && t.closest ? t.closest("[data-room-skip]") : null;
       if (roomSkipBtn) { derbyRoomToggleSkip_(); return; }
+      const roomLbBtn = t && t.closest ? t.closest("[data-room-lb]") : null;
+      if (roomLbBtn) { derbyOpenLeaderboardSheet_(); return; }
       const profBtn = t && t.closest ? t.closest("[data-profile]") : null;
       if (profBtn) {
         if (!derbyResult) derbyOpenProfile_(profBtn.dataset.profile);
@@ -4047,10 +4065,6 @@
     if (backBtn) backBtn.addEventListener("click", () => { derbyHideWin_(); if (typeof navBack_ === "function") navBack_("game"); });
     const collectBtn = $("derbyWinCollect");
     if (collectBtn) collectBtn.addEventListener("click", derbyWinDismiss_);
-    const winExitBtn = $("derbyWinExit");
-    if (winExitBtn) winExitBtn.addEventListener("click", () => {
-      if (derbyRoomOn_() && !derbyRacing) derbyRoomEnd_(true);
-    });
     const forfeitBtn = $("derbyForfeitBtn");
     if (forfeitBtn) forfeitBtn.addEventListener("click", derbyForfeitClick_);
     const winBox = $("derbyWin");
@@ -4129,9 +4143,17 @@
         }
       });
     }
+    const lbModal = $("derbyLbModal");
+    if (lbModal) {
+      lbModal.addEventListener("click", e => {
+        if (e.target === lbModal) { derbyCloseLeaderboardSheet_(); return; }
+        if (e.target && e.target.closest && e.target.closest("#derbyLbClose")) derbyCloseLeaderboardSheet_();
+      });
+    }
     document.addEventListener("keydown", e => {
       if (e.key === "Escape" && roomModal && !roomModal.hidden) derbyCloseRoomModal_();
       else if (e.key === "Escape" && profModal && !profModal.hidden) derbyCloseProfile_();
+      else if (e.key === "Escape" && lbModal && !lbModal.hidden) derbyCloseLeaderboardSheet_();
       else if (e.key === "Escape" && winBox && !winBox.hidden && derbyResultSeqRunning) derbyResultSeqSkip_();
     });
     window.addEventListener("resize", derbyResize_);

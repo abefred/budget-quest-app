@@ -2796,6 +2796,10 @@ details.adv .conn-actions { margin-top: 8px; }
 :root[data-theme="neon"] .derby-lb-net.up { color: #6ee7b7; }
 :root[data-theme="neon"] .derby-lb-net.down { color: #fda4af; }
 .derby-room-lb .derby-room-empty { padding: 0 10px 10px; margin: 0; }
+.derby-lb-box { max-width: 440px; }
+.derby-lb-sheet-head { margin: 0 0 10px; font-size: 12px; font-weight: 700; color: var(--muted); }
+.derby-lb-box .derby-lb-list { padding: 0; }
+.derby-lb-box .derby-room-empty { margin: 0; }
 
 /* Room loans + leave */
 .derby-room-lmsg { margin: 9px 0 0; padding: 8px 10px; border-radius: 10px; border: 1px solid color-mix(in srgb, #14b8a6 45%, var(--border)); background: color-mix(in srgb, #14b8a6 12%, var(--card)); color: var(--text); font-size: 11.5px; font-weight: 700; line-height: 1.4; text-align: left; }
