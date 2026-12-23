@@ -316,6 +316,11 @@ in the OAuth client, and real `drive.file` visibility rules in a user's Drive. T
 credentials should be done by you once after deploying.
 
 ## Version notes
+### v2.2.65 – Receipt OCR: net-total hardening + regression test
+- Removed the temporary raw-OCR debug.
+- Added a regression fixture for a garbled 99 Speedmart thermal receipt asserting the NET TOTAL (28.40) wins over cash/change/subtotal.
+- Subtotal exclusion now tolerates thermal OCR O/B swaps ("Suo/Sob/S0b Total" are treated as "Sub Total").
+
 ### v2.2.63 – Receipt OCR: temporary raw-text debug
 - TEMP: scan status now shows the raw OCR lines (and logs them) to diagnose receipt misreads. Remove after the total/cash parsing is fixed.
 

@@ -98,6 +98,11 @@ const CASES = [
     name: "Masked card number keeps visible BIN and App Code matches card method",
     file: "card-app-code.txt", today: "2026-12-20",
     expect: { amount: 50, merchant: "BIGPAY TOPUP", payment: { kind: "card", brand: "", last4: "", prefix: "459914", appCode: "727", credit: false, debit: false }, matchedPayment: "Card 459914 0727" }
+  },
+  {
+    name: "Garbled 99 Speedmart thermal receipt picks NET TOTAL over cash/change/subtotal",
+    file: "99speedmart-garbled.txt", today: "2026-12-23",
+    expect: { amount: 28.4, date: "2026-12-23", merchant: "99 SPEED MART SDN. BHD.", payment: null }
   }
 ];
 

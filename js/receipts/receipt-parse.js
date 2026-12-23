@@ -37,7 +37,9 @@
 
   // Totals / dates / merchant heuristics.
   const RECEIPT_EXCLUDED_AMOUNT = /(change|cash|tender|paid|rounding|tax|gst|sst|service\s*charge|discount|refund|saving|deposit|member|point)/i;
-  const RECEIPT_EXCLUDED_TOTAL = /\b(?:sub\s*-?\s*total|total\s+(?:tax|gst|sst|qty|quantity|item|items|discount)|(?:tax|gst|sst)\s+total)\b/i;
+  // "Suo/Sob/S0b Total" are garbled "Sub Total" (O/B swaps on thermal prints) — always excluded so
+  // a subtotal never wins over the NET/JUMLAH total. Runs against the space-normalised line.
+  const RECEIPT_EXCLUDED_TOTAL = /\b(?:s(?:ub|u[o0]|[o0]b)\s*-?\s*total|total\s+(?:tax|gst|sst|qty|quantity|item|items|discount)|(?:tax|gst|sst)\s+total)\b/i;
   const RECEIPT_TOTAL_STRONG = /(?:GRANDT[O0]TAL|NETT?T?[O0]TAL|AMOUNTDUE|AMOUNTPAYABLE|BALANCEDUE|TOTALDUE|TOTALBAYAR|JUMLAH(?:BAYAR|PERLU)?)/;
   const RECEIPT_TOTAL_WEAK = /(?:^|\s)TOTAL(?:\s|$)/;
   const RECEIPT_DATE_SKIP = /expir|valid|return|warranty|guarantee|promo|offer|until/i;
