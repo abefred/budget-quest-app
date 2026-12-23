@@ -316,6 +316,9 @@ in the OAuth client, and real `drive.file` visibility rules in a user's Drive. T
 credentials should be done by you once after deploying.
 
 ## Version notes
+### v2.2.66 – Receipt OCR: 99 Speedmart grocery keyword
+- MCOICOP merchant keyword now matches "99 SPEED MART" (spaced, as thermal OCR prints it) in addition to "99 SPEEDMART", so those receipts map to Food & Dining / Groceries.
+
 ### v2.2.65 – Receipt OCR: net-total hardening + regression test
 - Removed the temporary raw-OCR debug.
 - Added a regression fixture for a garbled 99 Speedmart thermal receipt asserting the NET TOTAL (28.40) wins over cash/change/subtotal.
