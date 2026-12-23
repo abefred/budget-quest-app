@@ -1067,12 +1067,10 @@
     }
     const rows = $("qbRows");
     if (rows) rows.innerHTML = "";
-    quickBatchAddRow_(true);
+    quickBatchAddRow_(false);
     quickBatchUpdate_();
     quickBatchMsg_("");
     modal.hidden = false;
-    const firstAmt = modal.querySelector(".qb-amt");
-    if (firstAmt) { try { firstAmt.focus({ preventScroll: true }); } catch (e) { firstAmt.focus(); } }
   }
   function closeQuickBatch() {
     const modal = $("quickBatchModal");
