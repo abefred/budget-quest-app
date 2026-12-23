@@ -817,11 +817,11 @@
   :root[data-theme="neon"] .derby-track[data-biome="wetland"] { --nsky1: #10322f; --nsky2: #1d4a44; --ngnd1: #5e5a44; --ngnd2: #474436; --ngr1: #163c38; --ngr2: #0b2424; }
   :root[data-theme="neon"] .derby-track[data-biome="desert"] .derby-near,
   :root[data-theme="neon"] .derby-track[data-biome="rocky"] .derby-near,
-  :root[data-theme="neon"] .derby-track[data-biome="wetland"] .derby-near { filter: brightness(0.55) saturate(0.82) hue-rotate(8deg) sepia(0.35) blur(0.6px); }
+  :root[data-theme="neon"] .derby-track[data-biome="wetland"] .derby-near { filter: brightness(0.55) saturate(0.82) hue-rotate(8deg) sepia(0.35); }
   /* Night-tint the biome far backdrop and dirt texture (instead of replacing them), so every
      biome keeps its own scenery in the neon theme. */
   :root[data-theme="neon"] .derby-far { filter: brightness(0.52) saturate(0.72) hue-rotate(195deg) contrast(1.05); }
-  :root[data-theme="neon"] .derby-near { filter: brightness(0.55) saturate(0.82) hue-rotate(8deg) blur(0.6px); }
+  :root[data-theme="neon"] .derby-near { filter: brightness(0.55) saturate(0.82) hue-rotate(8deg); }
   :root[data-theme="neon"] .derby-dirt { opacity: 1; filter: brightness(0.5) saturate(0.65) hue-rotate(195deg) contrast(1.06); }
   :root[data-theme="neon"] .derby-lane-guides {
     --g0: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='26' height='28' viewBox='0 0 26 28'%3E%3Cpath d='M0 0.5 H26' fill='none' stroke='%23ffe4cf' stroke-opacity='0.20' stroke-width='0.7' stroke-dasharray='2 11'/%3E%3C/svg%3E");

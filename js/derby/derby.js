@@ -1854,7 +1854,14 @@
       if (x < -50 || x > G.W + 50) { el.style.visibility = "hidden"; el.classList.remove("hit"); return; }
       el.style.visibility = "visible";
       // The pack passes each prop around camP = hp; kick up dust / ripples for that moment.
-      el.classList.toggle("hit", !!derbyRacing && camP >= hp - 0.005 && camP <= hp + 0.045);
+      // A knocked cone stays down (one-shot tumble animation) until it scrolls off; puddles ripple
+      // only while the pack is passing through.
+      if (el.classList.contains("hz-cone")) {
+        if (derbyRacing && camP >= hp - 0.005) el.classList.add("hit");
+        else if (!derbyRacing) el.classList.remove("hit");
+      } else {
+        el.classList.toggle("hit", !!derbyRacing && camP >= hp - 0.005 && camP <= hp + 0.045);
+      }
       el.style.transform = "translate(" + x.toFixed(1) + "px,0px)";
     });
   }
@@ -5897,42 +5904,43 @@
       };
       derbyRaceRaf = requestAnimationFrame(frame);
     };
-    // Starting countdown: 3 · 2 · 1 · GO! with the gate lamps and stall lights; the race loop
-    // starts right as GO lands.
+    // Starting countdown: pause after the arena opens, then 3 · 2 · 1 · GO! with the gate lamps
+    // and stall lights; the race loop starts right as GO lands.
+    const cdCfg = DERBY_CONFIG.countdown || {};
+    const cdDelay = Math.max(0, Number(cdCfg.startDelayMs) || 0);
+    const cdStep = Math.max(100, Number(cdCfg.stepMs) || 850);
+    const cdGoHold = Math.max(200, Number(cdCfg.goHoldMs) || 950);
     const beginCountdown = () => {
       derbyCommentaryState = derbyNewCommState_();
       derbyResetRaceHud_();
       const voice = derbyActiveCommentator || DERBY_COMMENTATORS[0];
       derbyCommentarySay_(derbyPickVoice_(voice, "gate", [], derbyCommentaryState, Math.random), { tier: "ambient", mood: "idle", expr: "neutral", tag: "Starting grid" });
-      derbyCountdownStep_(3);
-      derbyCountdownTimer = setTimeout(() => {
-        derbyCountdownTimer = 0;
-        if (!derbyRacing) return;
-        derbyCountdownStep_(2);
+      const showBeat = n => {
         derbyCountdownTimer = setTimeout(() => {
           derbyCountdownTimer = 0;
           if (!derbyRacing) return;
-          derbyCountdownStep_(1);
-          derbyCountdownTimer = setTimeout(() => {
-            derbyCountdownTimer = 0;
-            if (!derbyRacing) return;
-            derbyCountdownStep_("go");
-            derbyCountingDown = false;
-            derbyUpdateUI_();
-            if (track) track.classList.add("racing");
-            if (!derbyCommentaryState) derbyCommentaryState = derbyNewCommState_();
-            derbyCommentaryState.leaderId = "";
-            derbyCommentaryState.nextAmbientWall = 0;
-            const goVoice = derbyActiveCommentator || DERBY_COMMENTATORS[0];
-            derbyCommentarySay_(derbyPickCommentary_(goVoice.start, derbyCommentaryState), { tier: "major", mood: "hot", expr: "excited", tag: "Race start", featuredId: "" });
-            startLoop();
-            derbyCountdownTimer = setTimeout(() => {
-              derbyCountdownTimer = 0;
-              derbyCountdownStep_(0);
-            }, 700);
-          }, 600);
-        }, 600);
-      }, 600);
+          derbyCountdownStep_(n);
+          if (n > 1) showBeat(n - 1);
+          else showGo();
+        }, n === 3 ? cdDelay : cdStep);
+      };
+      const showGo = () => {
+        derbyCountdownStep_("go");
+        derbyCountingDown = false;
+        derbyUpdateUI_();
+        if (track) track.classList.add("racing");
+        if (!derbyCommentaryState) derbyCommentaryState = derbyNewCommState_();
+        derbyCommentaryState.leaderId = "";
+        derbyCommentaryState.nextAmbientWall = 0;
+        const goVoice = derbyActiveCommentator || DERBY_COMMENTATORS[0];
+        derbyCommentarySay_(derbyPickCommentary_(goVoice.start, derbyCommentaryState), { tier: "major", mood: "hot", expr: "excited", tag: "Race start", featuredId: "" });
+        startLoop();
+        derbyCountdownTimer = setTimeout(() => {
+          derbyCountdownTimer = 0;
+          derbyCountdownStep_(0);
+        }, cdGoHold);
+      };
+      showBeat(3);
     };
     beginCountdown();
   }

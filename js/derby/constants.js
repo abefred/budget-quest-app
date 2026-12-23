@@ -39,6 +39,9 @@
     // Brief slow motion as the winner crosses the wire (every race); photo finishes keep their
     // longer plan window instead.
     finishSlow: { beforeMs: 150, afterMs: 250, rate: 0.55 },
+    // Pre-race countdown pacing: pause after the arena opens before "3" appears, hold each beat
+    // (3 · 2 · 1) and keep "GO!" on screen a touch longer before the race HUD settles in.
+    countdown: { startDelayMs: 900, stepMs: 850, goHoldMs: 950 },
     // After crossing the finish line, runners keep galloping off the right side of the screen.
     exitSpeed: 165, // px per second
     // Pacing windows as a fraction of the race: calm opening, hazard window (with a telegraph

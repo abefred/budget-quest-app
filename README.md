@@ -316,6 +316,11 @@ in the OAuth client, and real `drive.file` visibility rules in a user's Drive. T
 credentials should be done by you once after deploying.
 
 ## Version notes
+### v2.2.50 – Paw Derby: slower countdown, cone tumble physics, lighter rendering
+- Pre-race countdown pacing: 900ms pause after the gate opens, then 3 · 2 · 1 at 850ms per beat and GO held 950ms (`DERBY_CONFIG.countdown`).
+- Knocked traffic cones now punt forward/up, spin 1¼ turns, hit the ground, bounce twice and come to rest lying on their side; the knocked state persists until the cone scrolls off (no more springing up and down).
+- Performance pass: far/near background strips downscaled to max 1800px wide (track art totals ~800KB WebP), the runtime blur filter removed from the near layer, `will-change: background-position` dropped from scrolling layers, and stall-bulb breathing animates opacity only instead of box-shadow.
+
 ### v2.2.49 – Paw Derby: brighter gate lamps and stall bulbs
 - Gate sign lamps glow brighter with a larger warm halo (idle opacity 0.95; armed pulse 0.68–1.0 instead of dimming to 0.3).
 - Stall post bulbs are brighter with a stronger amber glow, and the neon theme no longer darkens the stall posts with a filter that dimmed the bulbs.
