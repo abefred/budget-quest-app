@@ -528,7 +528,7 @@ html.reorder-drag body { cursor: grabbing; }
 .tx-day-body .tx-item:last-child { border-bottom: none; }
 .tx-item { border-bottom: 1px solid var(--border); padding: 10px 0; display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
 .tx-item:last-child { border-bottom: none; }
-.tx-item.is-pending { opacity: 0.75; }
+.tx-item.is-pending { opacity: 0.75; cursor: pointer; }
 .tx-item[data-edit] { cursor: pointer; align-items: center; margin: 0 -6px; padding: 10px 6px; border-radius: 0; }
 .tx-item[data-edit]:active { background: var(--soft); }
 .tx-main { flex: 1; min-width: 0; }

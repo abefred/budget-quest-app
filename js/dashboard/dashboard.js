@@ -258,6 +258,7 @@
   function txRowHtml(r, noDate) {
     const desc = descOf(r);
     const editable = !r.pending && r.row != null;
+    const removable = !!r.pending;
     const income = isIncome(r);
     // Day-grouped entries read like a diary: save time before the item name (backdated entries show their logged date too).
     const loggedTime = noDate && r.loggedAt ? loggedWhenShort_(r.loggedAt, r.date) : "";
@@ -269,7 +270,7 @@
     const catEmoji = income ? "💵" : (isTransfer(r) ? "↔" : (typeof catIcon === "function" ? catIcon(r.category) : "🏷️"));
     const amtSign = income ? "+ " : "";
     return `
-      <div class="tx-item ${r.pending ? "is-pending" : ""} ${isTransfer(r) ? "is-transfer" : ""}${income ? " is-income" : ""}${hasReceipt ? " has-receipt" : ""}"${editable ? ` data-edit="${Number(r.row)}" role="button" tabindex="0"` : ""}>
+      <div class="tx-item ${r.pending ? "is-pending" : ""} ${isTransfer(r) ? "is-transfer" : ""}${income ? " is-income" : ""}${hasReceipt ? " has-receipt" : ""}"${editable ? ` data-edit="${Number(r.row)}" role="button" tabindex="0"` : (removable ? ` data-del="${esc(r.id)}" role="button" tabindex="0" title="Remove this pending entry"` : "")}>
         <span class="tx-check" aria-hidden="true"></span>
         <div class="tx-ico" aria-hidden="true">${catEmoji}</div>
         <div class="tx-main">
@@ -282,7 +283,7 @@
           ${r.pending ? '<span class="tag-pending">⏳ waiting to sync</span>'
             : (editable ? '' : '<span class="tag-saved">✓ saved</span>')}
         </div>
-        ${editable ? '<div class="chev" aria-hidden="true">›</div>' : ""}
+        ${editable ? '<div class="chev" aria-hidden="true">›</div>' : (removable ? '<div class="chev" aria-hidden="true">✕</div>' : "")}
       </div>`;
   }
 

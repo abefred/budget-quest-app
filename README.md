@@ -316,6 +316,9 @@ in the OAuth client, and real `drive.file` visibility rules in a user's Drive. T
 credentials should be done by you once after deploying.
 
 ## Version notes
+### v2.2.70 – Delete pending entries from the Entries list
+- Pending ("waiting to sync") rows in the Dashboard Entries list are now tappable to remove the queued entry (with a ✕ affordance), matching the pending card; shared removal logic cleans up any stashed receipt photo.
+
 ### v2.2.69 – Pending entries delete on tap
 - The whole "Waiting to sync" row is now tappable to remove the queued entry (previously only the small ✕ worked), with a pointer cursor to signal it.
 

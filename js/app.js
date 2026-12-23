@@ -321,11 +321,7 @@
       if (!item) return;
       const id = item.dataset && item.dataset.del;
       if (!id) return;
-      const dropped = queue.find(q => q.id === id);
-      queue = queue.filter(q => q.id !== id);
-      if (dropped && dropped.receiptFileId && receiptMode()) driveTrashReceipt_(dropped.receiptFileId);
-      if (dropped && dropped.pendingReceipt) { try { receiptBlobDelete_(dropped.id); } catch (e) { /* best effort */ } }
-      persistQueue();
+      removePending_(id);
       if (tab === "dashboard") renderDashboard();
     });
     $("syncBtn").addEventListener("click", () => flushQueue(true));
@@ -372,6 +368,8 @@
       if (rp) { e.preventDefault(); e.stopPropagation(); if (typeof addRepeatFromRowBtn_ === "function") addRepeatFromRowBtn_(rp); return; }
       const rb = e.target.closest("[data-receipt]");
       if (rb) { e.preventDefault(); e.stopPropagation(); openReceiptViewer(rb.dataset.receipt); return; }
+      const dl = e.target.closest("[data-del]");
+      if (dl) { e.preventDefault(); removePending_(dl.dataset.del); if (typeof renderDashboard === "function") renderDashboard(); return; }
       const b = e.target.closest("[data-edit]");
       if (b) openEdit(Number(b.dataset.edit));
     };
@@ -398,6 +396,8 @@
       if (e.target.closest("[data-rep-add]")) return; // the repeat pill handles its own button activation
       const rb = e.target.closest("[data-receipt]");
       if (rb) { e.preventDefault(); openReceiptViewer(rb.dataset.receipt); return; }
+      const dl = e.target.closest("[data-del]");
+      if (dl) { e.preventDefault(); removePending_(dl.dataset.del); if (typeof renderDashboard === "function") renderDashboard(); return; }
       const b = e.target.closest("[data-edit]");
       if (b) { e.preventDefault(); openEdit(Number(b.dataset.edit)); }
     };

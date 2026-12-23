@@ -16,6 +16,18 @@
       </div>`).join("");
   }
 
+  // Removes a queued entry (from either the pending card or the Entries list): drops it from the
+  // queue, trashes any already-uploaded receipt, and clears its stashed offline photo.
+  function removePending_(id) {
+    const dropped = queue.find(q => q.id === id);
+    if (!dropped) return false;
+    queue = queue.filter(q => q.id !== id);
+    if (dropped.receiptFileId && receiptMode()) driveTrashReceipt_(dropped.receiptFileId);
+    if (dropped.pendingReceipt) { try { receiptBlobDelete_(dropped.id); } catch (e) { /* best effort */ } }
+    persistQueue();
+    return true;
+  }
+
   async function flushQueue(manual) {
     if (flushing) return;
     if (!queue.some(q => !q.error)) {
