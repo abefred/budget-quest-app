@@ -316,6 +316,10 @@ in the OAuth client, and real `drive.file` visibility rules in a user's Drive. T
 credentials should be done by you once after deploying.
 
 ## Version notes
+### v2.2.58 – Paw Derby: anime speed streaks, lane-guide dashes removed
+- Removed the uniform per-lane guide dashes from the track surface (retired `.derby-lane-guides`).
+- Replaced the old uniform sprint speed-bar overlay with a randomized tapered streak tile (`assets/derby/props/speed-streaks.webp`, seamless 600×300 logical tile): irregular lengths, thickness, gaps and opacity, drawn on a world layer behind the runners (z 8) scrolling at 1.35× ground speed — faint while racing (0.46), strong in the sprint (0.95), eased back for slow-mo (0.26), hidden under reduced motion.
+
 ### v2.2.57 – Paw Derby: keep race HUD through the finish
 - Top progress strip, leader/overtakes/distance HUD, bottom leader-distance dial and the Forfeit button no longer vanish the instant the last runner crosses; they stay on screen through the fullscreen result stage and clear only when the arena returns to the page layout (Forfeit disabled once the race is over).
 

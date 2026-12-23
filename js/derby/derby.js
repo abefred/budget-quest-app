@@ -1844,6 +1844,7 @@
     set("derbyFar", 0.37);
     set("derbyDirt", 1.0);
     set("derbyLaneGuides", 1.0);
+    set("derbyStreaks", 1.35); // air streaks drift faster than the ground
     set("derbyDecor", 0.6); // horizon scenery drifts slower than the lanes
     set("derbyRailTop", 1.0);
     set("derbyRailBot", 1.05);
@@ -3965,6 +3966,7 @@
         <div class="derby-layer derby-dirt" id="derbyDirt"></div>
         <div class="derby-layer derby-lanes" id="derbyLanes"></div>
         <div class="derby-layer derby-lane-guides" id="derbyLaneGuides"></div>
+        <div class="derby-layer derby-streaks" id="derbyStreaks"></div>
         <div class="derby-layer derby-decor" id="derbyDecor"></div>
         <div class="derby-layer derby-rail derby-rail-top" id="derbyRailTop"></div>
         <div class="derby-layer derby-rail derby-rail-bot" id="derbyRailBot"></div>
