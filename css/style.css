@@ -671,25 +671,33 @@ body[data-tab="derby"] .search-bar { display: none; }
 }
 /* Logical scene world; the race overlay scales this layer to fill the screen. */
 .derby-zoom { position: absolute; inset: 0; transform-origin: 0 0; will-change: transform; }
-/* Track biome palettes: sand/dunes, rocky scrub, frozen snow, muddy wetland. The layers share the
-   same art, tinted per biome so each track reads differently without new assets. */
+/* Track biome palettes: sky colours sit behind the transparent gaps of the far backdrop strip,
+   ground/grass colours remain as fallbacks behind the dirt/near art. */
+.derby-track[data-biome="meadow"] { --sky1: #bfe2f5; --sky2: #9dcced; }
 .derby-track[data-biome="desert"] { --sky1: #f7c66f; --sky2: #efb257; --gnd1: #e2b474; --gnd2: #dca966; --gr1: #cf9a58; --gr2: #b68245; }
 .derby-track[data-biome="rocky"] { --sky1: #9bb8cc; --sky2: #86a6be; --gnd1: #b89b7f; --gnd2: #ac8f73; --gr1: #9c836a; --gr2: #7f6a55; }
 .derby-track[data-biome="snow"] { --sky1: #cfe3f2; --sky2: #bcd7ea; --gnd1: #d6e3ee; --gnd2: #c8d9e7; --gr1: #cbdbeb; --gr2: #acc4d9; }
-.derby-track[data-biome="wetland"] { --sky1: #74a98c; --sky2: #629a7e; --gnd1: #a1906a; --gnd2: #94835e; --gr1: #5f8d6d; --gr2: #446d53; }
-.derby-track[data-biome="desert"] .derby-far { filter: sepia(0.55) saturate(1.2) hue-rotate(-16deg) brightness(1.05); }
-.derby-track[data-biome="desert"] .derby-near { filter: sepia(0.5) saturate(1.15) hue-rotate(-24deg) brightness(1.05) blur(0.6px); }
-.derby-track[data-biome="desert"] .derby-dirt { filter: sepia(0.5) saturate(1.25) brightness(1.08); }
-.derby-track[data-biome="rocky"] .derby-far { filter: saturate(0.55) sepia(0.25) contrast(1.06); }
-.derby-track[data-biome="rocky"] .derby-near { filter: saturate(0.55) sepia(0.25) contrast(1.06) blur(0.6px); }
-.derby-track[data-biome="rocky"] .derby-dirt { filter: saturate(0.7) sepia(0.3) brightness(0.98); }
-.derby-track[data-biome="snow"] .derby-far { filter: grayscale(0.75) brightness(1.38) contrast(0.95); }
-.derby-track[data-biome="snow"] .derby-near { filter: grayscale(0.75) brightness(1.38) contrast(0.95) blur(0.6px); }
-.derby-track[data-biome="snow"] .derby-dirt { filter: grayscale(0.85) brightness(1.08) contrast(0.95); opacity: 0.62; }
+.derby-track[data-biome="wetland"] { --sky1: #cfe0dc; --sky2: #a9c4c4; --gnd1: #a1906a; --gnd2: #94835e; --gr1: #5f8d6d; --gr2: #446d53; }
+/* Biome track art: each biome has its own far backdrop, tiling dirt texture and near foreground
+   strip (assets/derby/track/<biome>-{far,near,dirt}.webp). Far/near strips are bottom-aligned
+   repeating friezes (horizontally mirrored for a seamless wrap); dirt tiles are wrap-blended and
+   displayed at 384×228 logical px. */
+.derby-track[data-biome="meadow"] .derby-far { background-image: url("../assets/derby/track/meadow-far.webp"); }
+.derby-track[data-biome="meadow"] .derby-near { background-image: url("../assets/derby/track/meadow-near.webp"); }
+.derby-track[data-biome="meadow"] .derby-dirt { background-image: url("../assets/derby/track/meadow-dirt.webp"); background-size: 384px 100%; background-position: 0 0; background-repeat: repeat-x; opacity: 1; }
+.derby-track[data-biome="desert"] .derby-far { background-image: url("../assets/derby/track/desert-far.webp"); }
+.derby-track[data-biome="desert"] .derby-near { background-image: url("../assets/derby/track/desert-near.webp"); }
+.derby-track[data-biome="desert"] .derby-dirt { background-image: url("../assets/derby/track/desert-dirt.webp"); background-size: 384px 100%; background-position: 0 0; background-repeat: repeat-x; opacity: 1; }
+.derby-track[data-biome="rocky"] .derby-far { background-image: url("../assets/derby/track/rocky-far.webp"); }
+.derby-track[data-biome="rocky"] .derby-near { background-image: url("../assets/derby/track/rocky-near.webp"); }
+.derby-track[data-biome="rocky"] .derby-dirt { background-image: url("../assets/derby/track/rocky-dirt.webp"); background-size: 384px 100%; background-position: 0 0; background-repeat: repeat-x; opacity: 1; }
+.derby-track[data-biome="snow"] .derby-far { background-image: url("../assets/derby/track/snow-far.webp"); }
+.derby-track[data-biome="snow"] .derby-near { background-image: url("../assets/derby/track/snow-near.webp"); }
+.derby-track[data-biome="snow"] .derby-dirt { background-image: url("../assets/derby/track/snow-dirt.webp"); background-size: 384px 100%; background-position: 0 0; background-repeat: repeat-x; opacity: 1; }
 .derby-track[data-biome="snow"] .derby-lane-guides { opacity: 0.45; }
-.derby-track[data-biome="wetland"] .derby-far { filter: saturate(1.05) hue-rotate(-14deg) brightness(0.86) sepia(0.15); }
-.derby-track[data-biome="wetland"] .derby-near { filter: saturate(1.1) hue-rotate(-18deg) brightness(0.82) sepia(0.2) blur(0.6px); }
-.derby-track[data-biome="wetland"] .derby-dirt { filter: sepia(0.35) saturate(0.85) brightness(0.8) hue-rotate(-6deg); opacity: 0.85; }
+.derby-track[data-biome="wetland"] .derby-far { background-image: url("../assets/derby/track/wetland-far.webp"); }
+.derby-track[data-biome="wetland"] .derby-near { background-image: url("../assets/derby/track/wetland-near.webp"); }
+.derby-track[data-biome="wetland"] .derby-dirt { background-image: url("../assets/derby/track/wetland-dirt.webp"); background-size: 384px 100%; background-position: 0 0; background-repeat: repeat-x; opacity: 1; }
 .derby-stage { position: relative; max-width: 560px; margin: 0 auto 12px; overflow: hidden; }
 .derby-stage .derby-track { margin: 0; max-width: none; }
 /* Race takeover: while a race runs (including its starting countdown) the arena goes fullscreen
@@ -1363,7 +1371,7 @@ html.derby-race-lock, html.derby-race-lock body { overflow: hidden; }
   box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.3), 0 2px 5px rgba(0, 0, 0, 0.3);
 }
 .derby-post-pole.far {
-  left: 2.49px; top: 10px; width: 4px; height: 34px; z-index: 20;
+  left: 0; top: 10px; width: 4px; height: 34px; z-index: 20;
   transform-origin: 50% 100%; transform: translateX(calc(var(--post-x, 0px) + 2.49px)) translateX(-50%) scale(0.69);
 }
 .derby-post-pole.far::before {
@@ -1373,7 +1381,7 @@ html.derby-race-lock, html.derby-race-lock body { overflow: hidden; }
 }
 /* Matching near-end pole at the front fence, sized for the front lane (bigger than the far one). */
 .derby-post-pole.near {
-  left: 16.43px; top: 224px; width: 5.5px; height: 46px; z-index: 20;
+  left: 0; top: 224px; width: 5.5px; height: 46px; z-index: 20;
   transform: translateX(calc(var(--post-x, 0px) + 16.43px)) translateX(-50%);
   background-image: repeating-linear-gradient(180deg, #e11d48 0 10px, #facc15 10px 20px);
 }
@@ -2002,8 +2010,9 @@ html.derby-race-lock, html.derby-race-lock body { overflow: hidden; }
 .derby-biome-badge:empty { display: none; }
 
 /* ---------- Biome track decor (scenery repeats with the ground scroll) ---------- */
-/* Scenery stands on the far edge of the track, never on the lanes. */
-.derby-decor { top: 0; height: 46px; z-index: 3; pointer-events: none; background-repeat: repeat-x; background-position: 0 100%; background-size: auto 100%; }
+/* Scenery stands on the far edge of the track, never on the lanes. Superseded by the per-biome
+   far/near strips, so the old little decor props stay hidden. */
+.derby-decor { display: none; top: 0; height: 46px; z-index: 3; pointer-events: none; background-repeat: repeat-x; background-position: 0 100%; background-size: auto 100%; }
 .derby-track[data-biome="desert"] .derby-decor {
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='120' viewBox='0 0 220 120'%3E%3Cg fill='%233f8a5c' stroke='%232f6a46' stroke-width='1.5'%3E%3Crect x='38' y='44' width='12' height='74' rx='6'/%3E%3Crect x='22' y='66' width='8' height='22' rx='4'/%3E%3Crect x='24' y='80' width='16' height='7' rx='3'/%3E%3Crect x='50' y='58' width='8' height='20' rx='4'/%3E%3Crect x='44' y='72' width='14' height='7' rx='3'/%3E%3Crect x='138' y='68' width='11' height='50' rx='5.5'/%3E%3Crect x='126' y='86' width='7' height='16' rx='3.5'/%3E%3Crect x='127' y='96' width='13' height='6' rx='3'/%3E%3Crect x='184' y='80' width='9' height='38' rx='4.5'/%3E%3C/g%3E%3Cg fill='%238a6b3f' opacity='.5'%3E%3Cellipse cx='95' cy='116' rx='12' ry='3'/%3E%3Cellipse cx='175' cy='116' rx='8' ry='2.5'/%3E%3C/g%3E%3C/svg%3E");
 }

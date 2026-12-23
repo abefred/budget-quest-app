@@ -316,6 +316,11 @@ in the OAuth client, and real `drive.file` visibility rules in a user's Drive. T
 credentials should be done by you once after deploying.
 
 ## Version notes
+### v2.2.46 – Paw Derby: per-biome track art + finish pole alignment
+- Added illustrated track art for all five biomes (`assets/derby/track/<biome>-{far,near,dirt}.webp`) generated from the supplied sheets: far/near strips chroma-keyed off magenta with edge colour-bleed cleanup, horizontally mirrored for a seamless repeat, and dirt textures wrap-blended into 384×228 seamless tiles.
+- Near/far/dirt layers swap per biome; old tint filters and small decor props are retired; meadow/wetland sky palettes updated to match the transparent far strips; new WebPs added to the service-worker shell cache.
+- Fixed the near and far finish poles double-counting their horizontal offset, so the near pink/yellow pole now sits exactly at the checkered stripe's bottom end.
+
 ### v2.2.45 – Paw Derby: event stripe, eased lanes, live camera, finish slow-mo
 - EVENT trigger line is now a slanted glowing ground stripe matching the finish stripe's perspective skew (runs under the near fence; label pinned above its far end).
 - Eased lane foreshortening: `DERBY_LANE_FOCAL` 4.5 → 6.5 gives back/front lane scale ~0.565 (sizes 27.13 / 29.72 / 32.84 / 36.71 / 41.6 / 48); lane stops, guides and finish/event stripe angles updated to match; back-lane haze eased slightly (15% → 12%).
