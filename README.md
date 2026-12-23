@@ -316,6 +316,10 @@ in the OAuth client, and real `drive.file` visibility rules in a user's Drive. T
 credentials should be done by you once after deploying.
 
 ## Version notes
+### v2.2.39 – Paw Derby: perspective track lanes
+- Lane depth is now a true perspective projection (`f / (f + z)`, `DERBY_LANE_FOCAL = 4.5`) instead of a linear size ramp: back lanes are shorter and packed tighter, front lanes taller and spread wider, and runners scale with the same projection.
+- Lane bands, boundary lines (thinner toward the back) and guide lines updated to the new cumulative boundaries; back lanes get a subtle darkening for depth.
+
 ### v2.2.38 – Paw Derby: party leaderboard + result-screen cleanup
 - Added a 🏆 Leaderboard button to the pass-&-play room bar, opening a read-only leaderboard sheet (all-time net chips per profile).
 - Removed the "Exit room" button from the room result screen (End room stays in the ⚙ Room modal); the primary button now reads "Next round".

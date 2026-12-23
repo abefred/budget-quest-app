@@ -237,9 +237,25 @@
   // to the right, so the finish post's line is offset by this much to meet the nose at finish.
   const DERBY_RUNNER_FRONT = 48;
   const DERBY_RACE_METERS = 1000; // nominal race distance shown on the leader distance-to-go dial
-  // Side-view depth: lanes get taller and runners bigger towards the viewer. The sizes add up to
-  // 6 × DERBY_LANE_GAP so the track keeps its height (CSS .derby-lanes uses the same boundaries).
-  const DERBY_LANE_SIZES = [28, 31, 34, 37, 41, 45];
+  // Side-view perspective: lanes recede towards the back instead of scaling linearly. Each lane
+  // has a depth z in lane units (front lane z = 0, back lane z = count − 1); its projected size
+  // is f / (f + z) for the focal length f. Lane heights AND vertical spacing are both proportional
+  // to that projected value (so back lanes pack tight and front lanes spread out), then normalised
+  // so the lane area still fills 6 × DERBY_LANE_GAP. CSS .derby-lanes / .derby-lane-guides use the
+  // same cumulative boundaries — keep them in step when tuning DERBY_LANE_FOCAL.
+  const DERBY_LANE_COUNT = 6;
+  const DERBY_LANE_FOCAL = 4.5; // focal length in lane-depths; lower = stronger foreshortening
+  const DERBY_LANE_DEPTHS = (() => {
+    const raw = [];
+    for (let i = 0; i < DERBY_LANE_COUNT; i++) {
+      const z = DERBY_LANE_COUNT - 1 - i; // back lane farthest (z = count − 1), front lane nearest (z = 0)
+      raw.push(DERBY_LANE_FOCAL / (DERBY_LANE_FOCAL + z));
+    }
+    const mean = raw.reduce((s, v) => s + v, 0) / raw.length;
+    return raw.map(v => v / mean); // normalised so the mean lane depth is 1
+  })();
+  // Heights derived from the projection: 24.87, 27.8, 31.51, 36.35, 42.96, 52.51 (sum = 216).
+  const DERBY_LANE_SIZES = DERBY_LANE_DEPTHS.map(d => +(d * DERBY_LANE_GAP).toFixed(2));
   function derbyLaneStart_(i) {
     let y = DERBY_LANE_TOP;
     for (let k = 0; k < i; k++) y += DERBY_LANE_SIZES[k];
@@ -249,7 +265,7 @@
   // ground line is about 2px above the bottom of the box, scaled with depth).
   function derbyLaneTop_(i) {
     const feet = derbyLaneStart_(i) + DERBY_LANE_SIZES[i] / 2;
-    return Math.round(feet + 2 * DERBY_LANE_SIZES[i] / DERBY_LANE_GAP - DERBY_LANE_H);
+    return Math.round(feet + 2 * derbyLaneDepth_(i) - DERBY_LANE_H);
   }
   function derbyLaneDepth_(i) {
     return +(DERBY_LANE_SIZES[i] / DERBY_LANE_GAP).toFixed(3);

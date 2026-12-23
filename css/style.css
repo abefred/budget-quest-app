@@ -1073,26 +1073,30 @@ html.derby-race-lock, html.derby-race-lock body { overflow: hidden; }
   background-size: 256px 256px, 43px 29px, 61px 37px, 200px 100%;
   background-position: 0 0, 0 0, 0 0, 0 0;
 }
-/* Static lane bands + boundary lines so each of the six lanes reads as its own strip. */
+/* Static lane bands + boundary lines so each of the six lanes reads as its own strip.
+   Boundaries follow the perspective DERBY_LANE_SIZES in js/derby/constants.js:
+   24.87, 27.8, 31.51, 36.35, 42.96, 52.51 (cumulative stops 0 / 24.87 / 52.67 / 84.18 / 120.53 / 163.49 / 216).
+   Back lanes are shaded darker, and their boundary lines are thinner, for depth. */
 .derby-lanes {
   top: var(--lane-top); height: calc(var(--lane-gap) * 6); pointer-events: none;
-  /* Lane boundaries follow DERBY_LANE_SIZES in derby.js: far lanes narrow, near lanes wide. */
   --band-a: rgba(255, 255, 255, 0.12); --band-b: rgba(20, 10, 0, 0.17); --line: rgba(255, 255, 255, 0.6);
-  background-image: linear-gradient(180deg, var(--band-a) 0 28px, var(--band-b) 28px 59px, var(--band-a) 59px 93px, var(--band-b) 93px 130px, var(--band-a) 130px 171px, var(--band-b) 171px);
+  background-image:
+    linear-gradient(180deg, rgba(20, 10, 0, 0.22) 0, rgba(20, 10, 0, 0) 62%),
+    linear-gradient(180deg, var(--band-a) 0 24.87px, var(--band-b) 24.87px 52.67px, var(--band-a) 52.67px 84.18px, var(--band-b) 84.18px 120.53px, var(--band-a) 120.53px 163.49px, var(--band-b) 163.49px 216px);
   box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.24), inset 0 -2px 0 rgba(0, 0, 0, 0.14);
 }
 .derby-lanes::before {
   content: ""; position: absolute; inset: 0;
-  background-image: linear-gradient(180deg, var(--line) 0 1px, transparent 1px 28px, var(--line) 28px 29px, transparent 29px 59px, var(--line) 59px 60.5px, transparent 60.5px 93px, var(--line) 93px 95px, transparent 95px 130px, var(--line) 130px 132px, transparent 132px 171px, var(--line) 171px 173.5px, transparent 173.5px);
+  background-image: linear-gradient(180deg, var(--line) 0 1px, transparent 1px 24.87px, var(--line) 24.87px 25.87px, transparent 25.87px 52.67px, var(--line) 52.67px 53.87px, transparent 53.87px 84.18px, var(--line) 84.18px 85.68px, transparent 85.68px 120.53px, var(--line) 120.53px 122.53px, transparent 122.53px 163.49px, var(--line) 163.49px 165.99px, transparent 165.99px);
   opacity: 0.85;
 }
 .derby-track[data-biome="snow"] .derby-lanes { --band-a: rgba(255, 255, 255, 0.4); --band-b: rgba(100, 116, 139, 0.16); --line: rgba(30, 41, 59, 0.3); }
 .derby-lane-guides {
-  top: calc(var(--lane-top) + 28px); height: calc(var(--lane-gap) * 6 - 28px); pointer-events: none;
+  top: calc(var(--lane-top) + 24.87px); height: calc(var(--lane-gap) * 6 - 24.87px); pointer-events: none;
   --guide: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='26' height='28' viewBox='0 0 26 28'%3E%3Cpath d='M0 0.5 H16' fill='none' stroke='%23ffffff' stroke-opacity='0.3' stroke-width='1' stroke-dasharray='4 4'/%3E%3C/svg%3E");
   background-image: var(--guide), var(--guide), var(--guide), var(--guide), var(--guide);
   background-repeat: repeat-x; background-size: 26px 28px;
-  background-position: 0 0, 0 31px, 0 65px, 0 102px, 0 143px;
+  background-position: 0 0, 0 27.8px, 0 59.31px, 0 95.66px, 0 138.62px;
 }
 .derby-rail { height: 8px; background-repeat: repeat-x; background-size: 96px 100%; background-image: repeating-linear-gradient(90deg, #f8fafc 0 5px, transparent 5px 96px); }
 .derby-rail::before { content: ""; position: absolute; left: 0; right: 0; top: 2px; height: 4px; background: #f8fafc; box-shadow: 0 2px 0 #b8c2cc, 0 3px 3px rgba(0, 0, 0, 0.18); }
