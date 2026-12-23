@@ -1067,8 +1067,6 @@
     }
     const rows = $("qbRows");
     if (rows) rows.innerHTML = "";
-    quickBatchAddRow_(false);
-    quickBatchAddRow_(false);
     quickBatchAddRow_(true);
     quickBatchUpdate_();
     quickBatchMsg_("");
