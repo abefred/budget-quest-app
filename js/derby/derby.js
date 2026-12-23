@@ -1831,19 +1831,23 @@
       D: Math.max(Math.round(460 * scale), Math.round(W * 2.4 * scale))
     };
   }
+  // Parallax scroll. One camera unit moves the ground plane D px — the same coordinate system
+  // runners, hazards, the event stripe and the finish post use — so the dirt texture and lane
+  // guides stay locked to the hooves and a resting cone doesn't slide against the ground. The far
+  // backdrop drifts slower and the near foreground fence faster (closer to the camera).
   function derbySetScroll_(camP, G) {
-    const scroll = camP * G.D * 3.2;
+    const scroll = camP * G.D;
     const set = (id, f) => {
       const el = $(id);
       if (el) el.style.backgroundPositionX = (-(scroll * f)).toFixed(1) + "px";
     };
     set("derbyFar", 0.35);
-    set("derbyDirt", 0.9);
-    set("derbyLaneGuides", 0.95);
+    set("derbyDirt", 1.0);
+    set("derbyLaneGuides", 1.0);
     set("derbyDecor", 0.6); // horizon scenery drifts slower than the lanes
     set("derbyRailTop", 1.0);
     set("derbyRailBot", 1.05);
-    set("derbyNear", 1.5);
+    set("derbyNear", 1.6);
   }
   // Kicked-cone physics: the cone is simulated once in its own track-local coordinates (x along
   // the track, y = centre height where 0 is the ground and negative is up) and baked into a short
@@ -2170,7 +2174,7 @@
           const x = Math.max(16, G.startX + (rawU - camP) * G.D);
           r.lastX = x;
           el.style.transform = "translate(" + x.toFixed(1) + "px,0px)";
-          derbyDriveGait_(el, rawU * G.D + camP * G.D * (3.2 * DERBY_GROUND_SCROLL - 1));
+          derbyDriveGait_(el, rawU * G.D + camP * G.D * (DERBY_GROUND_SCROLL - 1));
           return;
         }
         if (r.bx == null) {
@@ -2190,7 +2194,7 @@
           const x = Math.max(16, G.startX + (rawU - camP) * G.D);
           r.lastX = x;
           el.style.transform = "translate(" + x.toFixed(1) + "px,0px)";
-          derbyDriveGait_(el, rawU * G.D + camP * G.D * (3.2 * DERBY_GROUND_SCROLL - 1));
+          derbyDriveGait_(el, rawU * G.D + camP * G.D * (DERBY_GROUND_SCROLL - 1));
           return;
         }
         if (r.bx == null) {
@@ -2223,7 +2227,7 @@
           const x = Math.max(16, G.startX + (rawU - camP) * G.D);
           r.lastX = x;
           el.style.transform = "translate(" + x.toFixed(1) + "px,0px)";
-          derbyDriveGait_(el, rawU * G.D + camP * G.D * (3.2 * DERBY_GROUND_SCROLL - 1));
+          derbyDriveGait_(el, rawU * G.D + camP * G.D * (DERBY_GROUND_SCROLL - 1));
           return;
         }
         if (r.bx == null) {
@@ -2257,7 +2261,7 @@
           const x = Math.max(16, G.startX + (rawU - camP) * G.D);
           r.lastX = x;
           el.style.transform = "translate(" + x.toFixed(1) + "px," + (wob * 0.16).toFixed(1) + "px)";
-          derbyDriveGait_(el, rawU * G.D + camP * G.D * (3.2 * DERBY_GROUND_SCROLL - 1));
+          derbyDriveGait_(el, rawU * G.D + camP * G.D * (DERBY_GROUND_SCROLL - 1));
           return;
         }
         if (r.bx == null) {
@@ -2284,7 +2288,7 @@
           const x = Math.max(16, G.startX + (rawU - camP) * G.D);
           r.lastX = x;
           el.style.transform = "translate(" + x.toFixed(1) + "px," + (wob * 0.16).toFixed(1) + "px)";
-          derbyDriveGait_(el, rawU * G.D + camP * G.D * (3.2 * DERBY_GROUND_SCROLL - 1));
+          derbyDriveGait_(el, rawU * G.D + camP * G.D * (DERBY_GROUND_SCROLL - 1));
           return;
         }
         if (r.bx == null) {
@@ -2311,7 +2315,7 @@
           const x = Math.max(16, G.startX + (rawU - camP) * G.D);
           r.lastX = x;
           el.style.transform = "translate(" + x.toFixed(1) + "px," + (wob * 0.16).toFixed(1) + "px)";
-          derbyDriveGait_(el, rawU * G.D + camP * G.D * (3.2 * DERBY_GROUND_SCROLL - 1));
+          derbyDriveGait_(el, rawU * G.D + camP * G.D * (DERBY_GROUND_SCROLL - 1));
           return;
         }
         if (r.bx == null) {
@@ -2345,7 +2349,7 @@
           const x = Math.max(16, G.startX + (rawU - camP) * G.D);
           r.lastX = x;
           el.style.transform = "translate(" + x.toFixed(1) + "px," + (wob * 0.16).toFixed(1) + "px)";
-          derbyDriveGait_(el, rawU * G.D + camP * G.D * (3.2 * DERBY_GROUND_SCROLL - 1));
+          derbyDriveGait_(el, rawU * G.D + camP * G.D * (DERBY_GROUND_SCROLL - 1));
           return;
         }
         if (r.bx == null) {
@@ -2380,7 +2384,7 @@
           const x = Math.max(16, G.startX + (rawU - camP) * G.D);
           r.lastX = x;
           el.style.transform = "translate(" + x.toFixed(1) + "px," + (wob * 0.16).toFixed(1) + "px)";
-          derbyDriveGait_(el, rawU * G.D + camP * G.D * (3.2 * DERBY_GROUND_SCROLL - 1));
+          derbyDriveGait_(el, rawU * G.D + camP * G.D * (DERBY_GROUND_SCROLL - 1));
           return;
         }
         if (r.bx == null) {
@@ -2420,7 +2424,7 @@
           const x = Math.max(16, G.startX + (rawU - camP) * G.D);
           r.lastX = x;
           el.style.transform = "translate(" + x.toFixed(1) + "px," + (wob * 0.16).toFixed(1) + "px)";
-          derbyDriveGait_(el, rawU * G.D + camP * G.D * (3.2 * DERBY_GROUND_SCROLL - 1));
+          derbyDriveGait_(el, rawU * G.D + camP * G.D * (DERBY_GROUND_SCROLL - 1));
           return;
         }
         if (r.bx == null) {
@@ -2449,7 +2453,7 @@
           const x = Math.max(16, G.startX + (rawU - camP) * G.D);
           r.lastX = x;
           el.style.transform = "translate(" + x.toFixed(1) + "px," + (wob * 0.16).toFixed(1) + "px)";
-          derbyDriveGait_(el, rawU * G.D + camP * G.D * (3.2 * DERBY_GROUND_SCROLL - 1));
+          derbyDriveGait_(el, rawU * G.D + camP * G.D * (DERBY_GROUND_SCROLL - 1));
           return;
         }
         if (r.bx == null) {
@@ -2476,7 +2480,7 @@
           const x = Math.max(16, G.startX + (rawU - camP) * G.D);
           r.lastX = x;
           el.style.transform = "translate(" + x.toFixed(1) + "px," + (wob * 0.16).toFixed(1) + "px)";
-          derbyDriveGait_(el, rawU * G.D + camP * G.D * (3.2 * DERBY_GROUND_SCROLL - 1));
+          derbyDriveGait_(el, rawU * G.D + camP * G.D * (DERBY_GROUND_SCROLL - 1));
           return;
         }
         if (r.bx == null) {
@@ -2504,7 +2508,7 @@
           const x = Math.max(16, G.startX + (rawU * 0.9 - camP) * G.D);
           r.lastX = x;
           el.style.transform = "translate(" + x.toFixed(1) + "px," + (wob * 0.16).toFixed(1) + "px)";
-          derbyDriveGait_(el, rawU * 0.9 * G.D + camP * G.D * (3.2 * DERBY_GROUND_SCROLL - 1));
+          derbyDriveGait_(el, rawU * 0.9 * G.D + camP * G.D * (DERBY_GROUND_SCROLL - 1));
           return;
         }
         if (r.bx == null) {
@@ -2535,7 +2539,7 @@
           const x = Math.max(16, G.startX + (rawU - camP) * G.D);
           r.lastX = x;
           el.style.transform = "translate(" + x.toFixed(1) + "px," + (wob * 0.16).toFixed(1) + "px)";
-          derbyDriveGait_(el, rawU * G.D + camP * G.D * (3.2 * DERBY_GROUND_SCROLL - 1));
+          derbyDriveGait_(el, rawU * G.D + camP * G.D * (DERBY_GROUND_SCROLL - 1));
           return;
         }
         if (derbyRace.fightMeetX == null) {
@@ -2575,7 +2579,7 @@
           const x = Math.max(16, G.startX + (rawU - camP) * G.D);
           r.lastX = x;
           el.style.transform = "translate(" + x.toFixed(1) + "px," + (wob * 0.16).toFixed(1) + "px)";
-          derbyDriveGait_(el, rawU * G.D + camP * G.D * (3.2 * DERBY_GROUND_SCROLL - 1));
+          derbyDriveGait_(el, rawU * G.D + camP * G.D * (DERBY_GROUND_SCROLL - 1));
           return;
         }
         if (r.bx == null) {

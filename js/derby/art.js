@@ -6,7 +6,7 @@
   // ======================= animal art (inline SVG icons, side view facing right) =======================
   // Body-part geometry for the SVG silhouette icons; also keeps the runner proportions (leg pivot
   // points, snake wave) in one place. The on-track runners use the PNG sprite strips instead.
-  const DERBY_GROUND_SCROLL = 0.95; // matches the lane-guide ground layer factor in derbySetScroll_
+  const DERBY_GROUND_SCROLL = 1.0; // matches the dirt/lane-guide ground layer factor in derbySetScroll_
   const DERBY_GAIT = {
     // Leg fields: hx/hy hip, lu/ll thigh+shin length, offset = stride fraction where stance starts,
     // dxTouch/dxLift = foot x relative to the hip at touch-down and lift-off, lift = peak swing

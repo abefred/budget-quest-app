@@ -316,6 +316,10 @@ in the OAuth client, and real `drive.file` visibility rules in a user's Drive. T
 credentials should be done by you once after deploying.
 
 ## Version notes
+### v2.2.52 – Paw Derby: ground speed matched to the world
+- Removed the 3.2× background scroll multiplier: the dirt texture and lane guides now scroll in the same camera/world coordinate system as runners, hazards (including the resting cone), the event stripe and the finish post, so the ground no longer appears to slide on its own. Far backdrop stays slower (0.35×) and the near foreground faster (1.6×) as depth parallax.
+- Scaled gait stride distances by 1/3.04 so runner leg cadence stays the same and hooves remain locked to the slower ground scroll.
+
 ### v2.2.51 – Paw Derby: real cone kick physics
 - Replaced the hand-keyed CSS cone keyframes with a small track-local rigid-body simulation (precomputed once into a pose table keyed by race time so seeks/restarts stay deterministic): parabolic punt (vx≈83, vy≈-170 px/s, g=900), fan-style spin about its centre, shape-aware ground contact using a 4-point truncated-cone silhouette, bounces with energy loss (restitution 0.45, friction 0.7, spin damping 0.6), then settles onto its side (rest angle ~103°) while sliding to a stop (~1.27s total, ~54px travel).
 - Cone hit time is stored per hazard and physics elapses in race time; the knocked cone stays resting until it scrolls off-screen.

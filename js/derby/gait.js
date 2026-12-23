@@ -9,13 +9,12 @@
 // Loaded after art.js and before derby.js.
   // ======================= gait (distance-locked sprite frames) =======================
   const DERBY_SPRITE_FRAMES = 8;
-  // Ground distance (CSS px) covered per full 8-frame run cycle, tuned per species so the
-  // cadence matches each animal's natural rhythm at race speed (roughly 180 px/s on a phone:
-  // tortoise ~5 fps, snake ~9, rabbit ~10, cat/dog/horse ~12 — an 8-frame cycle at F fps
-  // covers speed * 8 / F px). Distance-locked, so cadence follows pace instead of wall-clock.
-  // Strides scale with the 58px runner box (up from 48px) so the cadence per body length stays
-  // the same and hooves/feet stay locked to the ground while the animals are larger.
-  const DERBY_SPRITE_STRIDE_PX = { horse: 145, dog: 145, cat: 145, rabbit: 174, tortoise: 348, snake: 193 };
+  // Ground distance (logical px) covered per full 8-frame run cycle, tuned per species so the
+  // cadence matches each animal's natural rhythm at race speed. The ground plane now scrolls at
+  // the world/camera rate (was 3.04× faster before it was matched to hazards and runners), so
+  // the stride distances are divided by that old 3.04 factor to keep the same frame cadence and
+  // keep hooves/feet locked to the ground texture.
+  const DERBY_SPRITE_STRIDE_PX = { horse: 47.7, dog: 47.7, cat: 47.7, rabbit: 57.2, tortoise: 114.5, snake: 63.5 };
   // Body lift (CSS px) locked to the same cycle phase as the frames: peak is the cycle
   // fraction where the sprite is airborne (frame 3 is the flight pose for the leapers),
   // width is how much of the cycle the lift spans, humps is how many lifts per cycle.
@@ -73,7 +72,7 @@
   // Ground distance (px) a runner has covered, ignoring pack wobble/lane shifts so gaits never
   // run backwards when the camera or runner speed changes. Keeps advancing after the wire.
   function derbyGroundDist_(r, t, camP, G) {
-    const scroll = camP * G.D * 3.2 * DERBY_GROUND_SCROLL;
+    const scroll = camP * G.D * DERBY_GROUND_SCROLL;
     if (t <= r.finish) {
       // Same progress curve the renderer and progress dots use (warped runners lag gently,
       // then surge after their event), so footfalls stay locked to actual on-track speed.
@@ -83,7 +82,7 @@
       return warped * G.D + scroll - camP * G.D;
     }
     const camPfin = Math.min(1, r.finish / DERBY_CONFIG.raceDurationMs);
-    const atWire = G.D + camPfin * G.D * 3.2 * DERBY_GROUND_SCROLL - camPfin * G.D;
+    const atWire = G.D + camPfin * G.D * DERBY_GROUND_SCROLL - camPfin * G.D;
     return atWire + ((t - r.finish) / 1000) * (DERBY_CONFIG.exitSpeed || 165);
   }
   function derbyDriveGait_(el, groundDist) {
