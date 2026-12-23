@@ -92,7 +92,7 @@ const CASES = [
   {
     name: "Total amount on the next OCR line is used; numeric brand name kept",
     file: "split-total-next-line.txt", today: "2026-12-20",
-    expect: { amount: 25.4, date: "2026-12-01", merchant: "99 SPEED MART", category: "", item: "" }
+    expect: { amount: 25.4, date: "2026-12-01", merchant: "99 SPEED MART", category: "Food & Dining", item: "Groceries" }
   },
   {
     name: "Masked card number keeps visible BIN and App Code matches card method",
@@ -102,7 +102,7 @@ const CASES = [
   {
     name: "Garbled 99 Speedmart thermal receipt picks NET TOTAL over cash/change/subtotal",
     file: "99speedmart-garbled.txt", today: "2026-12-23",
-    expect: { amount: 28.4, date: "2026-12-23", merchant: "99 SPEED MART SDN. BHD.", payment: null }
+    expect: { amount: 28.4, date: "2026-12-23", merchant: "99 SPEED MART SDN. BHD.", payment: null, category: "Food & Dining", item: "Groceries" }
   }
 ];
 

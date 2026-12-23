@@ -65,7 +65,7 @@
     { re: /\b(?:unifi|streamyx|time\s*fibre|broadband|internet)\b/i, codes: ["08330"], category: /\b(?:utilities|utility|bills?)\b/i, item: /\b(?:internet|broadband|wifi|fibre|fiber)\b/i },
     { re: /\b(?:maxis|celcom|celcomdigi|\bdigi\b|u\s*mobile|redone|yes\s*5g)\b/i, codes: ["08320", "08340"], category: /\b(?:utilities|utility|bills?|subscriptions?)\b/i, item: /\b(?:mobile|phone|postpaid|prepaid|telco|internet|plan)\b/i },
     { re: /\b(?:netflix|spotify|disney\+?|astro|youtube\s*premium|prime\s*video|apple\s*tv|hbo\s*go|viu|iqiyi|wetv)\b/i, codes: ["08392"], category: /\b(?:subscriptions?|digital|streaming)\b/i, item: /\b(?:streaming|memberships?|subscriptions?)\b/i },
-    { re: /\b(?:tesco|lotus'?s?|aeon|giant|mydin|99\s*speedmart|jaya\s*grocer|cold\s*storage|village\s*grocer|pasaraya|supermarket)\b/i, codes: ["011"], category: /\b(?:food|dining|grocer)\b/i, item: /\b(?:groceries|grocery|provisions?)\b/i },
+    { re: /\b(?:tesco|lotus'?s?|aeon|giant|mydin|99\s*speed\s*mart|jaya\s*grocer|cold\s*storage|village\s*grocer|pasaraya|supermarket)\b/i, codes: ["011"], category: /\b(?:food|dining|grocer)\b/i, item: /\b(?:groceries|grocery|provisions?)\b/i },
     { re: /\b(?:pharmacy|klinik|clinic|hospital|dental|medical)\b/i, codes: ["06"], category: /\b(?:health|fitness|medical)\b/i, item: /\b(?:medical|dental|clinic|health)\b/i },
     { re: /\b(?:tenaga\s*nasional|\btnb\b|electricity|electric\s*bill)\b/i, codes: ["04510"], category: /\b(?:utilities|utility|bills?)\b/i, item: /\b(?:electricity|electric)\b/i },
     { re: /\b(?:syabas|air\s*selangor|indah\s*water|water\s*bill)\b/i, codes: ["04411"], category: /\b(?:utilities|utility|bills?)\b/i, item: /\bwater\b/i },
