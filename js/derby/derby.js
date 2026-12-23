@@ -3954,7 +3954,7 @@
       `<span class="derby-dust" aria-hidden="true"></span>` +
       `<span class="derby-bees" aria-hidden="true"><i></i><i></i><i></i></span>` +
       `<span class="derby-animal">${derbyRunnerArtHtml_(h)}</span>` +
-      `<span class="derby-num">${i + 1}</span><span class="derby-warn" aria-hidden="true">!</span><span class="derby-crown" aria-hidden="true">👑</span></span>`
+      `<span class="derby-num">${i + 1}</span><span class="derby-warn" aria-hidden="true">!</span></span>`
     ).join("");
     const hazards = `<span class="derby-hazard hz-cone" data-hp="0.46"></span>` +
       `<span class="derby-hazard hz-puddle" data-hp="0.58"></span>` +

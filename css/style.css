@@ -1311,32 +1311,34 @@ html.derby-race-lock, html.derby-race-lock body { overflow: hidden; }
 .derby-runner.jet-on .derby-jet { display: block; animation: derby-flame 0.12s linear infinite alternate; }
 @keyframes derby-flame { from { transform: scaleX(0.85) scaleY(0.85); opacity: 0.88; } to { transform: scaleX(1.18) scaleY(1.08); opacity: 1; } }
 .derby-warn {
-  display: none; position: absolute; right: -6px; top: 1px; width: 15px; height: 15px; border-radius: 50%;
+  display: none; position: absolute; left: -5px; top: 1px; width: 15px; height: 15px; border-radius: 50%;
   background: #fde047; color: #7c2d12; font-size: 10.5px; font-weight: 900; line-height: 15px; text-align: center;
   box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.35), 0 1px 2px rgba(0, 0, 0, 0.3); z-index: 2; pointer-events: none;
   animation: derby-warn-pop 0.22s ease-in-out infinite alternate;
 }
 .derby-runner.telegraph .derby-warn { display: block; }
 @keyframes derby-warn-pop { from { transform: scale(0.9) translateY(0); } to { transform: scale(1.14) translateY(-1px); } }
-/* Race-number bib worn on the runner's own rear flank (like a saddlecloth). The anchor is in the
-   animal's depth-scaled coordinates (runner box is 58×34, scaled about centre-bottom: 29px + dx·depth,
-   34px − dy·depth) and the inner translate rides the gait bob (--bounce), so the bib moves with the
-   sprite and stays inside its silhouette — it can never cover a racer in another lane. */
+/* Floating race badge: dark navy pill with a racer-coloured dot and white numeral, tucked just
+   ahead of the sprite's head at the rider's height. Its anchor follows the lane's depth scale
+   (runner box 58×34, sprite scaled about centre-bottom: right edge 29px + 29px·depth, top
+   34px·(1 − depth)) so it sits beside the head in every lane, never covers the animal and never
+   rides the gait bounce. A picked racer turns it gold with a ★ prefix; the winner gets the same
+   gold pill with a crown folded in. */
 .derby-num {
-  position: absolute; left: 0; top: 0; transform-origin: 0 0;
-  transform: translate(calc(29px + var(--bib-dx, -12px) * var(--depth, 1)), calc(34px - var(--bib-dy, 13px) * var(--depth, 1))) scale(var(--depth, 1)) translate(-50%, calc(-50% + var(--bounce, 0px)));
-  min-width: 12px; height: 12px; padding: 0 1.5px; border-radius: 6px; background: var(--c, #fff7e6); color: var(--ink, #111827); font-size: 8.5px; font-weight: 900; line-height: 12px; text-align: center; font-variant-numeric: tabular-nums; box-shadow: 0 0 0 1.25px rgba(255, 255, 255, 0.92), 0 1px 2px rgba(0, 0, 0, 0.5); z-index: 4; will-change: transform;
+  position: absolute; left: calc(29px + 30px * var(--depth, 1)); top: calc(34px * (1 - var(--depth, 1)) + 1px);
+  display: inline-flex; align-items: center; gap: 2px;
+  height: 14px; padding: 0 4px 0 3px; border-radius: 7px;
+  background: rgba(15, 23, 42, 0.92); color: #ffffff;
+  font-size: 9px; font-weight: 900; line-height: 14px; text-align: center; font-variant-numeric: tabular-nums; white-space: nowrap;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.24), 0 1px 2px rgba(0, 0, 0, 0.45);
+  z-index: 4; pointer-events: none;
 }
-/* Per-species bib anchors on the rump / flank / shell behind the jockey. */
-.derby-runner[data-species="horse"] { --bib-dx: -13px; --bib-dy: 14px; }
-.derby-runner[data-species="dog"] { --bib-dx: -12px; --bib-dy: 15px; }
-.derby-runner[data-species="rabbit"] { --bib-dx: -13px; --bib-dy: 13px; }
-.derby-runner[data-species="cat"] { --bib-dx: -12px; --bib-dy: 13px; }
-.derby-runner[data-species="snake"] { --bib-dx: -10px; --bib-dy: 10px; }
-.derby-runner[data-species="tortoise"] { --bib-dx: -12px; --bib-dy: 14px; }
-.derby-runner .derby-crown { display: none; position: absolute; left: 50%; top: -11px; transform: translateX(-50%); font-size: 11px; line-height: 1; pointer-events: none; z-index: 6; filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.5)); }
-.derby-runner.winner .derby-crown { display: block; animation: derby-crown-pop 0.35s cubic-bezier(0.2, 1.6, 0.4, 1); }
-@keyframes derby-crown-pop { 0% { transform: translate(-50%, -80%) scale(0.4) rotate(-15deg); opacity: 0; } 100% { transform: translate(-50%, 0) scale(1) rotate(0); opacity: 1; } }
+.derby-num::before { content: ""; flex: none; width: 5px; height: 5px; border-radius: 50%; background: var(--c, #94a3b8); box-shadow: inset 0 0 0 1px rgba(15, 23, 42, 0.45); }
+/* Hide the badge while the runner spins, is flung or is flattened so it never rotates with an accident. */
+.derby-runner.airborne .derby-num, .derby-runner.fighting .derby-num, .derby-runner.buck-on .derby-num,
+.derby-runner.fallen .derby-num, .derby-runner.swept .derby-num, .derby-runner.struck .derby-num,
+.derby-runner.tornado-on .derby-num, .derby-runner.rock-on .derby-num, .derby-runner.ice-on .derby-num,
+.derby-runner.cactus-on .derby-num, .derby-runner.mud-on .derby-num { display: none; }
 /* Stride/step cadence follows the animal: horse quick, dog next, rabbit hops, cat mid,
    snake slow, tortoise slowest; jet/snake-legs/chase accidents speed their runner up. */
 .derby-runner[data-species="horse"] { --body-dur: 0.24s; --leg-dur: 0.2s; --sprint-body: 0.17s; --sprint-leg: 0.14s; }
@@ -1564,7 +1566,12 @@ html.derby-race-lock, html.derby-race-lock body { overflow: hidden; }
 @keyframes derby-prog-lead-pulse { 0% { transform: scale(0.8); opacity: 0.9; } 100% { transform: scale(1.35); opacity: 0; } }
 /* Bet picks carry no outline box: a bright gold after-image plus twinkling sparkles trail
    behind them mid-race, so it's easy to follow your two runners in the pack. */
-.derby-runner.picked .derby-num { box-shadow: 0 0 0 2px #fde047, 0 0 7px rgba(253, 224, 71, 0.9), 0 1px 1px rgba(0, 0, 0, 0.25); }
+.derby-runner.picked .derby-num,
+.derby-runner.winner .derby-num {
+  background: rgba(253, 224, 71, 0.97); color: #3b2400;
+  box-shadow: 0 0 0 1.5px #fffbeb, 0 0 7px rgba(253, 224, 71, 0.9), 0 1px 2px rgba(0, 0, 0, 0.4);
+}
+.derby-runner.picked .derby-num::before { content: "★"; flex: none; width: auto; height: auto; border-radius: 0; background: none; box-shadow: none; color: #7c2d12; font-size: 8px; line-height: 1; }
 /* At the gate, picked runners glow gold and gently pulse so the selection is unmistakable. */
 .derby-track:not(.racing) .derby-runner.picked:not(.winner) .derby-sprite {
   filter: drop-shadow(0 0 2px rgba(255, 255, 255, 0.95)) drop-shadow(0 0 5px #fde047) drop-shadow(0 0 10px rgba(253, 224, 71, 0.85)) drop-shadow(0 1px 1px rgba(0, 0, 0, 0.45));
@@ -1598,7 +1605,7 @@ html.derby-race-lock, html.derby-race-lock body { overflow: hidden; }
   25% { opacity: 1; }
   100% { opacity: 0; transform: translate(-11px, -2px) scale(1.15); }
 }
-.derby-runner.winner .derby-num { box-shadow: 0 0 0 2px #fde047, 0 0 8px rgba(253, 224, 71, 0.85); }
+.derby-runner.winner .derby-num::after { content: "👑"; flex: none; font-size: 8px; line-height: 1; margin-left: -1px; }
 /* Winner cue as soon as the first runner crosses: gold ring, glow and crown follow them home. */
 .derby-runner.winner { z-index: 19 !important; }
 .derby-runner.winner::after { content: ""; position: absolute; inset: -4px -4px -2px; border-radius: 12px; border: 2px solid #fde047; box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.7), 0 0 14px 4px rgba(253, 224, 71, 0.9); pointer-events: none; z-index: 3; animation: derby-winner-ring 0.45s ease-out; }
@@ -2173,7 +2180,7 @@ html.derby-race-lock, html.derby-race-lock body { overflow: hidden; }
   .derby-track.slowmo::before { animation: none; opacity: 0; }
   .derby-dust { display: none; }
   .derby-runner.picked::after { display: none; }
-  .derby-runner.winner::after, .derby-runner.winner .derby-crown { animation: none; }
+  .derby-runner.winner::after { animation: none; }
   .derby-event { animation: none; }
   .derby-fx, .derby-funnel svg, .derby-bees i, .derby-decor::before, .derby-decor::after, .derby-ticker-track { animation: none; }
   .derby-streaks { display: none; }
