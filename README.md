@@ -316,6 +316,9 @@ in the OAuth client, and real `drive.file` visibility rules in a user's Drive. T
 credentials should be done by you once after deploying.
 
 ## Version notes
+### v2.2.63 – Receipt OCR: temporary raw-text debug
+- TEMP: scan status now shows the raw OCR lines (and logs them) to diagnose receipt misreads. Remove after the total/cash parsing is fixed.
+
 ### v2.2.62 – Receipt OCR: revert contrast/size experiment
 - Reverted the contrast-stretch preprocessing and 1000px working-copy change (back to 1200px, no preprocessing) after it misread amounts on real receipts. Kept the persistent OCR/PDF cache.
 

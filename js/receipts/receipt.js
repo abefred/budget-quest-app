@@ -400,12 +400,16 @@
       if (!res || card._scanSeq !== seq) return;
       card._scanStatus = "";
       save(K.ocrUsed, true);
+      // TEMP DEBUG (remove after fixing): surface the raw OCR lines so misreads can be reported.
+      const ocrLines = String(res.text || "").split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+      const ocrDump = ocrLines.join(" | ");
+      console.log("[receipt-ocr]", res.text);
       const parsed = Object.assign(parseReceiptText(res.text, null, res.confs), matchReceiptCategory_(res.text, opts));
       const filled = applyParsedReceipt(card, parsed);
       if (filled.length) card._scanned = true;
-      if (filled.length) card._receiptError = "Read from receipt: " + filled.join(", ") + " filled — check before logging it.";
-      else if (parsed.amount == null && !parsed.date && !parsed.merchant) card._receiptError = "Couldn't read the receipt — enter the details manually.";
-      else card._receiptError = "Read the receipt, but those fields already have values.";
+      if (filled.length) card._receiptError = "Read: " + filled.join(", ") + " · OCR: " + ocrDump.slice(0, 240);
+      else if (parsed.amount == null && !parsed.date && !parsed.merchant) card._receiptError = "No fields · OCR: " + ocrDump.slice(0, 240);
+      else card._receiptError = "Fields already set · OCR: " + ocrDump.slice(0, 240);
       refreshCardReceipt_(card);
       updateSaveLabel();
     }).catch(err => {
