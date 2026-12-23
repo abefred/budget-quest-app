@@ -470,7 +470,7 @@ html.reorder-drag body { cursor: grabbing; }
 .toolbar .btn { flex: 1; }
 .toolbar .btn.primary { flex: 1.4; }
 
-.pending-item { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--border); }
+.pending-item { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--border); cursor: pointer; }
 .pending-item:last-of-type { border-bottom: none; margin-bottom: 8px; }
 .pending-item.has-error .p-title { color: var(--danger); }
 .p-title { font-weight: 700; font-size: 14px; }

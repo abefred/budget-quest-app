@@ -317,7 +317,9 @@
     });
 
     $("pendingList").addEventListener("click", e => {
-      const id = e.target.dataset && e.target.dataset.del;
+      const item = e.target.closest(".pending-item");
+      if (!item) return;
+      const id = item.dataset && item.dataset.del;
       if (!id) return;
       const dropped = queue.find(q => q.id === id);
       queue = queue.filter(q => q.id !== id);

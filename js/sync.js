@@ -7,12 +7,12 @@
     card.hidden = queue.length === 0;
     $("pendingCount").textContent = queue.length ? "(" + queue.length + ")" : "";
     $("pendingList").innerHTML = queue.map(q => `
-      <div class="pending-item ${q.error ? "has-error" : ""}">
+      <div class="pending-item ${q.error ? "has-error" : ""}" data-del="${esc(q.id)}">
         <div>
           <div class="p-title">${esc(q.expenseItem)} · ${rm(q.amount)}</div>
           <div class="p-meta">${esc(q.date)} · ${esc(q.category)}${q.pendingReceipt ? " · 📎 receipt" : ""}${q.error ? " · ⚠️ " + esc(q.error) : ""}</div>
         </div>
-        <button type="button" class="link-btn danger" data-del="${esc(q.id)}" aria-label="Remove">✕</button>
+        <button type="button" class="link-btn danger" aria-label="Remove">✕</button>
       </div>`).join("");
   }
 
