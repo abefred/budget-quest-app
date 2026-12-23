@@ -1564,30 +1564,14 @@ html.derby-race-lock, html.derby-race-lock body { overflow: hidden; }
 .derby-prog-dot.lead { z-index: 3; box-shadow: 0 0 0 2px #fde047, 0 0 10px 2px rgba(253, 224, 71, 0.9); }
 .derby-prog-dot.lead::before { content: ""; position: absolute; inset: -5px; border-radius: 50%; border: 1.5px solid rgba(253, 224, 71, 0.85); pointer-events: none; animation: derby-prog-lead-pulse 0.9s ease-out infinite; }
 @keyframes derby-prog-lead-pulse { 0% { transform: scale(0.8); opacity: 0.9; } 100% { transform: scale(1.35); opacity: 0; } }
-/* Bet picks carry no outline box: a bright gold after-image plus twinkling sparkles trail
-   behind them mid-race, so it's easy to follow your two runners in the pack. */
+/* Bet picks: gold pill + sparkles trailing behind them mid-race (no glow on the animal itself). */
 .derby-runner.picked .derby-num,
 .derby-runner.winner .derby-num {
   background: rgba(253, 224, 71, 0.97); color: #3b2400;
   box-shadow: 0 0 0 1.5px #fffbeb, 0 0 7px rgba(253, 224, 71, 0.9), 0 1px 2px rgba(0, 0, 0, 0.4);
 }
 .derby-runner.picked .derby-num::before { content: "★"; flex: none; width: auto; height: auto; border-radius: 0; background: none; box-shadow: none; color: #7c2d12; font-size: 8px; line-height: 1; }
-/* At the gate, picked runners glow gold and gently pulse so the selection is unmistakable. */
-.derby-track:not(.racing) .derby-runner.picked:not(.winner) .derby-sprite {
-  filter: drop-shadow(0 0 2px rgba(255, 255, 255, 0.95)) drop-shadow(0 0 5px #fde047) drop-shadow(0 0 10px rgba(253, 224, 71, 0.85)) drop-shadow(0 1px 1px rgba(0, 0, 0, 0.45));
-}
-.derby-track:not(.racing) .derby-runner.picked:not(.winner) .derby-animal {
-  animation: derby-pick-breathe 0.9s ease-in-out infinite alternate;
-  animation-delay: calc(var(--fid, 0s) * -1);
-}
-@keyframes derby-pick-breathe {
-  from { filter: brightness(1); }
-  to { filter: brightness(1.22) drop-shadow(0 0 4px rgba(253, 224, 71, 0.8)); }
-}
 .derby-track .derby-runner.picked { --dust: rgba(253, 224, 71, 0.95); }
-.derby-track.racing .derby-runner.picked:not(.winner):not(.buck-on):not(.freeze-on):not(.airborne):not(.fighting) .derby-animal-svg {
-  filter: drop-shadow(-3px 1px 1.5px rgba(253, 224, 71, 0.95)) drop-shadow(-7px 1px 3px rgba(253, 224, 71, 0.5)) drop-shadow(0 0 4px rgba(253, 224, 71, 0.85)) drop-shadow(0 0 1.3px rgba(20, 12, 4, 0.65));
-}
 .derby-runner.picked::after {
   content: ""; position: absolute; left: -24px; top: 1px; width: 28px; height: 24px; pointer-events: none; z-index: 2; opacity: 0;
   background-repeat: no-repeat;
@@ -1606,10 +1590,9 @@ html.derby-race-lock, html.derby-race-lock body { overflow: hidden; }
   100% { opacity: 0; transform: translate(-11px, -2px) scale(1.15); }
 }
 .derby-runner.winner .derby-num::after { content: "👑"; flex: none; font-size: 8px; line-height: 1; margin-left: -1px; }
-/* Winner cue as soon as the first runner crosses: gold ring, glow and crown follow them home. */
+/* Winner cue as soon as the first runner crosses: gold ring and crown follow them home. */
 .derby-runner.winner { z-index: 19 !important; }
 .derby-runner.winner::after { content: ""; position: absolute; inset: -4px -4px -2px; border-radius: 12px; border: 2px solid #fde047; box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.7), 0 0 14px 4px rgba(253, 224, 71, 0.9); pointer-events: none; z-index: 3; animation: derby-winner-ring 0.45s ease-out; }
-.derby-track .derby-runner.winner .derby-animal-svg { filter: drop-shadow(0 0 2px #ffffff) drop-shadow(0 0 5px #fde047) drop-shadow(0 1px 1px rgba(0, 0, 0, 0.45)); }
 @keyframes derby-winner-ring { 0% { transform: scale(0.7); opacity: 0; } 100% { transform: scale(1); opacity: 1; } }
 @keyframes derby-photo-pop { from { transform: translateX(-50%) scale(0.7); opacity: 0; } to { transform: translateX(-50%) scale(1); opacity: 1; } }
 .derby-hazard { position: absolute; left: 0; top: calc(var(--gnd-y) - 16px); z-index: 12; pointer-events: none; visibility: hidden; will-change: transform; }
@@ -2208,7 +2191,6 @@ html.derby-race-lock, html.derby-race-lock body { overflow: hidden; }
   .derby-clock.final .derby-clock-dial { animation: none; }
   .derby-track:not(.racing) .derby-runner:not(.buck-on):not(.freeze-on) .derby-sprite,
   .derby-track:not(.racing) .derby-runner[data-species]:not(.buck-on):not(.freeze-on) .derby-sprite { animation: none; }
-  .derby-track:not(.racing) .derby-runner.picked:not(.winner) .derby-animal { animation: none; }
   .derby-winner-card { animation: none; }
   .derby-track-confetti { display: none; }
   .hz-cone.hit, .hz-cone.hit::after, .hz-puddle.hit::after { animation: none; }

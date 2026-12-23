@@ -682,7 +682,6 @@
 :root[data-theme="neon"] .derby-runner[data-species="dog"] .derby-animal-svg,
 :root[data-theme="neon"] .derby-runner[data-species="snake"] .derby-animal-svg,
 :root[data-theme="neon"] .derby-runner[data-species="tortoise"] .derby-animal-svg { filter: drop-shadow(0 0 1px rgba(255, 255, 255, 0.85)) drop-shadow(0 0 4px var(--c, #22d3ee)) drop-shadow(0 1px 1px rgba(0, 0, 0, 0.4)); }
-:root[data-theme="neon"] .derby-track .derby-runner.winner .derby-animal-svg { filter: drop-shadow(0 0 2px #fff) drop-shadow(0 0 6px #fde047) drop-shadow(0 0 4px var(--c, #22d3ee)); }
 :root[data-theme="neon"] .derby-win-amt { color: var(--n-gold, #f59e0b); }
 :root[data-theme="neon"] .derby-win-box { box-shadow: 0 18px 50px rgba(0, 0, 0, 0.45), 0 0 0 1px var(--n-line), 0 0 30px rgba(236, 72, 153, 0.25); }
 
