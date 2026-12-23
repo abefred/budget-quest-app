@@ -316,8 +316,12 @@ in the OAuth client, and real `drive.file` visibility rules in a user's Drive. T
 credentials should be done by you once after deploying.
 
 ## Version notes
+### v2.2.43 – Paw Derby: animated idle strips for all runners
+- Horse, dog, cat, snake and tortoise idle strips generated from the supplied webp sheets (6 × 192×112 cells each, matched to the old idle cell size/baseline) and wired into the pre-race gate loop alongside the rabbit strip.
+- Species cadences: dog 1.8s, rabbit 1.8s, horse/cat/snake 2.4s, tortoise 3.6s (all disabled under reduced motion).
+
 ### v2.2.42 – Paw Derby: animated rabbit idle
-- Rabbit (Biscuit) gets a 5-frame animated pre-race idle strip (`biscuit-idle.png`, 5 × 192×112 cells, grass/pant loop at 1.8s) replacing the CSS fidget for that species; still disabled under reduced motion.
+- Rabbit (Biscuit) gets a 5-frame animated pre-race idle strip (`biscuit-idle.png`, 5 × 192×112 cells, twitch/ear-flick loop at 1.8s) replacing the CSS fidget for that species; still disabled under reduced motion.
 - Fixed per-species CSS fidget specificity so dog/cat/snake/tortoise use their own cadences instead of all inheriting the horse loop.
 
 ### v2.2.41 – Paw Derby: bib numbers, finish beat, depth cues
