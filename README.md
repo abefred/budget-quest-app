@@ -316,6 +316,10 @@ in the OAuth client, and real `drive.file` visibility rules in a user's Drive. T
 credentials should be done by you once after deploying.
 
 ## Version notes
+### v2.2.33 – Quick Batch declutter
+- The One day / Date range toggle is compact (no longer stretches the full sheet width).
+- Field labels (Date / From / To / Category / Paid with) are removed — the values are self-evident.
+
 ### v2.2.32 – Quick Batch polish
 - Date controls (single **Date**, or **From / To** + cadence in range mode) now sit directly under the
   **One day / Date range** toggle instead of below Paid with.

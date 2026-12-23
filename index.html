@@ -1097,11 +1097,11 @@
           </div>
         </div>
         <div class="qb-date">
-          <label class="qb-field" id="qbDateField"><span>Date</span><input type="date" id="qbDate"></label>
+          <label class="qb-field" id="qbDateField"><input type="date" id="qbDate" aria-label="Date"></label>
           <div class="qb-range" id="qbRange" hidden>
             <div class="qb-range-row">
-              <label class="qb-field"><span>From</span><input type="date" id="qbFrom"></label>
-              <label class="qb-field"><span>To</span><input type="date" id="qbTo"></label>
+              <label class="qb-field"><input type="date" id="qbFrom" aria-label="From date"></label>
+              <label class="qb-field"><input type="date" id="qbTo" aria-label="To date"></label>
             </div>
             <div class="qb-cadence" role="group" aria-label="Repeat on">
               <button type="button" class="chip on" data-qbcad="every" aria-pressed="true">Every day</button>
@@ -1110,8 +1110,8 @@
           </div>
         </div>
         <div class="qb-shared">
-          <label class="qb-field"><span>Category</span><select id="qbCat"></select></label>
-          <label class="qb-field"><span>Paid with</span><select id="qbMethod"></select></label>
+          <label class="qb-field"><select id="qbCat" aria-label="Category"></select></label>
+          <label class="qb-field"><select id="qbMethod" aria-label="Payment method"></select></label>
         </div>
         <div class="qb-rows" id="qbRows"></div>
         <button type="button" class="btn soft block qb-add" id="qbAddRow">＋ Add row</button>
