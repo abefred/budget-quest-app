@@ -316,6 +316,10 @@ in the OAuth client, and real `drive.file` visibility rules in a user's Drive. T
 credentials should be done by you once after deploying.
 
 ## Version notes
+### v2.2.44 – Paw Derby: desynced ping-pong idle loops
+- Idle strips now ping-pong (forward through the frames, then back through them in reverse) so every other pass is a reversed loop, and each runner starts at a phase offset from its lane (`--fid`).
+- Species loop durations are incommensurate (dog 2.7s, rabbit 2.72s, horse 3.8s, snake 4.1s, cat 4.3s, tortoise 6.2s) so rabbit, dog and cat drift out of sync instead of resetting together.
+
 ### v2.2.43 – Paw Derby: animated idle strips for all runners
 - Horse, dog, cat, snake and tortoise idle strips generated from the supplied webp sheets (6 × 192×112 cells each, matched to the old idle cell size/baseline) and wired into the pre-race gate loop alongside the rabbit strip.
 - Species cadences: dog 1.8s, rabbit 1.8s, horse/cat/snake 2.4s, tortoise 3.6s (all disabled under reduced motion).

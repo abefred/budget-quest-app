@@ -1148,28 +1148,44 @@ html.derby-race-lock, html.derby-race-lock body { overflow: hidden; }
 .derby-track.racing .derby-runner:not(.buck-on):not(.freeze-on):not(.airborne):not(.fighting)::before { transform: scaleX(var(--shadow-x, 1)); opacity: var(--shadow-o, 1); }
 .derby-runner.buck-on .derby-sprite { background-image: var(--sprite-buck, none); background-size: contain; background-position: center bottom; }
 /* Pre-race idle: every runner plays its own frame strip (<id>-idle.png, 192×112 cells — rabbit
-   has 5 frames, the rest 6) at the gate. background-position-x steps one 58px cell per beat in
-   species-specific cadence; the supplied strips carry the gesture so no whole-sprite fidget. */
+   has 5 frames, the rest 6) at the gate. The keyframes ping-pong: forward through the strip, then
+   back again (a reversed loop every other pass). `step-end` holds each 58px cell for its beat;
+   `--fid` gives each lane a phase offset, and species durations are incommensurate so the loops
+   drift apart instead of running in chorus. */
 @keyframes derby-idle-6 {
-  from { background-position-x: 0px; }
-  to { background-position-x: -348px; }
+  0% { background-position-x: 0px; }
+  10% { background-position-x: -58px; }
+  20% { background-position-x: -116px; }
+  30% { background-position-x: -174px; }
+  40% { background-position-x: -232px; }
+  50% { background-position-x: -290px; }
+  60% { background-position-x: -232px; }
+  70% { background-position-x: -174px; }
+  80% { background-position-x: -116px; }
+  90%, 100% { background-position-x: -58px; }
 }
 @keyframes derby-idle-rabbit {
-  from { background-position-x: 0px; }
-  to { background-position-x: -290px; }
+  0% { background-position-x: 0px; }
+  12.5% { background-position-x: -58px; }
+  25% { background-position-x: -116px; }
+  37.5% { background-position-x: -174px; }
+  50% { background-position-x: -232px; }
+  62.5% { background-position-x: -174px; }
+  75% { background-position-x: -116px; }
+  87.5%, 100% { background-position-x: -58px; }
 }
 .derby-track:not(.racing) .derby-runner[data-species]:not(.buck-on):not(.freeze-on) .derby-sprite {
   background-position: 0 0; background-size: 600% 100%;
-  animation: derby-idle-6 2.4s steps(6, end) infinite; animation-delay: 0s;
+  animation: derby-idle-6 3.8s step-end infinite; animation-delay: calc(var(--fid, 0s) * -1);
 }
-.derby-track:not(.racing) .derby-runner[data-species="horse"]:not(.buck-on):not(.freeze-on) .derby-sprite { animation-duration: 2.4s; }
-.derby-track:not(.racing) .derby-runner[data-species="dog"]:not(.buck-on):not(.freeze-on) .derby-sprite { animation-duration: 1.8s; }
-.derby-track:not(.racing) .derby-runner[data-species="cat"]:not(.buck-on):not(.freeze-on) .derby-sprite { animation-duration: 2.4s; }
-.derby-track:not(.racing) .derby-runner[data-species="snake"]:not(.buck-on):not(.freeze-on) .derby-sprite { animation-duration: 2.4s; }
-.derby-track:not(.racing) .derby-runner[data-species="tortoise"]:not(.buck-on):not(.freeze-on) .derby-sprite { animation-duration: 3.6s; }
+.derby-track:not(.racing) .derby-runner[data-species="horse"]:not(.buck-on):not(.freeze-on) .derby-sprite { animation-duration: 3.8s; }
+.derby-track:not(.racing) .derby-runner[data-species="dog"]:not(.buck-on):not(.freeze-on) .derby-sprite { animation-duration: 2.7s; }
+.derby-track:not(.racing) .derby-runner[data-species="cat"]:not(.buck-on):not(.freeze-on) .derby-sprite { animation-duration: 4.3s; }
+.derby-track:not(.racing) .derby-runner[data-species="snake"]:not(.buck-on):not(.freeze-on) .derby-sprite { animation-duration: 4.1s; }
+.derby-track:not(.racing) .derby-runner[data-species="tortoise"]:not(.buck-on):not(.freeze-on) .derby-sprite { animation-duration: 6.2s; }
 .derby-track:not(.racing) .derby-runner[data-species="rabbit"]:not(.buck-on):not(.freeze-on) .derby-sprite {
   background-size: 500% 100%;
-  animation: derby-idle-rabbit 1.8s steps(5, end) infinite; animation-delay: 0s;
+  animation: derby-idle-rabbit 2.72s step-end infinite; animation-delay: calc(var(--fid, 0s) * -1);
 }
 /* Light rim on the darker coats (dog, snake, tortoise) keeps them legible on dirt and in packs. */
 .derby-runner[data-species="dog"] .derby-animal-svg,
