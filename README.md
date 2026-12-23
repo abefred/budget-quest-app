@@ -316,7 +316,11 @@ in the OAuth client, and real `drive.file` visibility rules in a user's Drive. T
 credentials should be done by you once after deploying.
 
 ## Version notes
-### v2.2.44 – Paw Derby: desynced ping-pong idle loops
+### v2.2.45 – Paw Derby: event stripe, eased lanes, live camera, finish slow-mo
+- EVENT trigger line is now a slanted glowing ground stripe matching the finish stripe's perspective skew (runs under the near fence; label pinned above its far end).
+- Eased lane foreshortening: `DERBY_LANE_FOCAL` 4.5 → 6.5 gives back/front lane scale ~0.565 (sizes 27.13 / 29.72 / 32.84 / 36.71 / 41.6 / 48); lane stops, guides and finish/event stripe angles updated to match; back-lane haze eased slightly (15% → 12%).
+- Race pacing swing widened (`pace.maxLead` 0.06, `maxRipple` 0.015) and the camera now blends linear time with leader progress (`camera.leadFollow` 0.5) so the field spreads/bunches and overtakes move runners on screen.
+- Every race gets a brief winner-cross slow-motion window (`finishSlow`: 150ms before / 250ms after at 0.55×) alongside the existing flash and confetti burst; photo finishes keep their longer plan slow-mo.
 - Idle strips now ping-pong (forward through the frames, then back through them in reverse) so every other pass is a reversed loop, and each runner starts at a phase offset from its lane (`--fid`).
 - Species loop durations are incommensurate (dog 2.7s, rabbit 2.72s, horse 3.8s, snake 4.1s, cat 4.3s, tortoise 6.2s) so rabbit, dog and cat drift out of sync instead of resetting together.
 

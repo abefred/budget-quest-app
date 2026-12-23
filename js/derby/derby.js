@@ -1922,11 +1922,25 @@
     const timeEl = $("derbyClockTime");
     if (timeEl && timeEl.textContent !== txt) timeEl.textContent = txt;
   }
+  // Camera follow: blend linear race time with the leading racer's progress so the camera lags
+  // behind a surge and catches up when the leader fades — overtakes move the field on screen
+  // instead of leaving everyone pinned in place. Still a pure function of t, so seek/restore
+  // frames match, and it reaches 1 exactly when the winner crosses the line.
+  function derbyCameraProgress_(t) {
+    const duration = DERBY_CONFIG.raceDurationMs || 16000;
+    const lin = Math.max(0, Math.min(1, t / duration));
+    if (!derbyRace || !Array.isArray(derbyRace.runners)) return lin;
+    const raw = DERBY_CONFIG.camera && Number(DERBY_CONFIG.camera.leadFollow);
+    const mix = raw > 0 && raw <= 1 ? raw : 0;
+    if (!mix) return lin;
+    const lead = derbyLeaderProgress_(derbyRace.runners, t);
+    return Math.max(0, Math.min(1, lin * (1 - mix) + lead * mix));
+  }
   function derbyRenderFrame_(t, G) {
     if (!derbyRace) return;
     G = G || derbyGeometry_();
     const duration = DERBY_CONFIG.raceDurationMs;
-    const camP = Math.max(0, Math.min(1, t / duration));
+    const camP = derbyCameraProgress_(t);
     const lead = (DERBY_CONFIG.phases && DERBY_CONFIG.phases.telegraphMs) || 600;
     const trackEl = $("derbyTrack");
     const slow = !!(derbyRace.photoFinish && derbyRace.slowStart != null &&
@@ -5835,6 +5849,14 @@
     if (reveal && rvWall > 0) winList.push({ start: rvAt, end: rvAt + rvRace, rate: rvRate });
     if (hasFx && fxStart != null) winList.push({ start: fxStart, end: fxEnd, rate: fxRate });
     if (photoFinish && plan.slowStart != null) winList.push({ start: plan.slowStart, end: plan.slowEnd, rate: plan.slowRate });
+    // Brief slow motion as the winner crosses the wire in every race (photo finishes already
+    // carry their longer plan window, which wins the overlap). Pairs with the finish flash/burst.
+    const fsCfg = DERBY_CONFIG.finishSlow || {};
+    const fsRate = Number(fsCfg.rate) > 0 && Number(fsCfg.rate) < 1 ? Number(fsCfg.rate) : 0.55;
+    const fsBefore = Math.max(0, Number(fsCfg.beforeMs) || 0);
+    const fsAfter = Math.max(0, Number(fsCfg.afterMs) || 0);
+    const winFin = finishTimes[finishers[0].id] || duration;
+    if (fsBefore + fsAfter > 0) winList.push({ start: Math.max(0, winFin - fsBefore), end: winFin + fsAfter, rate: fsRate });
     winList.sort((a, b) => a.start - b.start);
     let prevWinEnd = 0;
     winList.forEach(w => {

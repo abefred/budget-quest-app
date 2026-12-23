@@ -1073,27 +1073,27 @@ html.derby-race-lock, html.derby-race-lock body { overflow: hidden; }
   background-position: 0 0, 0 0, 0 0;
 }
 /* Static lane bands + boundary lines so each of the six lanes reads as its own strip.
-   Boundaries follow the perspective DERBY_LANE_SIZES in js/derby/constants.js:
-   24.87, 27.8, 31.51, 36.35, 42.96, 52.51 (cumulative stops 0 / 24.87 / 52.67 / 84.18 / 120.53 / 163.49 / 216).
+   Boundaries follow the perspective DERBY_LANE_SIZES in js/derby/constants.js (focal 6.5):
+   27.13, 29.72, 32.84, 36.71, 41.6, 48 (cumulative stops 0 / 27.13 / 56.85 / 89.69 / 126.4 / 168 / 216).
    Back lanes are shaded darker, and their boundary lines are thinner, for depth. */
 .derby-lanes {
   top: var(--lane-top); height: calc(var(--lane-gap) * 6); pointer-events: none;
   --band-a: rgba(255, 255, 255, 0.12); --band-b: rgba(20, 10, 0, 0.17); --line: rgba(255, 255, 255, 0.6);
   background-image:
-    linear-gradient(180deg, rgba(18, 32, 70, 0.15) 0, rgba(18, 32, 70, 0.06) 34%, rgba(18, 32, 70, 0) 62%),
-    linear-gradient(180deg, var(--band-a) 0 24.87px, var(--band-b) 24.87px 52.67px, var(--band-a) 52.67px 84.18px, var(--band-b) 84.18px 120.53px, var(--band-a) 120.53px 163.49px, var(--band-b) 163.49px 216px);
+    linear-gradient(180deg, rgba(18, 32, 70, 0.12) 0, rgba(18, 32, 70, 0.05) 32%, rgba(18, 32, 70, 0) 58%),
+    linear-gradient(180deg, var(--band-a) 0 27.13px, var(--band-b) 27.13px 56.85px, var(--band-a) 56.85px 89.69px, var(--band-b) 89.69px 126.4px, var(--band-a) 126.4px 168px, var(--band-b) 168px 216px);
   box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.24), inset 0 -2px 0 rgba(0, 0, 0, 0.14);
 }
 .derby-lanes::before {
   content: ""; position: absolute; inset: 0;
-  background-image: linear-gradient(180deg, var(--line) 0 1px, transparent 1px 24.87px, var(--line) 24.87px 25.87px, transparent 25.87px 52.67px, var(--line) 52.67px 53.87px, transparent 53.87px 84.18px, var(--line) 84.18px 85.68px, transparent 85.68px 120.53px, var(--line) 120.53px 122.53px, transparent 122.53px 163.49px, var(--line) 163.49px 165.99px, transparent 165.99px);
+  background-image: linear-gradient(180deg, var(--line) 0 1px, transparent 1px 27.13px, var(--line) 27.13px 28.13px, transparent 28.13px 56.85px, var(--line) 56.85px 58.05px, transparent 58.05px 89.69px, var(--line) 89.69px 91.19px, transparent 91.19px 126.4px, var(--line) 126.4px 128.4px, transparent 128.4px 168px, var(--line) 168px 170.5px, transparent 170.5px);
   opacity: 0.85;
 }
 .derby-track[data-biome="snow"] .derby-lanes { --band-a: rgba(255, 255, 255, 0.26); --band-b: rgba(51, 65, 85, 0.22); --line: rgba(15, 23, 42, 0.42); }
 /* Lane-center guide dashes taper with depth: short/faint/thin at the back lane boundary (g0),
    growing longer, brighter and thicker toward the front (g4), matching the perspective lanes. */
 .derby-lane-guides {
-  top: calc(var(--lane-top) + 24.87px); height: calc(var(--lane-gap) * 6 - 24.87px); pointer-events: none;
+  top: calc(var(--lane-top) + 27.13px); height: calc(var(--lane-gap) * 6 - 27.13px); pointer-events: none;
   --g0: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='26' height='28' viewBox='0 0 26 28'%3E%3Cpath d='M0 0.5 H26' fill='none' stroke='%23ffffff' stroke-opacity='0.22' stroke-width='0.7' stroke-dasharray='2 11'/%3E%3C/svg%3E");
   --g1: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='26' height='28' viewBox='0 0 26 28'%3E%3Cpath d='M0 0.5 H26' fill='none' stroke='%23ffffff' stroke-opacity='0.25' stroke-width='0.85' stroke-dasharray='4 9'/%3E%3C/svg%3E");
   --g2: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='26' height='28' viewBox='0 0 26 28'%3E%3Cpath d='M0 0.5 H26' fill='none' stroke='%23ffffff' stroke-opacity='0.28' stroke-width='1' stroke-dasharray='6 7'/%3E%3C/svg%3E");
@@ -1101,7 +1101,7 @@ html.derby-race-lock, html.derby-race-lock body { overflow: hidden; }
   --g4: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='26' height='28' viewBox='0 0 26 28'%3E%3Cpath d='M0 0.5 H26' fill='none' stroke='%23ffffff' stroke-opacity='0.34' stroke-width='1.4' stroke-dasharray='10 3'/%3E%3C/svg%3E");
   background-image: var(--g0), var(--g1), var(--g2), var(--g3), var(--g4);
   background-repeat: repeat-x; background-size: 26px 28px;
-  background-position: 0 0, 0 27.8px, 0 59.31px, 0 95.66px, 0 138.62px;
+  background-position: 0 0, 0 29.72px, 0 62.56px, 0 99.27px, 0 140.87px;
 }
 .derby-rail { height: 8px; background-repeat: repeat-x; background-size: 96px 100%; background-image: repeating-linear-gradient(90deg, #f8fafc 0 5px, transparent 5px 96px); }
 .derby-rail::before { content: ""; position: absolute; left: 0; right: 0; top: 2px; height: 4px; background: #f8fafc; box-shadow: 0 2px 0 #b8c2cc, 0 3px 3px rgba(0, 0, 0, 0.18); }
@@ -1351,7 +1351,7 @@ html.derby-race-lock, html.derby-race-lock body { overflow: hidden; }
    --post-x (set per frame by derby.js) in its own transform instead. */
 .derby-post-stripe {
   position: absolute; left: -4px; top: 40px; width: 8px; height: calc(var(--gnd-y) - 8px); z-index: 9;
-  transform-origin: 50% 0; transform: translateX(calc(var(--post-x, 0px) + 0.77px)) skewX(4.7deg);
+  transform-origin: 50% 0; transform: translateX(calc(var(--post-x, 0px) + 2.24px)) skewX(3.53deg);
   clip-path: polygon(34% 0, 66% 0, 100% 100%, 0 100%);
   background: repeating-conic-gradient(#111827 0 25%, #f8fafc 0 50%) 0 0 / 8px 8px;
   box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.35), 1px 0 3px rgba(0, 0, 0, 0.28);
@@ -1363,8 +1363,8 @@ html.derby-race-lock, html.derby-race-lock body { overflow: hidden; }
   box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.3), 0 2px 5px rgba(0, 0, 0, 0.3);
 }
 .derby-post-pole.far {
-  left: 1.1px; top: 10px; width: 4px; height: 34px; z-index: 20;
-  transform-origin: 50% 100%; transform: translateX(calc(var(--post-x, 0px) + 1.1px)) translateX(-50%) scale(0.69);
+  left: 2.49px; top: 10px; width: 4px; height: 34px; z-index: 20;
+  transform-origin: 50% 100%; transform: translateX(calc(var(--post-x, 0px) + 2.49px)) translateX(-50%) scale(0.69);
 }
 .derby-post-pole.far::before {
   content: ""; position: absolute; left: 100%; top: 0; width: 28px; height: 18px; margin-left: -1px; border-radius: 0 2px 2px 0;
@@ -1373,8 +1373,8 @@ html.derby-race-lock, html.derby-race-lock body { overflow: hidden; }
 }
 /* Matching near-end pole at the front fence, sized for the front lane (bigger than the far one). */
 .derby-post-pole.near {
-  left: 19.7px; top: 224px; width: 5.5px; height: 46px; z-index: 20;
-  transform: translateX(calc(var(--post-x, 0px) + 19.7px)) translateX(-50%);
+  left: 16.43px; top: 224px; width: 5.5px; height: 46px; z-index: 20;
+  transform: translateX(calc(var(--post-x, 0px) + 16.43px)) translateX(-50%);
   background-image: repeating-linear-gradient(180deg, #e11d48 0 10px, #facc15 10px 20px);
 }
 /* Winner-cross beat: one-shot gold flash over the track and a small confetti burst at the winner's
@@ -1396,22 +1396,27 @@ html.derby-race-lock, html.derby-race-lock body { overflow: hidden; }
   55% { transform: translate(calc(var(--bx, 0px) * 0.62), var(--by, 0px)) rotate(calc(var(--br, 360deg) * 0.55)) scale(1); opacity: 1; }
   100% { transform: translate(var(--bx, 0px), calc(var(--by, 0px) + 28px)) rotate(var(--br, 360deg)) scale(0.9); opacity: 0; }
 }
-/* Event trigger line: the pack crosses it, then the card roulette plays in slow motion. */
-.derby-trigger { position: absolute; left: 0; top: 36px; width: 0; height: calc(var(--gnd-y) - 34px); z-index: 4; pointer-events: none; visibility: hidden; will-change: transform; }
+/* Event trigger line: a glowing ground stripe across the lanes that leans with the same
+   perspective skew as the finish stripe (skewX 3.53deg, tapering toward the back) and runs
+   under the near fence. The pack crosses it, then the card roulette plays in slow motion. */
+.derby-trigger { position: absolute; left: 0; top: 0; width: 0; height: 0; z-index: 4; pointer-events: none; visibility: hidden; will-change: transform; }
 .derby-trigger::before {
-  content: ""; position: absolute; left: -2px; top: 0; bottom: 0; width: 5px; border-radius: 3px; opacity: 0.92;
+  content: ""; position: absolute; left: -3px; top: 40px; width: 6px; height: calc(var(--gnd-y) - 8px);
+  transform-origin: 50% 0; transform: translateX(42.24px) skewX(3.53deg);
+  clip-path: polygon(30% 0, 70% 0, 100% 100%, 0 100%);
+  opacity: 0.92;
   background: repeating-linear-gradient(180deg, #fde047 0 9px, #fb923c 9px 18px);
-  box-shadow: 0 0 7px rgba(253, 224, 71, 0.9), 0 0 0 1px rgba(0, 0, 0, 0.28);
+  filter: drop-shadow(0 0 3px rgba(253, 224, 71, 0.85));
 }
 .derby-trigger-lab {
-  position: absolute; left: 50%; top: 0; transform: translate(-50%, -115%); padding: 1px 5px; border-radius: 999px;
+  position: absolute; left: 42.24px; top: 36px; transform: translate(-50%, -100%); padding: 1px 5px; border-radius: 999px;
   background: #fde047; color: #1f2937; font-size: 7.5px; font-weight: 900; letter-spacing: 0.07em; line-height: 1.45;
   white-space: nowrap; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
 }
 .derby-track.reveal .derby-trigger::before { animation: derby-trigger-pulse 0.28s ease-in-out infinite alternate; }
 @keyframes derby-trigger-pulse {
-  from { box-shadow: 0 0 7px rgba(253, 224, 71, 0.9), 0 0 0 1px rgba(0, 0, 0, 0.28); }
-  to { box-shadow: 0 0 16px 4px rgba(253, 224, 71, 1), 0 0 0 1px rgba(0, 0, 0, 0.28); }
+  from { filter: drop-shadow(0 0 2px rgba(253, 224, 71, 0.7)); }
+  to { filter: drop-shadow(0 0 8px rgba(253, 224, 71, 1)); }
 }
 /* Event-line card roulette: dim vignette over the track while the card spins and lands. */
 .derby-track.reveal::after {

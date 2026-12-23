@@ -30,7 +30,15 @@
     // Pacing profiles: clean finishers get a smooth surge/dip curve (zero at the start and at the
     // finish) so runners can lead early, get caught and overtake mid-race — the pre-rolled finish
     // time and final order never change. Slopes stay positive while 2π·maxLead + 4π·maxRipple < 1.
-    pace: { maxLead: 0.02, maxRipple: 0.006 },
+    // Wide enough swings that the field visibly spreads and bunches on screen.
+    pace: { maxLead: 0.06, maxRipple: 0.015 },
+    // Camera follow: the camera blends linear race time with the leader's progress (0 = pure
+    // time, 1 = locked to the leader), so surges pull the leader ahead on screen and the camera
+    // catches up — overtakes read on the track, not just in the HUD.
+    camera: { leadFollow: 0.5 },
+    // Brief slow motion as the winner crosses the wire (every race); photo finishes keep their
+    // longer plan window instead.
+    finishSlow: { beforeMs: 150, afterMs: 250, rate: 0.55 },
     // After crossing the finish line, runners keep galloping off the right side of the screen.
     exitSpeed: 165, // px per second
     // Pacing windows as a fraction of the race: calm opening, hazard window (with a telegraph
@@ -244,7 +252,7 @@
   // so the lane area still fills 6 × DERBY_LANE_GAP. CSS .derby-lanes / .derby-lane-guides use the
   // same cumulative boundaries — keep them in step when tuning DERBY_LANE_FOCAL.
   const DERBY_LANE_COUNT = 6;
-  const DERBY_LANE_FOCAL = 4.5; // focal length in lane-depths; lower = stronger foreshortening
+  const DERBY_LANE_FOCAL = 6.5; // focal length in lane-depths; lower = stronger foreshortening (back/front scale 0.565)
   const DERBY_LANE_DEPTHS = (() => {
     const raw = [];
     for (let i = 0; i < DERBY_LANE_COUNT; i++) {
@@ -254,7 +262,7 @@
     const mean = raw.reduce((s, v) => s + v, 0) / raw.length;
     return raw.map(v => v / mean); // normalised so the mean lane depth is 1
   })();
-  // Heights derived from the projection: 24.87, 27.8, 31.51, 36.35, 42.96, 52.51 (sum = 216).
+  // Heights derived from the projection: 27.13, 29.72, 32.84, 36.71, 41.6, 48 (sum = 216).
   const DERBY_LANE_SIZES = DERBY_LANE_DEPTHS.map(d => +(d * DERBY_LANE_GAP).toFixed(2));
   function derbyLaneStart_(i) {
     let y = DERBY_LANE_TOP;
