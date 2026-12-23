@@ -902,6 +902,53 @@
   // Compact multi-row entry for several expenses that share a date, category and payment method
   // (e.g. a day of small purchases or several items from one receipt). Each row becomes a normal
   // queued entry, so offline handling, syncing and dashboard updates work exactly as usual.
+  // "Date range" spreads every filled row across every day (or every weekday) in the range.
+  let quickBatchMode = "single";   // "single" | "range"
+  let quickBatchCadence = "every"; // "every" | "weekdays"
+
+  function quickBatchDates_() {
+    if (quickBatchMode !== "range") {
+      return [($("qbDate") && $("qbDate").value) || todayISO()];
+    }
+    const from = ($("qbFrom") && $("qbFrom").value) || "";
+    const to = ($("qbTo") && $("qbTo").value) || "";
+    if (!from || !to || from > to) return [];
+    const out = [];
+    const d = new Date(from + "T00:00:00");
+    const end = new Date(to + "T00:00:00");
+    while (d <= end) {
+      const dow = d.getDay();
+      if (quickBatchCadence === "every" || (dow >= 1 && dow <= 5)) out.push(toISO(d));
+      d.setDate(d.getDate() + 1);
+    }
+    return out;
+  }
+
+  function quickBatchSetMode_(mode) {
+    quickBatchMode = mode;
+    document.querySelectorAll("#quickBatchModal [data-qbmode]").forEach(b => {
+      const on = b.dataset.qbmode === mode;
+      b.classList.toggle("on", on);
+      b.setAttribute("aria-pressed", on);
+    });
+    const modal = $("quickBatchModal");
+    if (modal) modal.classList.toggle("is-range", mode === "range");
+    const dateField = $("qbDateField"), range = $("qbRange");
+    if (dateField) dateField.hidden = mode === "range";
+    if (range) range.hidden = mode !== "range";
+    quickBatchUpdate_();
+  }
+
+  function quickBatchSetCadence_(cad) {
+    quickBatchCadence = cad;
+    document.querySelectorAll("#quickBatchModal [data-qbcad]").forEach(b => {
+      const on = b.dataset.qbcad === cad;
+      b.classList.toggle("on", on);
+      b.setAttribute("aria-pressed", on);
+    });
+    quickBatchUpdate_();
+  }
+
   function quickBatchCats_() {
     if (!opts || !opts.categories) return [];
     return catsEverydayFirst_().filter(c => !isIncomeCat(c.name) && !isTransferCat(c.name));
@@ -960,11 +1007,21 @@
   function quickBatchUpdate_() {
     const rows = quickBatchRows_().map(quickBatchReadRow_);
     const valid = rows.filter(r => !r.blank && r.amount > 0);
-    const sum = valid.reduce((s, r) => s + r.amount, 0);
-    const total = $("qbTotal");
-    if (total) total.textContent = valid.length + (valid.length === 1 ? " entry · " : " entries · ") + rm(sum);
+    const days = quickBatchDates_().length;
+    const total = valid.length * days;
+    const sum = valid.reduce((s, r) => s + r.amount, 0) * days;
+    const el = $("qbTotal");
+    if (el) {
+      if (quickBatchMode === "range") {
+        el.textContent = days
+          ? (days === 1 ? "1 day × " : days + " days × ") + valid.length + (valid.length === 1 ? " row = " : " rows = ") + total + (total === 1 ? " entry · " : " entries · ") + rm(sum)
+          : "Pick From & To dates";
+      } else {
+        el.textContent = valid.length + (valid.length === 1 ? " entry · " : " entries · ") + rm(sum);
+      }
+    }
     const btn = $("qbSave");
-    if (btn) btn.textContent = valid.length ? "💸 Save " + valid.length + " · " + rm(sum) : "💸 Save";
+    if (btn) btn.textContent = total ? "💸 Save " + total + " · " + rm(sum) : "💸 Save";
   }
   function quickBatchMsg_(text) {
     const msg = $("qbMsg");
@@ -987,6 +1044,12 @@
     const d = card ? readCard(card) : null;
     const dateEl = $("qbDate"), catEl = $("qbCat"), methodEl = $("qbMethod");
     if (dateEl) dateEl.value = (d && d.date) || todayISO();
+    // Reset to a single day each open; pre-fill the range's From/To with the same date.
+    quickBatchSetMode_("single");
+    quickBatchSetCadence_("every");
+    const fromEl = $("qbFrom"), toEl = $("qbTo");
+    if (fromEl) fromEl.value = (d && d.date) || todayISO();
+    if (toEl) toEl.value = (d && d.date) || todayISO();
     if (catEl) {
       catEl.innerHTML = cats.map(c => '<option value="' + esc(c.name) + '">' + catIcon(c.name) + " " + esc(c.name) + "</option>").join("");
       const want = d && d.category && cats.some(c => c.name === d.category) ? d.category
@@ -1021,7 +1084,7 @@
   }
   function quickBatchSave() {
     if (!opts) return;
-    const date = ($("qbDate") && $("qbDate").value) || todayISO();
+    const dates = quickBatchDates_();
     const catEl = $("qbCat"), methodEl = $("qbMethod");
     const catName = catEl ? catEl.value : "";
     const method = methodEl ? methodEl.value : "";
@@ -1047,17 +1110,28 @@
       if (!r.item) { fail("Row " + rowNo + " needs an item.", r.el, ".qb-item"); return; }
       if (!(r.amount > 0)) { fail("Row " + rowNo + " needs an amount.", r.el, ".qb-amt"); return; }
     }
-    const entries = active.map(r => ({
-      id: uuid(),
-      loggedAt: new Date().toISOString(),
-      date: date,
-      category: catName,
-      expenseItem: r.item,
-      description: r.desc,
-      method: method,
-      amount: r.amount.toFixed(2),
-      receiptFileId: "",
-      scanned: false
+    if (!dates.length) { fail("Pick a start and end date for the range."); return; }
+    const planned = dates.length * active.length;
+    if (planned > 200) {
+      quickBatchMsg_("That's " + planned + " entries — the limit is 200. Narrow the date range or remove rows.");
+      const saveBtn = $("qbSave");
+      if (saveBtn && typeof fxClass_ === "function") fxClass_(saveBtn, "fx-err-btn", 430);
+      return;
+    }
+    const entries = [];
+    dates.forEach(date => active.forEach(r => {
+      entries.push({
+        id: uuid(),
+        loggedAt: new Date().toISOString(),
+        date: date,
+        category: catName,
+        expenseItem: r.item,
+        description: r.desc,
+        method: method,
+        amount: r.amount.toFixed(2),
+        receiptFileId: "",
+        scanned: false
+      });
     }));
     const verb = entryVerb_([entryKind_(catName)]);
     entries.forEach(e => {
@@ -1096,6 +1170,9 @@
     $("qbCancel").addEventListener("click", closeQuickBatch);
     modal.addEventListener("click", e => { if (e.target === modal) closeQuickBatch(); });
     $("qbCat").addEventListener("change", () => { quickBatchSyncItems_(true); quickBatchUpdate_(); });
+    modal.querySelectorAll("[data-qbmode]").forEach(b => b.addEventListener("click", () => quickBatchSetMode_(b.dataset.qbmode)));
+    modal.querySelectorAll("[data-qbcad]").forEach(b => b.addEventListener("click", () => quickBatchSetCadence_(b.dataset.qbcad)));
+    ["qbFrom", "qbTo"].forEach(id => { const el = $(id); if (el) el.addEventListener("change", quickBatchUpdate_); });
     $("qbAddRow").addEventListener("click", () => {
       const row = quickBatchAddRow_(true);
       if (row) {

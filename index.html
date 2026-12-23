@@ -1084,10 +1084,26 @@
           <h3 id="qbTitle">⚡ Quick batch</h3>
           <button type="button" class="icon-btn plain" id="qbClose" aria-label="Close">✕</button>
         </div>
+        <div class="qb-mode-row">
+          <div class="seg mini" role="group" aria-label="Date mode">
+            <button type="button" class="on" data-qbmode="single" aria-pressed="true">One day</button>
+            <button type="button" data-qbmode="range" aria-pressed="false">Date range</button>
+          </div>
+        </div>
         <div class="qb-shared">
-          <label class="qb-field"><span>Date</span><input type="date" id="qbDate"></label>
+          <label class="qb-field" id="qbDateField"><span>Date</span><input type="date" id="qbDate"></label>
           <label class="qb-field"><span>Category</span><select id="qbCat"></select></label>
           <label class="qb-field"><span>Paid with</span><select id="qbMethod"></select></label>
+        </div>
+        <div class="qb-range" id="qbRange" hidden>
+          <div class="qb-range-row">
+            <label class="qb-field"><span>From</span><input type="date" id="qbFrom"></label>
+            <label class="qb-field"><span>To</span><input type="date" id="qbTo"></label>
+          </div>
+          <div class="qb-cadence" role="group" aria-label="Repeat on">
+            <button type="button" class="chip on" data-qbcad="every" aria-pressed="true">Every day</button>
+            <button type="button" class="chip" data-qbcad="weekdays" aria-pressed="false">Weekdays</button>
+          </div>
         </div>
         <div class="qb-rows" id="qbRows"></div>
         <button type="button" class="btn soft block qb-add" id="qbAddRow">＋ Add row</button>

@@ -225,6 +225,12 @@ input:focus, select:focus { outline: 2px solid var(--accent); outline-offset: 0;
 .qb-field { display: flex; flex-direction: column; gap: 3px; min-width: 0; margin: 0; font-size: 10.5px; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); }
 .qb-field input, .qb-field select { width: 100%; min-width: 0; box-sizing: border-box; padding: 8px 5px; font-size: 12px; border-radius: 10px; }
 .qb-field input[type="date"] { padding: 8px 1px 8px 6px; }
+.qb-mode-row { margin-bottom: 8px; }
+#quickBatchModal.is-range .qb-shared { grid-template-columns: 1fr 1fr; }
+.qb-range { margin-bottom: 10px; }
+.qb-range-row { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 8px; }
+.qb-cadence { display: flex; gap: 6px; }
+.qb-cadence .chip { flex: 1; padding: 9px 6px; font-size: 13px; text-align: center; }
 .qb-rows { display: flex; flex-direction: column; gap: 8px; margin-bottom: 8px; }
 .qb-row { border: 1px solid var(--border); border-radius: 12px; padding: 8px; background: var(--field); }
 .qb-row.invalid { border-color: var(--danger); }
