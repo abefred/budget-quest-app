@@ -316,7 +316,12 @@ in the OAuth client, and real `drive.file` visibility rules in a user's Drive. T
 credentials should be done by you once after deploying.
 
 ## Version notes
-### v2.2.47 – Paw Derby: track art in neon theme + grounded finish pole
+### v2.2.48 – Paw Derby: painted starting gate, stalls, cone and puddle
+- Starting-gate board replaced with the painted `gate-sign.webp` sign (checkered trim, brass lamp sockets) with DOM lamp-glow overlays preserving the armed pulse and 3·2·1·GO red/green countdown lights; CTA button re-fitted to its cream panel.
+- Starting stalls use the painted wooden `gate-stall.webp` posts (lamp bulb sits on the brass socket peak; night-tinted in neon theme).
+- Traffic cones and puddles use painted `cone.webp` / `puddle.webp` decals (bottom-aligned, sized to match the track, hit dust/ripple animations kept); hazards raised above the near foreground layer so they stay fully visible.
+- Near foreground backing colour is now a muted biome ground-coloured gradient (instead of a flat light fill), so transparent gaps between fence rails no longer show a bright band.
+- New prop WebPs added to the service-worker shell cache.
 - Neon theme now keeps the per-biome far/dirt art (night-tinted with CSS filters) instead of overriding it with the old grandstand and speckle gradients.
 - Near foreground strips get a per-biome backing colour sampled from their own ground, so the transparent gaps between fence rails no longer show the bright track background band.
 - Near finish pole extended down to the foreground ground line (top 228 → bottom 296) and centred on the stripe's bottom end so it reads as planted in the scene.

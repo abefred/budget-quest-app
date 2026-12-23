@@ -682,21 +682,24 @@ body[data-tab="derby"] .search-bar { display: none; }
    strip (assets/derby/track/<biome>-{far,near,dirt}.webp). Far/near strips are bottom-aligned
    repeating friezes (horizontally mirrored for a seamless wrap); dirt tiles are wrap-blended and
    displayed at 384×228 logical px. */
+/* Near foreground strips: the painted art has transparent gaps between rails/reeds, so a
+   ground-coloured backing gradient fills the lower portion (behind the fence line) while the
+   open sky above the fence stays transparent, letting the far/lane backdrop show through. */
 .derby-track[data-biome="meadow"] .derby-far { background-image: url("../assets/derby/track/meadow-far.webp"); }
-.derby-track[data-biome="meadow"] .derby-near { background-color: #778443; background-image: url("../assets/derby/track/meadow-near.webp"); }
+.derby-track[data-biome="meadow"] .derby-near { background-image: url("../assets/derby/track/meadow-near.webp"), linear-gradient(180deg, transparent 0 2%, #5d6a35 9% 100%); background-size: auto 100%, 100% 100%; background-position: 0 100%, 0 0; background-repeat: repeat-x, no-repeat; }
 .derby-track[data-biome="meadow"] .derby-dirt { background-image: url("../assets/derby/track/meadow-dirt.webp"); background-size: 384px 100%; background-position: 0 0; background-repeat: repeat-x; opacity: 1; }
 .derby-track[data-biome="desert"] .derby-far { background-image: url("../assets/derby/track/desert-far.webp"); }
-.derby-track[data-biome="desert"] .derby-near { background-color: #d4b184; background-image: url("../assets/derby/track/desert-near.webp"); }
+.derby-track[data-biome="desert"] .derby-near { background-image: url("../assets/derby/track/desert-near.webp"), linear-gradient(180deg, transparent 0 2%, #b8956a 9% 100%); background-size: auto 100%, 100% 100%; background-position: 0 100%, 0 0; background-repeat: repeat-x, no-repeat; }
 .derby-track[data-biome="desert"] .derby-dirt { background-image: url("../assets/derby/track/desert-dirt.webp"); background-size: 384px 100%; background-position: 0 0; background-repeat: repeat-x; opacity: 1; }
 .derby-track[data-biome="rocky"] .derby-far { background-image: url("../assets/derby/track/rocky-far.webp"); }
-.derby-track[data-biome="rocky"] .derby-near { background-color: #987854; background-image: url("../assets/derby/track/rocky-near.webp"); }
+.derby-track[data-biome="rocky"] .derby-near { background-image: url("../assets/derby/track/rocky-near.webp"), linear-gradient(180deg, transparent 0 2%, #7d6445 9% 100%); background-size: auto 100%, 100% 100%; background-position: 0 100%, 0 0; background-repeat: repeat-x, no-repeat; }
 .derby-track[data-biome="rocky"] .derby-dirt { background-image: url("../assets/derby/track/rocky-dirt.webp"); background-size: 384px 100%; background-position: 0 0; background-repeat: repeat-x; opacity: 1; }
 .derby-track[data-biome="snow"] .derby-far { background-image: url("../assets/derby/track/snow-far.webp"); }
-.derby-track[data-biome="snow"] .derby-near { background-color: #c8d6df; background-image: url("../assets/derby/track/snow-near.webp"); }
+.derby-track[data-biome="snow"] .derby-near { background-image: url("../assets/derby/track/snow-near.webp"), linear-gradient(180deg, transparent 0 2%, #9fb2c1 9% 100%); background-size: auto 100%, 100% 100%; background-position: 0 100%, 0 0; background-repeat: repeat-x, no-repeat; }
 .derby-track[data-biome="snow"] .derby-dirt { background-image: url("../assets/derby/track/snow-dirt.webp"); background-size: 384px 100%; background-position: 0 0; background-repeat: repeat-x; opacity: 1; }
 .derby-track[data-biome="snow"] .derby-lane-guides { opacity: 0.45; }
 .derby-track[data-biome="wetland"] .derby-far { background-image: url("../assets/derby/track/wetland-far.webp"); }
-.derby-track[data-biome="wetland"] .derby-near { background-color: #5c4f33; background-image: url("../assets/derby/track/wetland-near.webp"); }
+.derby-track[data-biome="wetland"] .derby-near { background-image: url("../assets/derby/track/wetland-near.webp"), linear-gradient(180deg, transparent 0 2%, #4a4129 9% 100%); background-size: auto 100%, 100% 100%; background-position: 0 100%, 0 0; background-repeat: repeat-x, no-repeat; }
 .derby-track[data-biome="wetland"] .derby-dirt { background-image: url("../assets/derby/track/wetland-dirt.webp"); background-size: 384px 100%; background-position: 0 0; background-repeat: repeat-x; opacity: 1; }
 .derby-stage { position: relative; max-width: 560px; margin: 0 auto 12px; overflow: hidden; }
 .derby-stage .derby-track { margin: 0; max-width: none; }
@@ -915,35 +918,47 @@ html.derby-race-lock, html.derby-race-lock body { overflow: hidden; }
   transform: translateY(-50%) translateX(-115%) rotate(-3deg); opacity: 0;
   transition: transform 0.32s cubic-bezier(0.45, 0, 0.3, 1), opacity 0.28s ease;
 }
-.derby-start-housing { position: relative; width: 100%; aspect-ratio: 260 / 170; }
+.derby-start-housing { position: relative; width: 100%; aspect-ratio: 1054 / 620; }
+/* Painted timber starting-gate sign (gate-sign.webp) with four brass lamp sockets along the top;
+   the sockets are covered by DOM glow dots so the existing armed / countdown states still drive
+   them (amber pulse when ready, red one per beat 3·2·1, green at GO). */
 .gate-art { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
-.gate-art .gh-glow { opacity: 0.6; transition: opacity 0.15s ease, fill 0.15s ease; }
-.gate-art .gh-bulb { transition: fill 0.15s ease, filter 0.15s ease; }
-.gate-art.is-armed .gh-glow { animation: gh-pulse 1.1s ease-in-out infinite alternate; }
-.gate-art.is-armed .gh-lamp:nth-child(2) .gh-glow { animation-delay: 0.14s; }
-.gate-art.is-armed .gh-lamp:nth-child(3) .gh-glow { animation-delay: 0.28s; }
-.gate-art.is-armed .gh-lamp:nth-child(4) .gh-glow { animation-delay: 0.42s; }
+.gate-sign-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; display: block; user-select: none; -webkit-user-drag: none; filter: drop-shadow(0 4px 6px rgba(0, 0, 0, 0.35)); }
+.gate-lamp {
+  position: absolute; top: 7.58%; width: 5.6%; aspect-ratio: 1; transform: translate(-50%, -50%);
+  border-radius: 50%; pointer-events: none;
+  background: radial-gradient(circle at 40% 35%, #fffbe6 0 18%, #ffd35a 34% 62%, #d98a12 78%, #7a4f12 100%);
+  box-shadow: 0 0 6px 2px rgba(255, 211, 90, 0.65);
+  opacity: 0.72; transition: opacity 0.15s ease, background 0.15s ease, box-shadow 0.15s ease;
+}
+.gate-art.is-armed .gate-lamp { animation: gh-pulse 1.1s ease-in-out infinite alternate; }
+.gate-art.is-armed .gate-lamp:nth-of-type(2) { animation-delay: 0.14s; }
+.gate-art.is-armed .gate-lamp:nth-of-type(3) { animation-delay: 0.28s; }
+.gate-art.is-armed .gate-lamp:nth-of-type(4) { animation-delay: 0.42s; }
 @keyframes gh-pulse { from { opacity: 0.3; } to { opacity: 1; } }
 /* Starting-line countdown lights: the four gate lamps fill red one per beat, then all flash green at GO. */
-#view-derby.cd-3 .gate-art .gh-glow,
-#view-derby.cd-2 .gate-art .gh-glow,
-#view-derby.cd-1 .gate-art .gh-glow { animation: none; opacity: 0.12; fill: #ef4444; }
-#view-derby.cd-3 .gate-art .gh-bulb,
-#view-derby.cd-2 .gate-art .gh-bulb,
-#view-derby.cd-1 .gate-art .gh-bulb { fill: #475569; filter: none; }
-#view-derby.cd-3 .gate-art .gh-lamp:nth-child(1) .gh-bulb,
-#view-derby.cd-2 .gate-art .gh-lamp:nth-child(-n+2) .gh-bulb,
-#view-derby.cd-1 .gate-art .gh-lamp:nth-child(-n+3) .gh-bulb { fill: #ef4444; filter: drop-shadow(0 0 4px #ef4444); }
-#view-derby.cd-3 .gate-art .gh-lamp:nth-child(1) .gh-glow,
-#view-derby.cd-2 .gate-art .gh-lamp:nth-child(-n+2) .gh-glow,
-#view-derby.cd-1 .gate-art .gh-lamp:nth-child(-n+3) .gh-glow { opacity: 0.85; }
-#view-derby.cd-go .gate-art .gh-glow { animation: none; opacity: 0.9; fill: #22c55e; }
-#view-derby.cd-go .gate-art .gh-bulb { fill: #22c55e; filter: drop-shadow(0 0 4px #22c55e); }
+#view-derby.cd-3 .gate-art .gate-lamp,
+#view-derby.cd-2 .gate-art .gate-lamp,
+#view-derby.cd-1 .gate-art .gate-lamp {
+  animation: none; opacity: 0.28; box-shadow: none;
+  background: radial-gradient(circle at 40% 35%, #fca5a5 0 24%, #ef4444 40% 70%, #7f1d1d 100%);
+}
+#view-derby.cd-3 .gate-art .gate-lamp:nth-of-type(1),
+#view-derby.cd-2 .gate-art .gate-lamp:nth-of-type(-n+2),
+#view-derby.cd-1 .gate-art .gate-lamp:nth-of-type(-n+3) {
+  opacity: 1; box-shadow: 0 0 6px 2px rgba(239, 68, 68, 0.9), 0 0 14px 4px rgba(239, 68, 68, 0.55);
+  background: radial-gradient(circle at 40% 35%, #ffe4e6 0 20%, #f87171 36% 62%, #ef4444 72% 100%);
+}
+#view-derby.cd-go .gate-art .gate-lamp {
+  animation: none; opacity: 1;
+  background: radial-gradient(circle at 40% 35%, #dcfce7 0 20%, #4ade80 36% 62%, #22c55e 72% 100%);
+  box-shadow: 0 0 8px 2px rgba(34, 197, 94, 0.95), 0 0 18px 6px rgba(34, 197, 94, 0.6);
+}
 .derby-cta {
-  position: absolute; left: 9.2%; top: 31.8%; width: 75.4%; height: 50.6%;
+  position: absolute; left: 13.5%; top: 37%; width: 73%; height: 34%;
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px;
-  padding: 0 3px; border: 2px solid #fde047; border-radius: 14px;
-  font-family: inherit; font-size: 11.5px; font-weight: 900; line-height: 1.12; letter-spacing: 0.02em;
+  padding: 0 3px; border: 2px solid #fde047; border-radius: 11px;
+  font-family: inherit; font-size: 10.5px; font-weight: 900; line-height: 1.12; letter-spacing: 0.02em;
   text-transform: uppercase; white-space: nowrap; color: #fff; cursor: pointer;
   background:
     linear-gradient(180deg, rgba(255, 255, 255, 0.6) 0%, rgba(255, 255, 255, 0.16) 36%, rgba(255, 255, 255, 0) 54%),
@@ -961,7 +976,7 @@ html.derby-race-lock, html.derby-race-lock body { overflow: hidden; }
 .derby-cta-main { display: inline-flex; align-items: center; gap: 4px; }
 .derby-cta-label { display: inline-block; padding: 0 1px; }
 .derby-cta-go { font-size: 8px; line-height: 1; opacity: 0.95; }
-.derby-cta-sub { font-size: 7.5px; font-weight: 800; letter-spacing: 0.13em; opacity: 0.92; }
+.derby-cta-sub { font-size: 7px; font-weight: 800; letter-spacing: 0.1em; opacity: 0.92; }
 .derby-cta:disabled { cursor: not-allowed; opacity: 0.85; filter: saturate(0.8); }
 .derby-cta:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
 .derby-start.invite .derby-cta { animation: derby-cta-pulse 0.85s ease-in-out infinite; }
@@ -1328,10 +1343,11 @@ html.derby-race-lock, html.derby-race-lock body { overflow: hidden; }
 @keyframes derby-legs-a { from { transform: rotate(-15deg); } to { transform: rotate(15deg); } }
 @keyframes derby-legs-b { from { transform: rotate(15deg); } to { transform: rotate(-15deg); } }
 .derby-gate { position: absolute; top: 0; left: 0; width: 80px; height: 0; z-index: 6; pointer-events: none; will-change: transform; }
-.derby-stall { position: absolute; left: 0; width: 6px; height: var(--lane-h); border-radius: 2px; background: linear-gradient(180deg, #fde047 0 6px, transparent 6px), repeating-linear-gradient(180deg, #f8fafc 0 6px, #cbd5e1 6px 8px); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.3); }
-/* One gentle breathing bulb per starting stall before the race, red during 3-2-1, green at GO. */
+.derby-stall { position: absolute; left: 0; width: 11px; height: var(--lane-h); background: url("../assets/derby/props/gate-stall.webp") center bottom / contain no-repeat; filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.25)); }
+/* One gentle breathing bulb per starting stall before the race, red during 3-2-1, green at GO.
+   Sits over the brass lamp socket at the top of the painted stall post. */
 .derby-stall::before {
-  content: ""; position: absolute; left: 50%; top: -8px; width: 7px; height: 7px; margin-left: -3.5px; border-radius: 50%;
+  content: ""; position: absolute; left: 50%; top: 0; width: 5.5px; height: 5.5px; margin-left: -2.75px; border-radius: 50%;
   background: #fde68a; box-shadow: 0 0 4px 1px rgba(253, 224, 71, 0.65), 0 0 0 1px rgba(20, 15, 5, 0.45);
   opacity: 0.55; animation: derby-startlight-breathe 2.4s ease-in-out infinite; animation-delay: calc(var(--sl, 0) * -0.36s);
 }
@@ -1569,9 +1585,9 @@ html.derby-race-lock, html.derby-race-lock body { overflow: hidden; }
 .derby-track .derby-runner.winner .derby-animal-svg { filter: drop-shadow(0 0 2px #ffffff) drop-shadow(0 0 5px #fde047) drop-shadow(0 1px 1px rgba(0, 0, 0, 0.45)); }
 @keyframes derby-winner-ring { 0% { transform: scale(0.7); opacity: 0; } 100% { transform: scale(1); opacity: 1; } }
 @keyframes derby-photo-pop { from { transform: translateX(-50%) scale(0.7); opacity: 0; } to { transform: translateX(-50%) scale(1); opacity: 1; } }
-.derby-hazard { position: absolute; left: 0; top: calc(var(--gnd-y) - 16px); z-index: 5; pointer-events: none; visibility: hidden; will-change: transform; }
-.hz-cone { width: 14px; height: 15px; background: linear-gradient(180deg, #f97316 0 55%, #fff7ed 55% 72%, #f97316 72% 100%); clip-path: polygon(50% 0, 100% 100%, 0 100%); filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.35)); }
-.hz-puddle { top: calc(var(--gnd-y) - 13px); width: 34px; height: 8px; border-radius: 50%; background: radial-gradient(ellipse at 50% 45%, rgba(125, 211, 252, 0.9), rgba(56, 189, 248, 0.55) 60%, rgba(14, 116, 144, 0.45)); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.35); }
+.derby-hazard { position: absolute; left: 0; top: calc(var(--gnd-y) - 16px); z-index: 12; pointer-events: none; visibility: hidden; will-change: transform; }
+.hz-cone { top: calc(var(--gnd-y) - 25px); width: 20px; height: 24px; background: url("../assets/derby/props/cone.webp") center bottom / contain no-repeat; filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.3)); }
+.hz-puddle { top: calc(var(--gnd-y) - 15px); width: 46px; height: 12px; background: url("../assets/derby/props/puddle.webp") center / contain no-repeat; }
 /* Props react as the pack passes them so they aren't just static scenery. */
 .hz-cone.hit { animation: derby-cone-kick 0.16s ease-in-out infinite alternate; transform-origin: 50% 100%; }
 .hz-cone.hit::after { content: ""; position: absolute; left: -4px; bottom: -1px; width: 22px; height: 13px; pointer-events: none; background: radial-gradient(ellipse at 55% 55%, rgba(255, 244, 224, 0.9) 0 24%, rgba(255, 244, 224, 0) 70%); animation: derby-hz-puff 0.5s ease-out infinite; }
@@ -1579,7 +1595,7 @@ html.derby-race-lock, html.derby-race-lock body { overflow: hidden; }
 @keyframes derby-cone-kick { from { rotate: -14deg; translate: 0 0; } to { rotate: 12deg; translate: 0 -2px; } }
 @keyframes derby-hz-puff { 0% { transform: translate(4px, 2px) scale(0.45); opacity: 0.9; } 100% { transform: translate(-14px, -7px) scale(1.25); opacity: 0; } }
 .hz-puddle.hit { filter: drop-shadow(0 0 5px rgba(125, 211, 252, 0.75)); }
-.hz-puddle.hit::after { content: ""; position: absolute; inset: -7px -12px; border-radius: 50%; border: 2px solid rgba(186, 230, 253, 0.8); pointer-events: none; animation: derby-puddle-ripple 0.62s ease-out infinite; }
+.hz-puddle.hit::after { content: ""; position: absolute; inset: -3px -6px; border-radius: 50%; border: 1.5px solid rgba(186, 230, 253, 0.8); pointer-events: none; animation: derby-puddle-ripple 0.62s ease-out infinite; }
 @keyframes derby-puddle-ripple { 0% { transform: scale(0.45); opacity: 0.9; } 100% { transform: scale(1.15); opacity: 0; } }
 /* Finish order sits in the grass strip at the bottom so the post, line and stragglers stay visible. */
 .derby-order { position: absolute; left: 50%; bottom: 2px; transform: translateX(-50%); z-index: 38; display: flex; align-items: center; gap: 2px; padding: 4px 7px; border-radius: 10px; background: rgba(10, 15, 26, 0.86); box-shadow: 0 3px 10px rgba(0, 0, 0, 0.4), 0 0 0 1px rgba(255, 255, 255, 0.14); pointer-events: none; white-space: nowrap; }
@@ -2145,7 +2161,7 @@ html.derby-race-lock, html.derby-race-lock body { overflow: hidden; }
   .derby-track.racing.disaster-quake .derby-runner .derby-animal { animation: none; }
   .derby-reveal-card { animation: none; }
   .derby-track.reveal .derby-trigger::before { animation: none; }
-  .derby-start.invite .derby-cta, .gate-art.is-armed .gh-glow, .derby-hdr.on, .derby-board.derby-board-nudge,
+  .derby-start.invite .derby-cta, .gate-art.is-armed .gate-lamp, .derby-hdr.on, .derby-board.derby-board-nudge,
   .derby-roster.derby-board-nudge, .derby-market-tabs.derby-board-nudge, .derby-stall::before,
   .derby-countdown-num.pop, .derby-win, .derby-win.closing, .derby-win.closing .derby-win-box,
   .derby-win-result.hit, .derby-win-bet, .derby-win-bet-status, .derby-win-quip,
@@ -2160,7 +2176,7 @@ html.derby-race-lock, html.derby-race-lock body { overflow: hidden; }
   #view-derby.derby-arena-out .derby-meta-page, #view-derby.derby-arena-out .derby-winners,
   #view-derby.derby-arena-out .derby-game-card { animation: none !important; }
   .derby-roster-card, .derby-market-tab, .derby-market-tab:active, .derby-roster-card:active { transition: none; }
-  .gate-art.is-armed .gh-glow { opacity: 0.8; }
+  .gate-art.is-armed .gate-lamp { opacity: 0.8; }
   .derby-start.out { transition: none; }
   .derby-clock.final .derby-clock-dial { animation: none; }
   .derby-track:not(.racing) .derby-runner:not(.buck-on):not(.freeze-on) .derby-sprite,
