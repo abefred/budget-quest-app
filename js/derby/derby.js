@@ -6029,15 +6029,6 @@
       derbyResetRaceHud_();
       const voice = derbyActiveCommentator || DERBY_COMMENTATORS[0];
       derbyCommentarySay_(derbyPickVoice_(voice, "gate", [], derbyCommentaryState, Math.random), { tier: "ambient", mood: "idle", expr: "neutral", tag: "Starting grid" });
-      const showBeat = n => {
-        derbyCountdownTimer = setTimeout(() => {
-          derbyCountdownTimer = 0;
-          if (!derbyRacing) return;
-          derbyCountdownStep_(n);
-          if (n > 1) showBeat(n - 1);
-          else showGo();
-        }, n === 3 ? cdDelay : cdStep);
-      };
       const showGo = () => {
         derbyCountdownStep_("go");
         derbyCountingDown = false;
@@ -6054,7 +6045,18 @@
           derbyCountdownStep_(0);
         }, cdGoHold);
       };
-      showBeat(3);
+      // Each beat (3, 2, 1, GO!) is held for its own delay before the next one appears: startDelay
+      // before "3", then stepMs before 2, before 1, and before GO!.
+      const showBeat = (n, delay) => {
+        derbyCountdownTimer = setTimeout(() => {
+          derbyCountdownTimer = 0;
+          if (!derbyRacing) return;
+          if (n === "go") { showGo(); return; }
+          derbyCountdownStep_(n);
+          showBeat(n > 1 ? n - 1 : "go", cdStep);
+        }, delay);
+      };
+      showBeat(3, cdDelay);
     };
     beginCountdown();
   }

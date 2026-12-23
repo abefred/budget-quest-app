@@ -316,6 +316,9 @@ in the OAuth client, and real `drive.file` visibility rules in a user's Drive. T
 credentials should be done by you once after deploying.
 
 ## Version notes
+### v2.2.60 – Paw Derby: countdown shows the "1" beat
+- Fixed the countdown scheduler so "1" is held for its full step before GO! appears (previously 1 was drawn and immediately replaced by GO!, showing 3 · 2 · GO!).
+
 ### v2.2.59 – Paw Derby: glossy arcade countdown art
 - Replaced the CSS-text 3 · 2 · 1 · GO! countdown with the supplied glossy arcade glyph sheet, sliced into four transparent WebP sprites (`count-3/2/1/go.webp`) and driven via `data-step` on the countdown element; pop/GO animations and timing unchanged.
 - New countdown sprites added to the service-worker shell cache.
