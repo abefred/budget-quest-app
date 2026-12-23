@@ -226,9 +226,10 @@ rows that were already copied are not duplicated.
   sync after you sign in again.
 - **No cross-device lock.** There is no server and no `LockService` in Google mode. Appends are atomic on
   Google's side and duplicate-protected by `Entry ID`, so two devices adding entries at the same moment is
-  safe. Edits and deletes use a fresh read-before-write check (`rowMatches_`): if another device changed or
-  moved the row in between, the second device's edit/delete is **refused** with *"This entry changed or moved
-  in the Sheet. Refresh the page and try again."* and its optimistic change is rolled back. Two devices
+  safe. Edits and deletes (single and bulk) use a fresh read-before-write check (`rowMatches_`): if another
+  device changed or moved the row in between, the second device's edit/delete is **refused** with *"This entry
+  changed or moved in the Sheet. Refresh the page and try again."* and its optimistic change is rolled back
+  (a bulk edit skips and reports the stale rows and applies the rest). Two devices
   writing the same row in the exact same instant can still race and the later write wins. The duplicate-id
   check has the same tiny race window for the *same* entry id sent twice within milliseconds. The Bills &
   items editor uses the same read-before-write check: if another device changed Settings since the editor was
@@ -279,6 +280,7 @@ Node (no browser needed):
 node tests/receipt-parse.test.cjs
 node tests/mcoicop.test.cjs
 node tests/derby.test.cjs
+node tests/backend-bulk.test.cjs
 ```
 
 Each fixture is raw OCR text in `tests/receipts/*.txt` with expected fields in `tests/receipt-parse.test.cjs`;
@@ -286,6 +288,8 @@ to add a new receipt edge case, save its OCR text as a fixture and add an entry 
 The MCOICOP taxonomy (`js/receipts/mcoicop-data.js`) is generated from the DOSM dictionary (CC BY 4.0) with
 `node tools/build-mcoicop.mjs` (or pass a local CSV path); `js/receipts/mcoicop-map.js` holds the hand-curated
 category/item/merchant keyword rules used by the receipt scanner.
+`tests/backend-bulk.test.cjs` loads the shipped `Code.gs` in a Node `vm` with an in-memory Sheet and exercises
+the bulk `updateExpenses` / `deleteExpenses` actions (per-row stale refusal, bottom-up deletes, Old Payee preserved).
 
 What it covers: first-run creation of the Sheet (exact tabs/headers/seed rows), reconnect without duplicates
 (saved id and Drive lookup), add/edit/delete, duplicate id not inserted twice after a lost append response,
@@ -312,6 +316,20 @@ in the OAuth client, and real `drive.file` visibility rules in a user's Drive. T
 credentials should be done by you once after deploying.
 
 ## Version notes
+### v2.2.31 – Bulk edit, Quick Batch date range and a real search bar
+- **Bulk edit in Search.** Tap **Select** in Search, tick rows, then **🏷️ Category** to recategorize the whole
+  selection or **🗑 Delete** (tap twice) to remove it. A row another device changed or moved is refused and
+  skipped with a count, never silently overwritten. Backed by new `updateExpenses` / `deleteExpenses` actions
+  in both backends (per-row `rowMatches_`; deletes validate first then run bottom-up so earlier rows don't shift).
+- **Quick Batch date range.** The ⚡ Batch sheet gains a **One day / Date range** toggle; in range mode pick
+  **From / To** plus **Every day** or **Weekdays**, and every filled row is created once per qualifying day
+  (e.g. RM12 parking, weekdays 1–31 Dec). The total shows the day × row math and saves cap at 200 entries.
+- **Search is now a labeled bar.** The bare 🔍 icon is replaced by a full-width **Search entries** bar on the
+  Log / Dashboard / Game screens, the redundant Search button inside Search is gone, and queries that match
+  are remembered as tappable recent-search chips.
+- New `tests/backend-bulk.test.cjs` runs the real `Code.gs` bulk actions against an in-memory Sheet.
+  Service worker cache bumped to `bq-v2.2.31`.
+
 ### v1.28.0 – Rewards for early bills, clean months and receipts
 - **Early Bird (+15 XP):** a monthly bill logged 3 or more days before its due day.
 - **Clean sweep (+100 XP):** every monthly bill logged on or before its due day in one month (on top of
