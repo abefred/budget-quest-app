@@ -3482,11 +3482,27 @@
         ctx.fill();
         ctx.restore();
       }
-      let frame = 0;
+      let frame = 0, nextFrame = -1, blend = 0;
       const spr = el.querySelector ? el.querySelector(".derby-sprite") : null;
       if (spr) {
         const f = parseInt(spr.style.getPropertyValue("--frame"), 10);
         if (f >= 0 && f <= 7) frame = f;
+      }
+      // Frame-to-frame smoothing: the gait keeps a continuous cycle phase, so mid-step cross-fade
+      // the current pose into the next one. Holds crisp at both ends of each frame and reaches a
+      // full swap exactly at the step, so the 8-frame strip advances without a hard snap.
+      const rig = el._derbyRig;
+      if (rig && typeof rig.phase === "number" && !en.out && !en.kind) {
+        const fr = rig.phase * 8;
+        const fi = Math.floor(fr);
+        const f0 = ((fi % 8) + 8) % 8;
+        const t0 = fr - fi;
+        const bt = Math.max(0, Math.min(1, (t0 - 0.12) / 0.76));
+        blend = bt * bt * (3 - 2 * bt);
+        if (blend > 0.02) {
+          frame = f0;
+          nextFrame = (f0 + 1) % 8;
+        }
       }
       ctx.save();
       ctx.globalAlpha = en.alpha * pa;
@@ -3498,6 +3514,10 @@
       if (img && img.complete && img.naturalWidth) {
         const top = -h * (106 / 112);
         ctx.drawImage(img, frame * cellW, 0, cellW, cellH, -w / 2, top, w, h);
+        if (nextFrame >= 0 && blend > 0.02) {
+          ctx.globalAlpha = en.alpha * pa * blend;
+          ctx.drawImage(img, nextFrame * cellW, 0, cellW, cellH, -w / 2, top, w, h);
+        }
       } else {
         ctx.fillStyle = r.horse.color || "#94a3b8";
         ctx.beginPath();

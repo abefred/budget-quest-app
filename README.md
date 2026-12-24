@@ -316,6 +316,9 @@ in the OAuth client, and real `drive.file` visibility rules in a user's Drive. T
 credentials should be done by you once after deploying.
 
 ## Version notes
+### v2.2.97 – Paw Derby: broadcast frame smoothing
+- In the broadcast camera the 8-frame run cycles now **blend from one frame to the next**: the gait exposes its continuous stride phase, and mid-step the canvas cross-fades the current pose into the next one (crisp hold at each end, full swap exactly at the step). The stepping is much smoother, especially at sprint speed; knocked-out runners and accident poses are unchanged, and the side view keeps its CSS frames.
+
 ### v2.2.96 – Paw Derby: broadcast snake slithers instead of gliding
 - In the broadcast camera the snake now weaves side to side with a slight roll as it runs, and rises into occasional upward bobs (in slow bursts, so it doesn't bounce every stride). Its shadow stays on the lane, and the motion follows the pace (faster during the sprint, still during photo-finish slow motion).
 

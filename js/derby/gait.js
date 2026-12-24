@@ -53,7 +53,8 @@
       stridePx: DERBY_SPRITE_STRIDE_PX[species] || 120,
       off: (derbyRigSeq_++ / 6) % 1,
       applied: -1,
-      appliedLift: -1
+      appliedLift: -1,
+      phase: null // continuous cycle phase (0..1), exposed for the broadcast frame blend
     } : null;
     el._derbyRig = rig;
     return rig;
@@ -67,6 +68,7 @@
     rig.el.style.removeProperty("--shadow-o");
     rig.applied = -1;
     rig.appliedLift = -1;
+    rig.phase = null;
   }
   // Ground distance (px) a runner has covered, ignoring pack wobble/lane shifts so gaits never
   // run backwards when the camera or runner speed changes. Keeps advancing after the wire.
@@ -89,6 +91,7 @@
     if (!rig) return;
     let p = groundDist / rig.stridePx + rig.off;
     p -= Math.floor(p);
+    rig.phase = p; // continuous phase for the broadcast view's frame-to-frame blending
     const frame = Math.min(DERBY_SPRITE_FRAMES - 1, Math.floor(p * DERBY_SPRITE_FRAMES));
     if (frame !== rig.applied) {
       rig.applied = frame;
