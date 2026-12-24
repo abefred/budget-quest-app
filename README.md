@@ -316,6 +316,9 @@ in the OAuth client, and real `drive.file` visibility rules in a user's Drive. T
 credentials should be done by you once after deploying.
 
 ## Version notes
+### v2.2.115 – Paw Derby: refreshed broadcast snake run sprite
+- The broadcast view's snake run cycle now uses the new 8-frame snake-and-rider art: the 4×2 sheet was chroma-keyed (transparent background, edge despill), scaled to the same 224×252 cell size and foot baseline as the other front runners, and laid out as the 8-cell `midnight-front.png` strip the broadcast renderer expects.
+
 ### v2.2.114 – Paw Derby: stable broadcast label slots
 - Rewrote the broadcast pill/badge layout so labels stop jumping around when a small number badge becomes a full name pill. Name pills for the current top two are placed first (leader, then runner-up), then small badges in fixed racer-number order — the processing order no longer changes as runners move. Each label remembers its slot role relative to its own runner (below, above, left/right, side) and keeps it while it clears every sprite and already-placed label; when a badge grows into a name pill it keeps its spot if it fits, and any neighbour whose slot got covered shifts once to the nearest free local slot instead of the whole set hopping between grid positions. Position easing was removed so pills sit exactly on their slot and never lag into another badge.
 
