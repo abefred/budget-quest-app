@@ -40,7 +40,9 @@
   let derbyCamManual = false; // player toggled the camera; auto-switch stops fighting them
   let derbyCamLastT = 0; // last rendered race time, for an immediate redraw on toggle
   let derbyCamSprites = null; // cached runner sprite strips for the broadcast canvas
-  let derbyCamBg = null; // painted night-stadium backdrop for the broadcast canvas
+  let derbyCamBg = null; // painted broadcast backdrop for the current biome (reloaded when the biome changes)
+  let derbyCamBgKey = ""; // biome id the broadcast backdrop was last pointed at ("" = stadium fallback art)
+  const derbyCamBgFailed = {}; // biome ids whose broadcast painting failed to load -> use the stadium fallback
   let derbyCamPuff = null; // existing dust-puff strip, tinted warm for the broadcast canvas
   let derbyZoom = 1; // logical->screen scale applied to the scene while the race arena fills the screen
   let derbyResultStage = false; // keep the fullscreen arena behind the result popup until it is dismissed
@@ -2110,8 +2112,9 @@
   // Canvas overlay projecting the same race as a front view: the camera floats just ahead of the
   // leader looking back at the pack, so race distance becomes depth — runners are small near the
   // bend and grow / drop toward the bottom as they close on the camera. The backdrop is a painted
-  // night stadium (assets/derby/track/stadium-broadcast.webp, 832 x 1248); the seven painted lane
-  // lines were measured in image space (x = a*y + b) and the runners are placed on those lanes by
+  // biome stadium (assets/derby/track/broadcast-<biome>.webp, 832 x 1248, same layout as the
+  // original night stadium stadium-broadcast.webp); the seven painted lane lines were measured
+  // in image space (x = a*y + b) and the runners are placed on those lanes by
   // depth scale s = CAM_GAP / (leaderDist + CAM_GAP - dist), s = 1 at the leader's depth. Faint
   // ground stripes flow up toward the bend as the camera backs away; dust puffs reuse the side
   // view's dust-puff strip; anime-style speed streaks trail along each lane. The checkered finish
@@ -2154,10 +2157,26 @@
     if (cv) cv.classList.remove("on");
     derbyCamBtn_();
   }
+  // The broadcast backdrop matches the round's biome: assets/derby/track/broadcast-<biome>.webp.
+  // All six paintings share the same 832 x 1248 layout and painted lane lines as the original
+  // night stadium (stadium-broadcast.webp), which is used when an unknown/missing biome art needs
+  // a fallback.
   function derbyCamBgImg_() {
+    const biome = DERBY_BIOMES[derbyBiome] ? derbyBiome : "";
+    const key = biome && !derbyCamBgFailed[biome] ? biome : "";
     if (!derbyCamBg) {
       derbyCamBg = new Image();
-      derbyCamBg.src = "assets/derby/track/stadium-broadcast.webp";
+      derbyCamBg.onerror = () => {
+        const failed = derbyCamBgKey;
+        if (!failed) return; // the fallback painting itself failed: the renderer draws its gradient
+        derbyCamBgFailed[failed] = true;
+        derbyCamBgKey = "";
+        derbyCamBg.src = "assets/derby/track/stadium-broadcast.webp";
+      };
+    }
+    if (derbyCamBgKey !== key || !derbyCamBg.getAttribute("src")) {
+      derbyCamBgKey = key;
+      derbyCamBg.src = key ? "assets/derby/track/broadcast-" + key + ".webp" : "assets/derby/track/stadium-broadcast.webp";
     }
     return derbyCamBg;
   }
@@ -3307,6 +3326,7 @@
     if (track) track.dataset.biome = derbyBiome;
     const stage = document.querySelector(".derby-stage");
     if (stage) stage.dataset.biome = derbyBiome;
+    derbyCamBgImg_(); // start loading the biome's broadcast painting before the race begins
   }
   // Reset to a fresh race: clear the result, put everyone back at the gate and roll new odds.
   // Triggered manually (the "New odds" button after a result, or dismissing the win screen).

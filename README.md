@@ -316,6 +316,10 @@ in the OAuth client, and real `drive.file` visibility rules in a user's Drive. T
 credentials should be done by you once after deploying.
 
 ## Version notes
+### v2.2.89 – Paw Derby: biome broadcast stadiums
+- The broadcast camera now has its own **painted stadium for every track biome** — a sunny Meadow country racecourse, snowy Japan at dusk, a Route 66 desert rodeo, a monsoon Indian temple festival, a red Australian outback track and a jungle carnival in Brazil — all in the same rich painted style and with the same lane layout, so runners stay on their lanes.
+- The painting loads as soon as a new track is rolled, so it is ready before the sprint auto-switch to the broadcast camera. If a biome painting is ever missing, the original night stadium is used instead.
+
 ### v2.2.88 – Paw Derby: race-day HUD polish
 - The top strip is now a **RACE STANDINGS** card: racers reorder automatically as they swap places, with a crown on the current leader, a tick on finished racers, and a gold ring on your picks.
 - The race stat row shows a **YOUR PICKS** card (the numbers of the racers you backed) and a **PROGRESS** bar, alongside Leader and Overtakes.
