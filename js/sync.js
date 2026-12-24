@@ -86,7 +86,7 @@
         const accepted = new Set(res.accepted || []);
         scans += batch.filter(q => accepted.has(q.id) && q.scanned && q.receiptFileId).length;
         batch.filter(q => accepted.has(q.id)).forEach(q => {
-          savedKinds.push(entryKind_(q.category, ""));
+          savedKinds.push(q.period === "monthly" ? "monthly" : entryKind_(q.category, ""));
           justSaved.push({ t: Date.now(), r: {
             row: null, pending: false, id: q.id, date: q.date, category: q.category, expenseItem: q.expenseItem,
             description: descOf(q), method: q.method, amount: Number(q.amount), loggedAt: loggedAtWall_(q.loggedAt),

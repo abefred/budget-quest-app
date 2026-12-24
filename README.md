@@ -68,7 +68,7 @@ OAuth client's **Authorised JavaScript origins** too, otherwise Google refuses t
    - tab **Expense Log** — headers `Date`, `Category`, `Expense Item`, `Description`, `Payment Method`,
      `Amount (RM)`, `Old Payee`, `Logged At`, `Entry ID`, `Receipt File ID`;
    - tab **Settings** — income `0`, game start date = today, 19 generic starter items (rent, utilities, groceries…, all
-     budgets 0) and 6 generic payment methods. Edit them in **Bills & items**.
+     budgets 0) and 6 generic payment methods. Edit them in **Items & checklist**.
    The app opens on the Log tab; the top-bar status pill shows **✓ Synced** when the connection is live.
 4. The spreadsheet id is saved in this browser (`localStorage` `bq.cfg`). On the next visit the app opens
    that id. If the saved id is missing (new phone, cleared storage) or the file is gone, it looks the file up
@@ -90,26 +90,26 @@ were). It holds:
 - **Copy my Apps Script Sheet to Google Drive** (Apps Script mode only) — copies your Apps Script data into a
   Google-mode spreadsheet in your Drive and switches the app over. See section 5.
 - **Disconnect** (Apps Script mode) — same idea for URL + key.
-- **Bills & items** — **Edit bills & items** opens the same editor that Progress uses (below).
+- **Items & checklist** — **Edit items & checklist** opens the same editor that Progress uses (below).
 
-### Bills & items editor (Progress → Edit)
-The monthly bills checklist on the Progress tab is no longer set up by hand in the Sheet. Tap **Edit** on the
-*Bills cleared* card (or **+ Add your monthly bills** when the list is empty) to open the **Bills & items** page;
-**⚙️ → Edit bills & items** opens it from Settings too. The Log form, Dashboard and Progress all read from the
+### Items & checklist editor (Progress → Edit)
+The monthly checklist on the Progress tab is no longer set up by hand in the Sheet. Tap **Edit** on the
+*Monthly checklist* card (or **+ Add monthly items** when the list is empty) to open the **Items & checklist** page;
+**⚙️ → Edit items & checklist** opens it from Settings too. The Log form, Dashboard and Progress all read from the
 same Settings data.
 
-- **Monthly bills** — items whose Type is **Fixed** or **Variable**. Tap one to edit its Type, Category, Expense
-  Item name, monthly Budget or Due Day; **+ Add bill** adds another (Type Fixed by default). **Remove from
+- **Monthly checklist** — items whose Type is **Fixed** or **Variable**. Tap one to edit its Type, Category, Expense
+  Item name, monthly Budget or Due Day; **+ Add monthly item** adds another (Type Fixed by default). **Remove from
   checklist** (or picking Periodic / Everyday / Transfer) moves an item out of the checklist without deleting it.
 - **Other items** — Periodic / Everyday / Transfer items, the same way (add, edit, delete).
 - **Income, start date & payment methods** — edit monthly net income, the game start date, and add or remove
   payment methods.
 - **Delete** asks for a second tap; changes stay on the device until you tap **Save changes**.
 - **Warnings for risky changes** — deleting or renaming an item that has logged entries, moving an item into or
-  out of the bills checklist, changing the Type of an item with entries, changing a Due Day, or changing the game
+  out of the monthly checklist, changing the Type of an item with entries, changing a Due Day, or changing the game
   start date shows a short warning list; the button turns into **Save anyway** and a second tap saves. Past
   entries are never rewritten — a rename or delete leaves old entries with the old name (so they stop matching
-  the item), and XP, badges, the bill checklist and the Dashboard are recalculated from the new Settings.
+  the item), and XP, badges, the monthly checklist and the Dashboard are recalculated from the new Settings.
 - **Another device changed Settings first** — the save is refused with *"Settings were changed on another
   device. Reload them and try again."*, a **Reload** button appears, and your edits are not written.
 - **Leaving with unsaved changes** — Back (or another tab) asks for a second tap to discard.
@@ -143,7 +143,7 @@ same Settings data.
 ### Apps Script (once)
 1. Replace `Code.gs` with the new version — use **`budget-quest-app/Code.gs`** from this folder. It is the
    original `Code.gs` plus the read-only `exportAll` action used by the *Copy my Apps Script Sheet to Google
-   Drive* button (section 5) and the `getSettings` / `saveSettings` actions used by the *Bills & items* editor
+   Drive* button (section 5) and the `getSettings` / `saveSettings` actions used by the *Items & checklist* editor
    (section 2). **Delete `Index.html` and `Dashboard.html`** from the project. (The web app never
    loads this file — it is only there so you can copy it into the Apps Script editor. It holds no secrets, so
    hosting it with the site is harmless, but you can leave it out of the static host deploy if you prefer.)
@@ -186,10 +186,10 @@ copy that was out of scope before.
 
 **One-time prerequisite:** in the Apps Script editor, replace `Code.gs` with the updated copy shipped in
 this folder (`budget-quest-app/Code.gs` — the original file plus the read-only `exportAll` action and the
-`getSettings` / `saveSettings` actions for the Bills & items editor), then
+`getSettings` / `saveSettings` actions for the Items & checklist editor), then
 **Deploy → Manage deployments → Edit → Version: New version → Deploy**. If the deployment does not have the
 new action yet, the button stops and tells you to do this; nothing is changed. (The same deployment is what
-lets the Bills & items editor work in Apps Script mode.)
+lets the Items & checklist editor work in Apps Script mode.)
 
 What happens when you tap the button (one tap; the Google popup is the confirmation):
 
@@ -231,8 +231,8 @@ rows that were already copied are not duplicated.
   changed or moved in the Sheet. Refresh the page and try again."* and its optimistic change is rolled back
   (a bulk edit skips and reports the stale rows and applies the rest). Two devices
   writing the same row in the exact same instant can still race and the later write wins. The duplicate-id
-  check has the same tiny race window for the *same* entry id sent twice within milliseconds. The Bills &
-  items editor uses the same read-before-write check: if another device changed Settings since the editor was
+  check has the same tiny race window for the *same* entry id sent twice within milliseconds. The Items &
+  checklist editor uses the same read-before-write check: if another device changed Settings since the editor was
   opened, the save is refused with *"Settings were changed on another device. Reload them and try again."*
   (one `values:batchUpdate` writes the whole Settings block; two devices saving in the exact same instant can
   still race and the later write wins). In Apps Script mode the deployment's `LockService` lock serialises
@@ -298,11 +298,11 @@ re-auth, transparent silent refresh, search parity with `searchRows_` (month nam
 game state parity with `computeGame_` on a fixed dataset, dashboard parity between Google mode and Apps Script
 mode, "Test connection" error messages + 429/5xx retry, mode switching, legacy-sheet upgrades, copying an
 Apps Script Sheet to Google Drive (Settings, rows, Entry IDs, Logged At, Old Payee, old Sheet untouched,
-rerun skips, missing `exportAll` explained), the Bills & items editor in both modes (edit, add, rename,
+rerun skips, missing `exportAll` explained), the Items & checklist editor in both modes (edit, add, rename,
 two-tap delete, warning lists + Save anyway, Remove from checklist, income / start date / payment methods,
 Settings Sheet writes, game recalculation, Log draft kept with removed items/methods cleared, stale Settings +
-Reload, second-tap Back to discard, Apps Script old-deployment instructions, Progress empty state + Add your
-monthly bills), the real `getSettings` / `saveSettings` code from the shipped `Code.gs` (validation, usage
+Reload, second-tap Back to discard, Apps Script old-deployment instructions, Progress empty state + Add monthly
+items), the real `getSettings` / `saveSettings` code from the shipped `Code.gs` (validation, usage
 counts, stale refusal without writing, B1/B2 and A5:G rewrite with removed rows cleared, Expense Log
 untouched), token-never-persisted/logged checks, 360 px layout overflow,
 and static checks (single client id, `drive.file` only, no client secret, service worker bypass, updated
@@ -316,6 +316,20 @@ in the OAuth client, and real `drive.file` visibility rules in a user's Drive. T
 credentials should be done by you once after deploying.
 
 ## Version notes
+### v2.2.77 – Log Daily/Monthly mode and "Monthly checklist" wording
+- Each expense card on the Log form now has a **Daily | Monthly** switch under Expense/Income. In Monthly mode the
+  card shows a **Due on day N every month** picker (defaulting to the item's saved due day) and hides Repeat, and
+  the save button reads **Save Monthly**.
+- Picking a Fixed or Variable item (on the card, from the Progress *Log* button or from the recurring Log bar)
+  switches the card to Monthly automatically; Daily stays selected if you choose it yourself.
+- Saving a Monthly entry keeps Settings in step: an existing monthly item just marks it logged for the month, a
+  new name is added to the monthly checklist as a Fixed item, a tracked item with budget 0 gets this amount as its
+  budget, and a changed due day is saved. If the item or a settings change needs saving, the app updates Settings
+  first (needs a connection) and then queues the entry.
+- Progress and Settings wording no longer assumes the list is only "bills": the card is **Monthly checklist**
+  (count shows "N of M monthly items logged", empty button **+ Add monthly items**), the editor is
+  **Items & checklist** (**+ Add monthly item**), and hint/badge/tour text says monthly items/checklist.
+
 ### v2.2.71 – Two-tap confirm for removing pending entries
 - Removing a pending entry (pending card or Entries list) now needs two taps: first tap arms the row ("⚠️ Tap again to remove"), second tap deletes, matching the Edit modal's delete; a 2.6s timeout disarms.
 

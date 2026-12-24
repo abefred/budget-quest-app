@@ -2,7 +2,7 @@
   "id": "./",
   "name": "Budget Quest",
   "short_name": "Budget Quest",
-  "description": "Log expenses, clear your bills, level up.",
+  "description": "Log expenses, track your monthly items, level up.",
   "author": "Abe Luther",
   "start_url": "./",
   "scope": "./",

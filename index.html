@@ -417,7 +417,7 @@
 
         <div class="card">
           <div class="card-title card-title-row">
-            <span>Bills cleared · <span id="billsMonth"></span></span>
+            <span>Monthly checklist · <span id="billsMonth"></span></span>
             <div class="bills-actions">
               <button type="button" class="link-btn privacy-toggle" data-privacy-toggle="1" aria-pressed="true" aria-label="Show income &amp; cash flow" title="Show income &amp; cash flow">🙈</button>
               <button id="editBillsBtn" type="button" class="link-btn">Edit</button>
@@ -430,7 +430,7 @@
             <div class="chest" id="chestNote" hidden></div>
           </div>
           <div id="billsEmpty" class="bills-empty" hidden>
-            <button id="addBillsBtn" type="button" class="btn primary block">+ Add your monthly bills</button>
+            <button id="addBillsBtn" type="button" class="btn primary block">+ Add monthly items</button>
           </div>
         </div>
 
@@ -468,10 +468,10 @@
           <h2 class="settings-title">Settings <span class="settings-gear" aria-hidden="true">⚙️</span></h2>
         </div>
         <div class="card">
-          <div class="card-title">Bills &amp; items</div>
-          <div class="muted small">Edit your monthly bills, other items, income, game start date and payment methods. The Log form, Dashboard and Progress all read from these.</div>
+          <div class="card-title">Items &amp; checklist</div>
+          <div class="muted small">Edit your monthly checklist, other items, income, game start date and payment methods. The Log form, Dashboard and Progress all read from these.</div>
           <div class="conn-actions">
-            <button id="settingsItemsBtn" type="button" class="btn soft">Edit bills &amp; items</button>
+            <button id="settingsItemsBtn" type="button" class="btn soft">Edit items &amp; checklist</button>
           </div>
         </div>
         <div class="card">
@@ -547,7 +547,7 @@
       <section id="view-items" class="view" hidden>
         <div class="search-head">
           <button id="itemsBackBtn" type="button" class="icon-btn plain" aria-label="Back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
-          <h2>Bills &amp; items</h2>
+          <h2>Items &amp; checklist</h2>
         </div>
         <div id="itemsEditor"></div>
         <div class="log-dock" id="itemsDock" hidden>
@@ -962,10 +962,10 @@
       </div>
     </div>
 
-    <!-- Bill / item editor modal (Bills & items) -->
+    <!-- Item editor modal (Items & checklist) -->
     <div class="modal" id="itemModal" hidden>
       <div class="modal-box">
-        <h3 id="itemModalTitle">Add bill</h3>
+        <h3 id="itemModalTitle">Add item</h3>
         <div class="f">
           <label for="i-type">Type</label>
           <select id="i-type"></select>

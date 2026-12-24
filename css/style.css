@@ -264,8 +264,21 @@ input:focus, select:focus { outline: 2px solid var(--accent); outline-offset: 0;
 .row-extras:has(.note-toggle[hidden]) { margin-bottom: 8px; }
 .row-extras .note-toggle { flex: 1; width: auto; margin: 0; }
 .repeat-toggle { flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 4px; padding: 10px 14px; border: 1px dashed var(--border); border-radius: 10px; background: transparent; color: var(--muted); font: inherit; font-size: 13.5px; font-weight: 700; white-space: nowrap; cursor: pointer; }
+.repeat-toggle[hidden] { display: none !important; }
 .repeat-toggle[aria-pressed="true"] { border-style: solid; border-color: var(--accent); background: var(--soft); color: var(--soft-text); }
 .repeat-toggle:active { transform: scale(0.97); }
+.row-extras:has(.note-toggle[hidden]):has(.repeat-toggle[hidden]) { display: none; }
+/* Monthly mode (Log card): due-day picker replaces the Repeat button. */
+.monthly-row { margin: 0 0 12px; }
+.monthly-row[hidden] { display: none; }
+.monthly-due { display: flex; align-items: center; gap: 8px; margin: 0; padding: 0 12px; border: 1px dashed var(--border); border-radius: 10px; background: transparent; color: var(--muted); }
+.monthly-due:focus-within { border-style: solid; border-color: var(--accent); color: var(--text); }
+.monthly-due-ico { flex: none; font-size: 14px; line-height: 1; }
+.monthly-due select.f-dueDay { flex: 1; width: auto; min-width: 0; margin: 0; padding: 10px 0; border: none; border-radius: 0; background: transparent; color: inherit; font: inherit; font-size: 13.5px; font-weight: 700; appearance: none; -webkit-appearance: none; cursor: pointer; }
+.monthly-due select.f-dueDay:focus { outline: none; }
+.monthly-due::after { content: "▾"; flex: none; font-size: 12px; opacity: 0.7; }
+.monthly-hint { margin-top: 6px; padding: 0 2px; font-size: 11.5px; line-height: 1.4; font-weight: 600; color: var(--muted); }
+.monthly-hint[hidden] { display: none !important; }
 .repeat-hint { margin: -4px 0 12px; padding: 8px 10px; border-radius: 10px; background: var(--soft); color: var(--soft-text); font-size: 12px; line-height: 1.4; font-weight: 600; }
 .repeat-hint[hidden] { display: none !important; }
 /* Entry row "add to repeats" pill (Entries list + Search results). */
@@ -2459,6 +2472,10 @@ code { background: var(--soft); padding: 1px 5px; border-radius: 4px; font-size:
 .kind-seg button.on { color: #fff; box-shadow: 0 1px 3px rgba(0,0,0,0.22); }
 .kind-seg button[data-kind="expense"].on { background: var(--seg-exp); }
 .kind-seg button[data-kind="income"].on { background: var(--seg-inc); }
+/* Daily | Monthly switch: same segmented look, tinted like the selected category. */
+.kind-seg.period-seg { margin: -6px 0 12px; }
+.kind-seg.period-seg button { padding: 8px 0; font-size: 13px; }
+.kind-seg.period-seg button.on { background: var(--primary); color: var(--primary-text); }
 
 /* ---- Cash flow card ---- */
 .cf-head { font-size: 20px; font-weight: 800; line-height: 1.2; margin: 2px 0 2px; }

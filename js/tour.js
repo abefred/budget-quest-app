@@ -92,8 +92,8 @@
         text: "Logging earns XP and levels and keeps your streak alive — your progress builds as you log."
       },
       {
-        tab: "game", target: cardOf("#billsMonth"), title: "Monthly bills",
-        text: "Tick off this month's bills here — clearing them on time earns extra XP. You can edit or add bills in Bills & items."
+        tab: "game", target: cardOf("#billsMonth"), title: "Monthly checklist",
+        text: "Tick off this month's items here — logging them on time earns extra XP. You can edit or add them in Items & checklist."
       },
       {
         title: "You're all set 🎉",

@@ -1,6 +1,6 @@
 "use strict";
 /*! Budget Quest · © 2026 Abe Luther · MIT License */
-// game.js — Progress tab: level, XP, streak, bills checklist and badges.
+// game.js — Progress tab: level, XP, streak, monthly checklist and badges.
   // ======================= game =======================
   let showCleared = false; // Progress: whether the already-logged bills are expanded
   function toggleCleared() { showCleared = !showCleared; renderGame(); }
@@ -30,7 +30,7 @@
       // With no bills at all the setup_bills hint above already carries the reminder, so the card
       // keeps only the Add button instead of repeating the message.
       const hasUnset = !!(b.unset || []).length;
-      $("billsCount").textContent = hasUnset ? "Set an amount to start tracking a bill." : "";
+      $("billsCount").textContent = hasUnset ? "Set an amount to start tracking an item." : "";
       $("billsCount").hidden = !hasUnset;
       billsBar.hidden = true;
       billsEmpty.hidden = false;
@@ -42,7 +42,7 @@
       billsBar.hidden = false;
       billsEmpty.hidden = true;
       $("billsCount").hidden = false;
-      $("billsCount").textContent = `${b.cleared} of ${b.total} monthly bills logged`;
+      $("billsCount").textContent = `${b.cleared} of ${b.total} monthly items logged`;
       const fill = $("billsFill");
       fill.style.width = (b.cleared / b.total) * 100 + "%";
       fill.className = "bar-fill bill-fill" + (b.cleared === b.total ? " done" : "");
@@ -81,8 +81,8 @@
       chest.hidden = false;
       chest.className = "chest" + (b.chestEarned ? " got" : "");
       chest.textContent = b.chestEarned
-        ? `🎁 All bills logged this month. +${b.chestXp} XP chest earned!`
-        : `🎁 Log all ${b.total} monthly bills to open the +${b.chestXp} XP chest.`;
+        ? `🎁 All items logged this month. +${b.chestXp} XP chest earned!`
+        : `🎁 Log all ${b.total} monthly items to open the +${b.chestXp} XP chest.`;
     }
 
     if (g.plan && g.plan.income > 0) {

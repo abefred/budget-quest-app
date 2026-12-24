@@ -353,6 +353,7 @@
               x.setAttribute("aria-pressed", on);
             });
             if (typeof prefillFromLast === "function") prefillFromLast(card);
+            if (typeof syncMonthlyForCard_ === "function") syncMonthlyForCard_(card, true);
             card.dataset.picked = "1";
             filled.push("item");
           }
@@ -413,6 +414,8 @@
 
   function addRow(defaultDate) {
     if (!opts) return null;
+    const dueOpts = ['<option value="0">No fixed due day</option>'];
+    for (let d = 1; d <= 31; d++) dueOpts.push('<option value="' + d + '">Due on day ' + d + ' every month</option>');
     const card = document.createElement("div");
     card.className = "row-card";
     card.innerHTML = `
@@ -437,12 +440,17 @@
         </div>
       </div>
       <div class="kind-seg" role="group" aria-label="Entry type"><button type="button" data-kind="expense" class="on" aria-pressed="true"><span class="ki" aria-hidden="true">💸</span>Expense</button><button type="button" data-kind="income" aria-pressed="false"><span class="ki" aria-hidden="true">💵</span>Income</button></div>
+      <div class="kind-seg period-seg" role="group" aria-label="Daily or monthly"><button type="button" data-period="daily" class="on" aria-pressed="true">Daily</button><button type="button" data-period="monthly" aria-pressed="false">Monthly</button></div>
       <div class="amt-box"><span class="amt-rm">RM</span><span class="paw-steps" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span><input type="text" inputmode="decimal" enterkeyhint="done" autocomplete="off" placeholder="0.00" class="f-amt" aria-label="Amount (RM)"><button type="button" class="amt-calc" data-calc-open="1" aria-label="Open calculator" title="Calculator"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><rect x="4" y="2.5" width="16" height="19" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/><rect x="7.5" y="5.5" width="9" height="3.5" rx="1" fill="currentColor"/><circle cx="8.6" cy="13" r="1.15" fill="currentColor"/><circle cx="12" cy="13" r="1.15" fill="currentColor"/><circle cx="15.4" cy="13" r="1.15" fill="currentColor"/><circle cx="8.6" cy="17" r="1.15" fill="currentColor"/><circle cx="12" cy="17" r="1.15" fill="currentColor"/><circle cx="15.4" cy="17" r="1.15" fill="currentColor"/></svg></button></div>
       <div class="cat-grid"></div>
       <input type="hidden" class="f-cat" value="">
       <div class="items-field" hidden>
         <div class="chips items-chips"></div>
         <input type="hidden" class="f-item" value="">
+      </div>
+      <div class="monthly-row" hidden>
+        <label class="monthly-due"><span class="monthly-due-ico" aria-hidden="true">📅</span><select class="f-dueDay" aria-label="Due day every month">${dueOpts.join("")}</select></label>
+        <div class="monthly-hint" hidden></div>
       </div>
       <div class="row-extras">
         <button type="button" class="note-toggle">＋ Add note (optional)</button>
@@ -466,13 +474,25 @@
       <input type="file" accept="application/pdf" class="f-receipt-pdf" hidden>`;
 
     card._saveRepeat = false;
+    card._dueTouched = false;
+    card._periodPicked = false;
+    card.dataset.period = "daily";
     const dateInp = card.querySelector(".f-date");
     const dateTxt = card.querySelector(".dc-text");
     dateInp.value = defaultDate || todayISO();
     dateTxt.textContent = dateLabel(dateInp.value);
-    const onDate = () => { dateTxt.textContent = dateLabel(dateInp.value); };
+    const onDate = () => {
+      dateTxt.textContent = dateLabel(dateInp.value);
+      if (cardPeriod_(card) === "monthly" && !card._dueTouched) setDueDefault_(card);
+    };
     dateInp.addEventListener("input", onDate);
     dateInp.addEventListener("change", onDate);
+    const dueSel = card.querySelector(".f-dueDay");
+    if (dueSel) dueSel.addEventListener("change", () => {
+      card._dueTouched = true;
+      refreshMonthlyUI_(card);
+      updateSaveLabel();
+    });
 
     const desc = card.querySelector(".f-desc");
     const noteBtn = card.querySelector(".note-toggle");
@@ -521,6 +541,7 @@
     setMethod(card, lastUsed.__method && opts.methods.indexOf(lastUsed.__method) !== -1 ? lastUsed.__method : (orderedMethods_()[0] || ""));
     renderTiles(card);
     renderItems(card);
+    refreshMonthlyUI_(card);
     card.querySelector(".kind-seg").hidden = !incomeCatName(); // nothing to switch to until Settings has an Income item
 
     $("rowsContainer").appendChild(card);
@@ -597,6 +618,8 @@
     // defaults and auto-picked single items don't make it non-blank).
     const hasReceipt = !!(card._receipt && card._receipt.blob);
     const blank = !amtRaw && !card.dataset.picked && !description && !hasReceipt;
+    const dueEl = card.querySelector(".f-dueDay");
+    const dueN = parseInt(dueEl ? dueEl.value : "", 10);
     return {
       date: card.querySelector(".f-date").value,
       category: card.querySelector(".f-cat").value,
@@ -605,6 +628,8 @@
       method: card.querySelector(".f-method").value,
       amt: amt > 0 ? amt : 0,
       amount: amt > 0 ? amt.toFixed(2) : "",
+      period: cardPeriod_(card),
+      dueDay: dueN >= 1 && dueN <= 31 ? dueN : 0,
       receipt: hasReceipt ? card._receipt : null,
       scanned: !!card._scanned,
       blank: blank
@@ -627,10 +652,234 @@
     bar.innerHTML = pills.join("") + `<span class="bb-total">${n} ${n === 1 ? "entry" : "entries"} · ${rm(sum)}</span>`;
   }
 
-  function cardKind_(card) {
-    if (!card) return "expense";
+  function cardEntryKind_(card) {
     const catEl = card.querySelector(".f-cat");
     return entryKind_((catEl && catEl.value) || "", card.dataset.kind);
+  }
+
+  function cardPeriod_(card) {
+    return card && card.dataset.period === "monthly" ? "monthly" : "daily";
+  }
+
+  function cardKind_(card) {
+    if (!card) return "expense";
+    const k = cardEntryKind_(card);
+    if (k === "expense" && cardPeriod_(card) === "monthly") return "monthly";
+    return k;
+  }
+
+  // Monthly checklist info for an item, from the cached game state (tracked = has a budget > 0).
+  function billInfo_(item) {
+    const bills = game && game.bills ? game.bills : null;
+    if (!bills) return null;
+    const name = String(item || "").trim().toLowerCase();
+    const hit = (bills.items || []).find(b => String(b.item || "").trim().toLowerCase() === name);
+    if (hit) return { known: true, tracked: true, budget: Number(hit.budget) || 0, dueDay: Number(hit.dueDay) || 0 };
+    if ((bills.unset || []).some(b => String(b.item || "").trim().toLowerCase() === name)) {
+      return { known: true, tracked: false, budget: 0, dueDay: 0 };
+    }
+    return null;
+  }
+
+  // Default due day for a card in Monthly mode: an existing monthly item keeps its saved due day,
+  // anything else uses the entry's day of month.
+  function setDueDefault_(card) {
+    const sel = card.querySelector(".f-dueDay");
+    if (!sel) return;
+    const item = card.querySelector(".f-item").value;
+    const type = item && opts && opts.types ? opts.types[item] : "";
+    let day = 0;
+    if (isBillType(type)) {
+      const info = billInfo_(item);
+      day = info && info.tracked ? info.dueDay : 0;
+    } else {
+      const dateStr = card.querySelector(".f-date").value;
+      day = parseInt(String(dateStr).slice(8, 10), 10) || new Date().getDate();
+    }
+    sel.value = String(day >= 1 && day <= 31 ? day : 0);
+  }
+
+  // Shows/hides the Daily|Monthly switch, the due-day row and the Repeat button to match the card.
+  function refreshMonthlyUI_(card) {
+    if (!card) return;
+    const raw = cardEntryKind_(card);
+    const monthly = raw === "expense" && cardPeriod_(card) === "monthly";
+    const seg = card.querySelector(".period-seg");
+    if (seg) seg.hidden = raw !== "expense";
+    const row = card.querySelector(".monthly-row");
+    if (row) row.hidden = !monthly;
+    const rep = card.querySelector(".repeat-toggle");
+    if (rep) rep.hidden = monthly;
+    const hintEl = card.querySelector(".monthly-hint");
+    if (monthly) {
+      const rh = card.querySelector(".repeat-hint");
+      if (rh) rh.hidden = true;
+      const item = card.querySelector(".f-item").value;
+      if (hintEl) {
+        if (!item) { hintEl.hidden = true; hintEl.textContent = ""; }
+        else {
+          const type = opts && opts.types ? opts.types[item] : "";
+          const info = isBillType(type) ? billInfo_(item) : null;
+          hintEl.hidden = false;
+          if (isBillType(type) && info && info.known && !info.tracked) {
+            hintEl.textContent = '"' + item + '" is on your monthly checklist, but its amount is still 0 — saving will set its monthly budget to this amount.';
+          } else if (isBillType(type)) {
+            hintEl.textContent = "On your monthly checklist · saving marks it logged for this month.";
+          } else {
+            hintEl.textContent = '"' + item + '" will be added to your monthly checklist on Progress as a Fixed monthly item.';
+          }
+        }
+      }
+    } else if (hintEl) {
+      hintEl.hidden = true; hintEl.textContent = "";
+    }
+    card.querySelectorAll(".period-seg button").forEach(b => {
+      const on = b.dataset.period === cardPeriod_(card);
+      b.classList.toggle("on", on);
+      b.setAttribute("aria-pressed", on ? "true" : "false");
+    });
+  }
+
+  // Re-evaluates a card's Daily/Monthly mode after the category, item or settings change.
+  // Choosing an item that is already a monthly (Fixed/Variable) item switches the card to Monthly
+  // unless the user picked Daily themselves on this card.
+  function syncMonthlyForCard_(card, itemChanged) {
+    if (!card) return;
+    const raw = cardEntryKind_(card);
+    if (raw !== "expense") {
+      card.dataset.period = "daily";
+      card._dueTouched = false;
+      refreshMonthlyUI_(card);
+      return;
+    }
+    const item = card.querySelector(".f-item").value;
+    const type = item && opts && opts.types ? opts.types[item] : "";
+    if (itemChanged) card._dueTouched = false;
+    if (!card._periodPicked && isBillType(type) && cardPeriod_(card) !== "monthly") {
+      card.dataset.period = "monthly";
+      card._dueTouched = false;
+    }
+    if (cardPeriod_(card) === "monthly") {
+      setRepeatToggle_(card, false);
+      if (!card._dueTouched) setDueDefault_(card);
+    } else {
+      card._dueTouched = false;
+    }
+    refreshMonthlyUI_(card);
+  }
+
+  function setPeriod_(card, period, byUser) {
+    if (!card) return;
+    const want = cardEntryKind_(card) === "expense" && period === "monthly" ? "monthly" : "daily";
+    card.dataset.period = want;
+    if (byUser) card._periodPicked = true;
+    card._dueTouched = false;
+    if (want === "monthly") {
+      setRepeatToggle_(card, false);
+      setDueDefault_(card);
+    }
+    refreshMonthlyUI_(card);
+    updateSaveLabel();
+  }
+
+  // Prefill from a monthly checklist item (Log bar or Progress "Log"): Monthly mode with that due day.
+  function setMonthlyPrefill_(card, dueDay) {
+    if (!card) return;
+    if (cardEntryKind_(card) !== "expense") return;
+    card.dataset.period = "monthly";
+    card._dueTouched = false;
+    setRepeatToggle_(card, false);
+    setDueDefault_(card);
+    const sel = card.querySelector(".f-dueDay");
+    const day = Number(dueDay) || 0;
+    if (sel) sel.value = String(day >= 1 && day <= 31 ? day : 0);
+    refreshMonthlyUI_(card);
+  }
+
+  // True when logging a Monthly-mode card needs Settings updated first: a new/non-monthly item
+  // (converted to Fixed + checklist budget), a checklist item still at RM 0.00, or a changed due day.
+  function monthlyNeedsSettings_(targets) {
+    return targets.some(x => {
+      if (!x || x.d.period !== "monthly" || cardKind_(x.card) !== "monthly") return false;
+      const name = x.d.expenseItem;
+      if (!name) return false;
+      const type = opts && opts.types ? opts.types[name] : "";
+      if (!isBillType(type)) return true;
+      const info = billInfo_(name);
+      if (info && info.known && !info.tracked) return true;
+      if (x.card._dueTouched) {
+        if (!info || !info.known) return true;
+        if (Number(info.dueDay) !== Number(x.d.dueDay)) return true;
+      }
+      return false;
+    });
+  }
+
+  // Saves the monthly checklist setup (type/budget/dueDay) before the entry is queued. An existing
+  // monthly item with a budget keeps its budget; only its due day changes, and only when the user
+  // changed it. Returns { ok:true } (changed or not) or { ok:false, message, auth? }.
+  async function applyMonthlySetup_(targets) {
+    const monthly = targets.filter(x => x && x.d.period === "monthly" && cardKind_(x.card) === "monthly");
+    if (!monthly.length || !monthlyNeedsSettings_(monthly)) return { ok: true, changed: false };
+    if (offline()) {
+      return { ok: false, message: "Setting up a monthly item needs a connection. Your entry hasn't been saved yet." };
+    }
+    const oldDeploy = "Your Apps Script deployment doesn't have saveSettings yet. In Apps Script, replace Code.gs with the updated copy (budget-quest-app/Code.gs) and deploy a New version, then try again.";
+    let cur;
+    try {
+      cur = await api("getSettings");
+    } catch (e) {
+      if (handleAuth(e)) return { ok: false, auth: true };
+      if (e && e.code === "bad_action") return { ok: false, message: oldDeploy };
+      return { ok: false, message: friendlyError(e) };
+    }
+    if (!cur || !cur.settings) return { ok: false, message: "The server sent an unexpected reply. Try again." };
+    const next = itemsCopy_(cur.settings);
+    const norm = s => String(s == null ? "" : s).trim().toLowerCase();
+    let changed = false;
+    monthly.forEach(x => {
+      const d = x.d;
+      const name = String(d.expenseItem || "").trim();
+      if (!name) return;
+      let it = next.items.find(i => norm(i.item) === norm(name));
+      const amount = round2_(Number(d.amt) || 0);
+      if (!it) {
+        it = { type: "Fixed", category: d.category, item: name, budget: amount, dueDay: Number(d.dueDay) || 0 };
+        next.items.push(it);
+        changed = true;
+        return;
+      }
+      if (!isBillType(it.type)) {
+        it.type = "Fixed";
+        if (!(Number(it.budget) > 0) && amount > 0) it.budget = amount;
+        it.dueDay = Number(d.dueDay) || 0;
+        changed = true;
+        return;
+      }
+      if (!(Number(it.budget) > 0) && amount > 0) { it.budget = amount; changed = true; }
+      if (x.card._dueTouched && Number(it.dueDay || 0) !== (Number(d.dueDay) || 0)) {
+        it.dueDay = Number(d.dueDay) || 0;
+        changed = true;
+      }
+    });
+    if (!changed) return { ok: true, changed: false };
+    let data;
+    try {
+      data = await api("saveSettings", { settings: itemsPlain_(next), expected: cur.settings });
+    } catch (e) {
+      if (handleAuth(e)) return { ok: false, auth: true };
+      if (e && e.code === "bad_action") return { ok: false, message: oldDeploy };
+      return { ok: false, message: friendlyError(e) };
+    }
+    if (!data || data.ok === false) {
+      if (data && data.stale) return { ok: false, message: "Settings were changed on another device. Tap Save again to reload them." };
+      return { ok: false, message: (data && data.message) || "Couldn't set up the monthly item. Try again." };
+    }
+    if (data.options) { opts = data.options; save(K.opts, opts); }
+    if (data.game) { game = data.game; save(K.game, game); if (typeof renderGame === "function") renderGame(); }
+    if (typeof refreshLogForm === "function") refreshLogForm();
+    if (dash.loaded) renderDashboard();
+    return { ok: true, changed: true };
   }
 
   function updateSaveLabel() {
@@ -697,8 +946,10 @@
       if (!cat) itemInp.value = "";
       const m = card.querySelector(".f-method").value;
       setMethod(card, methods.indexOf(m) !== -1 ? m : (methods[0] || ""));
+      const beforeItem = itemInp.value;
       renderTiles(card);
       renderItems(card);
+      if (typeof syncMonthlyForCard_ === "function") syncMonthlyForCard_(card, beforeItem !== itemInp.value);
     });
     updateSaveLabel();
     if (typeof refreshLogAssist_ === "function") refreshLogAssist_();
@@ -796,6 +1047,33 @@
     }
     logMsg("");
 
+    // Monthly mode: make sure the item is on the monthly checklist (type, budget, due day) before
+    // the entry is queued. No network is needed when the item is already tracked and unchanged.
+    const monthly = targets.filter(x => x.d.period === "monthly" && cardKind_(x.card) === "monthly");
+    if (monthly.length && monthlyNeedsSettings_(monthly)) {
+      if (saveLock) return;
+      const b = $("saveBtn");
+      saveLock = true;
+      b.disabled = true;
+      b.textContent = "Setting up monthly…";
+      logMsg("Adding to your monthly checklist…", "");
+      const res = await applyMonthlySetup_(monthly);
+      saveLock = false;
+      b.disabled = false;
+      updateSaveLabel();
+      if (!res.ok) {
+        fxClass_($("saveBtn"), "fx-err-btn", 430);
+        if (res.auth) {
+          logMsg("Google sign-in expired. Tap \"Sign in again\" above, then try again. Nothing was logged yet.", "err");
+        } else {
+          logMsg(res.message, "err");
+          window.scrollTo(0, 0);
+        }
+        return;
+      }
+      logMsg("");
+    }
+
     const entries = targets.map(x => ({
       id: uuid(),
       loggedAt: new Date().toISOString(),
@@ -805,6 +1083,7 @@
       description: x.d.description,
       method: x.d.method,
       amount: x.d.amount,
+      period: x.d.period,
       receiptFileId: "",
       scanned: !!x.d.scanned
     }));
@@ -1589,7 +1868,8 @@
       item: bill.item,
       description: last && last.description ? last.description : String(bill.item || ""),
       method: last && last.method ? last.method : (lastUsed.__method || ""),
-      amount: last && last.amount > 0 ? last.amount : (Number(bill.budget) || 0)
+      amount: last && last.amount > 0 ? last.amount : (Number(bill.budget) || 0),
+      dueDay: Number(bill.dueDay) || 0
     };
   }
   function billFromButton_(item, category) {
@@ -1616,7 +1896,7 @@
     if (!card) return;
     const data = recurringBills_();
     const due = data.due;
-    // Only surfaces when something is due; the full checklist lives in Progress → Bills cleared.
+    // Only surfaces when something is due; the full checklist lives in Progress → Monthly checklist.
     if (!data.all.length || !due.length) {
       card.hidden = true;
       card.innerHTML = "";
@@ -1634,14 +1914,14 @@
     let html = '<div class="recurring-bar">' +
       '<span class="recurring-bar-ico" aria-hidden="true">📅</span>' +
       '<span class="recurring-bar-main" title="' + esc(dueLabel_(first) + statusTxt) + '">' +
-        '<span class="rb-count">' + due.length + " " + (due.length === 1 ? "bill" : "bills") + " due</span>" +
+        '<span class="rb-count">' + due.length + " " + (due.length === 1 ? "item" : "items") + " due</span>" +
         '<span class="rb-sep" aria-hidden="true">·</span>' +
         '<span class="rb-name">' + esc(first.item) + "</span>" +
         (canExpand ? '<span class="rb-more">+' + (due.length - 1) + " more</span>" : "") +
         '<span class="rb-amt">' + rm(first.budget || 0) + "</span>" +
       "</span>" +
       '<button type="button" class="btn small primary recurring-log" data-recur-log="' + esc(first.item) + '" data-recur-cat="' + esc(first.category) + '">Log</button>' +
-      (canExpand ? '<button type="button" class="recurring-expand" data-recur-toggle="1" aria-expanded="' + (open ? "true" : "false") + '" aria-label="' + (open ? "Hide due bills" : "Show all due bills") + '" title="' + (open ? "Hide due bills" : "Show all due bills") + '">▾</button>' : "") +
+      (canExpand ? '<button type="button" class="recurring-expand" data-recur-toggle="1" aria-expanded="' + (open ? "true" : "false") + '" aria-label="' + (open ? "Hide due items" : "Show all due items") + '" title="' + (open ? "Hide due items" : "Show all due items") + '">▾</button>' : "") +
     "</div>";
     if (open) {
       html += '<div class="recurring-list">' + due.map(b => {
@@ -1699,6 +1979,9 @@
         card.querySelector(".items-chips").classList.remove("field-missing");
       }
     }
+    // Fill from a monthly checklist item: Monthly mode with that item's due day.
+    if (typeof syncMonthlyForCard_ === "function") syncMonthlyForCard_(card, true);
+    if (tpl.dueDay != null && typeof setMonthlyPrefill_ === "function") setMonthlyPrefill_(card, Number(tpl.dueDay) || 0);
     const descVal = String(tpl.description || "").trim();
     if (descVal) {
       const desc = card.querySelector(".f-desc");
@@ -1728,7 +2011,7 @@
     const bill = billFromButton_(item, category);
     prefillLogEntry_(billTemplate_(bill));
     if (typeof toast === "function") {
-      const verb = typeof entryVerb_ === "function" ? entryVerb_([entryKind_(bill.category)]).verb : "Spend";
+      const verb = typeof entryVerb_ === "function" ? entryVerb_(["monthly"]).verb : "Save Monthly";
       toast("📝 Filled — check it and tap " + verb, { ms: 2200 });
     }
   }
@@ -1746,7 +2029,7 @@
         if (log) {
           const bill = billFromButton_(log.dataset.recurLog, log.dataset.recurCat);
           prefillLogEntry_(billTemplate_(bill));
-          if (typeof toast === "function") toast("📝 Filled — check it and tap Spend to log", { ms: 2200 });
+          if (typeof toast === "function") toast("📝 Filled — check it and tap Save Monthly", { ms: 2200 });
           return;
         }
         if (e.target.closest("[data-recur-progress]") && typeof navTab_ === "function") navTab_("game");

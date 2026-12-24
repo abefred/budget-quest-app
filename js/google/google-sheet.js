@@ -43,7 +43,7 @@
     { id: "streak7",     icon: "🔥", name: "7-Day Streak",      desc: "Log 7 days in a row" },
     { id: "streak30",    icon: "🏆", name: "30-Day Streak",     desc: "Log 30 days in a row" },
     { id: "same_day_10", icon: "⚡", name: "Same-Day Logger",   desc: "Log 10 expenses on the day they happen" },
-    { id: "responsible", icon: "🗓️", name: "Responsible Adult", desc: "Log every monthly bill in one month" }
+    { id: "responsible", icon: "🗓️", name: "Responsible Adult", desc: "Log every monthly item in one month" }
   ];
 
   // Starter Settings for a NEW Google sheet. Generic on purpose: no personal data lives in this public file.
@@ -79,7 +79,7 @@
   // Port of Code.gs seedExtras_ help text (Settings!A3)
   const SETTINGS_NOTE = "This tab drives the whole app: the form dropdowns, the dashboard and the game all read from it. " +
     "Add a row to add an item (Category groups it in the form). Only entries on/after the start date earn XP. " +
-    "Types: Fixed + Variable = monthly bills (Bills Cleared), Periodic = paid now and then, Everyday = daily spending, Transfer = moving your own money (not counted as spending), Income = money you receive (not spending, shown in Cash flow).";
+    "Types: Fixed + Variable = monthly checklist items, Periodic = paid now and then, Everyday = daily spending, Transfer = moving your own money (not counted as spending), Income = money you receive (not spending, shown in Cash flow).";
 
   // Port of Code.gs STALE_MSG
   const STALE_MSG = "This entry changed or moved in the Sheet. Refresh the page and try again.";
@@ -285,7 +285,7 @@
     if (bills.length === 0) {
       hints.push({
         id: "setup_bills", severity: 1, state: "empty",
-        text: "Checklist isn't set up yet—add your recurring bills so you know what's still pending."
+        text: "Checklist isn't set up yet—add your recurring items so you know what's still pending."
       });
     }
 
@@ -359,8 +359,8 @@
       const overdue = dueSoon.filter(i => i.status === "overdue").length;
       const one = dueSoon.length === 1;
       const text = overdue === dueSoon.length
-        ? dueSoon.length + " bill" + (one ? "" : "s") + " past due (" + names + "). Paid already? Log " + (one ? "it" : "them") + " so the nagging stops."
-        : dueSoon.length + " bill" + (one ? "" : "s") + " due soon (" + names + "). Paid? Log " + (one ? "it" : "them") + " before it turns into a nag.";
+        ? dueSoon.length + " item" + (one ? "" : "s") + " past due (" + names + "). Paid already? Log " + (one ? "it" : "them") + " so the nagging stops."
+        : dueSoon.length + " item" + (one ? "" : "s") + " due soon (" + names + "). Paid? Log " + (one ? "it" : "them") + " before it turns into a nag.";
       hints.push({
         id: "due_window", severity: 4, state: thisMonth + "|" + dueSoon.map(i => i.item).sort().join("|"), text: text
       });
@@ -371,8 +371,8 @@
       const clean = billItems.every(i => i.status === "paid");
       hints.push({
         id: clean ? "bills_clean_sweep" : "bills_done", severity: 5, state: thisMonth,
-        text: clean ? "Every bill beat its due date this month. The only thing running late now is the kettle."
-                    : "All " + billItems.length + " bills are filed for the month. The drawer of final notices stays shut."
+        text: clean ? "Every item beat its due date this month. The only thing running late now is the kettle."
+                    : "All " + billItems.length + " items are filed for the month. The drawer of final notices stays shut."
       });
     }
     const early = billItems.filter(i => i.status === "paid" && i.dueDay && i.date && i.dueDay - (+i.date.slice(8, 10)) >= EARLY_DAYS);

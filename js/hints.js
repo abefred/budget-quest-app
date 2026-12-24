@@ -56,15 +56,15 @@
     raya: "Even the balik kampung budget can spare five seconds. 🌙",
     valentines: "Flowers are expensive; logging is free. 💝",
     cny: "The ang pow budget is watching. 🧧",
-    rayahaji: "Qurban budget aside, this bill still counts. 🌙",
+    rayahaji: "Qurban budget aside, this one still counts. 🌙",
     harvest: "Balik kampung isn't free — log this one too. 🌾",
-    mooncake: "Mooncake calories don't count, but this bill does. 🥮",
-    merdeka: "Merdeka from surprise bills. 🌺",
+    mooncake: "Mooncake calories don't count, but this one does. 🥮",
+    merdeka: "Merdeka from surprise fees. 🌺",
     deepavali: "Festival lights don't pay the bills — logging does. 🪔",
-    halloween: "The scariest thing tonight is an untracked bill. 🎃",
+    halloween: "The scariest thing tonight is an untracked item. 🎃",
     easter: "A quiet log keeps the season peaceful. 🕊️",
     christmas: "Santa has a list; so does your budget. 🎄",
-    newyear: "Old year's bill, new year's resolution. 🎆"
+    newyear: "Old year's dues, new year's resolution. 🎆"
   };
   function hintText_(h) {
     const text = (h && h.text) || "";

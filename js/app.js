@@ -170,6 +170,14 @@
       const kindBtn = e.target.closest(".kind-seg button");
       if (kindBtn) { setKind(card, kindBtn.dataset.kind); fxClass_(kindBtn, "fx-pop", 240); return; }
 
+      const periodBtn = e.target.closest(".period-seg button");
+      if (periodBtn) {
+        if (typeof setPeriod_ === "function") setPeriod_(card, periodBtn.dataset.period, true);
+        const on = card.querySelector(".period-seg button.on") || periodBtn;
+        fxClass_(on, "fx-pop", 240);
+        return;
+      }
+
       if (e.target.closest("[data-calc-open]")) { openCalc(card); return; }
 
       const tile = e.target.closest(".cat-tile");
@@ -207,6 +215,7 @@
         card.querySelector(".items-chips").classList.remove("field-missing");
         card.classList.remove("invalid");
         if (!wasOn) prefillFromLast(card);
+        if (typeof syncMonthlyForCard_ === "function") syncMonthlyForCard_(card, true);
         updateSaveLabel();
         if (!wasOn) fxClass_(ichip, "fx-pop", 240);
         return;

@@ -158,9 +158,9 @@
       test: c => c.md >= "12-28" || c.md <= "01-03",
       msgs: c => c.md >= "12-01"
         ? ["Final days of the year. Log what's left so December closes clean. 🥂",
-           "Year-end check: are all your monthly bills logged in Progress?"]
-        : ["Selamat Tahun Baru! Set your monthly bills in Progress for a fresh start. ✨",
-           "New year, new quest: add your income and bills to see your cash flow."] }
+           "Year-end check: are all your monthly items logged in Progress?"]
+        : ["Selamat Tahun Baru! Set your monthly items in Progress for a fresh start. ✨",
+           "New year, new quest: add your income and monthly items to see your cash flow."] }
   ];
   const seasonPref = () => { const p = load(K.season, "auto"); return p === "off" || p === "auto" || SEASONS.some(x => x.id === p) ? p : "auto"; };
   function activeSeason() {
@@ -336,12 +336,12 @@
     if (g.leveledUp) lines.push(`<div class="t-line">🎉 LEVEL UP! Lv ${g.level} · ${esc(g.title)}</div>`);
     (g.newBadges || []).forEach(b => lines.push(`<div class="t-line">${esc(b.icon)} Badge unlocked: ${esc(b.name)}</div>`));
     const bn = g.bonus || {};
-    if (bn.chest > 0) lines.push(`<div class="t-line">🎁 Last bill filed. The month's chest is open (+${bn.chest})</div>`);
-    if (bn.onTime > 0) lines.push(`<div class="t-line">📆 Clean sweep: every bill beat its due date (+${bn.onTime})</div>`);
+    if (bn.chest > 0) lines.push(`<div class="t-line">🎁 Last item logged. The month's chest is open (+${bn.chest})</div>`);
+    if (bn.onTime > 0) lines.push(`<div class="t-line">📆 Clean sweep: every item beat its due date (+${bn.onTime})</div>`);
     if (bn.early > 0) lines.push(`<div class="t-line">⏰ Ahead of the calendar (+${bn.early})</div>`);
     if (bn.receipts > 0) lines.push(`<div class="t-line">🧾 Paper trail secured (+${bn.receipts})</div>`);
     if (g.scans > 0) lines.push(`<div class="t-line">🔍 The scanner did the typing. You just pointed.</div>`);
-    lines.push(`<div class="t-sub">🔥 ${g.streak}-day streak · Bills ${g.billsCleared}/${g.billsTotal} · ${g.xp} XP total</div>`);
+    lines.push(`<div class="t-sub">🔥 ${g.streak}-day streak · Monthly ${g.billsCleared}/${g.billsTotal} · ${g.xp} XP total</div>`);
     toast(lines.join(""), { big: !!(g.leveledUp || (g.newBadges || []).length), ms: 6000 });
     seasonBurst();
     if (navigator.vibrate) navigator.vibrate(g.leveledUp ? [40, 60, 40, 60, 120] : 25);

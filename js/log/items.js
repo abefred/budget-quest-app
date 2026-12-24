@@ -1,14 +1,14 @@
 "use strict";
 /*! Budget Quest · © 2026 Abe Luther · MIT License */
-// items.js — Bills & items editor (bills, categories, income, payment methods).
-  // ======================= Bills & items editor =======================
-  // Opened from Progress ("Edit" on Bills cleared / "Add your monthly bills") and from Settings.
+// items.js — Items & checklist editor (monthly checklist items, categories, income, payment methods).
+  // ======================= Items & checklist editor =======================
+  // Opened from Progress ("Edit" on Monthly checklist / "Add monthly items") and from Settings.
   // Edits happen on a working copy; nothing reaches the Sheet until Save changes. Saving sends the
   // working copy plus the settings the editor was opened with, so the backend can refuse with
   // SETTINGS_STALE_MSG when another device changed them first.
   const TYPE_OPTIONS = [
-    { value: "Fixed", short: "Fixed", label: "Fixed — monthly bill (in checklist)", hint: "Monthly bill that is usually the same amount. Appears in Progress → Bills cleared." },
-    { value: "Variable", short: "Variable", label: "Variable — monthly bill (in checklist)", hint: "Monthly bill whose amount changes (utilities, credit card). Appears in Progress → Bills cleared." },
+    { value: "Fixed", short: "Fixed", label: "Fixed — monthly checklist item", hint: "Usually the same amount each month. Appears in your monthly checklist on Progress." },
+    { value: "Variable", short: "Variable", label: "Variable — monthly checklist item", hint: "Amount changes each month (utilities, credit card). Appears in your monthly checklist on Progress." },
     { value: "Periodic", short: "Periodic", label: "Periodic — occasional (not in checklist)", hint: "Paid only now and then (insurance, road tax). Not part of the monthly checklist." },
     { value: "Everyday", short: "Everyday", label: "Everyday — daily spending (not in checklist)", hint: "Daily spending. Counted as Everyday spending on the Dashboard." },
     { value: "Transfer", short: "Transfer", label: "Transfer — moving your own money (not spending)", hint: "Moving your own money (e.g. topping up an e-wallet). Not counted as spending and earns no XP." },
@@ -88,7 +88,7 @@
       const nUsed = n ? (usage[n.item] || 0) : 0;
       if (!n) {
         out.push(`"${o.item}" was deleted.` + (used
-          ? ` ${used} logged ${used === 1 ? "entry still uses" : "entries still use"} that name, so ${used === 1 ? "it" : "they"} will no longer match any item (bill checklist, XP and badges are recalculated).`
+          ? ` ${used} logged ${used === 1 ? "entry still uses" : "entries still use"} that name, so ${used === 1 ? "it" : "they"} will no longer match any item (monthly checklist, XP and badges are recalculated).`
           : ""));
         return;
       }
@@ -99,7 +99,7 @@
           : ""));
       }
       if (oldBill !== newBill) {
-        out.push(`"${n.item || o.item}" ${newBill ? "joins" : "leaves"} the monthly bills checklist (Progress → Bills cleared) and ${newBill ? "will now earn bill XP and count towards the monthly chest" : "will no longer earn bill XP or count towards the monthly chest"}. Past XP and badges are recalculated.`);
+        out.push(`"${n.item || o.item}" ${newBill ? "joins" : "leaves"} the monthly checklist on Progress and ${newBill ? "will now earn monthly-item XP and count towards the monthly chest" : "will no longer earn monthly-item XP or count towards the monthly chest"}. Past XP and badges are recalculated.`);
       } else if (o.type !== n.type) {
         out.push(`"${n.item || o.item}" changed Type from ${o.type} to ${n.type}. Past XP, badges and the Dashboard's Everyday spending filter use the new Type.`);
       }
@@ -223,10 +223,10 @@
     cats.sort((a, b) => a.localeCompare(b));
     box.innerHTML = `
       <div class="card">
-        <div class="card-title">Monthly bills <span class="hint">Progress checklist</span></div>
-        <div class="muted small items-note">Fixed and Variable items appear in Progress → Bills cleared and count towards the monthly chest.</div>
-        <div class="items-editor-list" id="billList">${bills.length ? bills.map(itemsRowHtml).join("") : '<div class="empty">No monthly bills yet.</div>'}</div>
-        <button type="button" class="btn outline block" id="addBillBtn">+ Add bill</button>
+        <div class="card-title">Monthly checklist <span class="hint">Progress</span></div>
+        <div class="muted small items-note">Fixed and Variable items appear in your monthly checklist on Progress and count towards the monthly chest.</div>
+        <div class="items-editor-list" id="billList">${bills.length ? bills.map(itemsRowHtml).join("") : '<div class="empty">No monthly items yet.</div>'}</div>
+        <button type="button" class="btn outline block" id="addBillBtn">+ Add monthly item</button>
       </div>
       <div class="card">
         <details class="items-details" id="otherDetails"${itemsEd.openOther ? " open" : ""}>
@@ -397,7 +397,7 @@
     const it = existing ? Object.assign({}, existing) : {
       type: presetType || "Fixed", category: "", item: "", budget: 0, dueDay: 0
     };
-    $("itemModalTitle").textContent = existing ? "Edit item" : (isBillType(it.type) ? "Add bill" : "Add item");
+    $("itemModalTitle").textContent = existing ? "Edit item" : (isBillType(it.type) ? "Add monthly item" : "Add item");
     $("i-type").innerHTML = TYPE_OPTIONS.map(t => `<option value="${esc(t.value)}">${esc(typeOptionLabel_(t))}</option>`).join("");
     $("i-type").value = ITEM_TYPES.indexOf(it.type) !== -1 ? it.type : "Fixed";
     $("i-cat").value = it.category || "";

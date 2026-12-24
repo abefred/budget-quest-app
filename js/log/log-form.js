@@ -91,6 +91,7 @@
     if (set.length === 1) {
       if (set[0] === "income") return { verb: "Collect", past: "Collected", icon: "💵" };
       if (set[0] === "transfer") return { verb: "Transfer", past: "Transferred", icon: "🔁" };
+      if (set[0] === "monthly") return { verb: "Save Monthly", past: "Saved", icon: "📅" };
       return { verb: "Spend", past: "Spent", icon: "💸" };
     }
     return { verb: "Log", past: "Logged", icon: "📒" };
@@ -201,6 +202,7 @@
     card.classList.remove("invalid");
     card.querySelector(".cat-grid").classList.remove("field-missing");
     card.querySelector(".items-chips").classList.remove("field-missing");
+    if (typeof syncMonthlyForCard_ === "function") syncMonthlyForCard_(card, true);
     updateSaveLabel();
   }
 
@@ -255,6 +257,7 @@
     $("qi-name").placeholder = quickItemExamples_(cur);
     $("qi-type").innerHTML = TYPE_OPTIONS.map(t => `<option value="${esc(t.value)}">${esc(typeOptionLabel_(t))}</option>`).join("");
     $("qi-type").value = quickItemInferType_(cur, isInc);
+    if (!isInc && cardPeriod_(card) === "monthly" && ITEM_TYPES.indexOf($("qi-type").value) !== -1) $("qi-type").value = "Fixed";
     quickItemTypeHint_();
     $("qi-name").value = "";
     const msg = $("qiMsg"); msg.hidden = true; msg.textContent = "";
@@ -297,6 +300,8 @@
     card.querySelector(".items-chips").classList.remove("field-missing");
     card.querySelector(".cat-grid").classList.remove("field-missing");
     prefillFromLast(card);
+    card._periodPicked = false;
+    if (typeof syncMonthlyForCard_ === "function") syncMonthlyForCard_(card, true);
     updateSaveLabel();
   }
 
@@ -1009,6 +1014,8 @@
     card.querySelector(".cat-grid").hidden = kind === "income";
     renderTiles(card);
     renderItems(card);
+    card._periodPicked = false;
+    if (typeof syncMonthlyForCard_ === "function") syncMonthlyForCard_(card, true);
     updateSaveLabel();
   }
 
