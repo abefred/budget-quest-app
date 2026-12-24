@@ -316,6 +316,11 @@ in the OAuth client, and real `drive.file` visibility rules in a user's Drive. T
 credentials should be done by you once after deploying.
 
 ## Version notes
+### v2.2.88 – Paw Derby: race-day HUD polish
+- The top strip is now a **RACE STANDINGS** card: racers reorder automatically as they swap places, with a crown on the current leader, a tick on finished racers, and a gold ring on your picks.
+- The race stat row shows a **YOUR PICKS** card (the numbers of the racers you backed) and a **PROGRESS** bar, alongside Leader and Overtakes.
+- The camera button now shows **Broadcast** with a blinking **LIVE** tag while the broadcast camera is on (it hides in side view), and a **"X m to finish"** pill sits top-right over the broadcast track, turning gold to say **Finish!** on the run-in.
+
 ### v2.2.87 – Paw Derby: broadcast pack spacing, stars on pick pills
 - In the broadcast camera, big gaps behind the leader now **compress gently** instead of piling far-back racers at the bend, and every racer keeps a **minimum spacing** from the one ahead (smoothly blended so overtakes still glide). The snake, tortoise and the rest of the pack stay separate characters instead of merging into one blob, and the running order still matches the real race.
 - Your picks are marked with a **gold star inside their name pill** (with a gold border) instead of a separate PICK tag floating above the pack.

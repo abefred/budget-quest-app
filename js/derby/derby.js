@@ -2013,19 +2013,14 @@
       el.style.transform = "translate(" + x.toFixed(1) + "px,0px)";
     });
   }
+  // Race standings strip: one chip per racer (portrait, ordinal, number and name) laid out in a
+  // flex row whose CSS `order` follows the live running order, so the leader sits leftmost with
+  // the gold ordinal and crown. Rank changes give the chip a quick pop so overtakes read at a glance.
   function derbyRenderProgress_(t) {
     if (!derbyRace) return;
-    const duration = DERBY_CONFIG.raceDurationMs;
-    const camP = Math.max(0, Math.min(1, t / duration));
     const state = derbyProgressState_(derbyRace.runners, t);
     const byId = {};
     state.items.forEach(it => { if (it.id) byId[it.id] = it; });
-    // Keep the 28px portrait medallions spaced from the start (compressing evenly only if a very
-    // narrow bar can't fit them) and slide the pack rightward as the camera advances.
-    const front = 58 + 34 * camP;
-    const nActive = state.active.length;
-    const baseSpacing = 10.2;
-    const spacing = nActive > 1 ? Math.min(baseSpacing, (front - 4) / (nActive - 1)) : baseSpacing;
     const pickIds = derbyRace.pickIds || [];
     state.active.forEach((id, rank) => {
       const it = byId[id];
@@ -2035,15 +2030,29 @@
       dot.classList.toggle("picked", pickIds.indexOf(id) >= 0);
       dot.classList.toggle("done", it.done);
       dot.classList.toggle("lead", rank === 0 && !it.done);
-      dot.style.left = Math.max(4, front - rank * spacing).toFixed(1) + "%";
+      const ord = rank < 3 ? ["1st", "2nd", "3rd"][rank] : (rank + 1) + "th";
+      dot.style.order = String(rank);
+      const ordEl = dot.querySelector(".derby-prog-ord");
+      if (ordEl && ordEl.textContent !== ord) ordEl.textContent = ord;
+      if (dot.dataset.rank !== String(rank)) {
+        if (dot.dataset.rank != null) {
+          dot.classList.remove("moved");
+          void dot.offsetWidth;
+          dot.classList.add("moved");
+        }
+        dot.dataset.rank = String(rank);
+      }
     });
     state.items.forEach(it => {
       if (!it.out) return;
       const dot = document.querySelector('.derby-prog-dot[data-prog-dot="' + it.id + '"]');
       if (!dot) return;
       dot.classList.add("out");
-      dot.classList.remove("picked", "done", "lead");
-      dot.style.left = "4%";
+      dot.classList.remove("picked", "done", "lead", "moved");
+      dot.style.order = "99";
+      const ordEl = dot.querySelector(".derby-prog-ord");
+      if (ordEl) ordEl.textContent = "out";
+      dot.dataset.rank = "";
     });
   }
   // Progress (0..1) of the leading active racer on track. Finished racers clamp at 1; runners
@@ -2076,6 +2085,12 @@
     const txt = remaining > 0 ? remaining.toLocaleString("en-MY") + " m" : "Finish!";
     const timeEl = $("derbyClockTime");
     if (timeEl && timeEl.textContent !== txt) timeEl.textContent = txt;
+    // Top-right broadcast pill mirrors the leader's distance in the mockup's "X m to finish" style.
+    const pillTxt = $("derbyFinishPillTxt");
+    const pillT = remaining > 0 ? remaining.toLocaleString("en-MY") + " m to finish" : "Finish!";
+    if (pillTxt && pillTxt.textContent !== pillT) pillTxt.textContent = pillT;
+    const pill = $("derbyFinishPill");
+    if (pill) pill.classList.toggle("final", remaining <= 200);
   }
   // Camera follow: blend linear race time with the leading racer's progress so the camera lags
   // behind a surge and catches up when the leader fades — overtakes move the field on screen
@@ -2107,9 +2122,16 @@
   // at time t, so the simulation and finish order are untouched.
   function derbyCamBtn_() {
     const btn = $("derbyCamBtn");
-    if (!btn) return;
     const live = derbyCamMode === "broadcast";
-    btn.textContent = live ? "📷 Broadcast" : "📷 Side";
+    const lab = $("derbyCamLab");
+    if (lab) lab.textContent = live ? "Broadcast" : "Side";
+    const liveBadge = $("derbyCamLive");
+    if (liveBadge) liveBadge.hidden = !live;
+    const pill = $("derbyFinishPill");
+    if (pill) pill.hidden = !live;
+    const track = $("derbyTrack");
+    if (track) track.classList.toggle("cam-broadcast", live);
+    if (!btn) return;
     btn.setAttribute("aria-pressed", live ? "true" : "false");
     btn.title = live ? "Switch to side camera" : "Switch to broadcast camera";
   }
@@ -4635,7 +4657,8 @@
       </div>
       </div>
       <canvas class="derby-cam-canvas" id="derbyCamCanvas" aria-hidden="true"></canvas>
-      <button type="button" class="derby-cam-btn" id="derbyCamBtn" aria-label="Switch camera" title="Switch camera" aria-pressed="false">📷 Side</button>
+      <button type="button" class="derby-cam-btn" id="derbyCamBtn" aria-label="Switch camera" title="Switch camera" aria-pressed="false"><span class="derby-cam-ico" aria-hidden="true">📷</span><span class="derby-cam-lab" id="derbyCamLab">Side</span><span class="derby-cam-live" id="derbyCamLive" hidden><i></i>LIVE</span></button>
+      <span class="derby-finish-pill" id="derbyFinishPill" hidden><span class="derby-finish-pill-ico" aria-hidden="true">🏁</span><b id="derbyFinishPillTxt">1,000 m to finish</b></span>
       <span class="derby-finish-flash" id="derbyFinishFlash" aria-hidden="true"></span>
       <div class="derby-speed" aria-hidden="true"></div>
       <div class="derby-winner-card" id="derbyWinnerCard" hidden aria-hidden="true"></div>
@@ -4665,10 +4688,13 @@
     derbyCamSprites_();
     const progEl = $("derbyProgress");
     if (progEl) {
-      progEl.innerHTML = cfg.horses.map((h, i) =>
-        `<span class="derby-prog-dot" data-prog-dot="${esc(h.id)}" title="${esc(h.name)} · ${esc(h.speciesName)}" style="--c:${esc(h.color)};--ink:${esc(derbyInkFor_(h.color))}">` +
-        `${derbyPortraitImg_(h, "derby-prog-pic")}<span class="derby-prog-num">${i + 1}</span></span>`
-      ).join("");
+      progEl.innerHTML = `<span class="derby-prog-lab" aria-hidden="true">Race standings</span><span class="derby-prog-row">` +
+        cfg.horses.map((h, i) =>
+          `<span class="derby-prog-dot" data-prog-dot="${esc(h.id)}" title="${esc(h.name)} · ${esc(h.speciesName)}" style="--c:${esc(h.color)};--ink:${esc(derbyInkFor_(h.color))};order:${i}">` +
+          `<span class="derby-prog-ord">${["1st", "2nd", "3rd"][i] || (i + 1) + "th"}</span>` +
+          `<span class="derby-prog-ava">${derbyPortraitImg_(h, "derby-prog-pic")}<span class="derby-prog-num">${i + 1}</span></span>` +
+          `<span class="derby-prog-name"><span class="derby-prog-nname">${esc(h.name)}</span></span></span>`
+        ).join("") + `</span>`;
     }
     const entryIco = $("derbyEntryIco");
     if (entryIco) {
@@ -5849,6 +5875,7 @@
     const ov = $("derbyHudOvertakes"); if (ov) { ov.dataset.n = "0"; ov.textContent = "0"; ov.classList.remove("pop"); }
     const pct = $("derbyHudPct"); if (pct) pct.textContent = "0%";
     const bar = $("derbyHudBar"); if (bar) bar.style.width = "0%";
+    const picksRow = $("derbyHudPicks"); if (picksRow) { picksRow.innerHTML = ""; picksRow.dataset.key = ""; }
   }
   function derbyUpdateRaceHud_(t, state) {
     const hud = $("derbyRaceHud");
@@ -5885,6 +5912,26 @@
       ovEl.dataset.n = String(ov);
       ovEl.textContent = String(ov);
       if (ov > 0) { ovEl.classList.remove("pop"); void ovEl.offsetWidth; ovEl.classList.add("pop"); }
+    }
+    // Your picks: gold numbered chips for the racers on the player's slip (up to three, then +n).
+    const picksRow = $("derbyHudPicks");
+    if (picksRow) {
+      const ids = (derbyRace && Array.isArray(derbyRace.pickIds)) ? derbyRace.pickIds : [];
+      const pkey = ids.join("|");
+      if (picksRow.dataset.key !== pkey) {
+        picksRow.dataset.key = pkey;
+        if (!ids.length) {
+          picksRow.innerHTML = '<span class="derby-hud-pick-none">—</span>';
+        } else {
+          const cast = derbyCast_();
+          const shown = ids.slice(0, 3);
+          picksRow.innerHTML = shown.map(id => {
+            const h = derbyCastHorse_(id, cast);
+            if (!h) return "";
+            return '<span class="derby-hud-pick" title="' + esc(h.name) + '" style="--c:' + esc(h.color) + '">' + derbyHorseNum_(cast, h) + '</span>';
+          }).join("") + (ids.length > 3 ? '<span class="derby-hud-pick-more">+' + (ids.length - 3) + '</span>' : "");
+        }
+      }
     }
   }
   function derbyUpdateCommentary_(t) {
