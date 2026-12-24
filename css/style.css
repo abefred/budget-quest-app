@@ -3290,3 +3290,19 @@ html.derby-profile-open main { position: relative; z-index: 75; }
 .pl-view-ico { width: 40px; height: 40px; font-size: 20px; border-radius: 11px; background: var(--soft); border-color: var(--border); }
 .pl-view-title { font-size: 14px; font-weight: 800; color: var(--text); line-height: 1.2; }
 .pl-add-toggle.open { border-style: solid; border-color: var(--border); color: var(--muted); }
+
+/* Planner Add item composer (clean 3-row form) */
+.pl-add-form { padding: 10px; border: 1px solid var(--border); border-radius: 12px; background: var(--row); margin-bottom: 10px; }
+.pl-add-main .pl-name-input { min-height: 36px; }
+.pl-add-main .pl-add-submit { flex: none; min-height: 36px; padding: 0 14px; border-radius: 10px; font-size: 12.5px; font-weight: 900; }
+.pl-add-fields { align-items: stretch; flex-wrap: wrap; }
+.pl-add-fields .pl-amt-box { flex: 0 0 128px; min-width: 0; margin: 0; }
+.pl-add-fields .pl-select { flex: 1 1 88px; min-width: 0; max-width: none; height: 36px; padding: 0 6px; font-size: 11.5px; }
+.pl-add-fields .pl-amt-box .amt-rm { font-size: 11px; }
+.pl-income-tag { flex: 1 1 0; justify-content: center; display: inline-flex; align-items: center; padding: 8px 6px; border-radius: 9px; }
+.pl-suggest { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; }
+.pl-sugg { font: inherit; font-size: 11px; font-weight: 800; padding: 4px 9px; border-radius: 999px; border: 1px solid var(--border); background: var(--soft); color: var(--soft-text); cursor: pointer; }
+.pl-add-extra .pl-note-input { min-height: 34px; padding: 7px 9px; font-size: 12px; }
+.pl-add-extra .pl-bought { font-size: 11px; }
+.pl-add-close { flex: none; width: 30px; height: 30px; padding: 0; border: none; border-radius: 8px; background: transparent; color: var(--muted); font: inherit; font-size: 13px; font-weight: 800; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
+.pl-add-close:hover, .pl-add-close:active { background: var(--soft); color: var(--text); }

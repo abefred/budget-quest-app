@@ -316,6 +316,11 @@ in the OAuth client, and real `drive.file` visibility rules in a user's Drive. T
 credentials should be done by you once after deploying.
 
 ## Version notes
+### v2.3.7 – Badjet Planner: cleaner Add item composer
+- Reworked the Add item form into a tidy 3-row composer instead of a stacked "Hide add item" banner + boxed form: row 1 is the item name with a compact **Add** button; row 2 holds the RM amount box (with calculator), category and payment selects; row 3 holds the note field, "Already bought" checkbox and a small **✕** to close the form. Opening the form replaces the dashed "+ Add item" button; closing brings it back.
+- Replaced the native datalist (which drew a mismatched dropdown arrow inside the name field) with custom neon suggestion chips from the Category master, still auto-mapping the category when an item is picked.
+- Category/payment placeholder text shortened to fit, and the composer wraps gracefully on narrow phones.
+
 ### v2.3.6 – Badjet Planner: editor style matches list card, closeable Add item, date chip fix
 - The expanded inline editor now keeps the collapsed list card's look: same 40px icon tile with kind-coloured border/background, same 14px white bold title, and an editor border/background matching the list type (gold for Shopping/Wishlist, pink for Packing, violet for To-do, green for Hutang, rose for Grudge).
 - **＋ Add item** is now a toggle: opening the form changes it to **− Hide add item**, and tapping it again closes the form.

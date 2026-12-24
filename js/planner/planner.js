@@ -149,6 +149,8 @@
       listBox.addEventListener("submit", onSheetSubmit_);
       listBox.addEventListener("change", onSheetChange_);
       listBox.addEventListener("input", onSheetInput_);
+      listBox.addEventListener("focusin", onSheetFocusIn_);
+      listBox.addEventListener("focusout", onSheetFocusOut_);
     }
     renderPlanner_();
   }
@@ -228,11 +230,11 @@
   }
   function catOptionsHtml_(sel) {
     const cats = ((opts && opts.categories) || []).map(c => c.name);
-    return '<option value="">Category…</option>' + cats.map(n => '<option value="' + esc(n) + '"' + (n === sel ? " selected" : "") + '>' + esc(n) + '</option>').join("");
+    return '<option value="">Category</option>' + cats.map(n => '<option value="' + esc(n) + '"' + (n === sel ? " selected" : "") + '>' + esc(n) + '</option>').join("");
   }
   function methodOptionsHtml_(sel) {
     const ms = (opts && opts.methods) || [];
-    return '<option value="">Payment…</option>' + ms.map(n => '<option value="' + esc(n) + '"' + (n === sel ? " selected" : "") + '>' + esc(n) + '</option>').join("");
+    return '<option value="">Payment</option>' + ms.map(n => '<option value="' + esc(n) + '"' + (n === sel ? " selected" : "") + '>' + esc(n) + '</option>').join("");
   }
   function fmtChipDate_(iso) {
     if (!isIso(iso)) return "Pick date";
@@ -337,24 +339,26 @@
         '<button type="button" class="pl-icon-btn" data-pl-close="1" aria-label="Collapse" title="Collapse">✕</button></div>' +
         (dt ? '<div class="pl-meta-row"><span class="pl-date-view">📅 ' + esc(dt) + '</span></div>' : '');
     }
-    html += '<button type="button" class="pl-add-toggle' + (addOpen ? " open" : "") + '" data-pl-toggle-add="1" aria-expanded="' + (addOpen ? "true" : "false") + '">' + (addOpen ? "− Hide add item" : "＋ Add item") + '</button>';
-    if (addOpen) {
-    html += '<form id="plAddForm" class="pl-add-form" autocomplete="off">' +
-      '<div class="pl-add-line">' +
-        '<input id="plAddName" class="pl-name-input" type="text" list="plItemList" placeholder="Add item…" maxlength="80" aria-label="Item name">' +
-        '<div class="amt-box pl-amt-box"><span class="amt-rm">RM</span><input type="text" inputmode="decimal" enterkeyhint="done" autocomplete="off" placeholder="0.00" class="f-amt" id="plAddAmt" aria-label="Amount (optional)"><button type="button" class="amt-calc" data-pl-calc="1" aria-label="Open calculator" title="Calculator"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><rect x="4" y="2.5" width="16" height="19" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/><rect x="7.5" y="5.5" width="9" height="3.5" rx="1" fill="currentColor"/><circle cx="8.6" cy="13" r="1.15" fill="currentColor"/><circle cx="12" cy="13" r="1.15" fill="currentColor"/><circle cx="15.4" cy="13" r="1.15" fill="currentColor"/><circle cx="8.6" cy="17" r="1.15" fill="currentColor"/><circle cx="12" cy="17" r="1.15" fill="currentColor"/><circle cx="15.4" cy="17" r="1.15" fill="currentColor"/></svg></button></div>' +
-        '<button type="submit" class="btn primary pl-add-btn">＋ Add</button>' +
-      '</div>' +
-      '<div class="pl-add-line">' +
-        (dir === "income" ? '<span class="pl-tag gold">Income</span>' : '<select id="plAddCat" class="pl-select pl-cat-select" aria-label="Category">' + catOptionsHtml_("") + '</select>') +
-        '<select id="plAddMethod" class="pl-select" aria-label="Payment method">' + methodOptionsHtml_("") + '</select>' +
-      '</div>' +
-      '<div class="pl-add-line">' +
-        '<input id="plAddNote" class="pl-note-input" type="text" placeholder="Note / remark (optional)" maxlength="120" aria-label="Note or remark">' +
-        (showBought ? '<label class="pl-bought"><input type="checkbox" id="plAddBought"> ' + boughtLabel + '</label>' : '') +
-      '</div>' +
-      '<datalist id="plItemList">' + itemOptionsHtml_("") + '</datalist>' +
-    '</form>';
+    if (!addOpen) {
+      html += '<button type="button" class="pl-add-toggle" data-pl-toggle-add="1" aria-expanded="false">＋ Add item</button>';
+    } else {
+      html += '<form id="plAddForm" class="pl-add-form" autocomplete="off">' +
+        '<div class="pl-add-line pl-add-main">' +
+          '<input id="plAddName" class="pl-name-input" type="text" placeholder="Add item…" maxlength="80" aria-label="Item name">' +
+          '<button type="submit" class="btn primary pl-add-submit" aria-label="Add item" title="Add item">Add</button>' +
+        '</div>' +
+        '<div id="plSuggest" class="pl-suggest" hidden></div>' +
+        '<div class="pl-add-line pl-add-fields">' +
+          '<div class="amt-box pl-amt-box"><span class="amt-rm">RM</span><input type="text" inputmode="decimal" enterkeyhint="done" autocomplete="off" placeholder="0.00" class="f-amt" id="plAddAmt" aria-label="Amount (optional)"><button type="button" class="amt-calc" data-pl-calc="1" aria-label="Open calculator" title="Calculator"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><rect x="4" y="2.5" width="16" height="19" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/><rect x="7.5" y="5.5" width="9" height="3.5" rx="1" fill="currentColor"/><circle cx="8.6" cy="13" r="1.15" fill="currentColor"/><circle cx="12" cy="13" r="1.15" fill="currentColor"/><circle cx="15.4" cy="13" r="1.15" fill="currentColor"/><circle cx="8.6" cy="17" r="1.15" fill="currentColor"/><circle cx="12" cy="17" r="1.15" fill="currentColor"/><circle cx="15.4" cy="17" r="1.15" fill="currentColor"/></svg></button></div>' +
+          (dir === "income" ? '<span class="pl-tag gold pl-income-tag">Income</span>' : '<select id="plAddCat" class="pl-select pl-cat-select" aria-label="Category">' + catOptionsHtml_("") + '</select>') +
+          '<select id="plAddMethod" class="pl-select pl-method-select" aria-label="Payment method">' + methodOptionsHtml_("") + '</select>' +
+        '</div>' +
+        '<div class="pl-add-line pl-add-extra">' +
+          '<input id="plAddNote" class="pl-note-input" type="text" placeholder="Note / remark (optional)" maxlength="120" aria-label="Note or remark">' +
+          (showBought ? '<label class="pl-bought" title="' + (dir === "income" ? "Log this repayment to Badjet now" : "Log this purchase to Badjet right away") + '"><input type="checkbox" id="plAddBought"> ' + (dir === "income" ? "Already repaid" : "Already bought") + '</label>' : '') +
+          '<button type="button" class="pl-add-close" data-pl-toggle-add="1" aria-label="Close add item" title="Close add item">✕</button>' +
+        '</div>' +
+      '</form>';
     }
     html += '<div class="pl-sec"><span>' + esc(openLabel) + '</span><span>' + open.length + (open.length === 1 ? " item" : " items") + '</span></div>';
     html += open.length ? open.map(i => itemRowHtml_(l, i, false)).join("") : '<div class="pl-sheet-note">Nothing here yet — add an item above.</div>';
@@ -425,6 +429,15 @@
     if (b.dataset.plCalc != null) {
       const box = b.closest(".pl-tray-row") || b.closest("form") || b.closest(".pl-add-form");
       if (box && typeof openCalc === "function") openCalc(box);
+      return;
+    }
+    if (b.dataset.plSugg != null) {
+      const inp = $("plAddName"), catSel = $("plAddCat"), box = $("plSuggest");
+      if (inp) inp.value = b.dataset.plSugg;
+      if (catSel && b.dataset.plSuggCat) catSel.value = b.dataset.plSuggCat;
+      if (box) { box.hidden = true; box.innerHTML = ""; }
+      const amt = $("plAddAmt");
+      if (amt) setTimeout(() => { try { amt.focus({ preventScroll: true }); } catch (e) {} }, 20);
       return;
     }
     if (b.dataset.plClose != null) { closeSheet_(); return; }
@@ -568,6 +581,41 @@
     const inp = $("plAddName");
     if (inp) setTimeout(() => { try { inp.focus({ preventScroll: true }); } catch (e) {} }, 30);
   }
+  function renderAddSuggest_() {
+    const box = $("plSuggest");
+    if (!box) return;
+    const inp = $("plAddName");
+    if (!inp) return;
+    const q = inp.value.trim().toLowerCase();
+    const catSel = $("plAddCat");
+    const cat = catSel ? catSel.value : "";
+    if (!q && !cat) { box.hidden = true; box.innerHTML = ""; return; }
+    const cats = (opts && opts.categories) || [];
+    const out = [], seen = {};
+    cats.forEach(c => {
+      if (cat && c.name !== cat) return;
+      (c.items || []).forEach(n => {
+        const k = String(n).toLowerCase();
+        if (seen[k] || (q && k.indexOf(q) < 0)) return;
+        seen[k] = 1;
+        out.push({ n: n, c: c.name });
+      });
+    });
+    box.innerHTML = out.slice(0, 6).map(x => '<button type="button" class="pl-sugg" data-pl-sugg="' + esc(x.n) + '" data-pl-sugg-cat="' + esc(x.c) + '">' + esc(x.n) + '</button>').join("");
+    box.hidden = !out.length;
+  }
+  function onSheetFocusIn_(e) {
+    if (e.target && e.target.id === "plAddName") renderAddSuggest_();
+  }
+  function onSheetFocusOut_(e) {
+    if (e.target && e.target.id === "plAddName") {
+      setTimeout(() => {
+        const box = $("plSuggest");
+        const inp = $("plAddName");
+        if (box && inp && $("plannerLists") && document.activeElement !== inp && !box.contains(document.activeElement)) box.hidden = true;
+      }, 180);
+    }
+  }
   function onSheetInput_(e) {
     const t = e.target;
     if (!t) return;
@@ -577,12 +625,9 @@
       const catSel = $("plAddCat");
       if (catSel) {
         const res = resolveCategoryItem_(t.value.trim(), "");
-        if (res.cat && res.cat !== catSel.value) {
-          catSel.value = res.cat;
-          const dl = $("plItemList");
-          if (dl) dl.innerHTML = itemOptionsHtml_(res.cat);
-        }
+        if (res.cat && res.cat !== catSel.value) catSel.value = res.cat;
       }
+      renderAddSuggest_();
     }
     if (t.dataset && t.dataset.plTrayAmt != null) {
       // Calculator/dispatch input event on a tray amount: treat like a change so totals update.
@@ -603,8 +648,7 @@
     const l = byId(activeId);
     if (!l) return;
     if (t.id === "plAddCat") {
-      const dl = $("plItemList");
-      if (dl) dl.innerHTML = itemOptionsHtml_(t.value);
+      renderAddSuggest_();
       return;
     }
     if (t.id === "plAddAmt") {
