@@ -316,6 +316,10 @@ in the OAuth client, and real `drive.file` visibility rules in a user's Drive. T
 credentials should be done by you once after deploying.
 
 ## Version notes
+### v2.2.111 – Paw Derby: roulette banner out of the pack's way, accurate new-leader line
+- The Event Roulette card is now a smaller, translucent banner near the top of the track (below the Broadcast LIVE / distance chips on phones) instead of a centered popup, so the spinning card no longer covers the runner in the middle of the pack.
+- New-leader commentary now names the runner who is actually second at that moment instead of the previous leader. So after a lightning strike zaps the old leader down the order, a line like "Your pick Mochi is in front, ahead of ..." points at the current runner-up instead of the stale former leader. Normal overtakes (where the old leader is still second) read exactly as before.
+
 ### v2.2.110 – Paw Derby: broadcast runners fit their lanes on phones
 - On narrow screens the broadcast runner sprites are now capped to fit inside a painted lane (~74% of the average lane width at the leader's depth). At the gate line-up on a phone the six animals no longer pile on top of each other, and the starting-stall posts sit cleanly between them; desktop sizes are unchanged (the old 76px cap still applies). The gate stalls are sized from the same runner width, so they stay proportional.
 

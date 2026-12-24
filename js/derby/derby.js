@@ -7016,11 +7016,16 @@
         else {
           if (!gapOk("major")) return null;
           const lh = horseById(leadId), ph = horseById(st.leaderId);
+          // Name the runner who is actually second right now, not the previous leader: after a
+          // disaster (e.g. lightning zapping the old leader down to 6th) the stale previous leader
+          // would otherwise be announced as "ahead of" the new leader. Normal overtakes are
+          // unchanged because the old leader is still the runner-up.
+          const chaser = horseById(active[1] || "") || ph;
           st.leaderId = leadId;
           st.overtakes = (st.overtakes || 0) + 1;
           const pickedLead = Array.isArray(race.pickIds) && race.pickIds.indexOf(leadId) >= 0;
           const usePickLead = pickedLead && voice.pickLead && rand() < 0.55;
-          return { type: "lead", text: derbyPickVoice_(voice, usePickLead ? "pickLead" : "lead", [lh, ph], st, rand), tier: "major", mood: "lead", expr: "excited", tag: "New leader", featuredId: leadId };
+          return { type: "lead", text: derbyPickVoice_(voice, usePickLead ? "pickLead" : "lead", [lh, chaser], st, rand), tier: "major", mood: "lead", expr: "excited", tag: "New leader", featuredId: leadId };
         }
       }
       const order = active.slice(0, 4);
