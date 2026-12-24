@@ -3284,3 +3284,9 @@ html.derby-profile-open main { position: relative; z-index: 75; }
 .pl-date-view { display: inline-flex; align-items: center; gap: 5px; padding: 6px 12px; border-radius: 999px; background: var(--soft); color: var(--soft-text); font-size: 12.5px; font-weight: 800; border: 1px solid var(--border); }
 .pl-add-toggle { display: flex; width: 100%; align-items: center; justify-content: center; gap: 6px; padding: 10px; margin: 2px 0 4px; border-radius: 11px; border: 1.5px dashed var(--border); background: transparent; color: var(--soft-text); font: inherit; font-size: 13px; font-weight: 800; cursor: pointer; box-sizing: border-box; }
 .pl-add-toggle:active { transform: scale(0.99); }
+
+/* Planner inline editor matches the collapsed list card: same icon tile, title typography and border language */
+.pl-inline-editor { background: var(--row); }
+.pl-view-ico { width: 40px; height: 40px; font-size: 20px; border-radius: 11px; background: var(--soft); border-color: var(--border); }
+.pl-view-title { font-size: 14px; font-weight: 800; color: var(--text); line-height: 1.2; }
+.pl-add-toggle.open { border-style: solid; border-color: var(--border); color: var(--muted); }

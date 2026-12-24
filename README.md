@@ -316,6 +316,11 @@ in the OAuth client, and real `drive.file` visibility rules in a user's Drive. T
 credentials should be done by you once after deploying.
 
 ## Version notes
+### v2.3.6 – Badjet Planner: editor style matches list card, closeable Add item, date chip fix
+- The expanded inline editor now keeps the collapsed list card's look: same 40px icon tile with kind-coloured border/background, same 14px white bold title, and an editor border/background matching the list type (gold for Shopping/Wishlist, pink for Packing, violet for To-do, green for Hutang, rose for Grudge).
+- **＋ Add item** is now a toggle: opening the form changes it to **− Hide add item**, and tapping it again closes the form.
+- The whole date chip now opens the native calendar: clicks on any part of the pill (including the transparent date input area) are routed through `showPicker()` with focus fallback.
+
 ### v2.3.5 – Badjet Planner: clean view mode, Edit and Add item buttons
 - Opening an existing list now shows a clean read-only header (icon, title, date pill) with an **✎ Edit** and collapse **✕** button. Title, icon/type, date and the delete-list button only become editable after tapping Edit (Done returns to view mode).
 - The **Add item** form is hidden by default for existing lists; a dashed **＋ Add item** button reveals it (new lists created in this session still open ready to add items).

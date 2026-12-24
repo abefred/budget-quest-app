@@ -945,3 +945,17 @@
 :root[data-theme="neon"] .pl-edit-done { background: linear-gradient(135deg, #1e1b4b 0%, #3730a3 48%, #0e7490 100%); color: #fff; border-color: var(--n-line); }
 :root[data-theme="neon"] .pl-date-view { border-color: var(--n-line); background: var(--n-chip); color: var(--soft-text); }
 :root[data-theme="neon"] .pl-add-toggle { border-color: var(--n-line); color: var(--n-cyan-text); background: rgba(34, 211, 238, 0.04); }
+:root[data-theme="neon"] .pl-inline-editor { background: var(--n-chip); border-color: var(--n-line); }
+:root[data-theme="neon"] .pl-inline-editor.pl-ed-gold { border-color: rgba(251, 191, 36, 0.36); }
+:root[data-theme="neon"] .pl-inline-editor.pl-ed-trip { border-color: var(--n-line-2); }
+:root[data-theme="neon"] .pl-inline-editor.pl-ed-todo { border-color: rgba(167, 139, 250, 0.38); }
+:root[data-theme="neon"] .pl-inline-editor.pl-ed-rose { border-color: rgba(251, 113, 133, 0.38); }
+:root[data-theme="neon"] .pl-inline-editor.pl-ed-green { border-color: rgba(52, 211, 153, 0.38); }
+:root[data-theme="neon"] .pl-inline-editor .pl-view-ico { background: rgba(34, 211, 238, 0.13); border-color: var(--n-line); color: var(--n-cyan-text); }
+:root[data-theme="neon"] .pl-inline-editor.pl-ed-trip .pl-view-ico { background: rgba(236, 72, 153, 0.13); border-color: var(--n-line-2); color: var(--n-pink-text); }
+:root[data-theme="neon"] .pl-inline-editor.pl-ed-todo .pl-view-ico { background: rgba(139, 92, 246, 0.14); border-color: rgba(167, 139, 250, 0.38); color: #c4b5fd; }
+:root[data-theme="neon"] .pl-inline-editor.pl-ed-gold .pl-view-ico { background: rgba(251, 191, 36, 0.13); border-color: rgba(251, 191, 36, 0.4); color: #fbbf24; }
+:root[data-theme="neon"] .pl-inline-editor.pl-ed-rose .pl-view-ico { background: rgba(244, 63, 94, 0.13); border-color: rgba(251, 113, 133, 0.38); color: #fda4af; }
+:root[data-theme="neon"] .pl-inline-editor.pl-ed-green .pl-view-ico { background: rgba(16, 185, 129, 0.15); border-color: rgba(52, 211, 153, 0.35); color: #6ee7b7; }
+:root[data-theme="neon"] .pl-view-title { color: var(--text); }
+:root[data-theme="neon"] .pl-add-toggle.open { border-color: var(--n-line); color: var(--muted); }

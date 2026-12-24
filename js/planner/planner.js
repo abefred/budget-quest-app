@@ -166,8 +166,10 @@
     let html = "";
     if (editingNew) html += '<div class="pl-inline-editor" data-pl-editor="new">' + editorNewHtml_() + '</div>';
     visible.forEach(l => {
-      if (!editingNew && activeId === l.id) html += '<div class="pl-inline-editor" data-pl-editor="' + esc(l.id) + '">' + editorListHtml_(l) + '</div>';
-      else html += listRowHtml_(l);
+      if (!editingNew && activeId === l.id) {
+        const k = kindOf(l);
+        html += '<div class="pl-inline-editor pl-ed-' + (k.row || "custom") + '" data-pl-editor="' + esc(l.id) + '">' + editorListHtml_(l) + '</div>';
+      } else html += listRowHtml_(l);
     });
     box.innerHTML = html;
   }
@@ -335,9 +337,8 @@
         '<button type="button" class="pl-icon-btn" data-pl-close="1" aria-label="Collapse" title="Collapse">✕</button></div>' +
         (dt ? '<div class="pl-meta-row"><span class="pl-date-view">📅 ' + esc(dt) + '</span></div>' : '');
     }
-    if (!addOpen) {
-      html += '<button type="button" class="pl-add-toggle" data-pl-toggle-add="1">＋ Add item</button>';
-    } else {
+    html += '<button type="button" class="pl-add-toggle' + (addOpen ? " open" : "") + '" data-pl-toggle-add="1" aria-expanded="' + (addOpen ? "true" : "false") + '">' + (addOpen ? "− Hide add item" : "＋ Add item") + '</button>';
+    if (addOpen) {
     html += '<form id="plAddForm" class="pl-add-form" autocomplete="off">' +
       '<div class="pl-add-line">' +
         '<input id="plAddName" class="pl-name-input" type="text" list="plItemList" placeholder="Add item…" maxlength="80" aria-label="Item name">' +
@@ -411,9 +412,10 @@
   function onSheetClick_(e) {
     // Whole date chip opens the native picker (not just the input overlay area).
     const chip = e.target.closest ? e.target.closest(".pl-date-chip") : null;
-    if (chip && e.target.tagName !== "INPUT") {
+    if (chip) {
       const inp = chip.querySelector("input");
       if (inp) {
+        e.preventDefault();
         try { if (typeof inp.showPicker === "function") inp.showPicker(); else inp.focus(); } catch (err) { try { inp.focus(); } catch (e2) {} }
       }
       return;
@@ -447,10 +449,12 @@
       return;
     }
     if (b.dataset.plToggleAdd != null) {
-      addOpen = true;
+      addOpen = !addOpen;
       renderPlanner_();
-      const inp = $("plAddName");
-      if (inp) setTimeout(() => { try { inp.focus({ preventScroll: true }); } catch (e) {} }, 40);
+      if (addOpen) {
+        const inp = $("plAddName");
+        if (inp) setTimeout(() => { try { inp.focus({ preventScroll: true }); } catch (e) {} }, 40);
+      }
       return;
     }
     if (b.dataset.plToggleEmoji != null) {
