@@ -316,8 +316,11 @@ in the OAuth client, and real `drive.file` visibility rules in a user's Drive. T
 credentials should be done by you once after deploying.
 
 ## Version notes
+### v2.2.118 – Paw Derby: broadcast jet fires up-left behind the tortoise
+- In the broadcast view the jet-pack exhaust now fires up-left at about 60° above horizontal from behind the shell's left shoulder, so the plume streams backward behind the camera-facing tortoise instead of across its belly. Side view flame is unchanged.
+
 ### v2.2.117 – Paw Derby: nicer jet-pack flame (side + broadcast)
-- Replaced the flat capsule jet flame with a layered painterly exhaust plume in both views: a soft halo, orange outer flame, golden middle and white-blue core with a flickering tapered tip, plus drifting embers. Side view draws it as an inline SVG with animated layers (respecting reduced motion); broadcast draws the same plume procedurally on canvas, with the nozzle tucked behind the tortoise's shell and exhaust streaming back-left like the side view instead of a blob across its belly.
+- Replaced the flat capsule jet flame with a layered painterly exhaust plume in both views: a soft halo, orange outer flame, golden middle and white-blue core with a flickering tapered tip, plus drifting embers. Side view draws it as an inline SVG with animated layers (respecting reduced motion); broadcast draws the same plume procedurally on canvas, angled up-left at ~60° above horizontal behind the tortoise's shell (the tortoise faces the camera, so the jet fires backward behind it).
 
 ### v2.2.116 – Paw Derby: broadcast starting gate drawn in front of the line-up
 - The starting-gate stall posts are now drawn after the runner sprites (in their own image-space pass, before labels), so the gate sits in front of the lined-up runners and the rabbit's hind leg no longer appears in front of its gate post. Lamps still pulse red/green/amber; name pills and badges still draw on top of everything.

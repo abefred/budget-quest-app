@@ -3707,10 +3707,11 @@
       const fh = h * 0.68 * fl;
       const sway = Math.sin(t * 0.045 + ph) * h * 0.02;
       ctx.save();
-      // Nozzle tucked behind the left flank of the shell, exhaust streaming back-left like the
-      // side view (instead of the old blob shooting down across the tortoise's belly).
-      ctx.translate(px - w * 0.3, py - h * 0.4);
-      ctx.rotate(1.08);
+      // The tortoise faces the camera, so the exhaust streams back behind it: nozzle tucked behind
+      // the shell's left shoulder with the plume angled up-left (~60° above horizontal), instead
+      // of shooting down across the body.
+      ctx.translate(px - w * 0.22, py - h * 0.4);
+      ctx.rotate(2.618); // local +y points 60° above left-horizontal (up-left, behind the runner)
       const plume = (len, halfW, fill, ox, alpha) => {
         const sx = ox || 0;
         ctx.globalAlpha = pa * alpha;
