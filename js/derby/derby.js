@@ -45,6 +45,7 @@
   const derbyCamBgFailed = {}; // biome ids whose broadcast painting failed to load -> use the stadium fallback
   let derbyCamWings = null; // cached blurred wing fill for wide strips where the painting is pillarboxed
   let derbyCamPuff = null; // existing dust-puff strip, tinted warm for the broadcast canvas
+  let derbyCamGate = null; // side view's starting-stall post, reused as the broadcast starting gate
   let derbyZoom = 1; // logical->screen scale applied to the scene while the race arena fills the screen
   let derbyResultStage = false; // keep the fullscreen arena behind the result popup until it is dismissed
   let derbyStageOn = false; // whether the fullscreen race arena layout is currently applied
@@ -2215,6 +2216,13 @@
   }
   // Reuse the side view's dust-puff strip (4 cloud frames) as the broadcast dust: tinted warm
   // cream once on an offscreen canvas so it reads as terracotta kick-up instead of white mask.
+  function derbyCamGateImg_() {
+    if (!derbyCamGate) {
+      derbyCamGate = new Image();
+      derbyCamGate.src = "assets/derby/props/gate-stall.webp";
+    }
+    return derbyCamGate;
+  }
   function derbyCamPuff_() {
     if (derbyCamPuff) return derbyCamPuff;
     const src = new Image();
@@ -3001,28 +3009,68 @@
       }
       ctx.restore();
     };
-    // Start line: checkered band across the track at g = 0..1.2 m. It sits right in front of the
-    // lined-up pack during the countdown, then recedes toward the bend as they leave the gate.
+    // Starting gate: the same timber stall posts with brass lamps as the side view stand across
+    // the lanes at the start line (one post at the left edge of each lane, behind the runners).
+    // Lamps breathe amber at the gate, pulse red through 3·2·1 and flash green at GO, mirroring
+    // the #view-derby cd-* classes; the gate recedes toward the bend and fades as the pack leaves.
     const START_SHOW_M = 28; // fades out over this distance from the start
     if (leaderDist < START_SHOW_M + 4) {
-      const dS0 = camPos, dS1 = camPos - 1.2;
-      if (dS1 > 0.5) {
-        const s0 = CAM_GAP / dS0; // edge at the start line (far from the camera)
-        const s1 = CAM_GAP / dS1; // edge just ahead of it (toward the camera)
-        const aStart = Math.max(0, Math.min(1, 1 - Math.max(0, leaderDist - 4) / START_SHOW_M));
-        if (s1 - s0 > 0.005 && aStart > 0.02) {
-          drawChecker(s0, s1 - s0, 2, 12, aStart);
-          const ea = lanePt(-3, s0), eb = lanePt(3, s0);
-          ctx.save();
-          ctx.globalAlpha = aStart * 0.85;
-          ctx.strokeStyle = "#f8fafc";
-          ctx.lineWidth = 1.6;
-          ctx.beginPath();
-          ctx.moveTo(ea.x, ea.y);
-          ctx.lineTo(eb.x, eb.y);
-          ctx.stroke();
-          ctx.restore();
+      const s0 = CAM_GAP / camPos; // depth of the start line (1 while the pack is still at the gate)
+      const aGate = Math.max(0, Math.min(1, 1 - Math.max(0, leaderDist - 4) / START_SHOW_M));
+      const gateImg = derbyCamGateImg_();
+      if (aGate > 0.02 && gateImg && gateImg.complete && gateImg.naturalWidth) {
+        const viewEl = $("view-derby");
+        let lamp = "idle";
+        if (viewEl) {
+          if (viewEl.classList.contains("cd-go")) lamp = "go";
+          else if (viewEl.classList.contains("cd-3") || viewEl.classList.contains("cd-2") || viewEl.classList.contains("cd-1")) lamp = "cd";
         }
+        let lampCore = "#fff6c2", lampGlow = "255, 205, 80", glowA = 0.78 * (0.74 + 0.26 * Math.sin(t * 0.007 + 0.5)), edge = "rgba(255,205,80,0.95)";
+        if (lamp === "cd") {
+          lampCore = "#ffd4d4"; lampGlow = "239, 68, 68"; edge = "rgba(239,68,68,0.95)";
+          glowA = 0.95 * (0.64 + 0.36 * Math.abs(Math.sin(t * 0.009)));
+        } else if (lamp === "go") {
+          lampCore = "#d9fbe4"; lampGlow = "34, 197, 94"; edge = "rgba(34,197,94,0.95)"; glowA = 0.96;
+        }
+        // Size the stalls against the runner sprites (not just the backdrop scale) so they stand
+        // about as tall as a runner on phones and desktops alike, shrinking as the gate recedes.
+        const runnerH = Math.min(W * 0.18, 76) * (252 / 224);
+        const gw = Math.max(5, (runnerH * 0.92 / k) * (95 / 360) * s0);
+        const gh = gw * (360 / 95);
+        // Back lanes first (higher lane offset sits higher on screen), front lanes last.
+        for (let ii = 5; ii >= 0; ii--) {
+          const off = ii - 3; // left boundary of lane ii
+          const pt = lanePt(off, s0);
+          const topY = pt.y - gh + gw * 0.12;
+          ctx.globalAlpha = aGate * 0.34;
+          ctx.fillStyle = "#1a0f08";
+          ctx.beginPath();
+          ctx.ellipse(pt.x + gw * 0.14, pt.y - gw * 0.05, gw * 0.8, gw * 0.22, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.globalAlpha = aGate;
+          ctx.drawImage(gateImg, pt.x - gw / 2, topY, gw, gh);
+          // Brass-socket bulb + glow.
+          const lx = pt.x + gw * 0.01, ly = topY + gh * 0.055;
+          const r = gw * 0.2;
+          const gr = r * 2.7;
+          const rg = ctx.createRadialGradient(lx, ly, 0, lx, ly, gr);
+          rg.addColorStop(0, "rgba(" + lampGlow + "," + (glowA * 0.9 * aGate).toFixed(3) + ")");
+          rg.addColorStop(0.45, "rgba(" + lampGlow + "," + (glowA * 0.36 * aGate).toFixed(3) + ")");
+          rg.addColorStop(1, "rgba(" + lampGlow + ",0)");
+          ctx.fillStyle = rg;
+          ctx.beginPath();
+          ctx.arc(lx, ly, gr, 0, Math.PI * 2);
+          ctx.fill();
+          const bg = ctx.createRadialGradient(lx - r * 0.32, ly - r * 0.32, r * 0.08, lx, ly, r);
+          bg.addColorStop(0, "#ffffff");
+          bg.addColorStop(0.42, lampCore);
+          bg.addColorStop(1, edge);
+          ctx.fillStyle = bg;
+          ctx.beginPath();
+          ctx.arc(lx, ly, r, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.globalAlpha = 1;
       }
     }
     // Finish line: rises from the bottom of the strip over the last 100 m and meets the leader's

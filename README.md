@@ -316,6 +316,9 @@ in the OAuth client, and real `drive.file` visibility rules in a user's Drive. T
 credentials should be done by you once after deploying.
 
 ## Version notes
+### v2.2.109 – Paw Derby: broadcast starting gate with lamps
+- The broadcast starting line is now the same painted starting stalls as the side view: six timber posts (the side view's stall art) stand across the lanes at the gate, behind the lined-up runners, each with a brass-socket lamp. The lamps match the side view — breathing amber at the gate, pulsing red through 3·2·1 and flashing green at GO — and the gate recedes toward the bend and fades as the pack leaves. The checkered start band is gone. Stall size follows the runner sprites so they look right on phones and desktops.
+
 ### v2.2.108 – Paw Derby: broadcast line-up starts on the starting line
 - At the gate the whole field now stands side by side on the painted checkered starting line: the minimum depth separation between runners ramps in as the field spreads out (over ~3 m), so while everyone is tied at the start they share the leader's depth instead of being stair-stepped back from the line. Once racing, the spacing behaves as before.
 
