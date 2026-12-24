@@ -3001,6 +3001,30 @@
       }
       ctx.restore();
     };
+    // Start line: checkered band across the track at g = 0..1.2 m. It sits right in front of the
+    // lined-up pack during the countdown, then recedes toward the bend as they leave the gate.
+    const START_SHOW_M = 28; // fades out over this distance from the start
+    if (leaderDist < START_SHOW_M + 4) {
+      const dS0 = camPos, dS1 = camPos - 1.2;
+      if (dS1 > 0.5) {
+        const s0 = CAM_GAP / dS0; // edge at the start line (far from the camera)
+        const s1 = CAM_GAP / dS1; // edge just ahead of it (toward the camera)
+        const aStart = Math.max(0, Math.min(1, 1 - Math.max(0, leaderDist - 4) / START_SHOW_M));
+        if (s1 - s0 > 0.005 && aStart > 0.02) {
+          drawChecker(s0, s1 - s0, 2, 12, aStart);
+          const ea = lanePt(-3, s0), eb = lanePt(3, s0);
+          ctx.save();
+          ctx.globalAlpha = aStart * 0.85;
+          ctx.strokeStyle = "#f8fafc";
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.moveTo(ea.x, ea.y);
+          ctx.lineTo(eb.x, eb.y);
+          ctx.stroke();
+          ctx.restore();
+        }
+      }
+    }
     // Finish line: rises from the bottom of the strip over the last 100 m and meets the leader's
     // feet as it crosses the stripe. The band extends toward the camera (rows at larger s).
     const remM = Math.max(0, roadM - leaderDist);
@@ -3469,10 +3493,18 @@
       }
     });
     // Full name pills stay only for the leading two racers; everyone else (picks included) gets the
-    // small number badge so the broadcast stays calm and nothing crowds the runners.
+    // small number badge so the broadcast stays calm and nothing crowds the runners. A little
+    // hysteresis keeps the pills from flickering between riders in a close pack at the start: a
+    // current leader keeps its pill unless it slips to 4th, a challenger must reach the top two.
     const ranked = entries.filter(en => !en.exiting && !en.out).sort((a, b) => b.p - a.p);
-    const leaders = new Set(ranked.slice(0, 2));
-    entries.forEach(en => { en.fullLabel = leaders.has(en); });
+    const rankNow = new Map();
+    ranked.forEach((en, i) => rankNow.set(en, i));
+    entries.forEach(en => {
+      const rk = rankNow.has(en) ? rankNow.get(en) : 99;
+      const full = en.r.bcFull ? rk <= 2 : rk <= 1;
+      en.r.bcFull = full;
+      en.fullLabel = full;
+    });
     const labelFont = fs => "800 " + fs.toFixed(1) + "px system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif";
     // Every runner sprite is an obstacle for the labels, so a name pill is nudged away from any
     // animal (not just other labels) and never hides a racer behind it.
@@ -3499,12 +3531,18 @@
       };
       let hit = tryAt(lx, wantY) || tryAt(lx, aboveY);
       if (hit) return hit;
+      const prev = en.r.bcLbl; // last frame's drawn pill spot: prefer staying near it (no slot flicker)
       const stepX = lw + 2, stepY = lh + 2;
       const slots = [];
       for (let b = -8; b <= 8; b++) {
         for (let a = -7; a <= 7; a++) {
           if (b === 0 && a === 0) continue; // aboveY is slot (0,0), already tried
-          slots.push({ a: a, b: b, cost: Math.hypot(a * stepX, b * stepY) });
+          let cost = Math.hypot(a * stepX, b * stepY);
+          if (prev) {
+            const px = clampX(lx + a * stepX), py = clampY(aboveY + b * stepY);
+            cost += 1.5 * Math.hypot(px - prev.x, py - prev.y);
+          }
+          slots.push({ a: a, b: b, cost: cost });
         }
       }
       slots.sort((p, q) => p.cost - q.cost);
@@ -3514,6 +3552,17 @@
         if (hit) return hit;
       }
       return { x: clampX(lx), y: clampY(aboveY) };
+    };
+    // Ease each pill/badge toward its new slot so a crowded pack (race start) doesn't make labels
+    // hop between spots frame to frame; a compact/full type change snaps instead of morphing.
+    const settleLabel = (en, pos, compact) => {
+      const prev = en.r.bcLbl;
+      if (prev && prev.compact === compact) {
+        pos.x = prev.x + (pos.x - prev.x) * 0.4;
+        pos.y = prev.y + (pos.y - prev.y) * 0.4;
+      }
+      en.r.bcLbl = { x: pos.x, y: pos.y, compact: compact };
+      return pos;
     };
     orderNear.forEach(en => {
       // Knocked-out runners keep their event animation clear of name pills (the stopped rabbit and
@@ -3528,7 +3577,7 @@
         const lx = Math.max(sceneL + 3, Math.min(sceneR - d - 3, pxx - d / 2));
         const wantY = pyy + fs * 0.3;
         const aboveY = pyy - en.h * (106 / 112) - d - fs * 0.2;
-        const pos = placeLabel(en, lx, wantY, aboveY, d, d);
+        const pos = settleLabel(en, placeLabel(en, lx, wantY, aboveY, d, d), true);
         placed.push({ x: pos.x, y: pos.y, w: d, h: d, own: en });
         labelAt.set(en, { compact: true, d: d, lx: pos.x, ly: pos.y, fs: fs, picked: en.picked });
         return;
@@ -3544,7 +3593,7 @@
       const lx = Math.max(sceneL + 3, Math.min(sceneR - lw - 3, pxx - lw / 2));
       const wantY = pyy + fs * 0.55;
       const aboveY = pyy - en.h * (106 / 112) - lh - fs * 0.3;
-      const pos = placeLabel(en, lx, wantY, aboveY, lw, lh);
+      const pos = settleLabel(en, placeLabel(en, lx, wantY, aboveY, lw, lh), false);
       placed.push({ x: pos.x, y: pos.y, w: lw, h: lh, own: en });
       labelAt.set(en, { lx: pos.x, ly: pos.y, lw: lw, lh: lh, fs: fs, badge: badge, padL: padL, tw: tw, star: en.picked });
     });
@@ -6466,7 +6515,9 @@
     }
     const gateEl = $("derbyStart");
     if (gateEl) {
-      gateEl.classList.toggle("out", gateMode === "racing");
+      // The starting-gate sign slides away for the countdown too, so only the countdown number
+      // shows and the lined-up runners stay visible.
+      gateEl.classList.toggle("out", gateMode === "racing" || gateMode === "counting");
       gateEl.classList.toggle("counting", gateMode === "counting");
       gateEl.classList.toggle("invite", gateMode === "idle" && canRace);
       gateEl.classList.toggle("place", gateMode === "idle" && !hasBets);
@@ -6568,6 +6619,8 @@
         track.style.removeProperty("--bg-sky");
         track.style.removeProperty("--bg-gnd");
       }
+      const st = document.querySelector(".derby-stage");
+      if (st) st.style.removeProperty("--race-h");
       if (zoom) {
         zoom.style.width = "";
         zoom.style.height = "";
@@ -6594,6 +6647,10 @@
     const vh = window.innerHeight || document.documentElement.clientHeight || 640;
     const H = Math.min(DERBY_RACE_MAX_H, Math.max(DERBY_TRACK_H, Math.round(vh * 0.56)));
     if (track) track.style.setProperty("--race-h", H + "px");
+    // The countdown overlay is a child of the stage: expose the track height there too so the
+    // number can sit inside the bottom of the track, below the runners.
+    const stageCd = document.querySelector(".derby-stage");
+    if (stageCd) stageCd.style.setProperty("--race-h", H + "px");
     const Z = H / DERBY_TRACK_H;
     derbyZoom = Z;
     if (track) {

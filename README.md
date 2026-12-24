@@ -316,6 +316,11 @@ in the OAuth client, and real `drive.file` visibility rules in a user's Drive. T
 credentials should be done by you once after deploying.
 
 ## Version notes
+### v2.2.106 – Paw Derby: clearer countdown, start line, steadier broadcast pills
+- The starting-gate sign now slides away as soon as the countdown begins — only the countdown number shows. The number/GO! glyph moved down into the bottom of the track strip, below the lined-up runners, and is smaller so it never blocks the pack; the dimming vignette is lighter too.
+- The broadcast track now shows a checkered **starting line** in front of the gate during the countdown; it recedes toward the bend as the pack leaves the start.
+- Broadcast pills/badges are much steadier when runners bunch up at the start: the top-two leaders now need hysteresis before swapping (challenger must reach the top two, a leader only loses its pill at 4th), and each pill's position eases toward its slot while preferring to stay near last frame's spot instead of hopping between grid slots.
+
 ### v2.2.105 – Paw Derby: broadcast labels only for the leading two
 - In the broadcast view only the top two racers keep the full name pill; every other runner (including your picks) now shows just the small number badge, which keeps the track calm. Picked runners keep a gold ring on their small badge so you can still spot them; a picked runner who moves into the top two regains the full starred pill.
 

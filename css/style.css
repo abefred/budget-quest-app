@@ -950,21 +950,27 @@ html.derby-race-lock, html.derby-race-lock body { overflow: hidden; }
 @media (max-height: 440px) {
   .derby-race-hud { display: none; }
 }
-/* 3 · 2 · 1 · GO! countdown overlay */
-.derby-countdown { position: absolute; inset: 0; z-index: 48; display: flex; align-items: center; justify-content: center; pointer-events: none; }
+/* 3 · 2 · 1 · GO! countdown overlay: the glyph sits inside the bottom of the track strip, below the
+   lined-up runners, so the countdown never covers the pack (and the gate sign is gone by then). */
+.derby-countdown {
+  position: absolute; inset: 0; z-index: 48; display: flex; align-items: flex-end; justify-content: center;
+  padding-bottom: calc((100vh - var(--race-h, 460px)) / 2 + 10px);
+  padding-bottom: calc((100dvh - var(--race-h, 460px)) / 2 + 10px);
+  box-sizing: border-box; pointer-events: none;
+}
 .derby-countdown[hidden] { display: none !important; }
-.derby-countdown::before { content: ""; position: absolute; inset: 0; background: radial-gradient(ellipse at 50% 50%, rgba(6, 10, 20, 0.34) 0%, rgba(6, 10, 20, 0.1) 42%, transparent 68%); }
+.derby-countdown::before { content: ""; position: absolute; inset: 0; background: radial-gradient(ellipse at 50% 78%, rgba(6, 10, 20, 0.22) 0%, rgba(6, 10, 20, 0.06) 38%, transparent 62%); }
 /* Painted glossy arcade countdown glyphs (3 / 2 / 1 / GO!), sliced from one transparent sheet. */
 .derby-countdown-num {
   position: relative; display: block;
-  width: clamp(160px, 46vw, 225px); aspect-ratio: 1 / 1;
+  width: clamp(96px, 26vw, 132px); aspect-ratio: 1 / 1;
   background-position: center; background-repeat: no-repeat; background-size: contain;
   filter: drop-shadow(0 6px 14px rgba(0, 0, 0, 0.45));
 }
 .derby-countdown-num[data-step="3"] { background-image: url("../assets/derby/props/count-3.webp"); }
 .derby-countdown-num[data-step="2"] { background-image: url("../assets/derby/props/count-2.webp"); }
 .derby-countdown-num[data-step="1"] { background-image: url("../assets/derby/props/count-1.webp"); }
-.derby-countdown-num.go { width: clamp(250px, 76vw, 400px); aspect-ratio: 1099 / 420; }
+.derby-countdown-num.go { width: clamp(150px, 44vw, 220px); aspect-ratio: 1099 / 420; }
 .derby-countdown-num[data-step="go"] { background-image: url("../assets/derby/props/count-go.webp"); }
 .derby-countdown-num.pop { animation: derby-countdown-pop 0.62s cubic-bezier(0.18, 1.35, 0.32, 1) both; }
 .derby-countdown-num.go.pop { animation: derby-countdown-go 0.7s cubic-bezier(0.18, 1.35, 0.32, 1) both; }
