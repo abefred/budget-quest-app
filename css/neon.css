@@ -933,3 +933,8 @@
 :root[data-theme="neon"] .pl-tray-head b { color: var(--n-cyan-text); }
 :root[data-theme="neon"] .pl-tray-row { background: var(--n-chip); border-color: var(--n-line); }
 :root[data-theme="neon"] .pl-tray-row input { border-color: rgba(251, 191, 36, 0.45); color: #fbbf24; background: rgba(253, 224, 71, 0.08); }
+:root[data-theme="neon"] .pl-title-clear:hover, :root[data-theme="neon"] .pl-title-clear:active { background: rgba(255,255,255,0.08); color: var(--text); }
+:root[data-theme="neon"] .pl-emoji-btn { background: var(--n-chip); border-color: var(--n-line); }
+:root[data-theme="neon"] .pl-emoji-pop { background: var(--n-field); border-color: var(--n-line); }
+:root[data-theme="neon"] .pl-emoji-opt.on { border-color: var(--n-cyan); background: rgba(34,211,238,0.14); color: var(--text); box-shadow: 0 0 12px rgba(34,211,238,0.22); }
+:root[data-theme="neon"] .pl-note-input { background: var(--n-field); border-color: var(--n-line); color: var(--text); }

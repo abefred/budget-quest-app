@@ -316,6 +316,13 @@ in the OAuth client, and real `drive.file` visibility rules in a user's Drive. T
 credentials should be done by you once after deploying.
 
 ## Version notes
+### v2.3.1 – Badjet Planner refinements
+- Planner has a single **＋ New list** button (the big empty-state button is gone). List titles get a quick-clear ✕ button and the placeholder "Give this list a name".
+- List type is now chosen by an **emoji icon picker** (default 📝 List): tap the icon to open a palette — 📝 List, 🛒 Shopping, 🎁 Wishlist, 🧳 Packing, ✅ To-do, 💸 Hutang, 😤 Grudge plus extra emojis (Checklist, Event, Food, Home, School, Trip, Projects, Work). The chosen emoji drives the list behaviour.
+- The date uses the app's compact date chip, defaults to today for new lists, and stays compact inside the sheet.
+- Added an optional **Note / remark** field when adding an item (shown as a tag and included in the logged expense description).
+- Category matching: the category dropdown comes from Settings categories; typing an item that already exists in the selected category links to that exact master item (case-insensitive) and uses its casing as the Expense Item; with no category chosen, a matching item auto-fills its category from the master list. New names are logged as free-text items under the chosen category without altering Settings.
+
 ### v2.3.0 – Badjet: rebrand, 4-tab revamp (Home · Badjet · Planner · Win) and the checklist Planner
 - **Brand → Badjet ✈️** (playfully a "bad jet"): new title, topbar wordmark, setup screen, manifest and a private "Badjet" spreadsheet for new Google-mode setups; existing Budget Quest spreadsheets are still found.
 - **4-tab shell:** Dashboard → **Home** (owns the neon hero, search bar, totals, categories, recent entries), Log → **Badjet** (same entry card + dock, compact header), new **Planner** tab, Progress → **Win** (achievements, level, monthly checklist, Paw Derby). Non-Home tabs drop the hero and use compact page headers.

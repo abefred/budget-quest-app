@@ -3237,3 +3237,19 @@ html.derby-profile-open main { position: relative; z-index: 75; }
 .pl-tray-actions .btn { flex: 1; min-width: 120px; padding: 11px 8px; font-size: 13px; }
 .pl-sheet-note { margin: 8px 1px 4px; font-size: 11px; color: var(--muted); font-weight: 600; }
 .pl-backdrop-close { position: absolute; inset: 0; }
+
+/* Planner feedback: clearable title, emoji icon picker, compact date chip, note field */
+.pl-title-wrap { flex: 1; min-width: 0; position: relative; display: flex; }
+.pl-title-wrap .pl-title-input { flex: 1; min-width: 0; padding-right: 34px; }
+.pl-title-clear { position: absolute; right: 3px; top: 50%; transform: translateY(-50%); width: 28px; height: 28px; border: none; border-radius: 50%; background: transparent; color: var(--muted); font: inherit; font-size: 13px; font-weight: 800; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
+.pl-title-clear:hover, .pl-title-clear:active { background: var(--soft); color: var(--text); }
+.pl-emoji-btn { flex: none; width: 40px; height: 40px; padding: 0; border-radius: 11px; border: 1px solid var(--border); background: var(--row); color: var(--text); font-size: 21px; line-height: 1; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
+.pl-emoji-btn:active { transform: scale(0.95); }
+.pl-emoji-pop { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; padding: 8px; margin-bottom: 9px; border: 1px solid var(--border); border-radius: 12px; background: var(--field); }
+.pl-emoji-opt { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 7px 2px 5px; border-radius: 10px; border: 1px solid transparent; background: transparent; color: var(--muted); font: inherit; cursor: pointer; min-width: 0; }
+.pl-emoji-opt span { font-size: 21px; line-height: 1; }
+.pl-emoji-opt small { font-size: 8px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em; white-space: nowrap; }
+.pl-emoji-opt.on { border-color: var(--accent); background: var(--soft); color: var(--soft-text); }
+.pl-meta-row .pl-date-chip { padding: 7px 12px; font-size: 12.5px; font-weight: 800; }
+.pl-note-input { flex: 1; min-width: 110px; font: inherit; font-size: 12.5px; color: var(--text); background: var(--field); border: 1px solid var(--border); border-radius: 9px; padding: 8px 9px; box-sizing: border-box; }
+.pl-add-line { flex-wrap: wrap; }
