@@ -316,6 +316,10 @@ in the OAuth client, and real `drive.file` visibility rules in a user's Drive. T
 credentials should be done by you once after deploying.
 
 ## Version notes
+### v2.2.104 – Paw Derby: refreshed icon-style broadcast track paintings
+- All six broadcast stadium paintings (meadow, Japan, USA, India, Australia, Brazil) were replaced with the smoothed icon-style versions — same 832×1248 size and lane layout (verified the measured lane lines still sit on the painted lanes), with a cleaner track surface that suits running animation and bright character sprites.
+- The broadcast wind-streak tints and moving-dirt artifact tones were re-sampled from the new paintings so they still match each biome's track colour.
+
 ### v2.2.103 – Paw Derby: broadcast label spacing, jet flame layer, biome-matched dirt artifacts
 - Broadcast name pills and number badges no longer fight each other when runners bunch up: if both the below-feet and above-head spots are blocked, they now fan outward through nearby free grid slots (nearest first) until clear of every sprite and every already-placed label.
 - The jet-pack flame in the broadcast view is now drawn behind the runner (the pack sits on its back) instead of over its face and body.

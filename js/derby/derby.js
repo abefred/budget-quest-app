@@ -2905,8 +2905,8 @@
     // worn-patch / grit tone mixed toward warm white. Alphas are stronger than before so the
     // moving debris reads clearly against the dirt.
     const DIRT_RGB = {
-      meadow: [168, 118, 80], usa: [210, 139, 88], australia: [188, 104, 62],
-      japan: [210, 218, 227], india: [118, 85, 65], brazil: [169, 110, 73]
+      meadow: [186, 132, 92], usa: [213, 142, 88], australia: [200, 119, 74],
+      japan: [212, 220, 228], india: [149, 98, 68], brazil: [192, 125, 84]
     };
     const dirtBase = DIRT_RGB[derbyBiome] || [165, 115, 78];
     const dirtTone = (mul, mixW) => "rgb(" + dirtBase.map(c =>
@@ -3217,8 +3217,8 @@
     // near the lanes and lightened toward warm white, so the gusts feel like the surface itself.
     // Picks keep the golden accent.
     const STREAK_TINT = {
-      meadow: "212,187,168", usa: "233,197,172", australia: "222,180,159",
-      japan: "233,237,241", india: "201,188,181", brazil: "212,183,164"
+      meadow: "221,193,173", usa: "234,199,172", australia: "228,187,165",
+      japan: "234,238,242", india: "202,177,162", brazil: "224,190,170"
     };
     const trackTint = STREAK_TINT[derbyBiome] || "255,250,236";
     entries.forEach(en => {
