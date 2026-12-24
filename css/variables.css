@@ -1,0 +1,141 @@
+/* Planner design tokens — single source of truth for the Badjet Planner UI.
+   Loaded before style.css/neon.css. Colors are scoped to #view-planner so the rest
+   of the app keeps its own theme tokens; the :root block exposes the shared scale. */
+:root {
+  /* Surfaces */
+  --bg-page: #090e1a;
+  --bg-surface: #0f1629;
+  --bg-elevated: #141d33;
+  --bg-input: #0b1120;
+
+  /* Borders */
+  --border-subtle: #1e2f4a;
+  --border-default: #294366;
+  --border-focus: #22d3ee;
+
+  /* Text */
+  --text-primary: #f1f5f9;
+  --text-secondary: #94a3b8;
+  --text-placeholder: #7b8fa6; /* >= 4.5:1 on --bg-input */
+  --text-on-accent: #06131f;
+
+  /* Brand & Status (no random neon pink/purple mixing) */
+  --accent-primary: #22d3ee;
+  --accent-primary-hover: #38e0fa;
+  --danger: #f87171;
+  --badge-bg: #17253d;
+  --badge-text: #bae6fd;
+  --success-bg: rgba(16, 185, 129, 0.16);
+  --success-text: #6ee7b7;
+  --warning-bg: rgba(245, 158, 11, 0.16);
+  --warning-text: #fcd34d;
+  --focus-ring: rgba(34, 211, 238, 0.24);
+
+  /* Radii (strictly locked) */
+  --radius-card: 10px;
+  --radius-control: 6px;
+  --radius-badge: 6px;
+  --radius-checkbox: 4px;
+
+  /* Sizing */
+  --control-h: 40px;
+  --control-h-sm: 32px;
+  --icon-sm: 16px;
+  --icon-md: 18px;
+  --checkbox-size: 18px;
+
+  /* Spacing scale */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+
+  /* Typography */
+  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --text-xs: 12px;
+  --text-sm: 13px;
+  --text-base: 14px;
+  --text-lg: 18px;
+  --text-xl: 22px;
+  --weight-regular: 400;
+  --weight-medium: 500;
+  --weight-semibold: 600;
+  --weight-bold: 700;
+}
+
+/* Planner keeps the dark styleguide palette in dark mode. */
+#view-planner {
+  --bg-page: #090e1a;
+  --bg-surface: #0f1629;
+  --bg-elevated: #141d33;
+  --bg-input: #0b1120;
+  --border-subtle: #1e2f4a;
+  --border-default: #294366;
+  --border-focus: #22d3ee;
+  --text-primary: #f1f5f9;
+  --text-secondary: #94a3b8;
+  --text-placeholder: #7b8fa6;
+  --text-on-accent: #06131f;
+  --accent-primary: #22d3ee;
+  --accent-primary-hover: #38e0fa;
+  --danger: #f87171;
+  --badge-bg: #17253d;
+  --badge-text: #bae6fd;
+  --success-bg: rgba(16, 185, 129, 0.16);
+  --success-text: #6ee7b7;
+  --warning-bg: rgba(245, 158, 11, 0.16);
+  --warning-text: #fcd34d;
+  --focus-ring: rgba(34, 211, 238, 0.24);
+}
+
+/* Light mode equivalents so Planner stays coherent with both themes. */
+@media (prefers-color-scheme: light) {
+  #view-planner {
+    --bg-page: #f4f6f5;
+    --bg-surface: #ffffff;
+    --bg-elevated: #f3f6f4;
+    --bg-input: #ffffff;
+    --border-subtle: #dbe2de;
+    --border-default: #c3ccc7;
+    --border-focus: #1b4332;
+    --text-primary: #1f2937;
+    --text-secondary: #596270;
+    --text-placeholder: #5f6b78;
+    --text-on-accent: #ffffff;
+    --accent-primary: #1b4332;
+    --accent-primary-hover: #245c44;
+    --danger: #b91c1c;
+    --badge-bg: #e8f0ec;
+    --badge-text: #1b4332;
+    --success-bg: #dcfce7;
+    --success-text: #166534;
+    --warning-bg: #fef3c7;
+    --warning-text: #92400e;
+    --focus-ring: rgba(45, 106, 79, 0.22);
+  }
+  :root[data-theme="neon"] #view-planner {
+    --bg-page: #eef2ff;
+    --bg-surface: #ffffff;
+    --bg-elevated: #f3f6ff;
+    --bg-input: #ffffff;
+    --border-subtle: #dbe3f6;
+    --border-default: #c4d0ea;
+    --border-focus: #0e7490;
+    --text-primary: #141c3a;
+    --text-secondary: #4f5b8c;
+    --text-placeholder: #5d6994;
+    --text-on-accent: #ffffff;
+    --accent-primary: #0e7490;
+    --accent-primary-hover: #0b637c;
+    --danger: #be123c;
+    --badge-bg: #e8edff;
+    --badge-text: #29379c;
+    --success-bg: #d8fbef;
+    --success-text: #0b6b52;
+    --warning-bg: #fff1cc;
+    --warning-text: #8a5300;
+    --focus-ring: rgba(14, 116, 144, 0.22);
+  }
+}

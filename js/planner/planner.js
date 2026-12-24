@@ -39,6 +39,21 @@
   const kindOf = l => KIND[l && l.kind] || KIND.shopping;
   const saveDir = l => kindOf(l).save;
 
+  // Single monochrome inline SVG icon grammar (UI_STYLEGUIDE.md · icon-guard).
+  const ICON_PATHS = {
+    plus: '<path d="M12 5v14M5 12h14"/>',
+    x: '<path d="M6 6l12 12M18 6L6 18"/>',
+    edit: '<path d="M4 20h4L18.5 9.5a2.12 2.12 0 0 0-3-3L5 17v3z"/><path d="M13.5 6.5l4 4"/>',
+    calendar: '<rect x="3.5" y="5" width="17" height="15.5" rx="2"/><path d="M3.5 9.5h17M8 3v4M16 3v4"/>',
+    trash: '<path d="M4 7h16M9.5 7V4.5h5V7M6.5 7l.9 12.2A1.6 1.6 0 0 0 9 20.8h6a1.6 1.6 0 0 0 1.6-1.6L17.5 7M10 11v6M14 11v6"/>',
+    check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
+    calc: '<rect x="4.5" y="3" width="15" height="18" rx="2.5"/><path d="M8 7.5h8M8 12h.01M12 12h.01M16 12h.01M8 16h.01M12 16h.01M16 16h.01"/>',
+    chevron: '<path d="M6 9l6 6 6-6"/>'
+  };
+  function ico_(name) {
+    return '<svg class="pl-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">' + (ICON_PATHS[name] || "") + '</svg>';
+  }
+
   let lists = [];
   let pending = [];
   let activeId = null;
@@ -169,8 +184,7 @@
     if (editingNew) html += '<div class="pl-inline-editor" data-pl-editor="new">' + editorNewHtml_() + '</div>';
     visible.forEach(l => {
       if (!editingNew && activeId === l.id) {
-        const k = kindOf(l);
-        html += '<div class="pl-inline-editor pl-ed-' + (k.row || "custom") + '" data-pl-editor="' + esc(l.id) + '">' + editorListHtml_(l) + '</div>';
+        html += '<div class="pl-inline-editor" data-pl-editor="' + esc(l.id) + '">' + editorListHtml_(l) + '</div>';
       } else html += listRowHtml_(l);
     });
     box.innerHTML = html;
@@ -187,7 +201,7 @@
     const dated = fmtListDate(l);
     const packedWord = l.kind === "packing" ? "packed" : (l.kind === "hutang" ? "repaid" : "done");
     let sub = "";
-    if (ready.length) sub = (dated ? dated + " · " : "") + checked + " checked · " + rm(readySum) + " ready to log";
+    if (ready.length) sub = (dated ? dated + " · " : "") + checked + " checked · " + (dir === "income" ? "ready to log" : rm(readySum) + " ready");
     else if (loggedSum > 0) sub = (dated ? dated + " · " : "") + checked + " / " + total + " " + packedWord + " · " + rm(loggedSum) + " logged";
     else sub = (dated ? dated + " · " : "") + checked + " / " + total + " " + packedWord + (l.kind === "todo" || l.kind === "grudge" ? " · no costs" : "");
     const pct = total ? Math.max(4, Math.round((checked / total) * 100)) : 0;
@@ -197,14 +211,14 @@
     } else if (ready.length && dir === "income") {
       pill = rm(readySum) + " in"; pillCls = "green";
     }
-    return '<button type="button" class="plist-row ' + k.row + '" data-plist-open="' + esc(l.id) + '">' +
+    return '<button type="button" class="plist-row" data-plist-open="' + esc(l.id) + '">' +
       '<span class="plist-ico" aria-hidden="true">' + (l.icon ? esc(l.icon) : k.ico) + '</span>' +
       '<span class="plist-main">' +
         '<span class="plist-name">' + esc(l.title || "Untitled list") + '</span>' +
         '<span class="plist-sub">' + esc(sub) + '</span>' +
-        '<span class="plist-progress"><i style="width:' + pct + '%"></i></span>' +
+        '<progress class="plist-progress" max="100" value="' + pct + '" aria-hidden="true"></progress>' +
       '</span>' +
-      '<span class="plist-pill ' + pillCls + '">' + esc(pill) + '</span>' +
+      '<span class="badge plist-pill ' + pillCls + '">' + esc(pill) + '</span>' +
     '</button>';
   }
 
@@ -242,12 +256,12 @@
     return new Date(p[0], p[1] - 1, p[2]).toLocaleDateString("en-MY", { day: "numeric", month: "short", year: "numeric" });
   }
   function dateChipHtml_(id, iso, label) {
-    return '<label class="date-chip pl-date-chip"><span class="dc-text">' + esc(fmtChipDate_(iso)) + '</span>' +
+    return '<label class="date-chip pl-date-chip">' + ico_("calendar") + '<span class="dc-text">' + esc(fmtChipDate_(iso)) + '</span>' +
       '<input type="date" id="' + id + '" value="' + esc(isIso(iso) ? iso : "") + '" aria-label="' + esc(label) + '"></label>';
   }
   function emojiPopHtml_(cur) {
     return '<div class="pl-emoji-pop" role="listbox" aria-label="Choose list icon">' +
-      ICON_CHOICES.map(c => '<button type="button" class="pl-emoji-opt' + (c.e === cur ? " on" : "") + '" data-pl-emoji="' + esc(c.e) + '" data-pl-emoji-kind="' + c.kind + '" title="' + esc(c.name) + '" aria-label="' + esc(c.name) + '"><span>' + c.e + '</span><small>' + esc(c.name) + '</small></button>').join("") +
+      ICON_CHOICES.map(c => '<button type="button" class="pl-emoji-opt' + (c.e === cur ? " on" : "") + '" data-pl-emoji="' + esc(c.e) + '" data-pl-emoji-kind="' + c.kind + '" title="' + esc(c.name) + '" aria-label="' + esc(c.name) + '" aria-pressed="' + (c.e === cur ? "true" : "false") + '"><span aria-hidden="true">' + c.e + '</span><small>' + esc(c.name) + '</small></button>').join("") +
     '</div>';
   }
   function itemOptionsHtml_(cat) {
@@ -294,16 +308,16 @@
   }
   function editorNewHtml_() {
     const d = newDraft || (newDraft = { title: "", start: todayISO(), icon: "📝", kind: "custom" });
-    return '<div class="pl-sheet-head">' +
-        '<button type="button" class="pl-emoji-btn" data-pl-toggle-emoji="1" aria-label="Choose list icon" title="Choose list icon">' + esc(d.icon) + '</button>' +
-        '<div class="pl-title-wrap"><input id="plTitleInput" class="pl-title-input" type="text" placeholder="Give this list a name" aria-label="List title" maxlength="80" value="' + esc(d.title) + '">' +
-          '<button type="button" class="pl-title-clear" data-pl-clear-title="1" aria-label="Clear title" title="Clear title">✕</button></div>' +
-        '<button type="button" class="pl-icon-btn" data-pl-close="1" aria-label="Collapse" title="Collapse">✕</button>' +
+    return '<div class="pl-sheet-head pl-edit-head">' +
+        '<button type="button" class="btn btn--ghost pl-emoji-btn" data-pl-toggle-emoji="1" aria-label="Choose list icon" title="Choose list icon" aria-expanded="' + (emojiOpen ? "true" : "false") + '"><span aria-hidden="true">' + esc(d.icon) + '</span></button>' +
+        '<div class="pl-title-wrap"><input id="plTitleInput" class="field pl-title-input" type="text" placeholder="Give this list a name" aria-label="List title" maxlength="80" value="' + esc(d.title) + '">' +
+          '<button type="button" class="btn btn--ghost btn--icon pl-title-clear" data-pl-clear-title="1" aria-label="Clear title" title="Clear title">' + ico_("x") + '</button></div>' +
+        '<button type="button" class="btn btn--ghost btn--icon" data-pl-close="1" aria-label="Collapse" title="Collapse">' + ico_("x") + '</button>' +
       '</div>' +
       (emojiOpen ? emojiPopHtml_(d.icon) : '') +
       '<div class="pl-meta-row">' + dateChipHtml_("plNewDate", d.start, "Date") + '</div>' +
       '<p class="pl-sheet-note">Pick an icon for the list. Items can be plain tasks or priced purchases — priced ticked items can be saved to Badjet.</p>' +
-      '<button type="button" class="btn primary block" data-pl-create="1">Create list</button>';
+      '<button type="button" class="btn btn--primary btn--block" data-pl-create="1">Create list</button>';
   }
   function editorListHtml_(l) {
     const k = kindOf(l);
@@ -321,43 +335,43 @@
     let html = '';
     const curIcon = l.icon || k.ico;
     if (editMode) {
-      html += '<div class="pl-sheet-head">' +
-        '<button type="button" class="pl-emoji-btn" data-pl-toggle-emoji="1" aria-label="Choose list icon" title="Choose list icon">' + esc(curIcon) + '</button>' +
-        '<div class="pl-title-wrap"><input id="plEditTitle" class="pl-title-input" type="text" value="' + esc(l.title || "") + '" placeholder="Give this list a name" aria-label="List title" maxlength="80">' +
-          '<button type="button" class="pl-title-clear" data-pl-clear-title="1" aria-label="Clear title" title="Clear title">✕</button></div>' +
-        '<button type="button" class="pl-icon-btn danger" data-pl-del-list="' + esc(l.id) + '" aria-label="Delete list" title="Delete list">🗑</button>' +
-        '<button type="button" class="pl-edit-done" data-pl-edit="1" aria-label="Done editing" title="Done editing">Done</button>' +
-        '<button type="button" class="pl-icon-btn" data-pl-close="1" aria-label="Collapse" title="Collapse">✕</button></div>';
+      html += '<div class="pl-sheet-head pl-edit-head">' +
+        '<button type="button" class="btn btn--ghost pl-emoji-btn" data-pl-toggle-emoji="1" aria-label="Choose list icon" title="Choose list icon" aria-expanded="' + (emojiOpen ? "true" : "false") + '"><span aria-hidden="true">' + esc(curIcon) + '</span></button>' +
+        '<div class="pl-title-wrap"><input id="plEditTitle" class="field pl-title-input" type="text" value="' + esc(l.title || "") + '" placeholder="Give this list a name" aria-label="List title" maxlength="80">' +
+          '<button type="button" class="btn btn--ghost btn--icon pl-title-clear" data-pl-clear-title="1" aria-label="Clear title" title="Clear title">' + ico_("x") + '</button></div>' +
+        '<button type="button" class="btn btn--ghost btn--icon" data-pl-close="1" aria-label="Collapse" title="Collapse">' + ico_("x") + '</button></div>';
       html += emojiOpen ? emojiPopHtml_(curIcon) : '';
-      html += '<div class="pl-meta-row">' + dateChipHtml_("plEditDate", l.start, "Date") + '</div>';
+      html += '<div class="pl-meta-row">' + dateChipHtml_("plEditDate", l.start, "Date") +
+        '<button type="button" class="btn btn--danger btn--icon pl-del-list" data-pl-del-list="' + esc(l.id) + '" aria-label="Delete list" title="Delete list">' + ico_("trash") + '</button>' +
+        '<button type="button" class="btn btn--primary btn--sm pl-edit-done" data-pl-edit="1" aria-label="Done editing" title="Done editing">' + ico_("check") + '<span>Done</span></button></div>';
     } else {
       const dt = fmtListDate(l);
       html += '<div class="pl-sheet-head pl-view-head">' +
         '<span class="pl-view-ico" aria-hidden="true">' + esc(curIcon) + '</span>' +
-        '<div class="pl-view-title">' + esc(l.title || "Untitled list") + '</div>' +
-        '<button type="button" class="pl-edit-btn" data-pl-edit="1" aria-label="Edit list" title="Edit list">✎ Edit</button>' +
-        '<button type="button" class="pl-icon-btn" data-pl-close="1" aria-label="Collapse" title="Collapse">✕</button></div>' +
-        (dt ? '<div class="pl-meta-row"><span class="pl-date-view">📅 ' + esc(dt) + '</span></div>' : '');
+        '<div class="pl-view-main"><div class="pl-view-title">' + esc(l.title || "Untitled list") + '</div>' +
+          (dt ? '<span class="pl-view-date">' + ico_("calendar") + esc(dt) + '</span>' : '') + '</div>' +
+        '<button type="button" class="btn btn--ghost btn--sm pl-edit-btn" data-pl-edit="1" aria-label="Edit list" title="Edit list">' + ico_("edit") + '<span>Edit</span></button>' +
+        '<button type="button" class="btn btn--ghost btn--icon" data-pl-close="1" aria-label="Collapse" title="Collapse">' + ico_("x") + '</button></div>';
     }
     if (!addOpen) {
-      html += '<button type="button" class="pl-add-toggle" data-pl-toggle-add="1" aria-expanded="false">＋ Add item</button>';
+      html += '<button type="button" class="btn btn--ghost pl-add-toggle" data-pl-toggle-add="1" aria-expanded="false">' + ico_("plus") + '<span>Add item</span></button>';
     } else {
       html += '<form id="plAddForm" class="pl-add-form" autocomplete="off">' +
         '<div class="pl-add-head">' +
           '<span class="pl-add-title">New item</span>' +
-          '<button type="button" class="pl-add-close" data-pl-toggle-add="1" aria-label="Close add item" title="Close add item">✕</button>' +
+          '<button type="button" class="btn btn--ghost btn--icon pl-add-close" data-pl-toggle-add="1" aria-label="Close add item" title="Close add item">' + ico_("x") + '</button>' +
         '</div>' +
-        '<input id="plAddName" class="pl-name-input" type="text" placeholder="What are you adding?" maxlength="80" aria-label="Item name">' +
+        '<input id="plAddName" class="field pl-name-input" type="text" placeholder="What are you adding?" maxlength="80" aria-label="Item name">' +
         '<div id="plSuggest" class="pl-suggest" hidden></div>' +
         '<div class="pl-add-fields">' +
-          '<div class="amt-box pl-amt-box"><span class="amt-rm">RM</span><input type="text" inputmode="decimal" enterkeyhint="done" autocomplete="off" placeholder="0.00" class="f-amt" id="plAddAmt" aria-label="Amount (optional)"><button type="button" class="amt-calc" data-pl-calc="1" aria-label="Open calculator" title="Calculator"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><rect x="4" y="2.5" width="16" height="19" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/><rect x="7.5" y="5.5" width="9" height="3.5" rx="1" fill="currentColor"/><circle cx="8.6" cy="13" r="1.15" fill="currentColor"/><circle cx="12" cy="13" r="1.15" fill="currentColor"/><circle cx="15.4" cy="13" r="1.15" fill="currentColor"/><circle cx="8.6" cy="17" r="1.15" fill="currentColor"/><circle cx="12" cy="17" r="1.15" fill="currentColor"/><circle cx="15.4" cy="17" r="1.15" fill="currentColor"/></svg></button></div>' +
-          (dir === "income" ? '<span class="pl-tag gold pl-income-tag">Income</span>' : '<select id="plAddCat" class="pl-select pl-cat-select" aria-label="Category">' + catOptionsHtml_("") + '</select>') +
-          '<select id="plAddMethod" class="pl-select pl-method-select" aria-label="Payment method">' + methodOptionsHtml_("") + '</select>' +
+          '<div class="amt-box pl-amt-box"><span class="amt-rm">RM</span><input type="text" inputmode="decimal" enterkeyhint="done" autocomplete="off" placeholder="0.00" class="f-amt" id="plAddAmt" aria-label="Amount (optional)"><button type="button" class="amt-calc" data-pl-calc="1" aria-label="Open calculator" title="Calculator">' + ico_("calc") + '</button></div>' +
+          (dir === "income" ? '<span class="badge pl-income-tag">Income</span>' : '<span class="pl-select-wrap"><select id="plAddCat" class="field pl-select pl-cat-select" aria-label="Category">' + catOptionsHtml_("") + '</select>' + ico_("chevron") + '</span>') +
+          '<span class="pl-select-wrap"><select id="plAddMethod" class="field pl-select pl-method-select" aria-label="Payment method">' + methodOptionsHtml_("") + '</select>' + ico_("chevron") + '</span>' +
         '</div>' +
-        '<input id="plAddNote" class="pl-note-input" type="text" placeholder="Note / remark (optional)" maxlength="120" aria-label="Note or remark">' +
+        '<input id="plAddNote" class="field pl-note-input" type="text" placeholder="Note / remark (optional)" maxlength="120" aria-label="Note or remark">' +
         '<div class="pl-add-foot">' +
-          (showBought ? '<label class="pl-bought" title="' + (dir === "income" ? "Log this repayment to Badjet now" : "Log this purchase to Badjet right away") + '"><input type="checkbox" id="plAddBought"> ' + (dir === "income" ? "Already repaid" : "Already bought") + '</label>' : '<span></span>') +
-          '<button type="submit" class="btn primary pl-add-submit" aria-label="Add item">＋ Add item</button>' +
+          (showBought ? '<label class="pl-bought" title="' + (dir === "income" ? "Log this repayment to Badjet now" : "Log this purchase to Badjet right away") + '"><input type="checkbox" id="plAddBought" class="checkbox"><span>' + (dir === "income" ? "Already repaid" : "Already bought") + '</span></label>' : '<span></span>') +
+          '<button type="submit" class="btn btn--primary pl-add-submit" aria-label="Add item">' + ico_("plus") + '<span>Add item</span></button>' +
         '</div>' +
       '</form>';
     }
@@ -373,12 +387,12 @@
     }
     if (ready.length) {
       html += '<div class="pl-tray"><div class="pl-tray-head"><b>' + (dir === "income" ? "Ready to save as income" : "Ready to log") + '</b><span>' + ready.length + (ready.length === 1 ? " item" : " items") + ' · <b>' + rm(readySum) + '</b></span></div>';
-      html += ready.map(i => '<div class="pl-tray-row"><span>✓</span><span class="pl-tray-name">' + esc(i.name) + '</span>' +
-        '<div class="amt-box pl-tray-amt-box"><span class="amt-rm">RM</span><input type="text" inputmode="decimal" enterkeyhint="done" autocomplete="off" class="f-amt" data-pl-tray-amt="' + esc(i.id) + '" value="' + Number(i.amount).toFixed(2) + '" aria-label="Amount for ' + esc(i.name) + '"><button type="button" class="amt-calc" data-pl-calc="1" aria-label="Open calculator" title="Calculator"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><rect x="4" y="2.5" width="16" height="19" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/><rect x="7.5" y="5.5" width="9" height="3.5" rx="1" fill="currentColor"/><circle cx="8.6" cy="13" r="1.15" fill="currentColor"/><circle cx="12" cy="13" r="1.15" fill="currentColor"/><circle cx="15.4" cy="13" r="1.15" fill="currentColor"/><circle cx="8.6" cy="17" r="1.15" fill="currentColor"/><circle cx="12" cy="17" r="1.15" fill="currentColor"/><circle cx="15.4" cy="17" r="1.15" fill="currentColor"/></svg></button></div>' + (editMode ? '<button type="button" class="pl-del" data-pl-del-item="' + esc(i.id) + '" aria-label="Remove ' + esc(i.name) + '" title="Remove item">✕</button>' : '') + '</div>').join("");
+      html += ready.map(i => '<div class="pl-tray-row"><span class="pl-tray-check" aria-hidden="true">' + ico_("check") + '</span><span class="pl-tray-name">' + esc(i.name) + '</span>' +
+        '<div class="amt-box pl-amt-box pl-tray-amt-box"><span class="amt-rm">RM</span><input type="text" inputmode="decimal" enterkeyhint="done" autocomplete="off" class="f-amt" data-pl-tray-amt="' + esc(i.id) + '" value="' + Number(i.amount).toFixed(2) + '" aria-label="Amount for ' + esc(i.name) + '"><button type="button" class="amt-calc" data-pl-calc="1" aria-label="Open calculator" title="Calculator">' + ico_("calc") + '</button></div>' + (editMode ? '<button type="button" class="btn btn--danger btn--icon pl-del" data-pl-del-item="' + esc(i.id) + '" aria-label="Remove ' + esc(i.name) + '" title="Remove item">' + ico_("x") + '</button>' : '') + '</div>').join("");
       html += '<div class="pl-tray-note">' + (dir === "income" ? "Ticked items with an amount are saved to Badjet as income. Tap an amount to adjust it." : "Only ticked items with an amount are logged — ticked tasks without a price stay as checklist items. Tap an amount to adjust it.") + '</div>';
       html += '<div class="pl-tray-actions">' +
-        '<button type="button" class="btn primary" data-pl-save-tray="' + esc(l.id) + '">' + (dir === "income" ? "Save as income · " + rm(readySum) : "Save " + ready.length + (ready.length === 1 ? " item" : " items") + " to Badjet · " + rm(readySum)) + '</button>' +
-        (dir === "income" ? '<button type="button" class="btn soft" data-pl-mark-repaid="' + esc(l.id) + '">Just mark repaid</button>' : '') +
+        '<button type="button" class="btn btn--primary" data-pl-save-tray="' + esc(l.id) + '">' + (dir === "income" ? "Save as income · " + rm(readySum) : "Save " + ready.length + (ready.length === 1 ? " item" : " items") + " to Badjet · " + rm(readySum)) + '</button>' +
+        (dir === "income" ? '<button type="button" class="btn btn--ghost" data-pl-mark-repaid="' + esc(l.id) + '">Just mark repaid</button>' : '') +
       '</div></div>';
     }
     if (logged.length) {
@@ -395,21 +409,21 @@
     const checked = !!i.checked;
     const rowCls = "pl-item" + (checked ? " done" : "") + (logged ? " logged" : "");
     let sub = "";
-    if (i.category) sub += '<span class="pl-tag">' + esc(i.category) + '</span>';
-    if (i.method) sub += '<span class="pl-tag">' + esc(i.method) + '</span>';
+    if (i.category) sub += '<span class="badge pl-tag">' + esc(i.category) + '</span>';
+    if (i.method) sub += '<span class="badge pl-tag">' + esc(i.method) + '</span>';
     if (logged) {
-      sub += '<span class="pl-tag logged">' + (i.linkedEntryId ? (dir === "income" ? "✓ Logged as income" : "✓ Logged") : (dir === "income" ? "✓ Repaid" : "✓ Done")) + '</span>';
+      sub += '<span class="badge pl-tag logged">' + (i.linkedEntryId ? (dir === "income" ? "Logged as income" : "Logged") : (dir === "income" ? "Repaid" : "Done")) + '</span>';
     } else if (checked && hasAmt && dir !== "none") {
-      sub += '<span class="pl-tag ready">● ready to log</span>';
+      sub += '<span class="badge pl-tag ready">Ready to log</span>';
     } else if (hasAmt) {
-      sub += '<span class="pl-tag gold">' + esc(KIND[l.kind] ? kindOf(l).label : "List") + '</span>';
+      sub += '<span class="badge pl-tag gold">' + esc(KIND[l.kind] ? kindOf(l).label : "List") + '</span>';
     }
-    if (i.note) sub += '<span class="pl-tag">' + esc(i.note) + '</span>';
+    if (i.note) sub += '<span class="badge pl-tag">' + esc(i.note) + '</span>';
     return '<div class="' + rowCls + '">' +
-      '<button type="button" class="pl-cb' + (checked ? " on" : "") + '" data-pl-check="' + esc(i.id) + '"' + (logged ? " disabled" : "") + ' aria-label="' + (checked ? "Uncheck" : "Check") + ' ' + esc(i.name) + '" aria-pressed="' + (checked ? "true" : "false") + '">' + (checked ? "✓" : "") + '</button>' +
+      '<button type="button" class="pl-cb' + (checked ? " on" : "") + '" data-pl-check="' + esc(i.id) + '"' + (logged ? " disabled" : "") + ' aria-label="' + (checked ? "Uncheck" : "Check") + ' ' + esc(i.name) + '" aria-pressed="' + (checked ? "true" : "false") + '">' + (checked ? ico_("check") : "") + '</button>' +
       '<div class="pl-main"><div class="pl-name">' + esc(i.name) + '</div>' + (sub ? '<div class="pl-sub">' + sub + '</div>' : "") + '</div>' +
       (hasAmt ? '<div class="pl-right"><div class="pl-amount">' + rm(i.amount) + '</div></div>' : '') +
-      (editMode ? '<button type="button" class="pl-del" data-pl-del-item="' + esc(i.id) + '" aria-label="Remove ' + esc(i.name) + '" title="Remove item">✕</button>' : '') +
+      (editMode ? '<button type="button" class="btn btn--danger btn--icon pl-del" data-pl-del-item="' + esc(i.id) + '" aria-label="Remove ' + esc(i.name) + '" title="Remove item">' + ico_("x") + '</button>' : '') +
     '</div>';
   }
 

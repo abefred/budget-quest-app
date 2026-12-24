@@ -316,6 +316,15 @@ in the OAuth client, and real `drive.file` visibility rules in a user's Drive. T
 credentials should be done by you once after deploying.
 
 ## Version notes
+### v2.4.0 – Badjet Planner: UI styleguide pass (tokens, primitives, SVG chrome)
+- Added `css/variables.css` (Planner design tokens, light + dark) and `UI_STYLEGUIDE.md` (the five UI rules: token lock, shared primitives, single SVG icon grammar, layout rhythm, pre-done audit).
+- Planner UI rebuilt on the shared primitives: `.btn`/`.btn--primary`/`.btn--ghost`/`.btn--danger`/`.btn--sm`/`.btn--icon`, `.field`, `.badge`, `.checkbox`; locked radii (card 10, control 6, badge 6, checkbox 4) and 40/32px control heights.
+- Chrome icons (add, edit, close, clear, calendar, delete, check, calculator, empty state) are inline monochrome SVGs; the user-picked list emoji stays as content in a neutral token tile.
+- Cleaner hierarchy: flat rounded cards in place of chamfered/neon double outlines, neutral list rows/tags (no mixed pink/purple accents), solid teal primary buttons instead of gradient pills, accessible placeholder contrast, teal focus rings, and a styled 18px checkbox.
+- Add item composer: breathing room under NEW ITEM, matching 40px amount/category/payment controls in a 3-column grid with custom SVG select chevrons, clean footer with the paid checkbox and Add item button.
+- View header groups the title with its date (SVG calendar) directly under it; Edit mode uses two aligned rows (title row, date/delete/Done row); item rows are compact with consistent padding; progress uses native `<progress>` (no inline styles).
+- Add item composer and list rows verified at phone width in dark and light themes.
+
 ### v2.3.9 – Badjet Planner: consistent spacing scale in the list editor
 - Pass over the inline editor layout (guided by the bundled design skill, no external sites): one spacing scale — 14px editor padding, 12px between blocks, 6px between rows inside a section group, 10–12px composer padding, uniform 40–42px control heights. Sections (To pack / Done / Ready to log / Logged) are now grouped so labels and rows keep consistent rhythm, and the Add item composer is a borderless subtle well inside the editor instead of a third nested bordered box.
 

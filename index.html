@@ -12,6 +12,7 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" type="image/png" href="icons/icon-192.png">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="stylesheet" href="css/variables.css">
   <link rel="stylesheet" href="css/style.css">
   <link rel="stylesheet" href="css/neon.css">
   <title>Badjet</title>
@@ -313,14 +314,14 @@
 
       <!-- PLANNER -->
       <section id="view-planner" class="view" hidden>
-        <div class="page-head page-head-row"><div><h2>Planner</h2><p>Lists for shopping, trips &amp; to-dos</p></div><button id="plannerNewBtn" type="button" class="btn primary rev-act">＋ New list</button></div>
+        <div class="page-head page-head-row"><div><h2>Planner</h2><p>Lists for shopping, trips &amp; to-dos</p></div><button id="plannerNewBtn" type="button" class="btn btn--primary rev-act"><svg class="pl-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 5v14M5 12h14"/></svg><span>New list</span></button></div>
         <div id="plannerMsg" class="msg log-hint" hidden></div>
         <div id="plannerCard" class="card">
           <div class="card-title card-title-row"><span>Your lists</span></div>
           <div id="plannerLists"></div>
         </div>
         <div id="plannerEmpty" class="card planner-empty" hidden>
-          <div class="planner-empty-ico" aria-hidden="true">🗒️</div>
+          <div class="planner-empty-ico" aria-hidden="true"><svg class="pl-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="5" y="4.5" width="14" height="16.5" rx="2"/><path d="M9 4.5V3.5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v1M9 10h6M9 14h6M9 18h4"/></svg></div>
           <div class="planner-empty-t">No lists yet</div>
           <div class="muted small">Make a shopping list, a trip packing checklist, a to-do list or a “who owes me” list.</div>
         </div>
