@@ -2445,7 +2445,7 @@
         x = pt.x; y = pt.y;
       }
       entries.push({
-        r: r, p: p, s: s, x: x, y: y, alpha: alpha,
+        r: r, p: p, s: s, x: x, y: y, alpha: alpha, exiting: exiting,
         num: numFor(r.horse), picked: picks.indexOf(r.horse.id) >= 0,
         winner: !dnf && r.horse.id === derbyRace.winnerId && t >= r.finish
       });
@@ -2455,6 +2455,9 @@
     const baseW = Math.min(W * 0.18, 76);
     // Resolve each runner's sprite (front art when loaded, else the side strip) once so the label
     // layout and the draw pass agree on its size: front cells are taller than side-profile cells.
+    // Back-markers keep their true depth scale for their screen position, but the drawn sprite has
+    // a minimum size so the tail of the pack stays readable instead of shrinking to a speck.
+    const MIN_SPRITE_SCALE = 0.4;
     entries.forEach(en => {
       const pair = sprites[en.r.horse.id] || {};
       const front = pair.front;
@@ -2463,15 +2466,25 @@
       en.img = img;
       en.cellW = img && img.naturalWidth ? img.naturalWidth / 8 : 192;
       en.cellH = img && img.naturalHeight ? img.naturalHeight : 112;
-      en.w = baseW * en.s;
+      en.w = baseW * Math.max(en.s, MIN_SPRITE_SCALE);
       en.h = en.w * (en.cellH / en.cellW);
     });
+    // Full name pills stay for the leaders and your picks; distant back-markers shrink to a number
+    // badge so the back of the pack doesn't turn into a wall of overlapping labels.
+    const ranked = entries.filter(en => !en.exiting).sort((a, b) => b.p - a.p);
+    const leaders = new Set(ranked.slice(0, 2));
+    entries.forEach(en => { en.fullLabel = !!(en.picked || en.winner || leaders.has(en)); });
     const labelFont = fs => "800 " + fs.toFixed(1) + "px system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif";
+    // Every runner sprite is an obstacle for the labels, so a name pill or PICK tag is nudged
+    // away from any animal (not just other labels) and never hides a racer behind it.
+    const placed = [];
+    entries.forEach(en => {
+      placed.push({ x: en.x - en.w / 2, y: en.y - en.h * (106 / 112), w: en.w, h: en.h, own: en });
+    });
+    const overlaps = (x, y, w, h, own) => placed.some(b => b.own !== own && x < b.x + b.w + 2 && x + w + 2 > b.x && y < b.y + b.h + 2 && y + h + 2 > b.y);
     // Lay out the gold PICK tags first, then the name pills (near runners get first pick), nudging
     // each box to the next free spot so a tight pack at the start stays readable.
     const orderNear = entries.slice().sort((a, b) => b.s - a.s);
-    const placed = [];
-    const overlaps = (x, y, w, h) => placed.some(b => x < b.x + b.w + 2 && x + w + 2 > b.x && y < b.y + b.h + 2 && y + h + 2 > b.y);
     const tagAt = new Map();
     orderNear.forEach(en => {
       if (!en.picked) return;
@@ -2486,14 +2499,45 @@
       for (let i = 0; i < tries.length; i++) {
         const cx2 = Math.max(3, Math.min(W - tagW - 3, baseX + tries[i][0] * (tagW + 2)));
         const cy2 = Math.max(3, Math.min(H - tagH - 3, baseY + tries[i][1] * (tagH + 2)));
-        if (!overlaps(cx2, cy2, tagW, tagH)) { tx = cx2; ty = cy2; break; }
+        if (!overlaps(cx2, cy2, tagW, tagH, en)) { tx = cx2; ty = cy2; break; }
       }
       tagAt.set(en, { tx: tx, ty: ty, w: tagW, h: tagH, fs: tagFs });
       placed.push({ x: tx, y: ty, w: tagW, h: tagH });
     });
     const labelAt = new Map();
+    // Try the preferred spot (below the feet), then lift the label above the runner if the feet
+    // spot would cover another animal, nudging sideways or further out when the pack is tight.
+    const placeLabel = (en, lx, wantY, aboveY, lw, lh) => {
+      const clampX = x => Math.max(3, Math.min(W - lw - 3, x));
+      const clampY = y => Math.max(3, Math.min(H - lh - 3, y));
+      const tryAt = (x, y) => {
+        const cx = clampX(x), cy = clampY(y);
+        return overlaps(cx, cy, lw, lh, en) ? null : { x: cx, y: cy };
+      };
+      let hit = tryAt(lx, wantY) || tryAt(lx, aboveY);
+      const shifts = [0.8, -0.8, 1.6, -1.6];
+      for (let k = 1; !hit && k <= 8; k++) {
+        hit = tryAt(lx, aboveY - k * (lh + 2)) || tryAt(lx, wantY + k * (lh + 2));
+        for (let j = 0; !hit && j < shifts.length; j++) {
+          const nx = lx + shifts[j] * (lw + 2);
+          hit = tryAt(nx, aboveY) || tryAt(nx, wantY);
+        }
+      }
+      return hit || { x: clampX(lx), y: clampY(aboveY) };
+    };
     orderNear.forEach(en => {
       const fs = Math.max(8, Math.min(13, 8.2 + 4.2 * en.s));
+      if (!en.fullLabel) {
+        // Compact number-only badge for the rest of the pack.
+        const d = Math.max(16, Math.min(22, fs * 1.75));
+        const lx = Math.max(3, Math.min(W - d - 3, en.x - d / 2));
+        const wantY = en.y + fs * 0.3;
+        const aboveY = en.y - en.h * (106 / 112) - d - fs * 0.2;
+        const pos = placeLabel(en, lx, wantY, aboveY, d, d);
+        placed.push({ x: pos.x, y: pos.y, w: d, h: d, own: en });
+        labelAt.set(en, { compact: true, d: d, lx: pos.x, ly: pos.y, fs: fs });
+        return;
+      }
       ctx.font = labelFont(fs);
       const name = en.r.horse.name || "";
       const tw = ctx.measureText(name).width;
@@ -2504,19 +2548,9 @@
       const lx = Math.max(3, Math.min(W - lw - 3, en.x - lw / 2));
       const wantY = en.y + fs * 0.55;
       const aboveY = en.y - en.h * (106 / 112) - lh - fs * 0.3;
-      const fits = y => !overlaps(lx, y, lw, lh);
-      let ly = Math.max(3, Math.min(H - lh - 3, wantY));
-      if (!fits(ly)) ly = null;
-      for (let k = 1; ly == null && k <= 8; k++) {
-        const tries = [wantY + k * (lh + 2), aboveY - (k - 1) * (lh + 2)];
-        for (let j = 0; j < tries.length; j++) {
-          const y = Math.max(3, Math.min(H - lh - 3, tries[j]));
-          if (fits(y)) { ly = y; break; }
-        }
-      }
-      if (ly == null) ly = Math.max(3, Math.min(H - lh - 3, wantY));
-      placed.push({ x: lx, y: ly, w: lw, h: lh });
-      labelAt.set(en, { lx: lx, ly: ly, lw: lw, lh: lh, fs: fs, badge: badge, padL: padL, tw: tw, tag: tagAt.get(en) || null });
+      const pos = placeLabel(en, lx, wantY, aboveY, lw, lh);
+      placed.push({ x: pos.x, y: pos.y, w: lw, h: lh, own: en });
+      labelAt.set(en, { lx: pos.x, ly: pos.y, lw: lw, lh: lh, fs: fs, badge: badge, padL: padL, tw: tw, tag: tagAt.get(en) || null });
     });
     entries.forEach(en => {
       const r = en.r, el = r.el;
@@ -2554,16 +2588,36 @@
       }
       ctx.restore();
     });
-    // Name pills (and a gold PICK tag) on top of the sprites.
+    // Name pills, compact number badges and gold PICK tags all on top of every sprite.
     entries.forEach(en => {
       const r = en.r;
       const lay = labelAt.get(en);
       if (!lay) return;
-      const fs = lay.fs, badge = lay.badge, padL = lay.padL, tw = lay.tw;
-      const lx = lay.lx, ly = lay.ly, lw = lay.lw, lh = lay.lh;
       ctx.save();
       ctx.globalAlpha = en.alpha;
       ctx.textBaseline = "middle";
+      if (lay.compact) {
+        const d = lay.d, bx = lay.lx + d / 2, by = lay.ly + d / 2;
+        ctx.beginPath();
+        ctx.arc(bx, by, d / 2, 0, Math.PI * 2);
+        ctx.fillStyle = "rgba(8,12,24,0.86)";
+        ctx.fill();
+        ctx.lineWidth = 1;
+        ctx.strokeStyle = "rgba(255,255,255,0.38)";
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(bx, by, d / 2 - 1.7, 0, Math.PI * 2);
+        ctx.fillStyle = r.horse.color || "#64748b";
+        ctx.fill();
+        ctx.fillStyle = typeof derbyInkFor_ === "function" ? derbyInkFor_(r.horse.color) : "#ffffff";
+        ctx.textAlign = "center";
+        ctx.font = "900 " + (lay.fs * 0.95).toFixed(1) + "px system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif";
+        ctx.fillText(String(en.num), bx, by + 0.5);
+        ctx.restore();
+        return;
+      }
+      const fs = lay.fs, badge = lay.badge, padL = lay.padL, tw = lay.tw;
+      const lx = lay.lx, ly = lay.ly, lw = lay.lw, lh = lay.lh;
       ctx.font = labelFont(fs);
       const name = r.horse.name || "";
       derbyCamRR_(ctx, lx, ly, lw, lh, lh / 2);

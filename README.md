@@ -316,6 +316,11 @@ in the OAuth client, and real `drive.file` visibility rules in a user's Drive. T
 credentials should be done by you once after deploying.
 
 ## Version notes
+### v2.2.85 – Paw Derby: clearer broadcast labels
+- In the broadcast camera, far-back racers keep a **minimum on-screen size** so the tail of the pack stays visible instead of shrinking to specks, while their position still follows the true depth.
+- Only the **leaders and your picks** show a full name pill in the broadcast view; the rest of the pack gets a small **number badge**.
+- All labels and PICK tags now avoid the animals: they draw on top of every sprite and move above or beside a runner when the spot below would cover another racer.
+
 ### v2.2.84 – Paw Derby: angled broadcast track
 - The broadcast camera's track is now angled to match the front-facing runners: the track recedes to a vanishing point toward the upper left, lanes fan out down and to the right, and the checkered start and finish lines tilt with the plane.
 - The far end of the track is cut off at the stands instead of coming to a point, and the ground stripes and finish line follow the same tilted projection.
