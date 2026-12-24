@@ -3267,3 +3267,6 @@ html.derby-profile-open main { position: relative; z-index: 75; }
 .pl-tray-row .pl-tray-amt-box { margin-left: auto; }
 .pl-meta-row .pl-date-chip { position: relative; }
 .pl-meta-row .pl-date-chip input { z-index: 2; }
+
+/* List editor: fixed-height sheet while editing so adding items never shifts the sheet upward */
+.planner-sheet.pl-sheet-fixed { height: 92vh; height: 92dvh; max-height: 92vh; max-height: 92dvh; }

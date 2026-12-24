@@ -300,6 +300,9 @@
     if (!body) return;
     const sheetBox = body.closest(".planner-sheet");
     const scroll = sheetBox ? sheetBox.scrollTop : 0;
+    // Editing an existing list keeps a fixed-height sheet so adding items grows the list inside
+    // the scroll area instead of resizing the sheet upward (which moved the add form under your finger).
+    if (sheetBox) sheetBox.classList.toggle("pl-sheet-fixed", !!activeId);
     if (!activeId) {
       const d = newDraft || (newDraft = { title: "", start: todayISO(), icon: "📝", kind: "custom" });
       body.innerHTML =

@@ -316,6 +316,9 @@ in the OAuth client, and real `drive.file` visibility rules in a user's Drive. T
 credentials should be done by you once after deploying.
 
 ## Version notes
+### v2.3.3 – Badjet Planner: stable list editor height
+- The list editor sheet now keeps a fixed height while editing a list, so adding items grows the list inside its scroll area instead of resizing the bottom sheet upward under your finger. The add form and header stay put, the add-name field keeps focus for quick multi-item entry, and the new-list sheet still sizes to its content.
+
 ### v2.3.2 – Badjet Planner: consistent amounts, date chip, category mapping
 - Planner amount fields (add-item and Ready-to-log tray) now use the same compact expense-style amount box as Badjet: RM prefix, decimal keyboard, 2-decimal formatting on blur and the calculator button.
 - The date chip now opens the native calendar from anywhere on the pill, and new lists default to today.
