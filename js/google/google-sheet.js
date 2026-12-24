@@ -10,6 +10,10 @@
   // --- Layout + game constants (same values as Code.gs) ---
   const SHEET_NAME = "Expense Log";
   const SETTINGS_SHEET = "Settings";
+  const LISTS_SHEET = "Lists";
+  const LIST_ITEMS_SHEET = "List Items";
+  const LIST_HEADERS = ["List ID", "Title", "Kind", "Date Start", "Date End", "Icon", "Is Template", "Archived", "Notes", "Created At", "Updated At", "Revision"];
+  const LIST_ITEM_HEADERS = ["List ID", "Item ID", "Position", "Name", "Checked", "Amount (RM)", "Category", "Payment Method", "Paid Date", "Section", "Note", "Logged", "Linked Entry ID", "Logged At", "Updated At"];
   const LOG_HEADERS = [
     "Date", "Category", "Expense Item", "Description",
     "Payment Method", "Amount (RM)", "Old Payee", "Logged At", "Entry ID", "Receipt File ID"
@@ -1308,6 +1312,125 @@
     const all = await readGrid_(SHEET_NAME, 10);
     if (!all.length) return;
     if (!String(all[0][9] || "").trim()) await sheetUpdate_(`'${SHEET_NAME}'!J1`, [["Receipt File ID"]], "RAW");
+  }
+
+
+  // ======================= Planner: Lists & List Items (port of Code.gs) =======================
+  function plannerBool_(v) {
+    return v === true || /^(y|yes|true|1)$/i.test(String(v == null ? "" : v).trim());
+  }
+  function plannerDate_(v) {
+    if (v == null || v === "") return "";
+    const d = cellDate_(v);
+    return /^\d{4}-\d{2}-\d{2}$/.test(d) ? d : String(v).slice(0, 10);
+  }
+  async function ensurePlannerTabs_() {
+    const meta = await sheetMeta_();
+    const ensure = async (title, headers, cols, endCol) => {
+      if (meta.sheets[title]) return;
+      const res = await sheetsBatchUpdate_([{ addSheet: { properties: { title: title, gridProperties: { columnCount: cols, frozenRowCount: 1 } } } }]);
+      const p = res && res.replies && res.replies[0] && res.replies[0].addSheet && res.replies[0].addSheet.properties;
+      meta.sheets[title] = { sheetId: p ? p.sheetId : 0, columnCount: cols, rowCount: 1000 };
+      await sheetUpdate_(`'${title}'!A1:${endCol}1`, [headers], "RAW");
+    };
+    await ensure(LISTS_SHEET, LIST_HEADERS, 12, "L");
+    await ensure(LIST_ITEMS_SHEET, LIST_ITEM_HEADERS, 15, "O");
+    return meta;
+  }
+  async function readPlannerRows_() {
+    await ensurePlannerTabs_();
+    const lv = await readGrid_(LISTS_SHEET, 12);
+    const iv = await readGrid_(LIST_ITEMS_SHEET, 15);
+    const lists = [];
+    const byId = {};
+    for (let i = 1; i < lv.length; i++) {
+      const r = lv[i];
+      const id = String(r[0] || "").trim();
+      if (!id) continue;
+      const list = {
+        id: id, title: String(r[1] || "").trim(), kind: String(r[2] || "shopping").trim() || "shopping",
+        start: plannerDate_(r[3]), end: plannerDate_(r[4]), icon: String(r[5] || ""),
+        isTemplate: plannerBool_(r[6]), archived: plannerBool_(r[7]), notes: String(r[8] || ""),
+        createdAt: String(r[9] || ""), updatedAt: String(r[10] || ""), revision: Number(r[11]) || 0,
+        items: []
+      };
+      lists.push(list);
+      byId[id] = list;
+    }
+    for (let i = 1; i < iv.length; i++) {
+      const r = iv[i];
+      const listId = String(r[0] || "").trim();
+      const id = String(r[1] || "").trim();
+      if (!listId || !id || !byId[listId]) continue;
+      byId[listId].items.push({
+        id: id, listId: listId, pos: Number(r[2]) || 0, name: String(r[3] || ""), checked: plannerBool_(r[4]),
+        amount: r[5] === "" || r[5] == null ? null : (Number(r[5]) || 0),
+        category: String(r[6] || ""), method: String(r[7] || ""), paidDate: plannerDate_(r[8]),
+        section: String(r[9] || ""), note: String(r[10] || ""), logged: plannerBool_(r[11]),
+        linkedEntryId: String(r[12] || ""), loggedAt: String(r[13] || ""), updatedAt: String(r[14] || "")
+      });
+    }
+    lists.forEach(l => l.items.sort((a, b) => a.pos - b.pos || a.id.localeCompare(b.id)));
+    return { lists: lists };
+  }
+  async function writePlannerTabs_(listsJson) {
+    const meta = await ensurePlannerTabs_();
+    const lRows = [];
+    const iRows = [];
+    listsJson.forEach(l => {
+      lRows.push([l.id || "", l.title || "", l.kind || "shopping", l.start || "", l.end || "", l.icon || "",
+        l.isTemplate ? "Y" : "N", l.archived ? "Y" : "N", l.notes || "", l.createdAt || "", l.updatedAt || "", Number(l.revision) || 0]);
+      (l.items || []).forEach((it, idx) => {
+        iRows.push([l.id || "", it.id || "", Number(it.pos != null ? it.pos : idx) || 0, it.name || "",
+          it.checked ? "Y" : "N", it.amount === null || it.amount === undefined || it.amount === "" ? "" : Number(it.amount) || 0,
+          it.category || "", it.method || "", it.paidDate || "", it.section || "", it.note || "",
+          it.logged ? "Y" : "N", it.linkedEntryId || "", it.loggedAt || "", it.updatedAt || ""]);
+      });
+    });
+    const id = currentSheetId();
+    const writeTab = async (title, headers, rows, endCol) => {
+      await googleRequest(`${SHEETS_API}/spreadsheets/${encodeURIComponent(id)}/values/${encodeURIComponent("'" + title + "'!A:" + endCol)}:clear`, { method: "POST", body: "{}" });
+      const values = [headers].concat(rows);
+      await sheetUpdate_(`'${title}'!A1:${endCol}${values.length}`, values, "RAW");
+    };
+    await writeTab(LISTS_SHEET, LIST_HEADERS, lRows, "L");
+    await writeTab(LIST_ITEMS_SHEET, LIST_ITEM_HEADERS, iRows, "O");
+  }
+  async function getLists_() {
+    return { ok: true, lists: (await readPlannerRows_()).lists };
+  }
+  async function saveList_(a) {
+    const incoming = a && a.list;
+    if (!incoming || !incoming.id) return { ok: false, message: "Missing list." };
+    if (!String(incoming.title || "").trim()) return { ok: false, message: "Give the list a title." };
+    const all = (await readPlannerRows_()).lists;
+    const idx = all.findIndex(l => l.id === incoming.id);
+    const now = new Date().toISOString();
+    const keep = idx >= 0 ? all[idx] : null;
+    const items = (Array.isArray(incoming.items) ? incoming.items : []).map((it, i) => ({
+      id: it.id || ("i_" + i + "_" + Date.now()), listId: incoming.id, pos: i, name: String(it.name || "").trim() || "Item",
+      checked: !!it.checked, amount: it.amount === "" || it.amount == null ? null : (Number(it.amount) || 0),
+      category: String(it.category || ""), method: String(it.method || ""), paidDate: String(it.paidDate || ""),
+      section: String(it.section || ""), note: String(it.note || ""), logged: !!it.logged,
+      linkedEntryId: String(it.linkedEntryId || ""), loggedAt: String(it.loggedAt || ""), updatedAt: String(it.updatedAt || now)
+    }));
+    const saved = {
+      id: incoming.id, title: String(incoming.title).trim(), kind: String(incoming.kind || "shopping"),
+      start: String(incoming.start || ""), end: String(incoming.end || ""), icon: String(incoming.icon || ""),
+      isTemplate: !!incoming.isTemplate, archived: !!incoming.archived, notes: String(incoming.notes || ""),
+      createdAt: keep ? keep.createdAt : (incoming.createdAt || now),
+      updatedAt: now, revision: (keep ? keep.revision : 0) + 1, items: items
+    };
+    if (idx >= 0) all[idx] = saved; else all.push(saved);
+    await writePlannerTabs_(all);
+    return { ok: true, list: saved };
+  }
+  async function deleteList_(a) {
+    const id = a && a.listId;
+    if (!id) return { ok: false, message: "Missing list." };
+    const all = (await readPlannerRows_()).lists.filter(l => l.id !== id);
+    await writePlannerTabs_(all);
+    return { ok: true };
   }
 
   // Port of Code.gs runUpgrades_

@@ -1,5 +1,5 @@
 "use strict";
-/*! Budget Quest · © 2026 Abe Luther · MIT License */
+/*! Badjet · © 2026 Abe Luther · MIT License */
 // dashboard.js — period maths, Dashboard totals, categories, entries list, cash flow and monthly trends.
   // ======================= dashboard =======================
   const dash = { start: "", end: "", rows: [], ts: 0, stale: false, loaded: false, error: "", errorDetail: "" };
@@ -396,7 +396,7 @@
     if (ico) ico.textContent = document.documentElement.dataset.theme === "classic" ? "🐾" : "🐱";
     let msg = "";
     if (!dash.loaded) {
-      msg = "Hi! I'm your Budget Quest companion. Log an expense and I'll help you keep an eye on the month.";
+      msg = "Hi! I'm your Badjet companion. Log an expense and I'll help you keep an eye on the month.";
     } else {
       const parts = todayISO().split("-");
       const y = +parts[0], m = +parts[1], day = +parts[2];

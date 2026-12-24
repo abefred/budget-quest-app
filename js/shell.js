@@ -1,5 +1,5 @@
 "use strict";
-/*! Budget Quest · © 2026 Abe Luther · MIT License */
+/*! Badjet · © 2026 Abe Luther · MIT License */
 // shell.js — sync status pill, setup/connect flow, Apps Script migration and tab switching.
   // ======================= status pill =======================
   function renderPill() {
@@ -91,7 +91,7 @@
       save(K.cfg, cfg);
       applyBootstrap(data);
       hideReauth();
-      startApp("log");
+      startApp("dashboard");
     } catch (e) {
       cfg = prev;
       say(friendlyError(e));
@@ -101,7 +101,7 @@
     }
   }
 
-  // Google mode: one tap. Opens the existing "Budget Quest" spreadsheet in the user's Drive
+  // Google mode: one tap. Opens the existing "Badjet" spreadsheet in the user's Drive
   // (by saved id, then Drive lookup) or creates it, then bootstraps and goes straight to Log.
   async function connectGoogle() {
     const btn = $("googleSignInBtn");
@@ -121,18 +121,18 @@
     try {
       await gAuth.signIn();
       if (attempt !== authAttempt) return;
-      setAuthOverlayPhase("Opening your Budget Quest spreadsheet…", false);
+      setAuthOverlayPhase("Opening your Badjet spreadsheet…", false);
       const info = await googleBackend.openOrCreate_();
       if (attempt !== authAttempt) return;
       cfg = { mode: "google", spreadsheetId: info.spreadsheetId, tz: info.tz, createdAt: Date.now() };
       if (prevMode !== "google") clearDashCache();
       save(K.cfg, cfg);
-      setAuthOverlayPhase("Loading your Budget Quest data…", false);
+      setAuthOverlayPhase("Loading your Badjet data…", false);
       const data = await api("bootstrap", {}, 40000);
       if (attempt !== authAttempt) return;
       applyBootstrap(data);
       hideReauth();
-      startApp("log");
+      startApp("dashboard");
       // Keep the full-screen surface until the first Log frame has painted.
       requestAnimationFrame(() => requestAnimationFrame(() => {
         if (attempt === authAttempt) hideAuthOverlay();
@@ -289,7 +289,7 @@
 
       // 3) Find or create the Google-mode spreadsheet. cfg points at Google in memory only; the
       //    saved Apps Script connection is restored untouched if anything fails below.
-      migrateMsgSet("Opening 'Budget Quest' in your Google Drive…", "");
+      migrateMsgSet("Opening 'Badjet' in your Google Drive…", "");
       cfg = { mode: "google", spreadsheetId: "", tz: "" };
       const info = await googleBackend.openOrCreate_();
       cfg.spreadsheetId = info.spreadsheetId;
@@ -428,8 +428,10 @@
     const saved = tabMemory.get();
     const initial = MAIN_TABS.indexOf(initialTab) >= 0 ? initialTab
       : (TABS.indexOf(want) >= 0 ? want
-        : (MAIN_TABS.indexOf(saved) >= 0 ? saved : "log"));
+        : (MAIN_TABS.indexOf(saved) >= 0 ? saved : "dashboard"));
     showTab(initial);
+    if (typeof plannerInit_ === "function") plannerInit_();
+    if (typeof plannerSync_ === "function") plannerSync_(true);
     refreshAll(false); // uses the cached form/game instantly; refreshes only if older than a few minutes
     if (tab !== "dashboard") loadDashboard(); // prefetch, so the Dashboard tab is ready when you tap it
     setTimeout(() => { try { if (typeof tourMaybeAutoStart_ === "function") tourMaybeAutoStart_(); } catch (e) { /* ignore */ } }, 700);
@@ -437,7 +439,7 @@
 
   // ======================= tabs =======================
   // sessionStorage survives a refresh/reload but not closing the app, so launching from the icon
-  // always lands on Log (the quick-logging screen).
+  // always lands on Home.
   const tabMemory = {
     get() { try { return sessionStorage.getItem(K.tab); } catch (e) { return null; } },
     set(v) { try { sessionStorage.setItem(K.tab, v); } catch (e) { /* ignore */ } }
@@ -491,6 +493,10 @@
       if (typeof refreshLogAssist_ === "function") refreshLogAssist_(); // Repeat chips + monthly bills due
     }
     if (name === "game") renderGame();
+    if (name === "planner") {
+      if (typeof renderPlanner_ === "function") renderPlanner_();
+      if (typeof plannerSync_ === "function") plannerSync_(true);
+    }
     if (name === "settings") renderConnection();
     if (name === "items") renderItemsEditor();
     if (name === "derby" && typeof derbyEnter_ === "function") derbyEnter_();

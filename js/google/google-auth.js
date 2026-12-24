@@ -339,13 +339,15 @@
   // Drive list only shows files this app created/opened, so name + app property identifies our sheet.
   async function driveFindSheet_() {
     const queries = [
+      "name = 'Badjet' and trashed = false and appProperties has { key='app' and value='budget-quest' }",
       "name = 'Budget Quest' and trashed = false and appProperties has { key='app' and value='budget-quest' }",
+      "name = 'Badjet' and trashed = false",
       "name = 'Budget Quest' and trashed = false"
     ];
     for (let i = 0; i < queries.length; i++) {
       try {
         const res = await googleRequest(`${DRIVE_API}/files?q=${encodeURIComponent(queries[i])}&fields=files(id,name,appProperties)&pageSize=10&spaces=drive`);
-        const f = ((res && res.files) || []).find(x => x.name === "Budget Quest");
+        const f = ((res && res.files) || []).find(x => x.name === "Badjet" || x.name === "Budget Quest");
         if (f) return f.id;
       } catch (e) {
         if (e.code === "permission") continue;
@@ -355,8 +357,8 @@
     return "";
   }
 
-  // --- Receipts: images in a visible "Budget Quest Receipts" folder in the user's Drive (Google mode) ---
-  const RECEIPT_FOLDER_NAME = "Budget Quest Receipts";
+  // --- Receipts: images in a visible "Badjet Receipts" folder in the user's Drive (Google mode) ---
+  const RECEIPT_FOLDER_NAME = "Badjet Receipts";
   const RECEIPT_MAX_EDGE = 1600;
   let receiptsFolderId = "";
 
@@ -422,7 +424,7 @@
     const tz = detectTz_();
     pendingSheetTz = tz;
     const body = {
-      properties: { title: "Budget Quest", timeZone: tz },
+      properties: { title: "Badjet", timeZone: tz },
       sheets: [
         { properties: { title: SHEET_NAME, gridProperties: { columnCount: 10 } } },
         { properties: { title: SETTINGS_SHEET, gridProperties: { frozenRowCount: 4, columnCount: 7 } } }
@@ -485,7 +487,7 @@
     async call(action, args, timeoutMs) {
       const a = args || {};
       gTimeoutMs = timeoutMs || 25000;
-      gRetry5xx = !(action === "appendExpenses" || action === "updateExpense" || action === "deleteExpense" || action === "updateExpenses" || action === "deleteExpenses" || action === "saveSettings");
+      gRetry5xx = !(action === "appendExpenses" || action === "updateExpense" || action === "deleteExpense" || action === "updateExpenses" || action === "deleteExpenses" || action === "saveSettings" || action === "saveList" || action === "deleteList");
       await googleEnsureUpgrades_();
       switch (action) {
         case "ping": await sheetMeta_(true); return { pong: true, time: new Date().toISOString() };
@@ -501,6 +503,9 @@
         case "deleteExpenses": return deleteExpenses_(a);
         case "getSettings": return getSettings_();
         case "saveSettings": return saveSettings_(a);
+        case "getLists": return getLists_();
+        case "saveList": return saveList_(a);
+        case "deleteList": return deleteList_(a);
         default: throw new ApiError("Unknown action", "bad_action");
       }
     }

@@ -27,6 +27,7 @@
   function wire() {
     initReorder_();
     if (typeof initDerby_ === "function") initDerby_();
+    if (typeof initPlanner_ === "function") initPlanner_();
     $("setupBtn").addEventListener("click", connect);
     $("setupKey").addEventListener("keydown", e => { if (e.key === "Enter") connect(); });
     $("googleSignInBtn").addEventListener("click", connectGoogle);
@@ -69,10 +70,10 @@
     }));
     document.querySelectorAll("[data-privacy-toggle]").forEach(b => b.addEventListener("click", togglePrivacy));
     applyPrivacy();
-    $("searchBar").addEventListener("click", () => { if (tab === "search") navBack_(prevTab || "log"); else navTab_("search"); });
-    $("searchBackBtn").addEventListener("click", () => { if (typeof bulkExitSelect_ === "function") bulkExitSelect_(); navBack_(prevTab || "log"); });
-    $("settingsBtn").addEventListener("click", () => { if (tab === "settings") navBack_(prevTab || "log"); else navTab_("settings"); });
-    $("settingsBackBtn").addEventListener("click", () => navBack_(prevTab || "log"));
+    $("searchBar").addEventListener("click", () => { if (tab === "search") navBack_(prevTab || "dashboard"); else navTab_("search"); });
+    $("searchBackBtn").addEventListener("click", () => { if (typeof bulkExitSelect_ === "function") bulkExitSelect_(); navBack_(prevTab || "dashboard"); });
+    $("settingsBtn").addEventListener("click", () => { if (tab === "settings") navBack_(prevTab || "dashboard"); else navTab_("settings"); });
+    $("settingsBackBtn").addEventListener("click", () => navBack_(prevTab || "dashboard"));
     $("refreshBtn").addEventListener("click", () => { toast("Refreshing…", { ms: 1200 }); refreshAll(true); });
     $("toast").addEventListener("click", () => $("toast").classList.remove("show"));
     document.addEventListener("click", e => {

@@ -1,7 +1,7 @@
 "use strict";
 /*! Budget Quest · © 2026 Abe Luther · MIT License */
 // core.js — constants, helpers, shared state, backend interface, toast and privacy toggle.
-  const APP_VERSION = "2.2.118"; // shown in Settings and the "Check for update" toast; keep in step with sw.js VERSION
+  const APP_VERSION = "2.3.0"; // shown in Settings and the "Check for update" toast; keep in step with sw.js VERSION
   // Public OAuth Client ID for Google mode (safe to ship in client-side code — there is NO client secret).
   // Read from config.js (gitignored, see config.example.js) so the real client id is not in the repo;
   // falls back to the placeholder, which keeps Google mode disabled with a friendly message.
@@ -9,10 +9,10 @@
   // JavaScript origin. Required APIs: Google Sheets API and Google Drive API.
   const GOOGLE_CLIENT_ID = String((window.BQ_CONFIG && window.BQ_CONFIG.googleClientId) || "YOUR_GOOGLE_CLIENT_ID.apps.googleusercontent.com").trim();
   const GOOGLE_SCOPE = "https://www.googleapis.com/auth/drive.file"; // only files this app created — never the broad drive/spreadsheets scopes
-  const K = { cfg: "bq.cfg", queue: "bq.queue", opts: "bq.opts", game: "bq.game", dash: "bq.dash", last: "bq.last", boot: "bq.boot", catCount: "bq.catCount", tab: "bq.tab", view: "bq.view", gschema: "bq.gschema", season: "bq.season", seasonX: "bq.seasonX", hints: "bq.hints", privacy: "bq.private", ocrUsed: "bq.ocrUsed", order: "bq.order", tour: "bq.tour", theme: "bq.theme", recent: "bq.recent", repeats: "bq.repeats", recentSearch: "bq.recentSearch" };
+  const K = { cfg: "bq.cfg", queue: "bq.queue", opts: "bq.opts", game: "bq.game", dash: "bq.dash", last: "bq.last", boot: "bq.boot", catCount: "bq.catCount", tab: "bq.tab", view: "bq.view", gschema: "bq.gschema", season: "bq.season", seasonX: "bq.seasonX", hints: "bq.hints", privacy: "bq.private", ocrUsed: "bq.ocrUsed", order: "bq.order", tour: "bq.tour", theme: "bq.theme", recent: "bq.recent", repeats: "bq.repeats", recentSearch: "bq.recentSearch", lists: "bq.lists", listsQ: "bq.listsQ" };
   const FRESH_MS = 3 * 60 * 1000; // skip background refresh if data is newer than this
-  const TABS = ["log", "dashboard", "game", "search", "settings", "items"]; // "search"/"settings" are overlays from the top bar; "items" is the Bills & items editor
-  const MAIN_TABS = ["log", "dashboard", "game"]; // only these are remembered across a reload; overlays always leave you on the tab underneath
+  const TABS = ["dashboard", "log", "planner", "game", "search", "settings", "items"]; // "search"/"settings" are overlays from the top bar; "items" is the Bills & items editor
+  const MAIN_TABS = ["dashboard", "log", "planner", "game"]; // only these are remembered across a reload; overlays always leave you on the tab underneath
 
   // ======================= helpers =======================
   const $ = id => document.getElementById(id);
@@ -136,12 +136,12 @@
   let pageIdx = 0;        // which entry card is showing in the Log pager
   let sheetCard = null;   // the card that opened the "More" category sheet
   let netFail = false;
-  let tab = "log";
+  let tab = "dashboard";
   let flushing = false;
   let lastRefresh = Number(load(K.boot, 0)) || 0;
   let installEvent = null;
   let inflight = 0;      // API requests currently running (drives the Syncing pill + load bar)
-  let prevTab = "log";   // where the search back arrow returns to
+  let prevTab = "dashboard";   // where the search back arrow returns to
   let saveLock = false;  // brief lock after Save so a double tap can't save twice
 
   const offline = () => !navigator.onLine || netFail;
@@ -210,7 +210,7 @@
     if (e.code === "reauth") return "Your Google sign-in expired. Tap \"Sign in again\" to continue. Anything waiting to sync is kept.";
     if (e.code === "permission") return "Google refused access. Check the Sheet still exists in your Drive and try signing in again.";
     if (e.code === "quota") return "Google's quota limit was reached. Wait a minute and try again.";
-    if (e.code === "not_found") return "Your Budget Quest spreadsheet was deleted or can't be accessed. Sign out and sign in again to find or create it.";
+    if (e.code === "not_found") return "Your Badjet spreadsheet was deleted or can't be accessed. Sign out and sign in again to find or create it.";
     return e.message || "Something went wrong.";
   }
 

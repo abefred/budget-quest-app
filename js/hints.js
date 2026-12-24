@@ -1,5 +1,5 @@
 "use strict";
-/*! Budget Quest · © 2026 Abe Luther · MIT License */
+/*! Badjet · © 2026 Abe Luther · MIT License */
 // hints.js — smart hints/reminders, including the idle-gated Log nudges.
   // Device-side sync health hint: only flags entries that are actually stuck, so a quiet week
   // with nothing to sync never triggers it.
@@ -244,7 +244,7 @@
         const qText = QUOTE_TEXT[top.id] || hintText_(top).replace(/^Tip:\s*/i, "");
         el.innerHTML = '<span class="quote-mark" aria-hidden="true">“</span>' +
           '<div class="log-hint-line quote-text">' + esc(qText) + '</div>' +
-          '<div class="quote-by">— Budget Quest</div>' + hintDismissBtn_(top);
+          '<div class="quote-by">— Badjet</div>' + hintDismissBtn_(top);
       } else {
         el.innerHTML = show.map(item => '<div class="log-hint-line">' + esc(hintText_(item.h)) + hintDismissBtn_(item.h) + '</div>').join("");
       }

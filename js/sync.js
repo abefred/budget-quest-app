@@ -86,6 +86,7 @@
         const accepted = new Set(res.accepted || []);
         scans += batch.filter(q => accepted.has(q.id) && q.scanned && q.receiptFileId).length;
         batch.filter(q => accepted.has(q.id)).forEach(q => {
+          if (q.listRef && typeof plannerOnSynced_ === "function") plannerOnSynced_(q.listRef, q.id);
           savedKinds.push(q.period === "monthly" ? "monthly" : entryKind_(q.category, ""));
           justSaved.push({ t: Date.now(), r: {
             row: null, pending: false, id: q.id, date: q.date, category: q.category, expenseItem: q.expenseItem,
@@ -138,6 +139,7 @@
       flushing = false;
       renderPill();
       renderPending();
+      if (typeof plannerSync_ === "function" && plannerDirty()) plannerSync_(false);
     }
   }
 
@@ -169,6 +171,7 @@
       if (!handleAuth(e) && e.code !== "network") toast("⚠️ " + esc(friendlyError(e)), { ms: 6000 });
     }
     loadDashboard();
+    if (typeof plannerSync_ === "function") plannerSync_(true);
     if (tab === "search" && $("searchInput").value.trim().length >= 2) runSearch();
   }
 

@@ -8,32 +8,32 @@
   <link rel="icon" type="image/png" href="icons/icon-192.png">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
   <link rel="stylesheet" href="css/style.css">
-  <title>Privacy Policy — Budget Quest</title>
+  <title>Privacy Policy — Badjet</title>
 </head>
 <body>
   <header class="topbar">
-    <div class="brand"><span class="brand-ico">🪙</span> Budget Quest</div>
+    <div class="brand"><span class="brand-ico">🪙</span> Badjet</div>
   </header>
 
   <main class="policy">
-    <p><a class="policy-back" href="./">← Back to Budget Quest</a></p>
+    <p><a class="policy-back" href="./">← Back to Badjet</a></p>
     <div class="card">
       <h1>Privacy Policy</h1>
-      <p class="muted small">Budget Quest · Last updated: 18 December 2026</p>
+      <p class="muted small">Badjet · Last updated: 18 December 2026</p>
 
-      <p>Budget Quest is a personal expense-tracking web app. This policy explains what information the app handles, how it is stored, and the choices you have.</p>
+      <p>Badjet is a personal expense-tracking web app. This policy explains what information the app handles, how it is stored, and the choices you have.</p>
 
       <h2>Short version</h2>
       <ul>
         <li>Your expense data stays in your own Google account — in a Google Sheet in your Google Drive created by the app, or in your own Apps Script web app.</li>
-        <li>Budget Quest has no server, no database, no analytics and no advertising. The developer cannot see your data.</li>
+        <li>Badjet has no server, no database, no analytics and no advertising. The developer cannot see your data.</li>
         <li>In Google mode, the app requests only the Google OAuth scope <code>https://www.googleapis.com/auth/drive.file</code> and can access only the spreadsheet file it created or opened.</li>
       </ul>
 
       <h2>Information the app accesses</h2>
       <h3>Google mode</h3>
-      <p>When you choose <strong>Sign in with Google</strong>, Google Identity Services gives the browser a short-lived access token. The app uses that token to create or find its own “Budget Quest” spreadsheet in your Google Drive and to read and write your expense entries and Settings in that spreadsheet. The <code>drive.file</code> scope lets the app access only files it creates or opens — it does not grant access to your other Drive files, Gmail, contacts or other Google services. With this scope, Google does not provide the app with your Google account email address.</p>
-      <p>If you attach a receipt photo or PDF (Google mode only), the photo is resized in your browser and uploaded directly from your browser to a visible “Budget Quest Receipts” folder in your own Google Drive; a PDF is uploaded as-is (up to 15 MB). It counts toward your Google Drive storage. The app stores only the Drive file ID with the entry and can access only files it created. Deleting an entry moves its receipt file to the Drive trash. Receipt files are never sent to the developer or any other server.</p>
+      <p>When you choose <strong>Sign in with Google</strong>, Google Identity Services gives the browser a short-lived access token. The app uses that token to create or find its own “Badjet” spreadsheet in your Google Drive and to read and write your expense entries and Settings in that spreadsheet. The <code>drive.file</code> scope lets the app access only files it creates or opens — it does not grant access to your other Drive files, Gmail, contacts or other Google services. With this scope, Google does not provide the app with your Google account email address.</p>
+      <p>If you attach a receipt photo or PDF (Google mode only), the photo is resized in your browser and uploaded directly from your browser to a visible “Badjet Receipts” folder in your own Google Drive; a PDF is uploaded as-is (up to 15 MB). It counts toward your Google Drive storage. The app stores only the Drive file ID with the entry and can access only files it created. Deleting an entry moves its receipt file to the Drive trash. Receipt files are never sent to the developer or any other server.</p>
       <p>Receipt scanning uses on-device engines (PP-OCRv4 via ONNX Runtime Web for photos, and PDF.js for PDFs) served from this site and run inside your browser. A receipt image or PDF and the recognized text are processed on your device and are not sent anywhere except the receipt upload to your own Google Drive described above.</p>
       <p>Access tokens are kept in memory and in this browser's <code>localStorage</code> until their short expiry (about one hour), so a refresh or reopening the app on the same device keeps you signed in while the token is valid. They are never written to cookies, logs or any server, and they are discarded when they expire or you sign out. Signing out also asks Google to revoke the token. The app contains no client secret.</p>
 
@@ -47,26 +47,26 @@
       <p>Your expense data is used only to display, calculate, search, edit and sync your own records in your own Sheet. The app does not sell, rent, share or transfer your information to third parties; does not use it for advertising, profiling or credit decisions; and does not use it to train AI or machine-learning models. Because no server receives your data, no person (including the developer) reads it through the app.</p>
 
       <h2>Google API Services User Data Policy</h2>
-      <p>Budget Quest’s use and transfer to any other app of information received from Google APIs will adhere to the <a href="https://developers.google.com/terms/api-services-user-data-policy" target="_blank" rel="noopener">Google API Services User Data Policy</a>, including the Limited Use requirements.</p>
+      <p>Badjet’s use and transfer to any other app of information received from Google APIs will adhere to the <a href="https://developers.google.com/terms/api-services-user-data-policy" target="_blank" rel="noopener">Google API Services User Data Policy</a>, including the Limited Use requirements.</p>
       <p>In particular, Google user data is used only to provide or improve the app’s user-facing features (recording and viewing your expenses); is not transferred to others except as necessary to provide those features (directly to your own Google Sheet in your Google Drive); is not used for advertising; and is not read by humans except with your consent or as required for security or legal compliance.</p>
 
       <h2>Data retention and deletion</h2>
       <ul>
-        <li><strong>Your spreadsheet data</strong> lives in your Google Drive. You can delete the Budget Quest spreadsheet in Google Drive at any time, which removes the entries and Settings stored there.</li>
-        <li><strong>Google access</strong> can be revoked at any time in your Google Account under <em>Security → Third-party apps</em>: find Budget Quest and choose <em>Remove access</em>. Signing out in the app also revokes the token and clears the local connection.</li>
+        <li><strong>Your spreadsheet data</strong> lives in your Google Drive. You can delete the Badjet spreadsheet in Google Drive at any time, which removes the entries and Settings stored there.</li>
+        <li><strong>Google access</strong> can be revoked at any time in your Google Account under <em>Security → Third-party apps</em>: find Badjet and choose <em>Remove access</em>. Signing out in the app also revokes the token and clears the local connection.</li>
         <li><strong>Local browser data</strong> (saved connection settings, caches and any pending offline entries) can be removed by clearing site data for the app in your browser settings or uninstalling the app.</li>
         <li><strong>Developer copies:</strong> none. The app has no server and does not store your data, so there is nothing for the developer to delete.</li>
       </ul>
 
       <h2>Security and hosting</h2>
-      <p>Budget Quest is a static web app served over HTTPS. Google sign-in and Google Sheets/Drive requests go directly from your browser to Google; the service worker never caches or intercepts them. No method of transmission or storage is completely secure, so protect your Google account (for example with 2-Step Verification) and your device.</p>
-      <p>The app is served by a static hosting provider. The host may keep standard web-server logs (such as IP address, user agent and requested URL) under its own privacy policy. Budget Quest does not have access to or use those logs.</p>
+      <p>Badjet is a static web app served over HTTPS. Google sign-in and Google Sheets/Drive requests go directly from your browser to Google; the service worker never caches or intercepts them. No method of transmission or storage is completely secure, so protect your Google account (for example with 2-Step Verification) and your device.</p>
+      <p>The app is served by a static hosting provider. The host may keep standard web-server logs (such as IP address, user agent and requested URL) under its own privacy policy. Badjet does not have access to or use those logs.</p>
 
       <h2>Changes to this policy</h2>
       <p>Any changes will be posted on this page with an updated “Last updated” date. Continuing to use the app after a change means you accept the revised policy.</p>
 
       <h2>Contact</h2>
-      <p>For privacy questions or requests, open an issue at <a href="https://github.com/abefred/budget-quest-app/issues" target="_blank" rel="noopener">github.com/abefred/budget-quest-app/issues</a>. Budget Quest is an open-source project by Abe Luther; the source code is at <a href="https://github.com/abefred/budget-quest-app" target="_blank" rel="noopener">github.com/abefred/budget-quest-app</a>.</p>
+      <p>For privacy questions or requests, open an issue at <a href="https://github.com/abefred/budget-quest-app/issues" target="_blank" rel="noopener">github.com/abefred/budget-quest-app/issues</a>. Badjet is an open-source project by Abe Luther; the source code is at <a href="https://github.com/abefred/budget-quest-app" target="_blank" rel="noopener">github.com/abefred/budget-quest-app</a>.</p>
     </div>
   </main>
 </body>

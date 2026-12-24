@@ -1,6 +1,10 @@
 // Budget Quest · © 2026 Abe Luther · MIT License
 const SHEET_NAME = "Expense Log";
 const SETTINGS_SHEET = "Settings";
+const LISTS_SHEET = "Lists";
+const LIST_ITEMS_SHEET = "List Items";
+const LIST_HEADERS = ["List ID", "Title", "Kind", "Date Start", "Date End", "Icon", "Is Template", "Archived", "Notes", "Created At", "Updated At", "Revision"];
+const LIST_ITEM_HEADERS = ["List ID", "Item ID", "Position", "Name", "Checked", "Amount (RM)", "Category", "Payment Method", "Paid Date", "Section", "Note", "Logged", "Linked Entry ID", "Logged At", "Updated At"];
 const LOG_HEADERS = [
   "Date", "Category", "Expense Item", "Description",
   "Payment Method", "Amount (RM)", "Old Payee", "Logged At", "Entry ID", "Receipt File ID"
@@ -95,7 +99,10 @@ const API_ACTIONS = {
   deleteExpenses: a => deleteExpenses(a),
   exportAll: () => exportAll_(),
   getSettings: () => getSettings_(),
-  saveSettings: a => saveSettings_(a)
+  saveSettings: a => saveSettings_(a),
+  getLists: () => getLists_(),
+  saveList: a => withLock_(() => saveList_(a)),
+  deleteList: a => withLock_(() => deleteList_(a))
 };
 
 function doPost(e) {
@@ -1306,4 +1313,130 @@ function appendExpensesImpl_(payload) {
   } catch (err) {}
 
   return result;
+}
+
+// ======================= Planner: Lists & List Items =======================
+// Two flat tabs (Lists = one row per list/template, List Items = one row per item) so the
+// spreadsheet stays readable and editable by hand. The app caches them locally and syncs whole
+// lists through getLists / saveList / deleteList.
+function ensurePlannerTabs_() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  let ls = ss.getSheetByName(LISTS_SHEET);
+  if (!ls) {
+    ls = ss.insertSheet(LISTS_SHEET);
+    ls.getRange(1, 1, 1, LIST_HEADERS.length).setValues([LIST_HEADERS]).setFontWeight("bold");
+    ls.setFrozenRows(1);
+  }
+  let is = ss.getSheetByName(LIST_ITEMS_SHEET);
+  if (!is) {
+    is = ss.insertSheet(LIST_ITEMS_SHEET);
+    is.getRange(1, 1, 1, LIST_ITEM_HEADERS.length).setValues([LIST_ITEM_HEADERS]).setFontWeight("bold");
+    is.setFrozenRows(1);
+  }
+  return { ls: ls, is: is };
+}
+function plannerBool_(v) {
+  return v === true || /^(y|yes|true|1)$/i.test(String(v == null ? "" : v).trim());
+}
+function plannerDate_(v) {
+  if (v == null || v === "") return "";
+  if (v instanceof Date) return Utilities.formatDate(v, SpreadsheetApp.getActiveSpreadsheet().getSpreadsheetTimeZone() || "Asia/Kuala_Lumpur", "yyyy-MM-dd");
+  return String(v).slice(0, 10);
+}
+function readPlannerRows_() {
+  const tabs = ensurePlannerTabs_();
+  const lv = tabs.ls.getLastRow() > 1 ? tabs.ls.getRange(2, 1, tabs.ls.getLastRow() - 1, LIST_HEADERS.length).getValues() : [];
+  const iv = tabs.is.getLastRow() > 1 ? tabs.is.getRange(2, 1, tabs.is.getLastRow() - 1, LIST_ITEM_HEADERS.length).getValues() : [];
+  const lists = [];
+  const byId = {};
+  lv.forEach(r => {
+    const id = String(r[0] || "").trim();
+    if (!id) return;
+    const list = {
+      id: id, title: String(r[1] || "").trim(), kind: String(r[2] || "shopping").trim() || "shopping",
+      start: plannerDate_(r[3]), end: plannerDate_(r[4]), icon: String(r[5] || ""),
+      isTemplate: plannerBool_(r[6]), archived: plannerBool_(r[7]), notes: String(r[8] || ""),
+      createdAt: String(r[9] || ""), updatedAt: String(r[10] || ""), revision: Number(r[11]) || 0,
+      items: []
+    };
+    lists.push(list);
+    byId[id] = list;
+  });
+  iv.forEach(r => {
+    const listId = String(r[0] || "").trim();
+    const id = String(r[1] || "").trim();
+    if (!listId || !id || !byId[listId]) return;
+    byId[listId].items.push({
+      id: id, listId: listId, pos: Number(r[2]) || 0, name: String(r[3] || ""), checked: plannerBool_(r[4]),
+      amount: r[5] === "" || r[5] == null ? null : (Number(r[5]) || 0),
+      category: String(r[6] || ""), method: String(r[7] || ""), paidDate: plannerDate_(r[8]),
+      section: String(r[9] || ""), note: String(r[10] || ""), logged: plannerBool_(r[11]),
+      linkedEntryId: String(r[12] || ""), loggedAt: String(r[13] || ""), updatedAt: String(r[14] || "")
+    });
+  });
+  lists.forEach(l => l.items.sort((a, b) => a.pos - b.pos || a.id.localeCompare(b.id)));
+  return { lists: lists, items: iv };
+}
+function writePlannerTabs_(listsJson) {
+  // listsJson: [{ ...list fields, items:[...] }] -> rewrite both tabs from scratch (small data).
+  const tabs = ensurePlannerTabs_();
+  const lRows = [];
+  const iRows = [];
+  listsJson.forEach(l => {
+    lRows.push([l.id || "", l.title || "", l.kind || "shopping", l.start || "", l.end || "", l.icon || "",
+      l.isTemplate ? "Y" : "N", l.archived ? "Y" : "N", l.notes || "", l.createdAt || "", l.updatedAt || "", Number(l.revision) || 0]);
+    (l.items || []).forEach((it, idx) => {
+      iRows.push([l.id || "", it.id || "", Number(it.pos != null ? it.pos : idx) || 0, it.name || "",
+        it.checked ? "Y" : "N", it.amount === null || it.amount === undefined || it.amount === "" ? "" : Number(it.amount) || 0,
+        it.category || "", it.method || "", it.paidDate || "", it.section || "", it.note || "",
+        it.logged ? "Y" : "N", it.linkedEntryId || "", it.loggedAt || "", it.updatedAt || ""]);
+    });
+  });
+  const writeTab_ = function (sh, headers, rows) {
+    sh.clearContents();
+    const width = headers.length;
+    const height = Math.max(rows.length + 1, 1);
+    if (sh.getMaxRows() < height) sh.insertRowsAfter(sh.getMaxRows(), height - sh.getMaxRows());
+    if (sh.getMaxColumns() < width) sh.insertColumnsAfter(sh.getMaxColumns(), width - sh.getMaxColumns());
+    sh.getRange(1, 1, 1, width).setValues([headers]).setFontWeight("bold");
+    if (rows.length) sh.getRange(2, 1, rows.length, width).setValues(rows);
+  };
+  writeTab_(tabs.ls, LIST_HEADERS, lRows);
+  writeTab_(tabs.is, LIST_ITEM_HEADERS, iRows);
+}
+function getLists_() {
+  return { ok: true, lists: readPlannerRows_().lists };
+}
+function saveList_(a) {
+  const incoming = a && a.list;
+  if (!incoming || !incoming.id) return { ok: false, message: "Missing list." };
+  if (!String(incoming.title || "").trim()) return { ok: false, message: "Give the list a title." };
+  const all = readPlannerRows_().lists;
+  const idx = all.findIndex(l => l.id === incoming.id);
+  const now = new Date().toISOString();
+  const keep = idx >= 0 ? all[idx] : null;
+  const items = (Array.isArray(incoming.items) ? incoming.items : []).map((it, i) => ({
+    id: it.id || ("i_" + i + "_" + Date.now()), listId: incoming.id, pos: i, name: String(it.name || "").trim() || "Item",
+    checked: !!it.checked, amount: it.amount === "" || it.amount == null ? null : (Number(it.amount) || 0),
+    category: String(it.category || ""), method: String(it.method || ""), paidDate: String(it.paidDate || ""),
+    section: String(it.section || ""), note: String(it.note || ""), logged: !!it.logged,
+    linkedEntryId: String(it.linkedEntryId || ""), loggedAt: String(it.loggedAt || ""), updatedAt: String(it.updatedAt || now)
+  }));
+  const saved = {
+    id: incoming.id, title: String(incoming.title).trim(), kind: String(incoming.kind || "shopping"),
+    start: String(incoming.start || ""), end: String(incoming.end || ""), icon: String(incoming.icon || ""),
+    isTemplate: !!incoming.isTemplate, archived: !!incoming.archived, notes: String(incoming.notes || ""),
+    createdAt: keep ? keep.createdAt : (incoming.createdAt || now),
+    updatedAt: now, revision: (keep ? keep.revision : 0) + 1, items: items
+  };
+  if (idx >= 0) all[idx] = saved; else all.push(saved);
+  writePlannerTabs_(all);
+  return { ok: true, list: saved };
+}
+function deleteList_(a) {
+  const id = a && a.listId;
+  if (!id) return { ok: false, message: "Missing list." };
+  const all = readPlannerRows_().lists.filter(l => l.id !== id);
+  writePlannerTabs_(all);
+  return { ok: true };
 }

@@ -1,4 +1,4 @@
-# Budget Quest (installable app)
+# Badjet (installable app)
 
 By **Abe Luther** · MIT License (see `LICENSE`). Contributions are welcome under the
 [Code of Conduct](CODE_OF_CONDUCT.md).
@@ -316,6 +316,12 @@ in the OAuth client, and real `drive.file` visibility rules in a user's Drive. T
 credentials should be done by you once after deploying.
 
 ## Version notes
+### v2.3.0 – Badjet: rebrand, 4-tab revamp (Home · Badjet · Planner · Win) and the checklist Planner
+- **Brand → Badjet ✈️** (playfully a "bad jet"): new title, topbar wordmark, setup screen, manifest and a private "Badjet" spreadsheet for new Google-mode setups; existing Budget Quest spreadsheets are still found.
+- **4-tab shell:** Dashboard → **Home** (owns the neon hero, search bar, totals, categories, recent entries), Log → **Badjet** (same entry card + dock, compact header), new **Planner** tab, Progress → **Win** (achievements, level, monthly checklist, Paw Derby). Non-Home tabs drop the hero and use compact page headers.
+- **Planner:** create lists with a title, optional date and a type — 🛒 Shopping, 🎁 Wishlist, 🧳 Packing, ✅ To-do, 💸 Hutang (who owes me), 😤 Grudge, 📝 List. Items are simple name rows with optional amount, category and payment method; ticking a priced item collects it in a **Ready-to-log** tray where amounts stay editable, and Save writes it through the normal Badjet offline queue (expense for shopping/packing, income for Hutang, or "Just mark repaid"). "Already bought" logs a purchase right away; logged items stay in the list as history linked to their Badjet Entry ID. Pure task lists never touch the Log.
+- **Storage:** two new Google Sheets tabs — `Lists` and `List Items` (flat readable rows, created lazily) with `getLists` / `saveList` / `deleteList` actions in both Google mode and `Code.gs` (Apps Script). Lists are cached in localStorage with an offline write queue (bq.lists / bq.listsQ) and sync like entries. Note: Apps Script users need to paste the updated `Code.gs` and redeploy.
+
 ### v2.2.118 – Paw Derby: broadcast jet fires up-left behind the tortoise
 - In the broadcast view the jet-pack exhaust now fires up-left at about 60° above horizontal from behind the shell's left shoulder, so the plume streams backward behind the camera-facing tortoise instead of across its belly. Side view flame is unchanged.
 

@@ -1,0 +1,512 @@
+"use strict";
+/*! Budget Quest · © 2026 Abe Luther · MIT License */
+// planner.js — Badjet Planner: checklist lists (shopping, packing, to-do, Hutang, Grudge, custom).
+// Lists live in two Google Sheets tabs (Lists / List Items) via getLists / saveList / deleteList;
+// localStorage caches them for instant/offline use and queues pending writes. Priced ticked items
+// collect in a Ready-to-log tray and are written through the app's normal expense offline queue
+// (editable amounts, linked Entry ID back on the item for history).
+(function () {
+  const KIND = {
+    shopping: { label: "Shopping", ico: "🛒", pill: "gold", row: "gold", save: "expense" },
+    wishlist: { label: "Wishlist", ico: "🎁", pill: "gold", row: "gold", save: "expense" },
+    packing:  { label: "Packing",  ico: "🧳", pill: "cyan", row: "trip", save: "expense" },
+    todo:     { label: "To-do",    ico: "✅", pill: "violet", row: "todo", save: "none" },
+    hutang:   { label: "Hutang",   ico: "💸", pill: "green", row: "green", save: "income" },
+    grudge:   { label: "Grudge",   ico: "😤", pill: "rose", row: "rose", save: "none" },
+    custom:   { label: "List",     ico: "📝", pill: "cyan", row: "", save: "expense" }
+  };
+  const KIND_ORDER = ["shopping", "wishlist", "packing", "todo", "hutang", "grudge", "custom"];
+  const kindOf = l => KIND[l && l.kind] || KIND.shopping;
+  const saveDir = l => kindOf(l).save;
+
+  let lists = [];
+  let pending = [];
+  let activeId = null;
+  let sheetOpen = false;
+  let busy = false;
+  let inited = false;
+
+  const byId = id => lists.find(l => l.id === id) || null;
+  const isIso = s => /^\d{4}-\d{2}-\d{2}$/.test(String(s || ""));
+  function fmtListDate(l) {
+    const f = s => {
+      if (!isIso(s)) return "";
+      const p = s.split("-").map(Number);
+      return new Date(p[0], p[1] - 1, p[2]).toLocaleDateString("en-MY", { day: "numeric", month: "short" });
+    };
+    if (l.start && l.end && l.end !== l.start) return f(l.start) + " – " + f(l.end);
+    return l.start ? f(l.start) : "";
+  }
+  function persist() { save(K.lists, lists); }
+  function persistQ() { save(K.listsQ, pending); }
+  function plannerDirty() { return pending.length > 0; }
+
+  function localSave(list, opts) {
+    const o = opts || {};
+    const idx = lists.findIndex(l => l.id === list.id);
+    list.updatedAt = new Date().toISOString();
+    if (idx >= 0) lists[idx] = list; else lists.push(list);
+    pending = pending.filter(p => p.listId !== list.id);
+    pending.push({ op: "save", listId: list.id, list: JSON.parse(JSON.stringify(list)) });
+    persist(); persistQ();
+    if (!o.silent) renderPlanner_();
+    if (sheetOpen && !o.noSheet) renderSheet_();
+    scheduleSync_();
+  }
+  function localDelete(id) {
+    lists = lists.filter(l => l.id !== id);
+    pending = pending.filter(p => p.listId !== id);
+    pending.push({ op: "delete", listId: id });
+    persist(); persistQ();
+    if (activeId === id) { activeId = null; sheetOpen = false; hideSheet_(); }
+    renderPlanner_();
+    scheduleSync_();
+  }
+  let syncTimer = 0;
+  function scheduleSync_() {
+    clearTimeout(syncTimer);
+    syncTimer = setTimeout(() => { plannerSync_(false); }, 250);
+  }
+  async function plannerSync_(pull) {
+    if (!cfg || busy) return;
+    busy = true;
+    try {
+      while (pending.length) {
+        const op = pending[0];
+        let res;
+        if (op.op === "delete") res = await api("deleteList", { listId: op.listId });
+        else res = await api("saveList", { list: op.list });
+        if (res && res.ok === false) {
+          if (res.message) toast("⚠️ " + esc(res.message), { ms: 4000 });
+          pending.shift(); persistQ();
+          continue;
+        }
+        if (op.op === "save" && res && res.list) {
+          const cur = byId(op.listId);
+          // Only take the server's revision/timestamps when no newer edit is waiting.
+          if (cur && !pending.some(p => p.listId === op.listId)) {
+            cur.revision = res.list.revision;
+            persist();
+          }
+        }
+        pending.shift(); persistQ();
+      }
+      if (pull !== false) {
+        const res = await api("getLists");
+        if (res && Array.isArray(res.lists) && !pending.length) {
+          lists = res.lists;
+          persist();
+          renderPlanner_();
+          if (sheetOpen) renderSheet_();
+        }
+      }
+    } catch (e) {
+      if (typeof handleAuth === "function") handleAuth(e);
+      // network/offline: keep the local cache + pending queue; it retries on the next refresh/tap
+    } finally {
+      busy = false;
+    }
+  }
+  function plannerInit_() {
+    if (inited) return;
+    inited = true;
+    lists = load(K.lists, []) || [];
+    pending = load(K.listsQ, []) || [];
+    if (!Array.isArray(lists)) lists = [];
+    if (!Array.isArray(pending)) pending = [];
+    const newBtn = $("plannerNewBtn"), emptyBtn = $("plannerEmptyBtn");
+    if (newBtn) newBtn.addEventListener("click", openNewList_);
+    if (emptyBtn) emptyBtn.addEventListener("click", openNewList_);
+    const card = $("plannerCard");
+    if (card) card.addEventListener("click", e => {
+      const row = e.target.closest("[data-plist-open]");
+      if (row) openListSheet_(row.dataset.plistOpen);
+    });
+    const modal = $("plannerSheet");
+    if (modal) modal.addEventListener("click", e => { if (e.target === modal) closeSheet_(); });
+    const body = $("plannerSheetBody");
+    if (body) {
+      body.addEventListener("click", onSheetClick_);
+      body.addEventListener("submit", onSheetSubmit_);
+      body.addEventListener("change", onSheetChange_);
+    }
+    renderPlanner_();
+  }
+
+  // ---------- Planner tab ----------
+  function renderPlanner_() {
+    const box = $("plannerLists"), card = $("plannerCard"), empty = $("plannerEmpty");
+    if (!box) return;
+    const visible = lists.filter(l => !l.isTemplate && !l.archived)
+      .sort((a, b) => String(b.updatedAt || "").localeCompare(String(a.updatedAt || "")));
+    if (card) card.hidden = visible.length === 0;
+    if (empty) empty.hidden = visible.length !== 0;
+    if (!visible.length) { box.innerHTML = ""; return; }
+    box.innerHTML = visible.map(listRowHtml_).join("");
+  }
+  function listRowHtml_(l) {
+    const k = kindOf(l);
+    const items = Array.isArray(l.items) ? l.items : [];
+    const total = items.length;
+    const checked = items.filter(i => i.checked).length;
+    const dir = k.save;
+    const ready = dir === "none" ? [] : items.filter(i => i.checked && !i.logged && Number(i.amount) > 0);
+    const readySum = ready.reduce((s, i) => s + (Number(i.amount) || 0), 0);
+    const loggedSum = items.filter(i => i.logged && Number(i.amount) > 0).reduce((s, i) => s + (Number(i.amount) || 0), 0);
+    const dated = fmtListDate(l);
+    const packedWord = l.kind === "packing" ? "packed" : (l.kind === "hutang" ? "repaid" : "done");
+    let sub = "";
+    if (ready.length) sub = (dated ? dated + " · " : "") + checked + " checked · " + rm(readySum) + " ready to log";
+    else if (loggedSum > 0) sub = (dated ? dated + " · " : "") + checked + " / " + total + " " + packedWord + " · " + rm(loggedSum) + " logged";
+    else sub = (dated ? dated + " · " : "") + checked + " / " + total + " " + packedWord + (l.kind === "todo" || l.kind === "grudge" ? " · no costs" : "");
+    const pct = total ? Math.max(4, Math.round((checked / total) * 100)) : 0;
+    let pill = k.label, pillCls = k.pill;
+    if (ready.length && (l.kind === "shopping" || l.kind === "wishlist" || l.kind === "custom")) {
+      pill = ready.length + " ready"; pillCls = "gold";
+    } else if (ready.length && dir === "income") {
+      pill = rm(readySum) + " in"; pillCls = "green";
+    }
+    return '<button type="button" class="plist-row ' + k.row + '" data-plist-open="' + esc(l.id) + '">' +
+      '<span class="plist-ico" aria-hidden="true">' + (l.icon ? esc(l.icon) : k.ico) + '</span>' +
+      '<span class="plist-main">' +
+        '<span class="plist-name">' + esc(l.title || "Untitled list") + '</span>' +
+        '<span class="plist-sub">' + esc(sub) + '</span>' +
+        '<span class="plist-progress"><i style="width:' + pct + '%"></i></span>' +
+      '</span>' +
+      '<span class="plist-pill ' + pillCls + '">' + esc(pill) + '</span>' +
+    '</button>';
+  }
+
+  // ---------- Sheet ----------
+  function showSheet_() {
+    const modal = $("plannerSheet");
+    if (!modal) return;
+    modal.hidden = false;
+    document.body.classList.add("planner-open");
+  }
+  function hideSheet_() {
+    const modal = $("plannerSheet");
+    if (modal) modal.hidden = true;
+    document.body.classList.remove("planner-open");
+  }
+  function closeSheet_() {
+    sheetOpen = false; activeId = null;
+    hideSheet_();
+    renderPlanner_();
+  }
+  function openNewList_() {
+    activeId = null; sheetOpen = true;
+    renderSheet_(); showSheet_();
+    const inp = $("plTitleInput");
+    if (inp) setTimeout(() => { try { inp.focus({ preventScroll: true }); } catch (e) {} }, 60);
+  }
+  function openListSheet_(id) {
+    if (!byId(id)) return;
+    activeId = id; sheetOpen = true;
+    renderSheet_(); showSheet_();
+  }
+  function kindOptionsHtml_(sel) {
+    return KIND_ORDER.map(k => '<option value="' + k + '"' + (k === sel ? " selected" : "") + '>' + KIND[k].ico + " " + KIND[k].label + '</option>').join("");
+  }
+  function catOptionsHtml_(sel) {
+    const cats = ((opts && opts.categories) || []).map(c => c.name);
+    return '<option value="">Category…</option>' + cats.map(n => '<option value="' + esc(n) + '"' + (n === sel ? " selected" : "") + '>' + esc(n) + '</option>').join("");
+  }
+  function methodOptionsHtml_(sel) {
+    const ms = (opts && opts.methods) || [];
+    return '<option value="">Payment…</option>' + ms.map(n => '<option value="' + esc(n) + '"' + (n === sel ? " selected" : "") + '>' + esc(n) + '</option>').join("");
+  }
+  function renderSheet_() {
+    const body = $("plannerSheetBody");
+    if (!body) return;
+    const sheetBox = body.closest(".planner-sheet");
+    const scroll = sheetBox ? sheetBox.scrollTop : 0;
+    if (!activeId) {
+      body.innerHTML =
+        '<div class="pl-sheet-head"><span class="pl-head-ico" aria-hidden="true">📝</span>' +
+          '<input id="plTitleInput" class="pl-title-input" type="text" placeholder="List title…" aria-label="List title" maxlength="80">' +
+          '<button type="button" class="pl-icon-btn" data-pl-close="1" aria-label="Close">✕</button>' +
+        '</div>' +
+        '<div class="pl-meta-row">' +
+          '<select id="plKindSelect" class="pl-select" aria-label="List type">' + kindOptionsHtml_("shopping") + '</select>' +
+          '<input id="plDateInput" class="pl-date" type="date" aria-label="Date">' +
+        '</div>' +
+        '<p class="pl-sheet-note">Pick a type — items can still be plain tasks or priced purchases. Priced ticked items can be saved to Badjet.</p>' +
+        '<button type="button" class="btn primary block" data-pl-create="1">Create list</button>';
+      if (sheetBox) sheetBox.scrollTop = 0;
+      return;
+    }
+    const l = byId(activeId);
+    if (!l) { closeSheet_(); return; }
+    const k = kindOf(l);
+    if (!Array.isArray(l.items)) l.items = [];
+    const dir = k.save;
+    const items = l.items;
+    const open = items.filter(i => !i.checked);
+    const ready = dir === "none" ? [] : items.filter(i => i.checked && !i.logged && Number(i.amount) > 0);
+    const doneTasks = items.filter(i => i.checked && !i.logged && (dir === "none" || !(Number(i.amount) > 0)));
+    const logged = items.filter(i => i.logged);
+    const readySum = ready.reduce((s, i) => s + (Number(i.amount) || 0), 0);
+    const openLabel = l.kind === "shopping" || l.kind === "wishlist" ? "To buy" : l.kind === "packing" ? "To pack" : l.kind === "hutang" ? "Outstanding" : l.kind === "grudge" ? "People" : "Open";
+    const boughtLabel = dir === "income" ? "Already repaid — log as income" : "Already bought — log now";
+    const showBought = dir !== "none";
+    let html = '';
+    html += '<div class="pl-sheet-head"><span class="pl-head-ico" id="plHeadIco" aria-hidden="true">' + (l.icon ? esc(l.icon) : k.ico) + '</span>' +
+      '<input id="plEditTitle" class="pl-title-input" type="text" value="' + esc(l.title || "") + '" aria-label="List title" maxlength="80">' +
+      '<button type="button" class="pl-icon-btn danger" data-pl-del-list="' + esc(l.id) + '" aria-label="Delete list" title="Delete list">🗑</button>' +
+      '<button type="button" class="pl-icon-btn" data-pl-close="1" aria-label="Close">✕</button></div>';
+    html += '<div class="pl-meta-row">' +
+      '<select id="plEditKind" class="pl-select" aria-label="List type">' + kindOptionsHtml_(l.kind) + '</select>' +
+      '<input id="plEditDate" class="pl-date" type="date" value="' + esc(isIso(l.start) ? l.start : "") + '" aria-label="Date">' +
+      (l.kind === "packing" ? '<input id="plEditEnd" class="pl-date" type="date" value="' + esc(isIso(l.end) ? l.end : "") + '" aria-label="End date">' : '') +
+    '</div>';
+    html += '<form id="plAddForm" class="pl-add-form" autocomplete="off">' +
+      '<div class="pl-add-line">' +
+        '<input id="plAddName" class="pl-name-input" type="text" placeholder="' + (l.kind === "hutang" ? "Who owes you?" : "Add item…") + '" maxlength="80" aria-label="Item name">' +
+        '<input id="plAddAmt" class="pl-amt-input" type="text" inputmode="decimal" placeholder="RM" aria-label="Amount (optional)">' +
+        '<button type="submit" class="btn primary pl-add-btn">＋ Add</button>' +
+      '</div>' +
+      '<div class="pl-add-line">' +
+        (dir === "income" ? '<span class="pl-tag gold">Income</span>' : '<select id="plAddCat" class="pl-select pl-cat-select" aria-label="Category">' + catOptionsHtml_("") + '</select>') +
+        '<select id="plAddMethod" class="pl-select" aria-label="Payment method">' + methodOptionsHtml_("") + '</select>' +
+      '</div>' +
+      (showBought ? '<div class="pl-add-line"><label class="pl-bought"><input type="checkbox" id="plAddBought"> ' + boughtLabel + '</label></div>' : '') +
+    '</form>';
+    html += '<div class="pl-sec"><span>' + esc(openLabel) + '</span><span>' + open.length + (open.length === 1 ? " item" : " items") + '</span></div>';
+    html += open.length ? open.map(i => itemRowHtml_(l, i, false)).join("") : '<div class="pl-sheet-note">Nothing here yet — add an item above.</div>';
+    if (doneTasks.length) {
+      html += '<div class="pl-sec"><span>Done</span><span>' + doneTasks.length + '</span></div>';
+      html += doneTasks.map(i => itemRowHtml_(l, i, false)).join("");
+    }
+    if (ready.length) {
+      html += '<div class="pl-tray"><div class="pl-tray-head"><b>' + (dir === "income" ? "Ready to save as income" : "Ready to log") + '</b><span>' + ready.length + (ready.length === 1 ? " item" : " items") + ' · <b>' + rm(readySum) + '</b></span></div>';
+      html += ready.map(i => '<div class="pl-tray-row"><span>✓</span><span class="pl-tray-name">' + esc(i.name) + '</span><input type="text" inputmode="decimal" data-pl-tray-amt="' + esc(i.id) + '" value="' + Number(i.amount).toFixed(2) + '" aria-label="Amount for ' + esc(i.name) + '"></div>').join("");
+      html += '<div class="pl-tray-note">' + (dir === "income" ? "Ticked items with an amount are saved to Badjet as income. Tap an amount to adjust it." : "Only ticked items with an amount are logged — ticked tasks without a price stay as checklist items. Tap an amount to adjust it.") + '</div>';
+      html += '<div class="pl-tray-actions">' +
+        '<button type="button" class="btn primary" data-pl-save-tray="' + esc(l.id) + '">' + (dir === "income" ? "Save as income · " + rm(readySum) : "Save " + ready.length + (ready.length === 1 ? " item" : " items") + " to Badjet · " + rm(readySum)) + '</button>' +
+        (dir === "income" ? '<button type="button" class="btn soft" data-pl-mark-repaid="' + esc(l.id) + '">Just mark repaid</button>' : '') +
+      '</div></div>';
+    }
+    if (logged.length) {
+      html += '<div class="pl-sec"><span>' + (dir === "income" ? "Repaid" : "Logged") + '</span><span>' + logged.length + '</span></div>';
+      html += logged.map(i => itemRowHtml_(l, i, true)).join("");
+    }
+    body.innerHTML = html;
+    if (sheetBox) sheetBox.scrollTop = scroll;
+  }
+  function itemRowHtml_(l, i, logged) {
+    const dir = kindOf(l).save;
+    const hasAmt = Number(i.amount) > 0;
+    const checked = !!i.checked;
+    const rowCls = "pl-item" + (checked ? " done" : "") + (logged ? " logged" : "");
+    let sub = "";
+    if (i.category) sub += '<span class="pl-tag">' + esc(i.category) + '</span>';
+    if (i.method) sub += '<span class="pl-tag">' + esc(i.method) + '</span>';
+    if (logged) {
+      sub += '<span class="pl-tag logged">' + (i.linkedEntryId ? (dir === "income" ? "✓ Logged as income" : "✓ Logged") : (dir === "income" ? "✓ Repaid" : "✓ Done")) + '</span>';
+    } else if (checked && hasAmt && dir !== "none") {
+      sub += '<span class="pl-tag ready">● ready to log</span>';
+    } else if (hasAmt) {
+      sub += '<span class="pl-tag gold">' + esc(KIND[l.kind] ? kindOf(l).label : "List") + '</span>';
+    }
+    if (i.note) sub += '<span class="pl-tag">' + esc(i.note) + '</span>';
+    return '<div class="' + rowCls + '">' +
+      '<button type="button" class="pl-cb' + (checked ? " on" : "") + '" data-pl-check="' + esc(i.id) + '"' + (logged ? " disabled" : "") + ' aria-label="' + (checked ? "Uncheck" : "Check") + ' ' + esc(i.name) + '" aria-pressed="' + (checked ? "true" : "false") + '">' + (checked ? "✓" : "") + '</button>' +
+      '<div class="pl-main"><div class="pl-name">' + esc(i.name) + '</div>' + (sub ? '<div class="pl-sub">' + sub + '</div>' : "") + '</div>' +
+      (hasAmt ? '<div class="pl-right"><div class="pl-amount">' + rm(i.amount) + '</div></div>' : '') +
+      '<button type="button" class="pl-del" data-pl-del-item="' + esc(i.id) + '" aria-label="Remove ' + esc(i.name) + '" title="Remove item">✕</button>' +
+    '</div>';
+  }
+
+  // ---------- Sheet events ----------
+  function parseAmount_(v) {
+    const s = String(v == null ? "" : v).replace(/[^0-9.]/g, "");
+    if (!s) return null;
+    const n = Number(s);
+    return isFinite(n) && n > 0 ? Math.round(n * 100) / 100 : null;
+  }
+  function onSheetClick_(e) {
+    const b = e.target.closest("button");
+    if (!b) return;
+    if (b.dataset.plClose != null) { closeSheet_(); return; }
+    if (b.dataset.plCreate != null) {
+      const titleInp = $("plTitleInput");
+      const title = titleInp ? titleInp.value.trim() : "";
+      if (!title) { if (titleInp) titleInp.focus(); toast("Give the list a title", { ms: 1800 }); return; }
+      const kindSel = $("plKindSelect"), dateInp = $("plDateInput");
+      const now = new Date().toISOString();
+      const l = {
+        id: uuid(), title: title, kind: kindSel ? kindSel.value : "shopping", start: dateInp ? dateInp.value : "", end: "",
+        icon: "", isTemplate: false, archived: false, notes: "", createdAt: now, updatedAt: now, revision: 0, items: []
+      };
+      lists.push(l); persist();
+      activeId = l.id;
+      localSave(l, { noSheet: false });
+      return;
+    }
+    if (b.dataset.plDelList != null) {
+      const l = byId(b.dataset.plDelList);
+      if (!l) return;
+      if (typeof confirm === "function" && !confirm('Delete "' + l.title + '"? Its logged Badjet entries stay.')) return;
+      localDelete(l.id);
+      return;
+    }
+    if (b.dataset.plCheck != null) {
+      const l = byId(activeId);
+      if (!l) return;
+      const it = l.items.find(x => x.id === b.dataset.plCheck);
+      if (!it || it.logged) return;
+      it.checked = !it.checked;
+      it.paidDate = it.checked ? (isIso(it.paidDate) ? it.paidDate : todayISO()) : "";
+      localSave(l);
+      return;
+    }
+    if (b.dataset.plDelItem != null) {
+      const l = byId(activeId);
+      if (!l) return;
+      l.items = l.items.filter(x => x.id !== b.dataset.plDelItem);
+      localSave(l);
+      return;
+    }
+    if (b.dataset.plSaveTray != null) {
+      const l = byId(b.dataset.plSaveTray);
+      if (l) saveTray_(l, false);
+      return;
+    }
+    if (b.dataset.plMarkRepaid != null) {
+      const l = byId(b.dataset.plMarkRepaid);
+      if (l) saveTray_(l, true);
+      return;
+    }
+  }
+  function onSheetSubmit_(e) {
+    if (!e.target || e.target.id !== "plAddForm") return;
+    e.preventDefault();
+    const l = byId(activeId);
+    if (!l) return;
+    const nameInp = $("plAddName"), amtInp = $("plAddAmt"), catSel = $("plAddCat"), methodSel = $("plAddMethod"), bought = $("plAddBought");
+    const name = nameInp ? nameInp.value.trim() : "";
+    if (!name) { if (nameInp) nameInp.focus(); return; }
+    const amount = parseAmount_(amtInp ? amtInp.value : "");
+    if (amtInp && amtInp.value.trim() && amount == null) { amtInp.focus(); toast("Enter a valid amount or leave it blank", { ms: 2000 }); return; }
+    const dir = saveDir(l);
+    const wantBuy = !!(bought && bought.checked && amount != null && dir !== "none");
+    const it = {
+      id: uuid(), listId: l.id, name: name, checked: wantBuy, amount: amount,
+      category: catSel ? catSel.value : "", method: methodSel ? methodSel.value : "",
+      paidDate: wantBuy ? todayISO() : "", section: "", note: "", logged: false,
+      linkedEntryId: "", loggedAt: "", updatedAt: new Date().toISOString()
+    };
+    l.items.push(it);
+    if (wantBuy) {
+      l.items[l.items.length - 1] = it; // already in array
+      // Log now: enqueue the expense/income and mark the item logged (linked to the entry id).
+      const row = buildQueueRow_(l, it, dir);
+      queue.push(row);
+      persistQueue();
+      it.logged = true; it.linkedEntryId = row.id; it.loggedAt = row.loggedAt;
+      localSave(l);
+      if (typeof flushQueue === "function") flushQueue(false);
+      toast("Saving to Badjet…", { ms: 1500 });
+    } else {
+      localSave(l);
+    }
+    const inp = $("plAddName");
+    if (inp) setTimeout(() => { try { inp.focus({ preventScroll: true }); } catch (e) {} }, 30);
+  }
+  function onSheetChange_(e) {
+    const l = byId(activeId);
+    if (!l) return;
+    const t = e.target;
+    if (t.id === "plEditTitle") {
+      const v = t.value.trim();
+      if (!v) { t.value = l.title; return; }
+      l.title = v; localSave(l, { noSheet: true }); return;
+    }
+    if (t.id === "plEditKind") {
+      l.kind = t.value;
+      const ico = $("plHeadIco"); if (ico) ico.textContent = kindOf(l).ico;
+      localSave(l, { noSheet: true });
+      return;
+    }
+    if (t.id === "plEditDate") { l.start = t.value; localSave(l, { noSheet: true }); return; }
+    if (t.id === "plEditEnd") { l.end = t.value; localSave(l, { noSheet: true }); return; }
+    if (t.dataset && t.dataset.plTrayAmt != null) {
+      const it = l.items.find(x => x.id === t.dataset.plTrayAmt);
+      if (!it) return;
+      const amt = parseAmount_(t.value);
+      if (amt == null) { t.value = Number(it.amount).toFixed(2); return; }
+      it.amount = amt;
+      localSave(l);
+    }
+  }
+
+  // ---------- Save tray → Badjet ----------
+  function buildQueueRow_(l, it, dir) {
+    const today = todayISO();
+    const date = isIso(it.paidDate) ? it.paidDate : (isIso(l.start) ? l.start : today);
+    const isInc = dir === "income";
+    const cat = isInc ? "Income" : (it.category || defaultCategory_());
+    const expenseItem = isInc ? (((opts && opts.incomes && opts.incomes[0]) || "Other Income")) : (it.name || "List item");
+    const desc = isInc
+      ? (it.name + (it.note ? " — " + it.note : "") + " (repaid)")
+      : ("From list: " + (l.title || "list") + (it.note ? " — " + it.note : ""));
+    const method = it.method || ((opts && opts.methods && opts.methods[0]) || "");
+    const id = uuid();
+    return {
+      id: id, loggedAt: new Date().toISOString(), date: date, category: cat, expenseItem: expenseItem,
+      description: desc, method: method, amount: Number(it.amount), period: "daily",
+      receiptFileId: "", scanned: false, listRef: { listId: l.id, itemId: it.id }
+    };
+  }
+  function defaultCategory_() {
+    const cats = ((opts && opts.categories) || []).map(c => c.name);
+    return cats.find(c => /other|misc/i.test(c)) || cats[cats.length - 1] || "Other";
+  }
+  function saveTray_(l, markOnly) {
+    const dir = saveDir(l);
+    if (dir === "none") return;
+    const ready = l.items.filter(i => i.checked && !i.logged && Number(i.amount) > 0);
+    if (!ready.length) return;
+    if (markOnly) {
+      if (dir !== "income") return;
+      const now = new Date().toISOString();
+      ready.forEach(i => { i.logged = true; i.linkedEntryId = ""; i.loggedAt = now; i.updatedAt = now; });
+      localSave(l);
+      return;
+    }
+    if (typeof queue === "undefined" || typeof persistQueue !== "function") return;
+    const rows = [];
+    ready.forEach(it => {
+      const row = buildQueueRow_(l, it, dir);
+      rows.push(row);
+      it.logged = true; it.linkedEntryId = row.id; it.loggedAt = row.loggedAt; it.updatedAt = row.loggedAt;
+    });
+    rows.forEach(r => queue.push(r));
+    persistQueue();
+    localSave(l); // saves + queues list save + renders sheet
+    if (typeof flushQueue === "function") flushQueue(false);
+    toast(rows.length + (rows.length === 1 ? " item" : " items") + " sent to Badjet" + (dir === "income" ? " as income" : ""), { ms: 1800 });
+  }
+  // Called from sync.js when a queued entry is accepted by the server (safety net: items are
+  // normally already marked logged when queued; this keeps the link in step if sync ran later).
+  function plannerOnSynced_(ref, entryId) {
+    if (!ref) return;
+    const l = byId(ref.listId);
+    if (!l) return;
+    const it = l.items.find(x => x.id === ref.itemId);
+    if (!it) return;
+    if (!it.logged || (entryId && !it.linkedEntryId)) {
+      it.logged = true;
+      if (entryId) it.linkedEntryId = entryId;
+      it.loggedAt = it.loggedAt || new Date().toISOString();
+      localSave(l);
+    }
+  }
+
+  window.plannerInit_ = plannerInit_;
+  window.plannerSync_ = plannerSync_;
+  window.plannerDirty = plannerDirty;
+  window.plannerOnSynced_ = plannerOnSynced_;
+  window.renderPlanner_ = renderPlanner_;
+})();

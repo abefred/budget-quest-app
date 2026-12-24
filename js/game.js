@@ -1,5 +1,5 @@
 "use strict";
-/*! Budget Quest · © 2026 Abe Luther · MIT License */
+/*! Badjet · © 2026 Abe Luther · MIT License */
 // game.js — Progress tab: level, XP, streak, monthly checklist and badges.
   // ======================= game =======================
   let showCleared = false; // Progress: whether the already-logged bills are expanded
@@ -160,14 +160,14 @@
       }
       await api("ping");
       say(cfg.mode === "google"
-        ? "✅ Connected to Google Drive. Your Budget Quest spreadsheet is reachable."
+        ? "✅ Connected to Google Drive. Your Badjet spreadsheet is reachable."
         : "✅ Connected. The Apps Script web app answered.", "ok");
     } catch (e) {
       if (e.code === "reauth") {
         showReauth();
         say("Your Google sign-in expired. Tap \"Sign in again\" above and try again.", "err");
       } else if (e.code === "not_found") {
-        say("Your Budget Quest spreadsheet was deleted or can't be accessed. Sign out and sign in again to find or recreate it.", "err");
+        say("Your Badjet spreadsheet was deleted or can't be accessed. Sign out and sign in again to find or recreate it.", "err");
       } else if (e.code === "permission") {
         say("Google refused access. Check the spreadsheet still exists in your Drive, then sign out and sign in again.", "err");
       } else if (e.code === "quota") {

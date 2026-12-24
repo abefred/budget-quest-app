@@ -1,6 +1,6 @@
 "use strict";
 /*! Budget Quest · © 2026 Abe Luther · MIT License */
-// tour.js — guided spotlight tour of Log, Dashboard, Progress and Settings.
+// tour.js — guided spotlight tour of Badjet, Home, Win, Planner and Settings.
   const TOUR_VERSION = 1; // bump when the tour content changes in a meaningful way
   const tourState = {
     active: false, steps: [], index: 0, target: null, returnTab: "log",
@@ -52,7 +52,7 @@
     };
     const steps = [
       {
-        title: "Welcome to Budget Quest 👋",
+        title: "Welcome to Badjet 👋",
         text: "A quick tour of the app — tap Next to move along, or Skip anytime."
       },
       {
