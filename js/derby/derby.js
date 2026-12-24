@@ -3028,10 +3028,13 @@
       ctx.restore();
     };
     // Starting gate: the same timber stall posts with brass lamps as the side view stand across
-    // the lanes at the start line (one post at the left edge of each lane, behind the runners).
+    // the lanes at the start line (one post at the left edge of each lane). Drawn in its own
+    // image-space pass AFTER the runner sprites (see below) so the posts sit in front of the
+    // line-up and a runner's hindquarters never show in front of the gate.
     // Lamps breathe amber at the gate, pulse red through 3·2·1 and flash green at GO, mirroring
     // the #view-derby cd-* classes; the gate recedes toward the bend and fades as the pack leaves.
     const START_SHOW_M = 28; // fades out over this distance from the start
+    const drawStartGate = () => {
     if (leaderDist < START_SHOW_M + 4) {
       const s0 = CAM_GAP / camPos; // depth of the start line (1 while the pack is still at the gate)
       const aGate = Math.max(0, Math.min(1, 1 - Math.max(0, leaderDist - 4) / START_SHOW_M));
@@ -3091,6 +3094,7 @@
         ctx.globalAlpha = 1;
       }
     }
+    };
     // Finish line: rises from the bottom of the strip over the last 100 m and meets the leader's
     // feet as it crosses the stripe. The band extends toward the camera (rows at larger s).
     const remM = Math.max(0, roadM - leaderDist);
@@ -3780,6 +3784,15 @@
         ctx.restore();
       }
     });
+    // Starting gate posts sit in front of the lined-up runners (labels still draw on top).
+    ctx.save();
+    ctx.translate(offX, -cropTop);
+    ctx.scale(k, k);
+    ctx.beginPath();
+    ctx.rect(0, 0, BG_W, BG_H);
+    ctx.clip();
+    drawStartGate();
+    ctx.restore();
     // ---- broadcast accident / event props drawn over the runners ----
     const fightProps = entries.filter(en => en.kind === "fight");
     let fightNow = null;
