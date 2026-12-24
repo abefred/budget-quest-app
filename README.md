@@ -316,6 +316,13 @@ in the OAuth client, and real `drive.file` visibility rules in a user's Drive. T
 credentials should be done by you once after deploying.
 
 ## Version notes
+### v2.2.112 – Paw Derby: broadcast framing, calmer finish, live bet status, HUD polish
+- **Mobile framing:** on tall narrow strips the broadcast view now zooms in a bit more (cropping the painted grass margins, keeping every lane in frame) and seats the pack at 80% of the strip height instead of mid-screen, so runners are larger with far less empty foreground below. The countdown glyph is slightly smaller to stay clear of the lower pack.
+- **Finish:** runners now decelerate past the camera after crossing (1.5 s eased exit, staying solid and fading only near the end), and a finisher's badge disappears with them instead of lingering/clamping at the track edge.
+- **First overtake:** a lead change already counts as an overtake in the HUD and is announced as "New leader", so it now consumes the one-time "First overtake" line; that line only plays when the race's first overtake happens behind the leader.
+- **Your picks:** the HUD now shows up to four numbered pick chips before collapsing to "+n".
+- **Bottom row:** in broadcast mode the duplicate "Leader to finish" dial is replaced by **live bet status** — compact chips for each slip pair (⭐ Top 2 / 🐢 Last 2) that show ✓ when the pair currently matches the live top/bottom two and ✗ otherwise. The distance stays in the top-right pill; the side view keeps its dial (with no text wrapping).
+
 ### v2.2.111 – Paw Derby: roulette banner out of the pack's way, accurate new-leader line
 - The Event Roulette card is now a smaller, translucent banner near the top of the track (below the Broadcast LIVE / distance chips on phones) instead of a centered popup, so the spinning card no longer covers the runner in the middle of the pack.
 - New-leader commentary now names the runner who is actually second at that moment instead of the previous leader. So after a lightning strike zaps the old leader down the order, a line like "Your pick Mochi is in front, ahead of ..." points at the current runner-up instead of the stale former leader. Normal overtakes (where the old leader is still second) read exactly as before.

@@ -1620,6 +1620,9 @@ check("commentary engine: tiers, lead changes, first overtake, milestones and co
   assert.equal(ev.featuredId, "pepper");
   assert.equal(st.overtakes, 1);
   assert.ok(ev.text.includes("Pepper") && ev.text.includes("Mochi"), ev.text);
+  // A lead change is itself the race's first overtake, so the one-time "First overtake" line is
+  // consumed and won't later appear when the HUD already counts overtakes.
+  assert.equal(st.flags.firstOvertake, true);
   st.line = ev.text; st.lastSay = 105400; st.lastTier = 2;
 
   // A tick at the same order syncs the snapshot before the next position change.
@@ -1627,15 +1630,25 @@ check("commentary engine: tiers, lead changes, first overtake, milestones and co
   assert.equal(ev, null);
   assert.equal(st.leaderId, "pepper");
 
-  // First non-lead overtake gets its own event-tier line naming both racers, announced only once.
+  // A later non-lead order change no longer fires the "First overtake" line after a lead change.
   ev = derby.derbyCommentaryNext_(st, Object.assign({}, base, { t: 11000, now: 107000, state: state(["pepper", "biscuit", "mochi", "noodle"]) }));
+  assert.notEqual(ev && ev.type, "overtake");
+  ev = derby.derbyCommentaryNext_(st, Object.assign({}, base, { t: 11500, now: 108700, state: state(["pepper", "noodle", "mochi", "biscuit"]) }));
+  assert.notEqual(ev && ev.type, "overtake");
+
+  // A race whose first overtake happens behind the leader still gets the one-time line.
+  const stFirst = derby.derbyNewCommState_();
+  ev = derby.derbyCommentaryNext_(stFirst, Object.assign({}, base, { t: 1000, now: 100000, rng: () => 0.9 }));
+  assert.equal(ev.type, "ambient");
+  stFirst.line = ev.text; stFirst.lastSay = 100000; stFirst.lastTier = 0; stFirst.nextAmbientWall = 103000;
+  ev = derby.derbyCommentaryNext_(stFirst, Object.assign({}, base, { t: 11000, now: 106000, state: state(["mochi", "biscuit", "pepper", "noodle"]) }));
   assert.equal(ev.type, "overtake");
   assert.equal(ev.tier, "event");
   assert.equal(ev.featuredId, "biscuit");
-  assert.ok(ev.text.includes("Biscuit") && ev.text.includes("Mochi"), ev.text);
-  assert.equal(st.flags.firstOvertake, true);
-  st.line = ev.text; st.lastSay = 107000; st.lastTier = 1;
-  ev = derby.derbyCommentaryNext_(st, Object.assign({}, base, { t: 11500, now: 108700, state: state(["pepper", "noodle", "mochi", "biscuit"]) }));
+  assert.ok(ev.text.includes("Biscuit") && ev.text.includes("Pepper"), ev.text);
+  assert.equal(stFirst.flags.firstOvertake, true);
+  stFirst.line = ev.text; stFirst.lastSay = 106000; stFirst.lastTier = 1;
+  ev = derby.derbyCommentaryNext_(stFirst, Object.assign({}, base, { t: 11500, now: 108000, state: state(["mochi", "noodle", "pepper", "biscuit"]) }));
   assert.notEqual(ev && ev.type, "overtake");
 
   // Final stretch is a major line naming the leader and the chaser behind.

@@ -954,8 +954,8 @@ html.derby-race-lock, html.derby-race-lock body { overflow: hidden; }
    lined-up runners, so the countdown never covers the pack (and the gate sign is gone by then). */
 .derby-countdown {
   position: absolute; inset: 0; z-index: 48; display: flex; align-items: flex-end; justify-content: center;
-  padding-bottom: calc((100vh - var(--race-h, 460px)) / 2 + 10px);
-  padding-bottom: calc((100dvh - var(--race-h, 460px)) / 2 + 10px);
+  padding-bottom: calc((100vh - var(--race-h, 460px)) / 2 + 4px);
+  padding-bottom: calc((100dvh - var(--race-h, 460px)) / 2 + 4px);
   box-sizing: border-box; pointer-events: none;
 }
 .derby-countdown[hidden] { display: none !important; }
@@ -963,14 +963,14 @@ html.derby-race-lock, html.derby-race-lock body { overflow: hidden; }
 /* Painted glossy arcade countdown glyphs (3 / 2 / 1 / GO!), sliced from one transparent sheet. */
 .derby-countdown-num {
   position: relative; display: block;
-  width: clamp(96px, 26vw, 132px); aspect-ratio: 1 / 1;
+  width: clamp(82px, 21vw, 104px); aspect-ratio: 1 / 1;
   background-position: center; background-repeat: no-repeat; background-size: contain;
   filter: drop-shadow(0 6px 14px rgba(0, 0, 0, 0.45));
 }
 .derby-countdown-num[data-step="3"] { background-image: url("../assets/derby/props/count-3.webp"); }
 .derby-countdown-num[data-step="2"] { background-image: url("../assets/derby/props/count-2.webp"); }
 .derby-countdown-num[data-step="1"] { background-image: url("../assets/derby/props/count-1.webp"); }
-.derby-countdown-num.go { width: clamp(150px, 44vw, 220px); aspect-ratio: 1099 / 420; }
+.derby-countdown-num.go { width: clamp(132px, 36vw, 180px); aspect-ratio: 1099 / 420; }
 .derby-countdown-num[data-step="go"] { background-image: url("../assets/derby/props/count-go.webp"); }
 .derby-countdown-num.pop { animation: derby-countdown-pop 0.62s cubic-bezier(0.18, 1.35, 0.32, 1) both; }
 .derby-countdown-num.go.pop { animation: derby-countdown-go 0.7s cubic-bezier(0.18, 1.35, 0.32, 1) both; }
@@ -1083,6 +1083,31 @@ html.derby-race-lock, html.derby-race-lock body { overflow: hidden; }
 .derby-clock-row { display: flex; align-items: center; justify-content: center; gap: 8px; width: fit-content; max-width: 100%; margin: 0 auto 10px; }
 .derby-clock-row[hidden] { display: none !important; }
 .derby-clock-row .derby-clock { margin: 0; }
+/* Broadcast mode: the top-right pill already shows the distance, so the bottom row swaps the
+   dial for live bet status — which slip pairs are matching the standings right now. */
+#view-derby.cam-broadcast .derby-clock { display: none !important; }
+.derby-livebets {
+  display: flex; align-items: center; gap: 5px; min-width: 0; max-width: min(300px, calc(100vw - 118px));
+  padding: 5px 10px 5px 12px; border: 1.5px solid rgba(253, 224, 71, 0.55); border-radius: 999px;
+  background: linear-gradient(180deg, rgba(53, 64, 92, 0.94) 0%, rgba(27, 36, 57, 0.96) 55%, rgba(13, 20, 36, 0.97) 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 0 0 1.5px rgba(180, 83, 9, 0.8), 0 4px 12px rgba(0, 0, 0, 0.35);
+  overflow-x: auto; scrollbar-width: none; box-sizing: border-box;
+}
+.derby-livebets::-webkit-scrollbar { display: none; }
+.derby-livebets[hidden] { display: none !important; }
+.derby-livebets-lab { flex: none; font-size: 7.5px; font-weight: 900; letter-spacing: 0.13em; text-transform: uppercase; color: #fde68a; white-space: nowrap; }
+.derby-livebet {
+  flex: none; display: inline-flex; align-items: center; gap: 3px; padding: 2px 6px; border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08); color: #e2e8f0; font-size: 10px; font-weight: 900; line-height: 1.15; white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.derby-livebet.win { background: rgba(34, 197, 94, 0.24); color: #dcfce7; box-shadow: inset 0 0 0 1px rgba(74, 222, 128, 0.6); }
+.derby-livebet.out { opacity: 0.78; }
+.derby-livebet-tag { font-size: 10px; line-height: 1; }
+.derby-livebet-pair i { font-style: normal; opacity: 0.6; margin: 0 1px; }
+.derby-livebet-state { font-size: 10px; }
+.derby-livebet.win .derby-livebet-state { color: #4ade80; }
+.derby-livebet.out .derby-livebet-state { color: #94a3b8; }
 .derby-forfeit {
   flex: none; display: inline-flex; align-items: center; gap: 4px; padding: 7px 12px; border: 1.5px solid var(--border); border-radius: 999px;
   background: var(--field); color: var(--muted); font: inherit; font-size: 11px; font-weight: 800; line-height: 1; white-space: nowrap; cursor: pointer;
@@ -1108,9 +1133,9 @@ html.derby-race-lock, html.derby-race-lock body { overflow: hidden; }
   content: ""; position: absolute; left: 50%; top: 50%; width: 3px; height: 3px; margin: -1.5px 0 0 -1.5px; border-radius: 50%;
   background: var(--tc); box-shadow: 0 0 5px var(--tc);
 }
-.derby-clock-text { display: flex; flex-direction: column; line-height: 1; }
-.derby-clock-label { font-size: 7.5px; font-weight: 900; letter-spacing: 0.14em; text-transform: uppercase; color: #fde68a; text-shadow: 0 1px 1px rgba(0, 0, 0, 0.6); }
-.derby-clock-time { margin-top: 2px; font-size: 16px; font-weight: 900; color: #fff; font-variant-numeric: tabular-nums; letter-spacing: 0.03em; text-shadow: 0 0 8px rgba(253, 224, 71, 0.55), 0 1px 2px rgba(0, 0, 0, 0.6); }
+.derby-clock-text { display: flex; flex-direction: column; line-height: 1; white-space: nowrap; }
+.derby-clock-label { font-size: 7.5px; font-weight: 900; letter-spacing: 0.14em; text-transform: uppercase; color: #fde68a; text-shadow: 0 1px 1px rgba(0, 0, 0, 0.6); white-space: nowrap; }
+.derby-clock-time { margin-top: 2px; font-size: 16px; font-weight: 900; color: #fff; font-variant-numeric: tabular-nums; letter-spacing: 0.03em; text-shadow: 0 0 8px rgba(253, 224, 71, 0.55), 0 1px 2px rgba(0, 0, 0, 0.6); white-space: nowrap; }
 .derby-clock.final { --tc: #fb923c; }
 .derby-clock.final .derby-clock-dial { animation: derby-clock-final 0.5s ease-in-out infinite alternate; }
 @keyframes derby-clock-final {

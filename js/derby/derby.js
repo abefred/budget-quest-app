@@ -2136,6 +2136,9 @@
     if (pill) pill.hidden = !live;
     const track = $("derbyTrack");
     if (track) track.classList.toggle("cam-broadcast", live);
+    const view = $("view-derby");
+    if (view) view.classList.toggle("cam-broadcast", live);
+    derbySyncLiveBetsVis_();
     if (!btn) return;
     btn.setAttribute("aria-pressed", live ? "true" : "false");
     btn.title = live ? "Switch to side camera" : "Switch to broadcast camera";
@@ -2201,7 +2204,7 @@
       const g = c.getContext("2d");
       if (!g) return null;
       const k = Math.min(Math.max(W / BG_W, H / BG_H), H / V_SPAN);
-      const cropTop = Math.max(0, Math.min(BG_H * k - H, anchorY * k - H * 0.66));
+      const cropTop = Math.max(0, Math.min(BG_H * k - H, anchorY * k - H * 0.8));
       const blur = typeof g.filter === "string";
       if (blur) g.filter = "blur(7px) brightness(0.56) saturate(0.9)";
       // Slight horizontal overscan hides the blur fading out at the strip edges.
@@ -2793,15 +2796,25 @@
     const lanes = 6;
     // Cover-fit the painting to the strip, but on wide screens never zoom in so far that the
     // track's bend and the back of the pack fall off the top: cap the scale so at least V_SPAN
-    // artwork rows stay visible (the full depth range S_MIN..1 fits inside them), and centre the
-    // painted scene, pillarboxing the wings with a blurred copy of the backdrop. Narrow screens
-    // (where the width fit is already under the cap) are unchanged.
-    const V_SPAN = 460; // artwork rows kept on screen at the capped zoom (~y 416..876 at the anchor)
-    const kTrack = Math.max(W / BG_W, H / BG_H);
-    const k = Math.min(kTrack, H / V_SPAN);
-    const offX = (W - BG_W * k) / 2; // > 0: pillarboxed scene centred in the strip; < 0: centre crop
+    // artwork rows stay visible, centring the painted scene and pillarboxing the wings with a
+    // blurred copy of the backdrop. On narrow, tall strips (phones) the width fit would leave the
+    // pack small and bunched mid-screen above lots of empty foreground, so zoom in a little more
+    // (cropping the grass margins, not the lanes) to seat the pack at ANCHOR_R of the strip.
+    const V_SPAN = 460; // artwork rows kept on screen at the capped zoom
+    const ANCHOR_R = 0.8; // lane-0 leader's feet sit at 80% of the strip height (less empty track below)
+    const TRACK_CX = 461; // image x centre of the painted lanes
     const anchorY = LEADER_Y + 2.5 * TILT; // lane-0 leader's feet in image space
-    const cropTop = Math.max(0, Math.min(BG_H * k - H, anchorY * k - H * 0.66));
+    const kBase = Math.min(Math.max(W / BG_W, H / BG_H), H / V_SPAN);
+    const kAnchor = (ANCHOR_R * H) / anchorY; // zoom needed for the anchor row to reach ANCHOR_R
+    let k = kBase;
+    let offX = (W - BG_W * k) / 2; // > 0: pillarboxed scene centred in the strip; < 0: centre crop
+    if (kBase < kAnchor && BG_W * kBase >= W - 0.5) {
+      // Narrow strip: zoom in to seat the pack low, centre the crop on the lanes, and keep the
+      // painting wide enough to cover the strip edge to edge.
+      k = Math.max(kAnchor, W / (2 * (BG_W - TRACK_CX)));
+      offX = W / 2 - TRACK_CX * k;
+    }
+    const cropTop = Math.max(0, Math.min(BG_H * k - H, anchorY * k - H * ANCHOR_R));
     const sx = x => x * k + offX;
     const sy = y => y * k - cropTop;
     // Screen-space bounds of the sharp painted scene; track-attached drawing is clipped to it so
@@ -3161,11 +3174,13 @@
         }
         p = Math.max(0, Math.min(1, Number(p) || 0));
       } else if (t > r.finish) {
-        const q = Math.min(1, (t - r.finish) / 850);
+        // Run past the camera after the wire: a slower, decelerating exit that stays solid for
+        // most of the way and only fades near the end (instead of vanishing right after crossing).
+        const q = Math.min(1, (t - r.finish) / 1500);
         if (q >= 1) return;
         exiting = q;
         p = 1;
-        alpha = 1 - q * q;
+        alpha = Math.min(1, (1 - q) / 0.35);
       } else {
         p = Math.max(0, Math.min(1, Number(derbyRunnerProgress_(r, t)) || 0));
       }
@@ -3220,7 +3235,8 @@
     });
     entries.forEach(en => {
       // Crossed the line: runs past the camera, growing and fading toward the bottom edge.
-      en.s = en.exiting ? 1 + en.exiting * 0.55 : Math.max(S_MIN, en.r.bcS);
+      // Exiting runners ease out (fast off the line, then slowing) as they run past the camera.
+      en.s = en.exiting ? 1 + (1 - Math.pow(1 - en.exiting, 2)) * 0.5 : Math.max(S_MIN, en.r.bcS);
       const pt = lanePt(en.off, en.s);
       en.x = sx(pt.x);
       en.y = sy(pt.y);
@@ -3577,7 +3593,7 @@
     // animal (not just other labels) and never hides a racer behind it.
     const placed = [];
     entries.forEach(en => {
-      if (en.pose.spriteHidden) return;
+      if (en.pose.spriteHidden || en.exiting) return;
       placed.push({ x: en.x + en.pose.dx - en.w / 2, y: en.y + en.pose.dy - en.h * (106 / 112), w: en.w, h: en.h, own: en });
     });
     const overlaps = (x, y, w, h, own) => placed.some(b => b.own !== own && x < b.x + b.w + 2 && x + w + 2 > b.x && y < b.y + b.h + 2 && y + h + 2 > b.y);
@@ -3632,6 +3648,9 @@
       return pos;
     };
     orderNear.forEach(en => {
+      // Finishers keep no pill/badge after crossing — their label disappears with their exit
+      // instead of being clamped to the track edge while the sprite fades away.
+      if (en.exiting) return;
       // Knocked-out runners keep their event animation clear of name pills (the stopped rabbit and
       // the brief telegraph still get their label/badge).
       if (en.pose.spriteHidden || en.pose.alpha < 0.3) return;
@@ -6594,6 +6613,7 @@
     }
     const clockEl = $("derbyClock");
     if (clockEl) clockEl.hidden = !stageHud;
+    derbySyncLiveBetsVis_();
     const clockRowEl = $("derbyClockRow");
     if (clockRowEl) clockRowEl.hidden = !stageHud;
     const forfeitEl = $("derbyForfeitBtn");
@@ -7023,6 +7043,10 @@
           const chaser = horseById(active[1] || "") || ph;
           st.leaderId = leadId;
           st.overtakes = (st.overtakes || 0) + 1;
+          // The lead change itself is already an overtake (announced as "New leader" and counted in
+          // the HUD), so the one-time "First overtake" line must not later fire as if the race had
+          // had none — it is only used when the first overtake happens behind the leader.
+          st.flags.firstOvertake = true;
           const pickedLead = Array.isArray(race.pickIds) && race.pickIds.indexOf(leadId) >= 0;
           const usePickLead = pickedLead && voice.pickLead && rand() < 0.55;
           return { type: "lead", text: derbyPickVoice_(voice, usePickLead ? "pickLead" : "lead", [lh, chaser], st, rand), tier: "major", mood: "lead", expr: "excited", tag: "New leader", featuredId: leadId };
@@ -7137,7 +7161,7 @@
       ovEl.textContent = String(ov);
       if (ov > 0) { ovEl.classList.remove("pop"); void ovEl.offsetWidth; ovEl.classList.add("pop"); }
     }
-    // Your picks: gold numbered chips for the racers on the player's slip (up to three, then +n).
+    // Your picks: gold numbered chips for the racers on the player's slip (up to four, then +n).
     const picksRow = $("derbyHudPicks");
     if (picksRow) {
       const ids = (derbyRace && Array.isArray(derbyRace.pickIds)) ? derbyRace.pickIds : [];
@@ -7148,14 +7172,58 @@
           picksRow.innerHTML = '<span class="derby-hud-pick-none">—</span>';
         } else {
           const cast = derbyCast_();
-          const shown = ids.slice(0, 3);
+          const shown = ids.slice(0, 4);
           picksRow.innerHTML = shown.map(id => {
             const h = derbyCastHorse_(id, cast);
             if (!h) return "";
             return '<span class="derby-hud-pick" title="' + esc(h.name) + '" style="--c:' + esc(h.color) + '">' + derbyHorseNum_(cast, h) + '</span>';
-          }).join("") + (ids.length > 3 ? '<span class="derby-hud-pick-more">+' + (ids.length - 3) + '</span>' : "");
+          }).join("") + (ids.length > 4 ? '<span class="derby-hud-pick-more">+' + (ids.length - 4) + '</span>' : "");
         }
       }
+    }
+    derbyUpdateLiveBets_(state);
+  }
+  // Live bet status shown in the bottom row in broadcast mode (where the top-right pill already
+  // carries the distance): one compact chip per slip selection, green ✓ while that pair matches
+  // the live standings (top two / bottom two) and muted ✗ when it is off those places right now.
+  function derbySyncLiveBetsVis_() {
+    const liveEl = $("derbyLiveBets");
+    if (!liveEl) return;
+    liveEl.hidden = !(derbyRacing && !derbyCountingDown && derbyCamMode === "broadcast" && derbyRace &&
+      Array.isArray(derbyRace.bets) && derbyRace.bets.length > 0);
+  }
+  function derbyUpdateLiveBets_(state) {
+    const box = $("derbyLiveBets");
+    if (!box || box.hidden) return;
+    const bets = derbyRace && Array.isArray(derbyRace.bets) ? derbyRace.bets : [];
+    const active = state && Array.isArray(state.active) ? state.active : [];
+    const n = active.length;
+    const top2 = n >= 2 ? [active[0], active[1]] : [];
+    const bottom2 = n >= 2 ? [active[n - 2], active[n - 1]] : [];
+    const cast = derbyCast_();
+    const horseOf = id => derbyCastHorse_(id, cast);
+    const html = bets.map(b => {
+      const isBottom = b.market === "bottom";
+      let pair = [b.aId, b.bId].filter(Boolean);
+      if (pair.length < 2) {
+        const p = derbyPairByKey_(cast, b.key);
+        if (p) pair = [p.a.id, p.b.id];
+      }
+      const target = isBottom ? bottom2 : top2;
+      const live = pair.length === 2 && target.length === 2 && pair.every(id => target.indexOf(id) >= 0);
+      const names = pair.map(id => { const h = horseOf(id); return h ? h.name : id; }).join(" & ");
+      const nums = pair.map(id => { const h = horseOf(id); return h ? derbyHorseNum_(cast, h) : "?"; });
+      const status = live ? "winning now" : "not in the " + (isBottom ? "bottom two" : "top two") + " right now";
+      return '<span class="derby-livebet ' + (live ? "win" : "out") + '" title="' + esc((isBottom ? "Last 2: " : "Top 2: ") + names + " — " + status) + '">' +
+        '<span class="derby-livebet-tag">' + (isBottom ? "🐢" : "⭐") + '</span>' +
+        '<span class="derby-livebet-pair">' + esc(nums[0]) + '<i>·</i>' + esc(nums[1]) + '</span>' +
+        '<span class="derby-livebet-state" aria-hidden="true">' + (live ? "✓" : "✗") + '</span>' +
+      '</span>';
+    }).join("");
+    const out = html ? '<span class="derby-livebets-lab">Your bets</span>' + html : "";
+    if (box.dataset.html !== out) {
+      box.dataset.html = out;
+      box.innerHTML = out;
     }
   }
   function derbyUpdateCommentary_(t) {
