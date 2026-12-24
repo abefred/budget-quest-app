@@ -316,6 +316,11 @@ in the OAuth client, and real `drive.file` visibility rules in a user's Drive. T
 credentials should be done by you once after deploying.
 
 ## Version notes
+### v2.2.86 – Paw Derby: painted stadium broadcast track with dust and speed lines
+- The broadcast camera now runs on a **painted night-stadium backdrop** with the lanes measured from the painting, so the runners sit on the real lane lines all the way from the bend to the finish. The finish line, flowing ground stripes and shadows still track the painted lanes.
+- Every runner kicks up a **trailing dust cloud** that drifts back toward the bend and fades.
+- **Anime-style speed lines** stream up-track beside each runner, pulsing as they run and flaring brighter during the final sprint; your picks get golden lines. The dust reuses the existing dust-puff art and the speed lines are drawn in code, so there is no extra download beyond the backdrop.
+
 ### v2.2.85 – Paw Derby: clearer broadcast labels
 - In the broadcast camera, far-back racers keep a **minimum on-screen size** so the tail of the pack stays visible instead of shrinking to specks, while their position still follows the true depth.
 - Only the **leaders and your picks** show a full name pill in the broadcast view; the rest of the pack gets a small **number badge**.

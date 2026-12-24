@@ -40,7 +40,8 @@
   let derbyCamManual = false; // player toggled the camera; auto-switch stops fighting them
   let derbyCamLastT = 0; // last rendered race time, for an immediate redraw on toggle
   let derbyCamSprites = null; // cached runner sprite strips for the broadcast canvas
-  let derbyCamPal = null; // cached biome palette for the broadcast canvas
+  let derbyCamBg = null; // painted night-stadium backdrop for the broadcast canvas
+  let derbyCamPuff = null; // existing dust-puff strip, tinted warm for the broadcast canvas
   let derbyZoom = 1; // logical->screen scale applied to the scene while the race arena fills the screen
   let derbyResultStage = false; // keep the fullscreen arena behind the result popup until it is dismissed
   let derbyStageOn = false; // whether the fullscreen race arena layout is currently applied
@@ -2090,16 +2091,20 @@
     const lead = derbyLeaderProgress_(derbyRace.runners, t);
     return Math.max(0, Math.min(1, lin * (1 - mix) + lead * mix));
   }
-  // ======================= broadcast camera (front-view prototype) =======================
+  // ======================= broadcast camera (front-view, painted stadium) =======================
   // Canvas overlay projecting the same race as a front view: the camera floats just ahead of the
   // leader looking back at the pack, so race distance becomes depth — runners are small near the
-  // horizon and grow / drop toward the bottom as they close on the camera; lane lines fan out
-  // from (W/2, horizonY); ground stripes flow up toward the horizon as the camera backs away; the
-  // checkered finish line rises from the bottom over the last 100 m. Front three-quarter sprites
-  // load from assets/derby/sprites/<id>-front.png when present (8 equal cells, feet baseline at
-  // 106/112 of the cell height, centred, transparent), falling back to the existing side strips
-  // until the art exists. Purely presentational: positions and gait frames come from the race
-  // data / DOM at time t, so the simulation and finish order are untouched.
+  // bend and grow / drop toward the bottom as they close on the camera. The backdrop is a painted
+  // night stadium (assets/derby/track/stadium-broadcast.webp, 832 x 1248); the seven painted lane
+  // lines were measured in image space (x = a*y + b) and the runners are placed on those lanes by
+  // depth scale s = CAM_GAP / (leaderDist + CAM_GAP - dist), s = 1 at the leader's depth. Faint
+  // ground stripes flow up toward the bend as the camera backs away; dust puffs reuse the side
+  // view's dust-puff strip; anime-style speed streaks trail along each lane. The checkered finish
+  // line rises from the bottom over the last 100 m. Front three-quarter sprites load from
+  // assets/derby/sprites/<id>-front.png when present (8 equal cells, feet baseline at 106/112 of
+  // the cell height, centred, transparent), falling back to the existing side strips until the
+  // art exists. Purely presentational: positions and gait frames come from the race data / DOM
+  // at time t, so the simulation and finish order are untouched.
   function derbyCamBtn_() {
     const btn = $("derbyCamBtn");
     if (!btn) return;
@@ -2127,7 +2132,48 @@
     if (cv) cv.classList.remove("on");
     derbyCamBtn_();
   }
+  function derbyCamBgImg_() {
+    if (!derbyCamBg) {
+      derbyCamBg = new Image();
+      derbyCamBg.src = "assets/derby/track/stadium-broadcast.webp";
+    }
+    return derbyCamBg;
+  }
+  function derbyCamBgReady_() {
+    const im = derbyCamBgImg_();
+    return !!(im && im.complete && im.naturalWidth > 0);
+  }
+  // Reuse the side view's dust-puff strip (4 cloud frames) as the broadcast dust: tinted warm
+  // cream once on an offscreen canvas so it reads as terracotta kick-up instead of white mask.
+  function derbyCamPuff_() {
+    if (derbyCamPuff) return derbyCamPuff;
+    const src = new Image();
+    src.src = "assets/derby/props/dust-puff.webp";
+    derbyCamPuff = { src: src, tinted: null };
+    return derbyCamPuff;
+  }
+  function derbyCamPuffTinted_() {
+    const p = derbyCamPuff_();
+    if (p.tinted) return p.tinted;
+    const src = p.src;
+    if (!(src.complete && src.naturalWidth)) return null;
+    try {
+      const c = document.createElement("canvas");
+      c.width = src.naturalWidth; c.height = src.naturalHeight;
+      const g = c.getContext("2d");
+      g.drawImage(src, 0, 0);
+      g.globalCompositeOperation = "source-atop";
+      g.fillStyle = "rgba(255, 232, 196, 0.5)";
+      g.fillRect(0, 0, c.width, c.height);
+      p.tinted = c;
+      return c;
+    } catch (e) {
+      return null;
+    }
+  }
   function derbyCamSprites_() {
+    derbyCamBgImg_();
+    derbyCamPuff_();
     if (derbyCamSprites) return derbyCamSprites;
     derbyCamSprites = {};
     (DERBY_CONFIG.horses || []).forEach(h => {
@@ -2148,19 +2194,6 @@
       return !!(f && f.complete && f.naturalWidth > 0);
     });
   }
-  function derbyCamPalette_(track) {
-    const biome = (track && track.dataset && track.dataset.biome) || derbyBiome || "meadow";
-    if (derbyCamPal && derbyCamPal.biome === biome) return derbyCamPal;
-    const cs = getComputedStyle(track);
-    const v = (name, fb) => ((cs.getPropertyValue(name) || "").trim() || fb);
-    derbyCamPal = {
-      biome: biome,
-      sky1: v("--sky1", "#bfe2f5"), sky2: v("--sky2", "#9dcced"),
-      gnd1: v("--gnd1", "#d8b17d"), gnd2: v("--gnd2", "#d8b17d"),
-      gr1: v("--gr1", "#2da355"), gr2: v("--gr2", "#23924a")
-    };
-    return derbyCamPal;
-  }
   function derbyCamRR_(ctx, x, y, w, h, r) {
     const rr = Math.max(0, Math.min(r, w / 2, h / 2));
     ctx.beginPath();
@@ -2179,7 +2212,7 @@
     // would slide this overlay out of alignment with the viewport; keep the track pinned.
     if (track.scrollLeft || track.scrollTop) { track.scrollLeft = 0; track.scrollTop = 0; }
     const sprintAt = (DERBY_CONFIG.phases && Number(DERBY_CONFIG.phases.sprintStart)) || 0.82;
-    if (derbyRacing && !derbyCamManual && !derbyCamAutoDone && camP >= sprintAt && derbyCamFrontReady_()) {
+    if (derbyRacing && !derbyCamManual && !derbyCamAutoDone && camP >= sprintAt && derbyCamFrontReady_() && derbyCamBgReady_()) {
       derbyCamAutoDone = true;
       derbyCamSetMode_("broadcast", false);
     }
@@ -2195,110 +2228,109 @@
     const ctx = cv.getContext("2d");
     if (!ctx) return;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.clearRect(0, 0, W, H);
-    const pal = derbyCamPalette_(track);
-    // Tilted front-view projection: a camera CAM_GAP metres ahead of the leader looking back at a
-    // diagonal track whose vanishing point sits up-left of the leader (the front sprites run
-    // down-right). A runner at track distance `dist` (m) has depth leaderDist + CAM_GAP - dist;
-    // scale = CAM_GAP / z. `off` is the sideways position in lane units, 0 = middle of track.
-    const CAM_GAP = 20; // metres from camera to leader (smaller = stronger depth)
-    const Z_CAP = 3; // back-markers compress past 3 x CAM_GAP so they don't shrink to dots
+    // Painted night-stadium backdrop (832 x 1248 artwork). The seven lane lines were measured
+    // on the painting in image space: line i (0 = leftmost, lane 0's outer edge) is x = a*y + b.
+    // A runner's depth scale s is 1 at the leader's depth and shrinks toward the bend; its lane
+    // position is the midpoint between its two painted lines at that depth. The artwork is
+    // scaled to cover the strip, cropped horizontally if needed, and framed vertically so the
+    // lane-0 leader's feet sit about two thirds down the strip.
+    const BG_W = 832, BG_H = 1248;
+    const LINES = [
+      [0.466, -218], [0.698, -243], [0.906, -260], [1.206, -346],
+      [1.644, -499], [1.925, -589], [2.350, -729]
+    ];
+    const VP_Y = 284; // image y where the lane fan converges (behind the bend)
+    const LEADER_Y = 630; // image y of the track centre at the leader's depth (s = 1)
+    const TILT = 12; // image px the track rises per lane to the right at s = 1
+    const CAM_GAP = 8; // metres from the camera to the leader: s = CAM_GAP / depth
+    const S_MAX = 1 / 0.6; // nearest depth clamp (1.67x) before the exit run
+    const S_MIN = 0.45; // farthest depth clamp: keeps lane 0 inside the left edge of the artwork
     const roadM = Math.max(1, Number(DERBY_RACE_METERS) || 1000);
     const lanes = 6;
-    const horizonY = H * 0.18; // bottom of the grandstand; the track is clipped below this
-    const vpX = W * 0.12; // vanishing point: lower = more diagonal
-    const vpY = H * 0.08; // hidden behind the stands
-    const centreX = W * 0.55; // track centre at the leader's depth
-    const laneW = W * 0.13;
-    const leaderY = H * 0.75;
-    const tilt = 0.12; // right side of the track sits higher
+    const k = Math.max(W / BG_W, H / BG_H);
+    const cropLeft = Math.max(0, (BG_W * k - W) / 2);
+    const anchorY = LEADER_Y + 2.5 * TILT; // lane-0 leader's feet in image space
+    const cropTop = Math.max(0, Math.min(BG_H * k - H, anchorY * k - H * 0.66));
+    const sx = x => x * k - cropLeft;
+    const sy = y => y * k - cropTop;
+    // x of the track at lane-unit offset `off` (-3 = outer edge of lane 0, +3 = lane 5 outer edge)
+    // on image row y; fractional offsets interpolate between the two neighbouring painted lines.
+    const laneX = (off, y) => {
+      const f = Math.max(0, Math.min(lanes, off + 3));
+      const i0 = Math.min(lanes - 1, Math.floor(f));
+      const t = f - i0;
+      const a = LINES[i0][0] * y + LINES[i0][1];
+      if (t <= 0) return a;
+      const b = LINES[i0 + 1][0] * y + LINES[i0 + 1][1];
+      return a + (b - a) * t;
+    };
+    // Point `off` lane units from the track centre (-3 = outer edge of lane 0, +3 = lane 5 outer
+    // edge) at depth scale s.
+    const lanePt = (off, s) => {
+      const y = VP_Y + (LEADER_Y - off * TILT - VP_Y) * s;
+      return { x: laneX(off, y), y: y };
+    };
     const buf = derbyRace.runners || [];
     const leaderP = Math.max(0, Math.min(1, derbyLeaderProgress_(buf, t)));
     const leaderDist = leaderP * roadM;
     const camPos = leaderDist + CAM_GAP;
-    const zMin = CAM_GAP * 0.5, zMax = CAM_GAP * Z_CAP;
-    // Point `off` lane units from the centre at screen scale s (s = 1 at the leader's depth).
-    const ptS = (off, s) => ({
-      x: vpX + (centreX + off * laneW - vpX) * s,
-      y: vpY + (leaderY - off * laneW * tilt - vpY) * s
-    });
-    // Point at track distance `dist` (m) from the start line, off lane units from the centre.
-    const ptAt = (dist, off) => {
-      const depth = camPos - dist;
-      const z = Math.max(zMin, Math.min(zMax, depth));
-      return ptS(off, CAM_GAP / z);
+    const sForDist = (dist, sLo, sHi) => {
+      const z = Math.max(CAM_GAP / sHi, Math.min(CAM_GAP / sLo, camPos - dist));
+      return CAM_GAP / z;
     };
-    const sBottom = (H - vpY) / (leaderY - vpY); // scale where the centre lane meets the bottom edge
-    const sForY = (off, y) => (y - vpY) / (leaderY - off * laneW * tilt - vpY);
-    // Sky + grandstand with crowd specks and floodlight glows.
-    const sky = ctx.createLinearGradient(0, 0, 0, horizonY);
-    sky.addColorStop(0, pal.sky1);
-    sky.addColorStop(1, pal.sky2);
-    ctx.fillStyle = sky;
-    ctx.fillRect(0, 0, W, horizonY + 0.5);
-    const standH = Math.max(14, H * 0.085);
-    const standTop = Math.max(0, horizonY - standH);
-    ctx.fillStyle = "rgba(13,20,36,0.78)";
-    ctx.fillRect(0, standTop, W, standH);
-    ctx.fillStyle = "rgba(255,255,255,0.18)";
-    ctx.fillRect(0, standTop, W, Math.max(1, standH * 0.12));
-    let seed = 20261217;
-    const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
-    const crowd = ["#fde047", "#fb7185", "#38bdf8", "#f8fafc", "#a78bfa", "#34d399", "#fb923c"];
-    const dot = Math.max(1.2, W * 0.0042);
-    for (let i = 0; i < 120; i++) {
-      const px = rnd() * W;
-      const py = standTop + standH * (0.26 + 0.66 * rnd());
-      ctx.globalAlpha = 0.28 + 0.5 * rnd();
-      ctx.fillStyle = crowd[Math.floor(rnd() * crowd.length)];
-      ctx.fillRect(px, py, dot, dot);
+    const yBot = (H + cropTop) / k; // image y at the bottom edge of the strip
+    const sBottom = (yBot - VP_Y) / (LEADER_Y - VP_Y);
+    const sprinting = derbyPhaseAt_(camP) === "sprint";
+    const slowMo = !!(derbyRace.photoFinish && derbyRace.slowStart != null && t >= derbyRace.slowStart && t < derbyRace.slowEnd);
+    // Image-space drawing: everything inside this save/restore works in artwork pixels (832 x
+    // 1248) so decals sit on the painted lanes at any strip size.
+    ctx.save();
+    ctx.translate(-cropLeft, -cropTop);
+    ctx.scale(k, k);
+    const bg = derbyCamBgImg_();
+    if (bg && bg.complete && bg.naturalWidth > 0) {
+      ctx.drawImage(bg, 0, 0, BG_W, BG_H);
+    } else {
+      // Fallback while the backdrop loads (or if it is missing): night sky + terracotta wedge.
+      const sky = ctx.createLinearGradient(0, 0, 0, BG_H);
+      sky.addColorStop(0, "#0b1530");
+      sky.addColorStop(0.24, "#16233f");
+      sky.addColorStop(0.3, "#3b2318");
+      sky.addColorStop(1, "#b05c36");
+      ctx.fillStyle = sky;
+      ctx.fillRect(0, 0, BG_W, BG_H);
+      const sFar = Math.max(0.3, sBottom + 0.4);
+      const p0 = lanePt(-3, 0), p1 = lanePt(3, 0), p2 = lanePt(3, sFar), p3 = lanePt(-3, sFar);
+      ctx.fillStyle = "#b8603a";
+      ctx.beginPath();
+      ctx.moveTo(p0.x, p0.y); ctx.lineTo(p1.x, p1.y); ctx.lineTo(p2.x, p2.y); ctx.lineTo(p3.x, p3.y);
+      ctx.closePath();
+      ctx.fill();
+    }
+    // Ground stripes at fixed track distances: as the camera backs away with the leader they flow
+    // up toward the bend, selling forward speed without moving any runner sideways.
+    const stripeGap = 15, stripeW = 2.2;
+    const sHiDecal = sBottom + 0.14;
+    const depFar = CAM_GAP / S_MIN, depNear = CAM_GAP / sHiDecal;
+    const gFirst = Math.ceil((camPos - depFar) / stripeGap) * stripeGap;
+    const gLast = Math.floor((camPos - depNear) / stripeGap) * stripeGap;
+    for (let g = gFirst; g <= gLast; g += stripeGap) {
+      if (g <= 2 || g >= roadM - 12 || g < 0) continue;
+      const dep = camPos - g;
+      const sA = CAM_GAP / Math.max(depNear, Math.min(depFar, dep));
+      const sB = CAM_GAP / Math.max(depNear, Math.min(depFar, dep - stripeW));
+      if (!(sB > sA)) continue;
+      const a = lanePt(-3, sA), b = lanePt(3, sA), c = lanePt(3, sB), d = lanePt(-3, sB);
+      ctx.globalAlpha = Math.max(0, Math.min(0.24, 0.26 * (1 - dep / depFar)));
+      ctx.fillStyle = "#fff3dd";
+      ctx.beginPath();
+      ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.lineTo(c.x, c.y); ctx.lineTo(d.x, d.y);
+      ctx.closePath();
+      ctx.fill();
     }
     ctx.globalAlpha = 1;
-    [0.09, 0.3, 0.7, 0.91].forEach(fx => {
-      const lx = W * fx, ly = Math.max(3, standTop * 0.5);
-      const rad = Math.max(16, W * 0.085);
-      const g = ctx.createRadialGradient(lx, ly, 0, lx, ly, rad);
-      g.addColorStop(0, "rgba(255,248,220,0.6)");
-      g.addColorStop(1, "rgba(255,248,220,0)");
-      ctx.fillStyle = g;
-      ctx.fillRect(lx - rad, 0, rad * 2, Math.max(30, standTop + standH * 0.5));
-    });
-    // Grass surround + dirt track plane fanning out from the vanishing point (up-left, behind the
-    // stands). The track polygon runs from the hidden vanishing point past the bottom edge; it is
-    // clipped to below the stands so the far end stays a visible strip instead of a sharp tip.
-    const grass = ctx.createLinearGradient(0, horizonY, 0, H);
-    grass.addColorStop(0, pal.gr1);
-    grass.addColorStop(1, pal.gr2);
-    ctx.fillStyle = grass;
-    ctx.fillRect(0, horizonY, W, H - horizonY);
-    const yOver = H + 60;
-    const pR = ptS(3.5, sForY(3.5, yOver)), pL = ptS(-3.5, sForY(-3.5, yOver));
-    const trackPath = () => {
-      ctx.beginPath();
-      ctx.moveTo(vpX, vpY);
-      ctx.lineTo(pR.x, pR.y);
-      ctx.lineTo(pL.x, pL.y);
-      ctx.closePath();
-    };
-    ctx.save();
-    ctx.beginPath();
-    ctx.rect(0, horizonY, W, H - horizonY);
-    ctx.clip();
-    trackPath();
-    ctx.clip();
-    const dirt = ctx.createLinearGradient(0, horizonY, 0, H);
-    dirt.addColorStop(0, pal.gnd1);
-    dirt.addColorStop(1, pal.gnd2);
-    ctx.fillStyle = dirt;
-    ctx.fillRect(0, horizonY, W, H - horizonY);
-    const haze = ctx.createLinearGradient(0, horizonY, 0, H);
-    haze.addColorStop(0, "rgba(255,255,255,0.32)");
-    haze.addColorStop(0.35, "rgba(255,255,255,0.05)");
-    haze.addColorStop(1, "rgba(10,16,30,0.12)");
-    ctx.fillStyle = haze;
-    ctx.fillRect(0, horizonY, W, H - horizonY);
-    // Checkered band between two scales spanning the full track width (off -3..3); every corner
-    // goes through ptS so the band tilts and shrinks with the track.
+    // Checkered band between two depth scales spanning the full track width (off -3..3); every
+    // corner goes through lanePt so the band tilts and narrows with the painted lanes.
     const drawChecker = (sA, dS, rows, cols, alpha) => {
       if (!(alpha > 0) || !(dS > 0)) return;
       ctx.save();
@@ -2309,7 +2341,7 @@
         for (let c = 0; c < cols; c++) {
           const fa = -3 + (lanes * c) / cols;
           const fb = -3 + (lanes * (c + 1)) / cols;
-          const a = ptS(fa, r0), b = ptS(fb, r0), d = ptS(fb, r1), e = ptS(fa, r1);
+          const a = lanePt(fa, r0), b = lanePt(fb, r0), d = lanePt(fb, r1), e = lanePt(fa, r1);
           ctx.beginPath();
           ctx.moveTo(a.x, a.y);
           ctx.lineTo(b.x, b.y);
@@ -2322,78 +2354,18 @@
       }
       ctx.restore();
     };
-    // Alternating lane bands (lane i spans off i-3 .. i-2).
-    for (let lane = 0; lane < lanes; lane++) {
-      if (lane % 2 === 0) continue;
-      const l0 = lane - 3, l1 = lane - 2;
-      const a = ptS(l1, sForY(l1, yOver)), b = ptS(l0, sForY(l0, yOver));
-      ctx.beginPath();
-      ctx.moveTo(vpX, vpY);
-      ctx.lineTo(a.x, a.y);
-      ctx.lineTo(b.x, b.y);
-      ctx.closePath();
-      ctx.fillStyle = "rgba(15,23,42,0.07)";
-      ctx.fill();
-    }
-    // Ground stripes at fixed track distances: as the camera backs away with the leader they
-    // flow UP toward the horizon, selling the forward speed without moving any sprites sideways.
-    const stripeGap = 15, stripeW = 2.2;
-    const dNear = CAM_GAP / sBottom;
-    const dMax = zMax;
-    const gFirst = Math.ceil((camPos - dMax) / stripeGap) * stripeGap;
-    const gLast = Math.floor((camPos - dNear) / stripeGap) * stripeGap;
-    for (let g = gFirst; g <= gLast; g += stripeGap) {
-      if (g <= 2 || g >= roadM - 12 || g < 0) continue;
-      const dep = camPos - g;
-      if (dep <= dNear || dep >= dMax) continue;
-      const a = ptAt(g, -3), b = ptAt(g, 3), c = ptAt(g + stripeW, 3), d = ptAt(g + stripeW, -3);
-      ctx.globalAlpha = Math.max(0.04, Math.min(0.22, 0.22 * (1 - dep / (dMax * 1.1))));
-      ctx.fillStyle = "#fff7e6";
-      ctx.beginPath();
-      ctx.moveTo(a.x, a.y);
-      ctx.lineTo(b.x, b.y);
-      ctx.lineTo(c.x, c.y);
-      ctx.lineTo(d.x, d.y);
-      ctx.closePath();
-      ctx.fill();
-    }
-    ctx.globalAlpha = 1;
-    // Lane boundary lines (off -3..3) converge on the vanishing point.
-    for (let b = 0; b <= lanes; b++) {
-      const off = b - 3;
-      const end = ptS(off, sForY(off, yOver));
-      ctx.beginPath();
-      ctx.moveTo(vpX, vpY);
-      ctx.lineTo(end.x, end.y);
-      ctx.strokeStyle = "rgba(15,23,42,0.2)";
-      ctx.lineWidth = 3.2;
-      ctx.stroke();
-      ctx.beginPath();
-      ctx.moveTo(vpX, vpY);
-      ctx.lineTo(end.x, end.y);
-      ctx.strokeStyle = "rgba(255,255,255,0.62)";
-      ctx.lineWidth = 1.4;
-      ctx.stroke();
-    }
-    // Start line: checkered band at distance 0..2 that recedes from under the pack toward the horizon.
-    if (camPos - 2 > dNear) {
-      const sFar = CAM_GAP / camPos;
-      const sNear = CAM_GAP / (camPos - 2);
-      const aStart = Math.max(0, Math.min(1, 1 - (camPos - CAM_GAP) / 160));
-      drawChecker(sFar, Math.min(0.14, sNear - sFar), 2, 12, aStart);
-    }
-    // Finish line: rises from the bottom of the screen over the last 100 m and meets the leader's
-    // feet as it crosses the stripe (the camera has backed past the line by then).
+    // Finish line: rises from the bottom of the strip over the last 100 m and meets the leader's
+    // feet as it crosses the stripe. The band extends toward the camera (rows at larger s).
     const remM = Math.max(0, roadM - leaderDist);
     const FINISH_SHOW_M = 100;
     if (remM <= FINISH_SHOW_M && leaderDist > 0) {
-      const k = 1 - remM / FINISH_SHOW_M;
-      const sLine = sBottom + (1 - sBottom) * k;
+      const q = 1 - remM / FINISH_SHOW_M;
+      const sLine = sBottom + (1 - sBottom) * q;
       const dS = 0.06 * sLine + 0.015;
       drawChecker(sLine, dS, 2, 12, 1);
-      const ea = ptS(-3, sLine), eb = ptS(3, sLine);
-      ctx.strokeStyle = "rgba(255,255,255,0.85)";
-      ctx.lineWidth = 1.5;
+      const ea = lanePt(-3, sLine), eb = lanePt(3, sLine);
+      ctx.strokeStyle = "rgba(255,255,255,0.9)";
+      ctx.lineWidth = 2;
       ctx.beginPath();
       ctx.moveTo(ea.x, ea.y);
       ctx.lineTo(eb.x, eb.y);
@@ -2431,26 +2403,100 @@
         p = Math.max(0, Math.min(1, Number(derbyRunnerProgress_(r, t)) || 0));
       }
       const off = r.laneIdx - 2.5;
-      let s, x, y;
+      let s;
       if (exiting) {
         // Crossed the line: runs past the camera, growing and fading toward the bottom edge.
         s = 1 + exiting * 0.55;
-        const pt = ptS(off, s);
-        x = pt.x; y = pt.y;
       } else {
-        const depth = camPos - p * roadM;
-        const z = Math.max(zMin, Math.min(zMax, depth));
-        s = CAM_GAP / z;
-        const pt = ptS(off, s);
-        x = pt.x; y = pt.y;
+        s = sForDist(p * roadM, S_MIN, S_MAX);
+      }
+      const pt = lanePt(off, s);
+      const x = sx(pt.x), y = sy(pt.y);
+      // Near-instant pace (1 = nominal race speed) so dust and speed streaks stop when a runner stalls.
+      let v = 1;
+      if (!exiting && p > 0.004) {
+        const pPrev = Math.max(0, Math.min(1, Number(derbyRunnerProgress_(r, Math.max(0, t - 80))) || 0));
+        v = Math.max(0, Math.min(1.3, (p - pPrev) / 0.0032));
+        if (dnf && r.rabbitStop) v = 0;
       }
       entries.push({
-        r: r, p: p, s: s, x: x, y: y, alpha: alpha, exiting: exiting,
+        r: r, p: p, s: s, x: x, y: y, alpha: alpha, exiting: exiting, off: off, v: v,
         num: numFor(r.horse), picked: picks.indexOf(r.horse.id) >= 0,
         winner: !dnf && r.horse.id === derbyRace.winnerId && t >= r.finish
       });
     });
     entries.sort((a, b) => a.s - b.s);
+    // ---- image-space effects behind the runners: dust puffs + anime speed streaks ----
+    const hash = (a, b) => {
+      const h = Math.sin(a * 127.1 + b * 311.7 + 17.3) * 43758.5453;
+      return h - Math.floor(h);
+    };
+    const calm = slowMo ? 0.4 : 1;
+    ctx.save();
+    ctx.translate(-cropLeft, -cropTop);
+    ctx.scale(k, k);
+    // Dust: each runner kicks up a rolling cloud that drifts back toward the bend as it ages; the
+    // puffs reuse the side view's dust-puff strip (tinted warm cream) so no new art is needed.
+    const PUFF_LIFE = 480; // ms a puff takes to drift from the runner's feet back along the trail
+    const TRAIL_M = 6; // metres of track a puff falls behind its runner over its life
+    const puffG = derbyCamPuffTinted_();
+    if (puffG) {
+      entries.forEach(en => {
+        if (en.p <= 0.004 || en.v <= 0.02) return;
+        const seed = hash(en.num, en.r.laneIdx);
+        for (let j = 0; j < 4; j++) {
+          let age = (t / PUFF_LIFE + j / 4 + seed) % 1;
+          if (age < 0) age += 1;
+          const sP = en.s / (1 + (en.s * age * TRAIL_M) / CAM_GAP);
+          const y = VP_Y + (LEADER_Y - en.off * TILT - VP_Y) * sP;
+          const lat = (hash(seed * 7.3, j + 1) - 0.5) * 0.7; // -0.35..0.35 lanes
+          const x = laneX(en.off + lat, y);
+          const frame = Math.min(3, Math.floor(age * 4.4));
+          const w = (26 + 78 * age) * (0.5 + 0.5 * en.s);
+          const h = w * (80 / 128);
+          const aIn = Math.min(1, age / 0.14);
+          const aOut = Math.max(0, Math.min(1, (1 - age) / 0.45));
+          const a = Math.min(1, 0.55 * en.v) * calm * aIn * aOut * en.alpha;
+          if (!(a > 0.01)) continue;
+          ctx.globalAlpha = a;
+          ctx.drawImage(puffG, frame * 128, 0, 128, 80, x - w / 2, y - h + 3, w, h);
+        }
+      });
+      ctx.globalAlpha = 1;
+    }
+    // Anime speed lines: tapered cream streaks streaming up-track from beside each runner (the
+    // painted lanes converge on the bend, so straight streaks read as speed). They pulse as the
+    // runner advances and flare up in the sprint; picks get a warm golden tint.
+    const spK = sprinting ? 1.45 : 1;
+    const STREAK_LAT = [-0.4, -0.18, 0.18, 0.4];
+    const STREAK_W = [0.09, 0.14, 0.14, 0.09];
+    entries.forEach((en, idx) => {
+      if (en.p <= 0.004 || en.v <= 0.02) return;
+      const lenBase = (0.36 + 0.3 * (sprinting ? 1 : 0)) * (0.5 + 0.5 * en.s) * en.s;
+      const boost = (en.picked ? 1.25 : 1) * (en.winner ? 1.35 : 1);
+      const col = en.picked ? "255,226,130" : "255,248,234";
+      ctx.fillStyle = "rgb(" + col + ")";
+      for (let j = 0; j < 4; j++) {
+        const ph = t / 170 + idx * 1.7 + j * 2.3 + en.r.laneIdx * 1.1;
+        const pulse = 0.5 + 0.5 * Math.sin(ph);
+        const sHead = en.s + 0.004 - j * 0.006;
+        const sTail = Math.max(0.3, sHead - lenBase * (0.4 + 0.6 * pulse));
+        if (!(sHead - sTail > 0.02)) continue;
+        const lat = STREAK_LAT[j], w = STREAK_W[j];
+        const b = lanePt(en.off + lat - w / 2, sHead), c = lanePt(en.off + lat + w / 2, sHead), d = lanePt(en.off + lat, sTail);
+        const a = Math.min(0.8, 0.46 * boost * spK * calm * Math.min(1, en.v * 1.2)) * (0.4 + 0.6 * pulse);
+        if (!(a > 0.01)) continue;
+        ctx.globalAlpha = a;
+        ctx.beginPath();
+        ctx.moveTo(b.x, b.y);
+        ctx.lineTo(c.x, c.y);
+        ctx.lineTo(d.x, d.y);
+        ctx.closePath();
+        ctx.fill();
+      }
+    });
+    ctx.globalAlpha = 1;
+    ctx.restore();
     const sprites = derbyCamSprites_();
     const baseW = Math.min(W * 0.18, 76);
     // Resolve each runner's sprite (front art when loaded, else the side strip) once so the label
