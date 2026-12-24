@@ -343,20 +343,21 @@
       html += '<button type="button" class="pl-add-toggle" data-pl-toggle-add="1" aria-expanded="false">＋ Add item</button>';
     } else {
       html += '<form id="plAddForm" class="pl-add-form" autocomplete="off">' +
-        '<div class="pl-add-line pl-add-main">' +
-          '<input id="plAddName" class="pl-name-input" type="text" placeholder="Add item…" maxlength="80" aria-label="Item name">' +
-          '<button type="submit" class="btn primary pl-add-submit" aria-label="Add item" title="Add item">Add</button>' +
+        '<div class="pl-add-head">' +
+          '<span class="pl-add-title">New item</span>' +
+          '<button type="button" class="pl-add-close" data-pl-toggle-add="1" aria-label="Close add item" title="Close add item">✕</button>' +
         '</div>' +
+        '<input id="plAddName" class="pl-name-input" type="text" placeholder="What are you adding?" maxlength="80" aria-label="Item name">' +
         '<div id="plSuggest" class="pl-suggest" hidden></div>' +
-        '<div class="pl-add-line pl-add-fields">' +
+        '<div class="pl-add-fields">' +
           '<div class="amt-box pl-amt-box"><span class="amt-rm">RM</span><input type="text" inputmode="decimal" enterkeyhint="done" autocomplete="off" placeholder="0.00" class="f-amt" id="plAddAmt" aria-label="Amount (optional)"><button type="button" class="amt-calc" data-pl-calc="1" aria-label="Open calculator" title="Calculator"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><rect x="4" y="2.5" width="16" height="19" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/><rect x="7.5" y="5.5" width="9" height="3.5" rx="1" fill="currentColor"/><circle cx="8.6" cy="13" r="1.15" fill="currentColor"/><circle cx="12" cy="13" r="1.15" fill="currentColor"/><circle cx="15.4" cy="13" r="1.15" fill="currentColor"/><circle cx="8.6" cy="17" r="1.15" fill="currentColor"/><circle cx="12" cy="17" r="1.15" fill="currentColor"/><circle cx="15.4" cy="17" r="1.15" fill="currentColor"/></svg></button></div>' +
           (dir === "income" ? '<span class="pl-tag gold pl-income-tag">Income</span>' : '<select id="plAddCat" class="pl-select pl-cat-select" aria-label="Category">' + catOptionsHtml_("") + '</select>') +
           '<select id="plAddMethod" class="pl-select pl-method-select" aria-label="Payment method">' + methodOptionsHtml_("") + '</select>' +
         '</div>' +
-        '<div class="pl-add-line pl-add-extra">' +
-          '<input id="plAddNote" class="pl-note-input" type="text" placeholder="Note / remark (optional)" maxlength="120" aria-label="Note or remark">' +
-          (showBought ? '<label class="pl-bought" title="' + (dir === "income" ? "Log this repayment to Badjet now" : "Log this purchase to Badjet right away") + '"><input type="checkbox" id="plAddBought"> ' + (dir === "income" ? "Already repaid" : "Already bought") + '</label>' : '') +
-          '<button type="button" class="pl-add-close" data-pl-toggle-add="1" aria-label="Close add item" title="Close add item">✕</button>' +
+        '<input id="plAddNote" class="pl-note-input" type="text" placeholder="Note / remark (optional)" maxlength="120" aria-label="Note or remark">' +
+        '<div class="pl-add-foot">' +
+          (showBought ? '<label class="pl-bought" title="' + (dir === "income" ? "Log this repayment to Badjet now" : "Log this purchase to Badjet right away") + '"><input type="checkbox" id="plAddBought"> ' + (dir === "income" ? "Already repaid" : "Already bought") + '</label>' : '<span></span>') +
+          '<button type="submit" class="btn primary pl-add-submit" aria-label="Add item">＋ Add item</button>' +
         '</div>' +
       '</form>';
     }

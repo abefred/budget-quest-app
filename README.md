@@ -316,6 +316,9 @@ in the OAuth client, and real `drive.file` visibility rules in a user's Drive. T
 credentials should be done by you once after deploying.
 
 ## Version notes
+### v2.3.8 – Badjet Planner: roomier Add item composer
+- Redesigned the composer with proper hierarchy and spacing: a "NEW ITEM" header row with the close ✕ at the top-right (no more tiny ✕ tucked beside the checkbox), a full-width item-name field, one row for the amount box + Category + Payment, a full-width note field, and a footer with the "Already bought" chip on the left and a prominent **＋ Add item** button on the right. Consistent 40px control heights, 8–10px gaps and 12–14px padding.
+
 ### v2.3.7 – Badjet Planner: cleaner Add item composer
 - Reworked the Add item form into a tidy 3-row composer instead of a stacked "Hide add item" banner + boxed form: row 1 is the item name with a compact **Add** button; row 2 holds the RM amount box (with calculator), category and payment selects; row 3 holds the note field, "Already bought" checkbox and a small **✕** to close the form. Opening the form replaces the dashed "+ Add item" button; closing brings it back.
 - Replaced the native datalist (which drew a mismatched dropdown arrow inside the name field) with custom neon suggestion chips from the Category master, still auto-mapping the category when an item is picked.

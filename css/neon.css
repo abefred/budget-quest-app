@@ -963,3 +963,6 @@
 :root[data-theme="neon"] .pl-sugg { border-color: var(--n-line); background: var(--n-chip); color: var(--soft-text); }
 :root[data-theme="neon"] .pl-sugg:active { border-color: var(--n-cyan); }
 :root[data-theme="neon"] .pl-add-close:hover, :root[data-theme="neon"] .pl-add-close:active { background: rgba(255, 255, 255, 0.08); color: var(--text); }
+:root[data-theme="neon"] .pl-add-close { border-color: var(--n-line); background: var(--n-chip); color: var(--muted); }
+:root[data-theme="neon"] .pl-add-close:hover, :root[data-theme="neon"] .pl-add-close:active { color: var(--text); border-color: var(--n-cyan); }
+:root[data-theme="neon"] .pl-add-foot .pl-bought { border-color: var(--n-line); background: var(--n-chip); color: var(--muted); }
