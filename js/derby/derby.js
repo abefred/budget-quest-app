@@ -3338,7 +3338,7 @@
     } : null;
     entries.forEach(en => {
       const sc = en.h / 44;
-      const pose = { dx: 0, dy: 0, rot: 0, scale: 1, flip: false, alpha: 1, spriteHidden: false, noShadow: false, filter: "" };
+      const pose = { dx: 0, dy: 0, rot: 0, wx: 0, wy: 0, wrot: 0, scale: 1, flip: false, alpha: 1, spriteHidden: false, noShadow: false, filter: "" };
       const r = en.r, dt = en.dtEv, kind = en.kind;
       // Earthquake jitter for everyone still on their feet during the quake window.
       if (fxType === "quake" && !en.out) {
@@ -3351,16 +3351,19 @@
       }
       // Snake runners: with no legs the front-view sprite reads as gliding, so weave side to side
       // with the stride and rise/bob in occasional bursts (the shadow stays planted on the lane).
+      // These are draw-only offsets (wx/wy/wrot): the label layout and collision boxes keep using
+      // the snake's stable lane centre, otherwise its weaving wall would shove every other
+      // runner's pill around every frame.
       if (r.horse.species === "snake" && !en.out && !kind && en.v > 0.02) {
         const sp = Math.min(1.3, en.v);
         const ph = (Number(r.phase) || 0) + r.laneIdx * 1.3;
         const weave = Math.sin(t * 0.017 + ph) * 0.72 + Math.sin(t * 0.031 + ph * 1.9) * 0.28;
-        pose.dx += weave * en.w * 0.17 * sp;
-        pose.rot += weave * 0.075 * sp;
+        pose.wx += weave * en.w * 0.17 * sp;
+        pose.wrot += weave * 0.075 * sp;
         // Slow gate opens and closes so the bob comes in bursts rather than every stride.
         const gate = Math.max(0, Math.sin(t * 0.0034 + ph * 2.1));
         const bob = Math.abs(Math.sin(t * 0.015 + ph)) * gate;
-        pose.dy -= bob * en.h * 0.15 * sp;
+        pose.wy -= bob * en.h * 0.15 * sp;
       }
       if (kind === "explosion") {
         pose.dx = r.boostX * dt * sc;
@@ -3604,7 +3607,7 @@
       const pose = en.pose;
       if (pose.spriteHidden || pose.alpha < 0.3) return;
       const r = en.r, w = en.w, h = en.h;
-      const px = en.x + pose.dx, py = en.y + pose.dy;
+      const px = en.x + pose.dx + pose.wx, py = en.y + pose.dy + pose.wy;
       const fl = 0.8 + 0.2 * Math.sin(t * 0.07 + r.laneIdx);
       ctx.save();
       ctx.globalAlpha = 0.95 * (pose.alpha == null ? 1 : pose.alpha);
@@ -3625,7 +3628,7 @@
       const pose = en.pose;
       const pa = pose.alpha == null ? 1 : pose.alpha;
       if (pose.spriteHidden || en.alpha * pa <= 0.01) return;
-      const cx = x + pose.dx, cy = y + pose.dy;
+      const cx = x + pose.dx + pose.wx, cy = y + pose.dy + pose.wy;
       const sc = pose.scale || 1;
       if (!pose.noShadow) {
         ctx.save();
@@ -3661,7 +3664,7 @@
       ctx.save();
       ctx.globalAlpha = en.alpha * pa;
       ctx.translate(cx, cy);
-      if (pose.rot) ctx.rotate(pose.rot);
+      if (pose.rot || pose.wrot) ctx.rotate(pose.rot + pose.wrot);
       if (pose.flip) ctx.scale(-1, 1);
       if (sc !== 1) ctx.scale(sc, sc);
       if (pose.filter) { try { ctx.filter = pose.filter; } catch (e) {} }

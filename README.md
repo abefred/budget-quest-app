@@ -316,6 +316,9 @@ in the OAuth client, and real `drive.file` visibility rules in a user's Drive. T
 credentials should be done by you once after deploying.
 
 ## Version notes
+### v2.2.107 – Paw Derby: snake weave no longer shoves other broadcast pills
+- Found the real cause of the jittery broadcast pills: the snake's side-to-side weave moved its sprite collision box and label anchor, so every frame its moving "wall" pushed other runners' pills into new grid slots. The weave and bob are now draw-only offsets — the snake still visibly weaves and bobs, and a jet-pack flame still sticks to it, but label layout and collision boxes use its stable lane centre.
+
 ### v2.2.106 – Paw Derby: clearer countdown, start line, steadier broadcast pills
 - The starting-gate sign now slides away as soon as the countdown begins — only the countdown number shows. The number/GO! glyph moved down into the bottom of the track strip, below the lined-up runners, and is smaller so it never blocks the pack; the dimming vignette is lighter too.
 - The broadcast track now shows a checkered **starting line** in front of the gate during the countdown; it recedes toward the bend as the pack leaves the start.
