@@ -1002,7 +1002,7 @@
     if (kind === "income" && !inc) return;
     card.dataset.kind = kind;
     card.dataset.picked = "1";
-    card.querySelectorAll(".kind-seg button").forEach(b => {
+    card.querySelectorAll(".kind-seg:not(.period-seg) button").forEach(b => {
       const on = b.dataset.kind === kind;
       b.classList.toggle("on", on);
       b.setAttribute("aria-pressed", on);

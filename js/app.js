@@ -167,9 +167,6 @@
         return;
       }
 
-      const kindBtn = e.target.closest(".kind-seg button");
-      if (kindBtn) { setKind(card, kindBtn.dataset.kind); fxClass_(kindBtn, "fx-pop", 240); return; }
-
       const periodBtn = e.target.closest(".period-seg button");
       if (periodBtn) {
         if (typeof setPeriod_ === "function") setPeriod_(card, periodBtn.dataset.period, true);
@@ -177,6 +174,9 @@
         fxClass_(on, "fx-pop", 240);
         return;
       }
+
+      const kindBtn = e.target.closest(".kind-seg:not(.period-seg) button");
+      if (kindBtn) { setKind(card, kindBtn.dataset.kind); fxClass_(kindBtn, "fx-pop", 240); return; }
 
       if (e.target.closest("[data-calc-open]")) { openCalc(card); return; }
 

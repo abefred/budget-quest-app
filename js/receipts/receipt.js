@@ -542,7 +542,7 @@
     renderTiles(card);
     renderItems(card);
     refreshMonthlyUI_(card);
-    card.querySelector(".kind-seg").hidden = !incomeCatName(); // nothing to switch to until Settings has an Income item
+    card.querySelector(".kind-seg:not(.period-seg)").hidden = !incomeCatName(); // nothing to switch to until Settings has an Income item
 
     $("rowsContainer").appendChild(card);
     return card;

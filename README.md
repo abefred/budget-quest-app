@@ -316,6 +316,9 @@ in the OAuth client, and real `drive.file` visibility rules in a user's Drive. T
 credentials should be done by you once after deploying.
 
 ## Version notes
+### v2.2.78 – Fix Daily/Monthly switch not responding
+- Tapping **Monthly** (or **Daily**) on a Log card now switches the mode. The Expense/Income handler was catching the tap first because the Daily/Monthly control shares the `kind-seg` styling class; event handling and button-state updates are now scoped to the right control.
+
 ### v2.2.77 – Log Daily/Monthly mode and "Monthly checklist" wording
 - Each expense card on the Log form now has a **Daily | Monthly** switch under Expense/Income. In Monthly mode the
   card shows a **Due on day N every month** picker (defaulting to the item's saved due day) and hides Repeat, and
