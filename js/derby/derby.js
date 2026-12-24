@@ -2887,53 +2887,22 @@
       ctx.closePath();
       ctx.fill();
     }
-    // Scrolling ground pass: world-anchored pale and dark bands plus debris specks that stream
-    // toward the camera as the leader advances (fixed track distances, so they move on their own).
-    // Pairing cream dashes with dark "shutter" bands reads on every biome's dirt; the bands are
-    // dense enough that several are always on screen, and the whole pass brightens with pace so
-    // the track visibly speeds up into the sprint.
+    // Scrolling ground pass: only dirt artifacts (scuff patches + pebble clods) anchored to fixed
+    // track distances, so they move on their own toward the camera as the leader advances. The
+    // full-width bands are gone — they read as noisy rectangles over the painting; the small
+    // artifacts brighten with pace so the track still visibly speeds up into the sprint.
     const hash = (a, b) => {
       const h = Math.sin(a * 127.1 + b * 311.7 + 17.3) * 43758.5453;
       return h - Math.floor(h);
     };
     const sHiDecal = sBottom + 0.14;
     const depFar = CAM_GAP / S_MIN, depNear = CAM_GAP / sHiDecal;
-    const sprintK = sprinting ? 1.2 : 1;
-    const groundBoost = (0.62 + 0.58 * Math.min(1.2, paceNow)) * sprintK * calm;
-    const sOfDep = d => CAM_GAP / Math.max(depNear, Math.min(depFar, d));
-    const drawBand = (g0, w, fill, maxA, fadePow) => {
-      if (g0 < 0 || g0 + w > roadM - 8) return;
-      const dN = camPos - g0, dF = camPos - (g0 + w);
-      if (dN <= depNear || dF >= depFar) return; // wholly past the camera or beyond the bend window
-      const sA = sOfDep(dN), sB = sOfDep(dF);
-      if (!(sB > sA)) return;
-      const fade = Math.max(0, 1 - ((dN + dF) / 2) / depFar);
-      const a = maxA * groundBoost * Math.pow(fade, fadePow);
-      if (!(a > 0.008)) return;
-      const pA = lanePt(-3, sA), pB = lanePt(3, sA), pC = lanePt(3, sB), pD = lanePt(-3, sB);
-      ctx.globalAlpha = Math.min(0.85, a);
-      ctx.fillStyle = fill;
-      ctx.beginPath();
-      ctx.moveTo(pA.x, pA.y); ctx.lineTo(pB.x, pB.y); ctx.lineTo(pC.x, pC.y); ctx.lineTo(pD.x, pD.y);
-      ctx.closePath();
-      ctx.fill();
-    };
+    const sprintK = sprinting ? 1.25 : 1;
+    const groundBoost = (0.7 + 0.6 * Math.min(1.2, paceNow)) * sprintK * calm;
     const gLo = camPos - depFar, gHi = camPos - depNear;
-    const GROUND_GAP = 5.2;
-    for (let i = Math.floor(gLo / GROUND_GAP) - 1; i <= Math.ceil(gHi / GROUND_GAP) + 1; i++) {
-      const g = i * GROUND_GAP;
-      drawBand(g, 0.85, "#fff3dd", 0.3, 0.75); // pale speed dash
-      drawBand(g + GROUND_GAP * 0.5, 1.25, "#2a160c", 0.18, 0.75); // dark shutter band
-    }
-    // Wide marker band every 26 m: a strong recurring cue that the whole ground is rushing past.
-    const MARK_GAP = 26;
-    for (let i = Math.floor(gLo / MARK_GAP) - 1; i <= Math.ceil(gHi / MARK_GAP) + 1; i++) {
-      drawBand(i * MARK_GAP + 4, 1.9, "#fff7e6", 0.34, 0.6);
-      drawBand(i * MARK_GAP + 5.9, 0.5, "#2a160c", 0.16, 0.6);
-    }
     // Moving dirt artifacts: scuff patches and pebble clods anchored to the track rush toward the
-    // camera between the shutter bands, so the dirt surface itself visibly shifts. Deterministic
-    // per track position (same world spot always looks the same).
+    // camera, so the dirt surface itself visibly shifts. Deterministic per track position (same
+    // world spot always looks the same).
     const SCUFF_GAP = 7.5;
     for (let i = Math.floor(gLo / SCUFF_GAP) - 1; i <= Math.ceil(gHi / SCUFF_GAP) + 1; i++) {
       const g = i * SCUFF_GAP;

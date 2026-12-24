@@ -316,6 +316,9 @@ in the OAuth client, and real `drive.file` visibility rules in a user's Drive. T
 credentials should be done by you once after deploying.
 
 ## Version notes
+### v2.2.95 – Paw Derby: calmer broadcast ground
+- Removed the pale/dark full-width scrolling bands (and the wide marker band) from the broadcast track — they read as noisy moving rectangles over the painting. Ground motion now comes only from the dirt artifacts (scuff patches and pebble clods), which brighten a little with pace, plus the handheld camera bob and trailing dust.
+
 ### v2.2.94 – Paw Derby: dirt artifacts and calmer trailing dust
 - The broadcast track now has **moving dirt artifacts**: deterministic scuff patches and pebble clods anchored to the track rush toward the camera between the shutter bands, so the dirt surface itself visibly shifts.
 - Trailing dust is now a **light everyday kick-up** for every runner. Only a runner that **overtakes** (moves up the running order within the last ~0.45 s) gets a heavier, longer, more opaque dust trail, which swells during the pass and fades after.
