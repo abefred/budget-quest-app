@@ -316,6 +316,11 @@ in the OAuth client, and real `drive.file` visibility rules in a user's Drive. T
 credentials should be done by you once after deploying.
 
 ## Version notes
+### v2.2.87 – Paw Derby: broadcast pack spacing, stars on pick pills
+- In the broadcast camera, big gaps behind the leader now **compress gently** instead of piling far-back racers at the bend, and every racer keeps a **minimum spacing** from the one ahead (smoothly blended so overtakes still glide). The snake, tortoise and the rest of the pack stay separate characters instead of merging into one blob, and the running order still matches the real race.
+- Your picks are marked with a **gold star inside their name pill** (with a gold border) instead of a separate PICK tag floating above the pack.
+- The leader sits a little lower on the track, showing more of the lane below.
+
 ### v2.2.86 – Paw Derby: painted stadium broadcast track with dust and speed lines
 - The broadcast camera now runs on a **painted night-stadium backdrop** with the lanes measured from the painting, so the runners sit on the real lane lines all the way from the bend to the finish. The finish line, flowing ground stripes and shadows still track the painted lanes.
 - Every runner kicks up a **trailing dust cloud** that drifts back toward the bend and fades.

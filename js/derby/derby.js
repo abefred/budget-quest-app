@@ -2240,11 +2240,12 @@
       [1.644, -499], [1.925, -589], [2.350, -729]
     ];
     const VP_Y = 284; // image y where the lane fan converges (behind the bend)
-    const LEADER_Y = 630; // image y of the track centre at the leader's depth (s = 1)
+    const LEADER_Y = 690; // image y of the track centre at the leader's depth (s = 1)
     const TILT = 12; // image px the track rises per lane to the right at s = 1
-    const CAM_GAP = 8; // metres from the camera to the leader: s = CAM_GAP / depth
-    const S_MAX = 1 / 0.6; // nearest depth clamp (1.67x) before the exit run
-    const S_MIN = 0.45; // farthest depth clamp: keeps lane 0 inside the left edge of the artwork
+    const CAM_GAP = 8; // metres from the camera to the leader (dust drift + stripe spacing)
+    const S_MIN = 0.45; // smallest runner depth scale: keeps lane 0 inside the left edge
+    const GAP_HALF = 40; // metres behind the leader at which depth is about halfway down
+    const STEP = 0.07; // minimum separation between two runners' depth scales
     const roadM = Math.max(1, Number(DERBY_RACE_METERS) || 1000);
     const lanes = 6;
     const k = Math.max(W / BG_W, H / BG_H);
@@ -2274,10 +2275,6 @@
     const leaderP = Math.max(0, Math.min(1, derbyLeaderProgress_(buf, t)));
     const leaderDist = leaderP * roadM;
     const camPos = leaderDist + CAM_GAP;
-    const sForDist = (dist, sLo, sHi) => {
-      const z = Math.max(CAM_GAP / sHi, Math.min(CAM_GAP / sLo, camPos - dist));
-      return CAM_GAP / z;
-    };
     const yBot = (H + cropTop) / k; // image y at the bottom edge of the strip
     const sBottom = (yBot - VP_Y) / (LEADER_Y - VP_Y);
     const sprinting = derbyPhaseAt_(camP) === "sprint";
@@ -2403,15 +2400,6 @@
         p = Math.max(0, Math.min(1, Number(derbyRunnerProgress_(r, t)) || 0));
       }
       const off = r.laneIdx - 2.5;
-      let s;
-      if (exiting) {
-        // Crossed the line: runs past the camera, growing and fading toward the bottom edge.
-        s = 1 + exiting * 0.55;
-      } else {
-        s = sForDist(p * roadM, S_MIN, S_MAX);
-      }
-      const pt = lanePt(off, s);
-      const x = sx(pt.x), y = sy(pt.y);
       // Near-instant pace (1 = nominal race speed) so dust and speed streaks stop when a runner stalls.
       let v = 1;
       if (!exiting && p > 0.004) {
@@ -2420,10 +2408,32 @@
         if (dnf && r.rabbitStop) v = 0;
       }
       entries.push({
-        r: r, p: p, s: s, x: x, y: y, alpha: alpha, exiting: exiting, off: off, v: v,
+        r: r, p: p, s: 1, x: 0, y: 0, alpha: alpha, exiting: exiting, off: off, v: v,
         num: numFor(r.horse), picked: picks.indexOf(r.horse.id) >= 0,
         winner: !dnf && r.horse.id === derbyRace.winnerId && t >= r.finish
       });
+    });
+    // Runner depths: instead of clamping far runners at the same depth, big gaps behind the focus
+    // (the leader, or the finish once someone has crossed) are compressed gently, and each runner
+    // keeps at least STEP of depth behind the one ahead so the pack never merges into a blob.
+    // The smoothed value lags its target slightly, which lets runners glide through each other
+    // during an overtake; the running order still follows distance.
+    const focus = Math.min(roadM, entries.reduce((m, en) => Math.max(m, en.p * roadM), 0));
+    let prevS = 1 + STEP;
+    entries.slice().sort((a, b) => b.p - a.p).forEach(en => {
+      if (en.exiting) return; // crossed the line: exits on its own track below
+      const gap = Math.max(focus - en.p * roadM, 0);
+      const target = Math.min(S_MIN + (1 - S_MIN) / (1 + gap / GAP_HALF), prevS - STEP);
+      prevS = target;
+      const cur = en.r.bcS;
+      en.r.bcS = cur == null ? target : cur + (target - cur) * 0.15;
+    });
+    entries.forEach(en => {
+      // Crossed the line: runs past the camera, growing and fading toward the bottom edge.
+      en.s = en.exiting ? 1 + en.exiting * 0.55 : Math.max(S_MIN, en.r.bcS);
+      const pt = lanePt(en.off, en.s);
+      en.x = sx(pt.x);
+      en.y = sy(pt.y);
     });
     entries.sort((a, b) => a.s - b.s);
     // ---- image-space effects behind the runners: dust puffs + anime speed streaks ----
@@ -2521,35 +2531,16 @@
     const leaders = new Set(ranked.slice(0, 2));
     entries.forEach(en => { en.fullLabel = !!(en.picked || en.winner || leaders.has(en)); });
     const labelFont = fs => "800 " + fs.toFixed(1) + "px system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif";
-    // Every runner sprite is an obstacle for the labels, so a name pill or PICK tag is nudged
-    // away from any animal (not just other labels) and never hides a racer behind it.
+    // Every runner sprite is an obstacle for the labels, so a name pill is nudged away from any
+    // animal (not just other labels) and never hides a racer behind it.
     const placed = [];
     entries.forEach(en => {
       placed.push({ x: en.x - en.w / 2, y: en.y - en.h * (106 / 112), w: en.w, h: en.h, own: en });
     });
     const overlaps = (x, y, w, h, own) => placed.some(b => b.own !== own && x < b.x + b.w + 2 && x + w + 2 > b.x && y < b.y + b.h + 2 && y + h + 2 > b.y);
-    // Lay out the gold PICK tags first, then the name pills (near runners get first pick), nudging
-    // each box to the next free spot so a tight pack at the start stays readable.
+    // Lay out the name pills (near runners get first pick), nudging each box to the next free spot
+    // so a tight pack at the start stays readable. Picked runners get a gold star inside their pill.
     const orderNear = entries.slice().sort((a, b) => b.s - a.s);
-    const tagAt = new Map();
-    orderNear.forEach(en => {
-      if (!en.picked) return;
-      const tagFs = Math.max(7.5, Math.min(11, 7.5 + 3 * en.s));
-      ctx.font = "900 " + tagFs.toFixed(1) + "px system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif";
-      const tagW = ctx.measureText("PICK").width + tagFs * 1.1;
-      const tagH = tagFs * 1.6;
-      const baseX = Math.max(3, Math.min(W - tagW - 3, en.x - tagW / 2));
-      const baseY = Math.max(3, en.y - en.h * (106 / 112) - tagH - tagFs * 0.45);
-      let tx = baseX, ty = baseY;
-      const tries = [[0, 0], [0, -1], [0, 1], [-0.75, 0], [0.75, 0], [0, -2], [-0.75, -1], [0.75, -1]];
-      for (let i = 0; i < tries.length; i++) {
-        const cx2 = Math.max(3, Math.min(W - tagW - 3, baseX + tries[i][0] * (tagW + 2)));
-        const cy2 = Math.max(3, Math.min(H - tagH - 3, baseY + tries[i][1] * (tagH + 2)));
-        if (!overlaps(cx2, cy2, tagW, tagH, en)) { tx = cx2; ty = cy2; break; }
-      }
-      tagAt.set(en, { tx: tx, ty: ty, w: tagW, h: tagH, fs: tagFs });
-      placed.push({ x: tx, y: ty, w: tagW, h: tagH });
-    });
     const labelAt = new Map();
     // Try the preferred spot (below the feet), then lift the label above the runner if the feet
     // spot would cover another animal, nudging sideways or further out when the pack is tight.
@@ -2589,14 +2580,15 @@
       const tw = ctx.measureText(name).width;
       const badge = fs * 1.32;
       const padR = fs * 0.62, padL = fs * 0.16;
-      const lw = badge + padL + tw + fs * 0.28 + padR;
+      const starW = en.picked ? fs * 1.05 : 0;
+      const lw = badge + padL + tw + fs * 0.28 + starW + padR;
       const lh = fs * 1.72;
       const lx = Math.max(3, Math.min(W - lw - 3, en.x - lw / 2));
       const wantY = en.y + fs * 0.55;
       const aboveY = en.y - en.h * (106 / 112) - lh - fs * 0.3;
       const pos = placeLabel(en, lx, wantY, aboveY, lw, lh);
       placed.push({ x: pos.x, y: pos.y, w: lw, h: lh, own: en });
-      labelAt.set(en, { lx: pos.x, ly: pos.y, lw: lw, lh: lh, fs: fs, badge: badge, padL: padL, tw: tw, tag: tagAt.get(en) || null });
+      labelAt.set(en, { lx: pos.x, ly: pos.y, lw: lw, lh: lh, fs: fs, badge: badge, padL: padL, tw: tw, star: en.picked });
     });
     entries.forEach(en => {
       const r = en.r, el = r.el;
@@ -2634,7 +2626,7 @@
       }
       ctx.restore();
     });
-    // Name pills, compact number badges and gold PICK tags all on top of every sprite.
+    // Name pills (with a gold pick star) and compact number badges all on top of every sprite.
     entries.forEach(en => {
       const r = en.r;
       const lay = labelAt.get(en);
@@ -2669,8 +2661,8 @@
       derbyCamRR_(ctx, lx, ly, lw, lh, lh / 2);
       ctx.fillStyle = "rgba(8,12,24,0.84)";
       ctx.fill();
-      ctx.lineWidth = en.picked ? 1.8 : 1;
-      ctx.strokeStyle = en.picked ? "#fde047" : "rgba(255,255,255,0.34)";
+      ctx.lineWidth = lay.star ? 2 : 1;
+      ctx.strokeStyle = lay.star ? "#fde047" : "rgba(255,255,255,0.34)";
       ctx.stroke();
       const bx = lx + padL + badge / 2, by = ly + lh / 2;
       ctx.beginPath();
@@ -2685,15 +2677,12 @@
       ctx.font = "800 " + fs.toFixed(1) + "px system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif";
       ctx.fillStyle = "#f8fafc";
       ctx.fillText(name, lx + padL + badge + fs * 0.28, by + 0.5);
-      if (lay.tag) {
-        const tag = lay.tag;
-        ctx.font = "900 " + tag.fs.toFixed(1) + "px system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif";
-        derbyCamRR_(ctx, tag.tx, tag.ty, tag.w, tag.h, tag.h / 2);
+      if (lay.star) {
+        // Gold pick star sits inside the pill just after the name.
         ctx.fillStyle = "#fde047";
-        ctx.fill();
-        ctx.fillStyle = "#1c1917";
         ctx.textAlign = "center";
-        ctx.fillText("PICK", tag.tx + tag.w / 2, tag.ty + tag.h / 2 + 0.5);
+        ctx.font = "900 " + (fs * 0.95).toFixed(1) + "px system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif";
+        ctx.fillText("★", lx + padL + badge + fs * 0.28 + tw + fs * 0.25 + fs * 0.52, by + 0.6);
         ctx.textAlign = "left";
       }
       ctx.restore();
