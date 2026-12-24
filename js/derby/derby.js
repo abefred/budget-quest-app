@@ -3142,14 +3142,25 @@
     // Runner depths: instead of clamping far runners at the same depth, big gaps behind the focus
     // (the leader, or the finish once someone has crossed) are compressed gently, and each runner
     // keeps at least STEP of depth behind the one ahead so the pack never merges into a blob.
+    // That minimum separation ramps in with how far the field has spread out: while everyone is
+    // still tied at the gate the whole line-up shares s = 1, so they stand side by side right on
+    // the painted starting line instead of stair-stepping back from it.
     // The smoothed value lags its target slightly, which lets runners glide through each other
     // during an overtake; the running order still follows distance.
+    let minD = Infinity, maxD = -Infinity;
+    entries.forEach(en => {
+      if (en.exiting || en.out) return;
+      const dM = en.p * roadM;
+      if (dM < minD) minD = dM;
+      if (dM > maxD) maxD = dM;
+    });
+    const sepK = maxD > minD ? Math.min(1, (maxD - minD) / 3) : 0;
     const focus = Math.min(roadM, entries.reduce((m, en) => Math.max(m, en.out ? 0 : en.p * roadM), 0));
     let prevS = 1 + STEP;
     entries.slice().sort((a, b) => b.p - a.p).forEach(en => {
       if (en.exiting) return; // crossed the line: exits on its own track below
       const gap = Math.max(focus - en.p * roadM, 0);
-      const target = Math.min(S_MIN + (1 - S_MIN) / (1 + gap / GAP_HALF), prevS - STEP);
+      const target = Math.min(S_MIN + (1 - S_MIN) / (1 + gap / GAP_HALF), prevS - STEP * sepK);
       prevS = target;
       const cur = en.r.bcS;
       en.r.bcS = cur == null ? target : cur + (target - cur) * 0.15;
