@@ -316,6 +316,11 @@ in the OAuth client, and real `drive.file` visibility rules in a user's Drive. T
 credentials should be done by you once after deploying.
 
 ## Version notes
+### v2.2.103 – Paw Derby: broadcast label spacing, jet flame layer, biome-matched dirt artifacts
+- Broadcast name pills and number badges no longer fight each other when runners bunch up: if both the below-feet and above-head spots are blocked, they now fan outward through nearby free grid slots (nearest first) until clear of every sprite and every already-placed label.
+- The jet-pack flame in the broadcast view is now drawn behind the runner (the pack sits on its back) instead of over its face and body.
+- Moving dirt artifacts now match each biome's track colour but are darker for contrast — dark/mid clods, pale worn scuffs and grit, a lit top edge and a contact shadow, with stronger opacities so the debris reads clearly on every biome.
+
 ### v2.2.102 – Paw Derby: track-tinted wind streaks, fainter when thicker
 - Broadcast wind streaks now take their colour from the track's own dirt (each biome's broadcast painting dirt colour, lightened toward warm white), so the gusts blend with the surface — meadow clay beige, USA terracotta, Australian red, icy Japan blue-white, Indian mud and Brazilian earth. Picks keep their golden accent.
 - Thicker streak ribbons are drawn fainter, so the thin wispy lines stay the brightest and sharpest gusts.

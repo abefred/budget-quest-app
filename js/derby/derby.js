@@ -2900,6 +2900,21 @@
     const sprintK = sprinting ? 1.25 : 1;
     const groundBoost = (0.7 + 0.6 * Math.min(1.2, paceNow)) * sprintK * calm;
     const gLo = camPos - depFar, gHi = camPos - depNear;
+    // Dirt artifact tones come from the biome's own track colour (sampled from its broadcast
+    // painting): clods and scuffs are pushed darker than the surface for contrast, with a pale
+    // worn-patch / grit tone mixed toward warm white. Alphas are stronger than before so the
+    // moving debris reads clearly against the dirt.
+    const DIRT_RGB = {
+      meadow: [168, 118, 80], usa: [210, 139, 88], australia: [188, 104, 62],
+      japan: [210, 218, 227], india: [118, 85, 65], brazil: [169, 110, 73]
+    };
+    const dirtBase = DIRT_RGB[derbyBiome] || [165, 115, 78];
+    const dirtTone = (mul, mixW) => "rgb(" + dirtBase.map(c =>
+      Math.round(Math.max(0, Math.min(255, c * mul + 255 * (mixW || 0))))).join(",") + ")";
+    const dirtDark = dirtTone(0.42);
+    const dirtMid = dirtTone(0.62);
+    const dirtEdge = dirtTone(0.45, 0.45);
+    const dirtPale = dirtTone(0.3, 0.62);
     // Moving dirt artifacts: scuff patches and pebble clods anchored to the track rush toward the
     // camera, so the dirt surface itself visibly shifts. Deterministic per track position (same
     // world spot always looks the same).
@@ -2912,12 +2927,12 @@
       const s = CAM_GAP / d;
       const p = lanePt(-2.55 + h1 * 5.1, s);
       const fade = Math.max(0, 1 - d / depFar);
-      const a = (0.13 + 0.07 * h3) * groundBoost * Math.pow(fade, 0.5);
+      const a = (0.24 + 0.14 * h3) * groundBoost * Math.pow(fade, 0.5);
       if (!(a > 0.008) || p.x < 0 || p.x > BG_W) continue;
-      const rx = (13 + 17 * h3) * (0.55 + 0.45 * s);
+      const rx = (14 + 18 * h3) * (0.55 + 0.45 * s);
       const ry = rx * 0.34;
-      ctx.globalAlpha = Math.min(0.6, a);
-      ctx.fillStyle = h3 > 0.5 ? "#3a2114" : "#fff1da"; // dark churned dirt or a pale worn patch
+      ctx.globalAlpha = Math.min(0.75, a);
+      ctx.fillStyle = h3 > 0.46 ? dirtDark : dirtPale; // dark churned dirt or a pale worn patch
       ctx.beginPath();
       ctx.ellipse(p.x, p.y, rx, ry, 0, 0, Math.PI * 2);
       ctx.fill();
@@ -2936,19 +2951,25 @@
       const p = lanePt(-2.7 + h1 * 5.4, s);
       if (p.x < 4 || p.x > BG_W - 4 || p.y < 4 || p.y > BG_H - 4) continue;
       const fade = Math.max(0, 1 - d / depFar);
-      const a = (0.3 + 0.28 * h3) * groundBoost * Math.pow(fade, 0.6);
+      const a = (0.42 + 0.3 * h3) * groundBoost * Math.pow(fade, 0.6);
       if (!(a > 0.008)) continue;
-      const r = (2.0 + 2.6 * h3) * (0.6 + 0.5 * s);
-      const dark = h4 > 0.32;
-      ctx.globalAlpha = Math.min(0.85, a);
-      ctx.fillStyle = dark ? (h4 > 0.62 ? "#3a2114" : "#6b4326") : "#fff1da";
+      const r = (2.2 + 2.7 * h3) * (0.6 + 0.5 * s);
+      const dark = h4 > 0.28;
+      // Contact shadow under the clod lifts it off the dirt (helps the pale clods read too).
+      ctx.globalAlpha = Math.min(0.75, a * 0.55);
+      ctx.fillStyle = dirtDark;
+      ctx.beginPath();
+      ctx.ellipse(p.x + r * 0.16, p.y + r * 0.34, r * 1.45, r * 0.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalAlpha = Math.min(0.92, a);
+      ctx.fillStyle = dark ? (h4 > 0.58 ? dirtDark : dirtMid) : dirtPale;
       ctx.beginPath();
       ctx.ellipse(p.x, p.y, r * 1.55, r * 0.68, 0, 0, Math.PI * 2);
       ctx.fill();
       if (dark) {
-        // Tiny lit top edge gives the clod some volume as it tumbles past.
-        ctx.globalAlpha = Math.min(0.6, a * 0.55);
-        ctx.fillStyle = "#c99562";
+        // Lit top edge gives the clod some volume as it tumbles past.
+        ctx.globalAlpha = Math.min(0.75, a * 0.75);
+        ctx.fillStyle = dirtEdge;
         ctx.beginPath();
         ctx.ellipse(p.x - r * 0.25, p.y - r * 0.22, r * 0.7, r * 0.24, 0, 0, Math.PI * 2);
         ctx.fill();
@@ -3466,7 +3487,9 @@
     const orderNear = entries.slice().sort((a, b) => b.s - a.s);
     const labelAt = new Map();
     // Try the preferred spot (below the feet), then lift the label above the runner if the feet
-    // spot would cover another animal, nudging sideways or further out when the pack is tight.
+    // spot would cover another animal. If both are blocked (tight pack), fan outward through grid
+    // slots around the runner, nearest first, until a spot is free of every sprite AND every pill
+    // already placed — so badges never stack on top of each other when runners bunch up.
     const placeLabel = (en, lx, wantY, aboveY, lw, lh) => {
       const clampX = x => Math.max(sceneL + 3, Math.min(sceneR - lw - 3, x));
       const clampY = y => Math.max(3, Math.min(H - lh - 3, y));
@@ -3475,15 +3498,22 @@
         return overlaps(cx, cy, lw, lh, en) ? null : { x: cx, y: cy };
       };
       let hit = tryAt(lx, wantY) || tryAt(lx, aboveY);
-      const shifts = [0.8, -0.8, 1.6, -1.6];
-      for (let k = 1; !hit && k <= 8; k++) {
-        hit = tryAt(lx, aboveY - k * (lh + 2)) || tryAt(lx, wantY + k * (lh + 2));
-        for (let j = 0; !hit && j < shifts.length; j++) {
-          const nx = lx + shifts[j] * (lw + 2);
-          hit = tryAt(nx, aboveY) || tryAt(nx, wantY);
+      if (hit) return hit;
+      const stepX = lw + 2, stepY = lh + 2;
+      const slots = [];
+      for (let b = -8; b <= 8; b++) {
+        for (let a = -7; a <= 7; a++) {
+          if (b === 0 && a === 0) continue; // aboveY is slot (0,0), already tried
+          slots.push({ a: a, b: b, cost: Math.hypot(a * stepX, b * stepY) });
         }
       }
-      return hit || { x: clampX(lx), y: clampY(aboveY) };
+      slots.sort((p, q) => p.cost - q.cost);
+      for (let i = 0; i < slots.length; i++) {
+        const sl = slots[i];
+        hit = tryAt(lx + sl.a * stepX, aboveY + sl.b * stepY);
+        if (hit) return hit;
+      }
+      return { x: clampX(lx), y: clampY(aboveY) };
     };
     orderNear.forEach(en => {
       // Knocked-out runners keep their event animation clear of name pills (the stopped rabbit and
@@ -3517,6 +3547,26 @@
       const pos = placeLabel(en, lx, wantY, aboveY, lw, lh);
       placed.push({ x: pos.x, y: pos.y, w: lw, h: lh, own: en });
       labelAt.set(en, { lx: pos.x, ly: pos.y, lw: lw, lh: lh, fs: fs, badge: badge, padL: padL, tw: tw, star: en.picked });
+    });
+    // Jet-pack flames belong BEHIND the runner (the pack is on its back), so they are drawn in
+    // the under-sprite pass, before the runners; every other event prop stays over the sprites.
+    entries.forEach(en => {
+      if (!en.jetOn) return;
+      const pose = en.pose;
+      if (pose.spriteHidden || pose.alpha < 0.3) return;
+      const r = en.r, w = en.w, h = en.h;
+      const px = en.x + pose.dx, py = en.y + pose.dy;
+      const fl = 0.8 + 0.2 * Math.sin(t * 0.07 + r.laneIdx);
+      ctx.save();
+      ctx.globalAlpha = 0.95 * (pose.alpha == null ? 1 : pose.alpha);
+      ctx.translate(px - w * 0.24, py - h * 0.16);
+      ctx.rotate(-0.85);
+      const fh = h * 0.6 * fl;
+      ctx.fillStyle = "rgba(249, 115, 22, 0.95)";
+      ctx.beginPath(); ctx.ellipse(0, fh * 0.45, h * 0.14, fh * 0.55, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = "rgba(253, 224, 71, 0.95)";
+      ctx.beginPath(); ctx.ellipse(0, fh * 0.52, h * 0.07, fh * 0.32, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
     });
     entries.forEach(en => {
       const r = en.r, el = r.el;
@@ -3665,19 +3715,6 @@
         }
       }
       if (en.beesOn) derbyCamBees_(ctx, px, py - h * 0.55, h * 0.55, t, 1);
-      if (en.jetOn) {
-        const fl = 0.8 + 0.2 * Math.sin(t * 0.07 + r.laneIdx);
-        ctx.save();
-        ctx.globalAlpha = 0.95;
-        ctx.translate(px - w * 0.24, py - h * 0.16);
-        ctx.rotate(-0.85);
-        const fh = h * 0.6 * fl;
-        ctx.fillStyle = "rgba(249, 115, 22, 0.95)";
-        ctx.beginPath(); ctx.ellipse(0, fh * 0.45, h * 0.14, fh * 0.55, 0, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = "rgba(253, 224, 71, 0.95)";
-        ctx.beginPath(); ctx.ellipse(0, fh * 0.52, h * 0.07, fh * 0.32, 0, 0, Math.PI * 2); ctx.fill();
-        ctx.restore();
-      }
       if (en.legsOn) {
         ctx.save();
         ctx.strokeStyle = r.horse.color || "#1e8050";
