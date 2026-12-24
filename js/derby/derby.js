@@ -3179,13 +3179,16 @@
       });
       ctx.globalAlpha = 1;
     }
-    // Anime speed lines: slim comet-like wind streaks that stream from ahead of each runner (the
+    // Anime wind streaks: slim curved "whoosh" ribbons that stream from ahead of each runner (the
     // camera side, larger s) back past it toward the bend, following the painted lanes. Each streak
-    // has a soft glow halo and a bright kite-tapered core with a gradient tail-to-head fade; they
-    // travel instead of just pulsing, flare in the sprint, and picks get a warm golden tint.
+    // bends along its length in a gentle S/C swoosh (per-streak amplitude, wave count and phase, so
+    // they are never straight lines), tapers to points at both ends, and carries a soft glow halo
+    // plus a bright gradient core (fading tail, bright soft-tipped head). They travel instead of
+    // just pulsing, flare in the sprint, and picks get a warm golden tint.
     const spK = sprinting ? 1.35 : 1;
     const STREAK_MS = 520; // ms a streak takes to travel from ahead of its runner to behind it
     const STREAK_LAT = [-0.38, -0.06, 0.26, 0.48];
+    const STREAK_SEGS = 9;
     entries.forEach(en => {
       if (en.p <= 0.004 || en.v <= 0.02) return;
       const boost = (en.picked ? 1.12 : 1) * (en.winner ? 1.15 : 1);
@@ -3206,25 +3209,38 @@
         const env = Math.min(1, q / 0.12) * Math.min(1, (1 - q) / 0.28);
         const a = Math.min(0.9, 0.72 * spK * boost * calm * speedK) * env;
         if (!(a > 0.015)) continue;
-        const lat = STREAK_LAT[j % STREAK_LAT.length] + (hash(seed, j + 9) - 0.5) * 0.08;
-        const sSh = sHead - len * 0.26;
-        const halfW = (0.034 + 0.024 * en.s) * (1 + 0.25 * (sprinting ? 1 : 0));
-        const pHead = lanePt(en.off + lat, sHead);
-        const pTail = lanePt(en.off + lat, sTail);
+        const lat0 = STREAK_LAT[j % STREAK_LAT.length] + (hash(seed, j + 9) - 0.5) * 0.08;
+        // Swoosh shaping: each streak gets its own bend direction, amplitude, wave count and phase.
+        const bendSign = hash(seed * 2.3 + j * 0.7, 4.1) < 0.5 ? -1 : 1;
+        const bendAmp = (0.09 + 0.17 * hash(seed * 3.1 + j * 1.9, 4.4)) * bendSign;
+        const bendWaves = 1.05 + 0.75 * hash(seed * 5.1, j + 2.2);
+        const bendPh = hash(seed * 7.7, j + 3.3) * Math.PI * 2;
+        const bendAt = u => bendAmp * (0.7 * Math.sin(Math.PI * u * bendWaves + bendPh) + 0.3 * Math.sin(Math.PI * u * bendWaves * 2.1 + bendPh * 1.7)) * (0.35 + 0.65 * u);
+        const halfW = (0.032 + 0.024 * en.s) * (1 + 0.25 * (sprinting ? 1 : 0));
         const pass = wk => {
-          const pL = lanePt(en.off + lat - halfW * wk, sSh);
-          const pR = lanePt(en.off + lat + halfW * wk, sSh);
-          const g = ctx.createLinearGradient(pTail.x, pTail.y, pHead.x, pHead.y);
+          const L = [], R = [];
+          let c0 = null, c1 = null;
+          for (let i = 0; i <= STREAK_SEGS; i++) {
+            const u = i / STREAK_SEGS;
+            const s = sTail + (sHead - sTail) * u;
+            const prof = Math.pow(Math.sin(Math.PI * u), 0.75) * (0.55 + 0.45 * u); // pointed both ends, fuller toward head
+            const off = lat0 + bendAt(u);
+            const w = halfW * wk * prof;
+            L.push(lanePt(en.off + off - w, s));
+            R.push(lanePt(en.off + off + w, s));
+            if (i === 0) c0 = lanePt(en.off + off, s);
+            if (i === STREAK_SEGS) c1 = lanePt(en.off + off, s);
+          }
+          const g = ctx.createLinearGradient(c0.x, c0.y, c1.x, c1.y);
           g.addColorStop(0, "rgba(" + col + ",0)");
           g.addColorStop(0.5, "rgba(" + col + ",0.35)");
           g.addColorStop(0.88, "rgba(" + col + ",1)");
           g.addColorStop(1, "rgba(" + col + ",0.1)");
           ctx.fillStyle = g;
           ctx.beginPath();
-          ctx.moveTo(pHead.x, pHead.y);
-          ctx.lineTo(pR.x, pR.y);
-          ctx.lineTo(pTail.x, pTail.y);
-          ctx.lineTo(pL.x, pL.y);
+          ctx.moveTo(L[0].x, L[0].y);
+          for (let i = 1; i <= STREAK_SEGS; i++) ctx.lineTo(L[i].x, L[i].y);
+          for (let i = STREAK_SEGS; i >= 0; i--) ctx.lineTo(R[i].x, R[i].y);
           ctx.closePath();
           ctx.fill();
         };

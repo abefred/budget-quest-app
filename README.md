@@ -316,6 +316,9 @@ in the OAuth client, and real `drive.file` visibility rules in a user's Drive. T
 credentials should be done by you once after deploying.
 
 ## Version notes
+### v2.2.99 – Paw Derby: broadcast wind streaks curve like whooshes
+- The broadcast speed lines now bend into gentle swooshes instead of straight darts: each ribbon follows a curved path (its own bend direction, amplitude, wave count and phase) with tapered points at both ends and a fuller belly toward the head, keeping the travel, glow halo, gradient core, sprint flare and golden pick tint from v2.2.98.
+
 ### v2.2.98 – Paw Derby: better broadcast speed lines
 - The broadcast speed lines are no longer static pulsing wedges. They are now slim comet-like wind streaks that **travel** from ahead of each runner back past it toward the bend (following the painted lanes), with a bright kite-tapered core and a soft glow halo, a gradient fade along the tail, a bright soft-tipped head, per-streak length variation and an eased fade-in/out. A fourth streak joins in the sprint; picks stay golden.
 
