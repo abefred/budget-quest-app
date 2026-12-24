@@ -3249,6 +3249,19 @@
         pose.dx += Math.sin(t * 0.05 + en.num) * 1.6 * sc;
         pose.rot += Math.sin(t * 0.06 + en.num) * 0.04;
       }
+      // Snake runners: with no legs the front-view sprite reads as gliding, so weave side to side
+      // with the stride and rise/bob in occasional bursts (the shadow stays planted on the lane).
+      if (r.horse.species === "snake" && !en.out && !kind && en.v > 0.02) {
+        const sp = Math.min(1.3, en.v);
+        const ph = (Number(r.phase) || 0) + r.laneIdx * 1.3;
+        const weave = Math.sin(t * 0.017 + ph) * 0.72 + Math.sin(t * 0.031 + ph * 1.9) * 0.28;
+        pose.dx += weave * en.w * 0.17 * sp;
+        pose.rot += weave * 0.075 * sp;
+        // Slow gate opens and closes so the bob comes in bursts rather than every stride.
+        const gate = Math.max(0, Math.sin(t * 0.0034 + ph * 2.1));
+        const bob = Math.abs(Math.sin(t * 0.015 + ph)) * gate;
+        pose.dy -= bob * en.h * 0.15 * sp;
+      }
       if (kind === "explosion") {
         pose.dx = r.boostX * dt * sc;
         pose.dy = (-(160 + r.boostY) * dt + 260 * dt * dt) * sc;

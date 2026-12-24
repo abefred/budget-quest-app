@@ -316,6 +316,9 @@ in the OAuth client, and real `drive.file` visibility rules in a user's Drive. T
 credentials should be done by you once after deploying.
 
 ## Version notes
+### v2.2.96 – Paw Derby: broadcast snake slithers instead of gliding
+- In the broadcast camera the snake now weaves side to side with a slight roll as it runs, and rises into occasional upward bobs (in slow bursts, so it doesn't bounce every stride). Its shadow stays on the lane, and the motion follows the pace (faster during the sprint, still during photo-finish slow motion).
+
 ### v2.2.95 – Paw Derby: calmer broadcast ground
 - Removed the pale/dark full-width scrolling bands (and the wide marker band) from the broadcast track — they read as noisy moving rectangles over the painting. Ground motion now comes only from the dirt artifacts (scuff patches and pebble clods), which brighten a little with pace, plus the handheld camera bob and trailing dust.
 
