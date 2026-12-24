@@ -2931,25 +2931,59 @@
       drawBand(i * MARK_GAP + 4, 1.9, "#fff7e6", 0.34, 0.6);
       drawBand(i * MARK_GAP + 5.9, 0.5, "#2a160c", 0.16, 0.6);
     }
-    // Debris specks (pebbles / grit) flung up toward the camera, deterministic per track position.
-    const SPECK_GAP = 1.7;
-    for (let i = Math.floor(gLo / SPECK_GAP) - 1; i <= Math.ceil(gHi / SPECK_GAP) + 1; i++) {
-      const g = i * SPECK_GAP;
-      const h1 = hash(g * 0.37, 1.7), h2 = hash(g * 0.91, 4.3), h3 = hash(g * 1.13, 7.9);
-      const d = camPos - (g + h2 * 1.3);
+    // Moving dirt artifacts: scuff patches and pebble clods anchored to the track rush toward the
+    // camera between the shutter bands, so the dirt surface itself visibly shifts. Deterministic
+    // per track position (same world spot always looks the same).
+    const SCUFF_GAP = 7.5;
+    for (let i = Math.floor(gLo / SCUFF_GAP) - 1; i <= Math.ceil(gHi / SCUFF_GAP) + 1; i++) {
+      const g = i * SCUFF_GAP;
+      const h1 = hash(g * 0.53, 2.1), h2 = hash(g * 0.79, 5.7), h3 = hash(g * 1.31, 9.2);
+      const d = camPos - (g + h2 * 3.4);
+      if (d <= depNear || d >= depFar) continue;
+      const s = CAM_GAP / d;
+      const p = lanePt(-2.55 + h1 * 5.1, s);
+      const fade = Math.max(0, 1 - d / depFar);
+      const a = (0.13 + 0.07 * h3) * groundBoost * Math.pow(fade, 0.5);
+      if (!(a > 0.008) || p.x < 0 || p.x > BG_W) continue;
+      const rx = (13 + 17 * h3) * (0.55 + 0.45 * s);
+      const ry = rx * 0.34;
+      ctx.globalAlpha = Math.min(0.6, a);
+      ctx.fillStyle = h3 > 0.5 ? "#3a2114" : "#fff1da"; // dark churned dirt or a pale worn patch
+      ctx.beginPath();
+      ctx.ellipse(p.x, p.y, rx, ry, 0, 0, Math.PI * 2);
+      ctx.fill();
+      // A smaller offset blotch makes the patch read as an irregular scuff instead of an oval.
+      ctx.beginPath();
+      ctx.ellipse(p.x + rx * (h2 - 0.5) * 0.7, p.y + ry * 0.25, rx * 0.55, ry * 0.6, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    const CLOD_GAP = 1.05;
+    for (let i = Math.floor(gLo / CLOD_GAP) - 1; i <= Math.ceil(gHi / CLOD_GAP) + 1; i++) {
+      const g = i * CLOD_GAP;
+      const h1 = hash(g * 0.37, 1.7), h2 = hash(g * 0.91, 4.3), h3 = hash(g * 1.13, 7.9), h4 = hash(g * 1.49, 3.1);
+      const d = camPos - (g + h2 * 0.8);
       if (d <= depNear || d >= depFar) continue;
       const s = CAM_GAP / d;
       const p = lanePt(-2.7 + h1 * 5.4, s);
       if (p.x < 4 || p.x > BG_W - 4 || p.y < 4 || p.y > BG_H - 4) continue;
       const fade = Math.max(0, 1 - d / depFar);
-      const a = (0.22 + 0.24 * h3) * groundBoost * Math.pow(fade, 0.6);
+      const a = (0.3 + 0.28 * h3) * groundBoost * Math.pow(fade, 0.6);
       if (!(a > 0.008)) continue;
-      const r = (1.2 + 2.0 * h3) * (0.55 + 0.45 * s);
-      ctx.globalAlpha = Math.min(0.8, a);
-      ctx.fillStyle = h3 > 0.62 ? "#3a2114" : h3 < 0.3 ? "#fff1da" : "#6b4326";
+      const r = (2.0 + 2.6 * h3) * (0.6 + 0.5 * s);
+      const dark = h4 > 0.32;
+      ctx.globalAlpha = Math.min(0.85, a);
+      ctx.fillStyle = dark ? (h4 > 0.62 ? "#3a2114" : "#6b4326") : "#fff1da";
       ctx.beginPath();
-      ctx.ellipse(p.x, p.y, r * 1.5, r * 0.62, 0, 0, Math.PI * 2);
+      ctx.ellipse(p.x, p.y, r * 1.55, r * 0.68, 0, 0, Math.PI * 2);
       ctx.fill();
+      if (dark) {
+        // Tiny lit top edge gives the clod some volume as it tumbles past.
+        ctx.globalAlpha = Math.min(0.6, a * 0.55);
+        ctx.fillStyle = "#c99562";
+        ctx.beginPath();
+        ctx.ellipse(p.x - r * 0.25, p.y - r * 0.22, r * 0.7, r * 0.24, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
     }
     ctx.globalAlpha = 1;
     // Checkered band between two depth scales spanning the full track width (off -3..3); every
@@ -3114,6 +3148,27 @@
       en.y = sy(pt.y);
     });
     entries.sort((a, b) => a.s - b.s);
+    // Overtake detection: compare each runner's running order now with ~0.45 s ago. A runner that
+    // moved up gets an aggressive dust trail (smoothed per runner so it swells and fades), while
+    // everyone else keeps only a light everyday kick-up.
+    const OT_WIN = 450;
+    const pNow = entries.map(en => en.p);
+    const pPast = entries.map(en => {
+      if (en.exiting || en.out || en.p <= 0.004) return en.p;
+      const v = Number(derbyRunnerProgress_(en.r, Math.max(0, t - OT_WIN)));
+      return Math.max(0, Math.min(1, Number.isFinite(v) ? v : en.p));
+    });
+    const rankIn = (arr, i) => {
+      let r = 0;
+      for (let j = 0; j < arr.length; j++) if (arr[j] > arr[i] || (arr[j] === arr[i] && j < i)) r++;
+      return r;
+    };
+    entries.forEach((en, i) => {
+      const target = Math.max(0, Math.min(1, rankIn(pPast, i) - rankIn(pNow, i)));
+      const cur = en.r.bcDust;
+      en.r.bcDust = cur == null ? target : cur + (target - cur) * 0.18;
+      en.dust = en.r.bcDust;
+    });
     // ---- image-space effects behind the runners: dust puffs + anime speed streaks ----
     ctx.save();
     ctx.translate(offX, -cropTop);
@@ -3121,28 +3176,33 @@
     ctx.beginPath();
     ctx.rect(0, 0, BG_W, BG_H);
     ctx.clip();
-    // Dust: each runner kicks up a rolling cloud that drifts back toward the bend as it ages; the
-    // puffs reuse the side view's dust-puff strip (tinted warm cream) so no new art is needed.
+    // Dust: each runner kicks up a light rolling cloud that drifts back toward the bend as it ages;
+    // a runner that is overtaking gets a much heavier, longer trail. The puffs reuse the side
+    // view's dust-puff strip (tinted warm cream) so no new art is needed.
     const PUFF_LIFE = 480; // ms a puff takes to drift from the runner's feet back along the trail
     const TRAIL_M = 6; // metres of track a puff falls behind its runner over its life
     const puffG = derbyCamPuffTinted_();
     if (puffG) {
       entries.forEach(en => {
         if (en.p <= 0.004 || en.v <= 0.02) return;
+        const dust = en.dust || 0; // 0..1 overtake surge
         const seed = hash(en.num, en.r.laneIdx);
+        const trail = TRAIL_M * (1 + 1.1 * dust);
+        const sizeK = 1 + 0.45 * dust;
+        const strength = 0.3 + 0.62 * dust; // subtle kick-up; heavy only for the overtaker
         for (let j = 0; j < 4; j++) {
           let age = (t / PUFF_LIFE + j / 4 + seed) % 1;
           if (age < 0) age += 1;
-          const sP = en.s / (1 + (en.s * age * TRAIL_M) / CAM_GAP);
+          const sP = en.s / (1 + (en.s * age * trail) / CAM_GAP);
           const y = VP_Y + (LEADER_Y - en.off * TILT - VP_Y) * sP;
           const lat = (hash(seed * 7.3, j + 1) - 0.5) * 0.7; // -0.35..0.35 lanes
           const x = laneX(en.off + lat, y);
           const frame = Math.min(3, Math.floor(age * 4.4));
-          const w = (30 + 86 * age) * (0.5 + 0.5 * en.s);
+          const w = (24 + 62 * age) * (0.5 + 0.5 * en.s) * sizeK;
           const h = w * (80 / 128);
           const aIn = Math.min(1, age / 0.14);
           const aOut = Math.max(0, Math.min(1, (1 - age) / 0.45));
-          const a = Math.min(1, 0.64 * en.v) * calm * aIn * aOut * en.alpha;
+          const a = Math.min(1, strength * en.v) * calm * aIn * aOut * en.alpha;
           if (!(a > 0.01)) continue;
           ctx.globalAlpha = a;
           ctx.drawImage(puffG, frame * 128, 0, 128, 80, x - w / 2, y - h + 3, w, h);
