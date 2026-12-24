@@ -316,6 +316,11 @@ in the OAuth client, and real `drive.file` visibility rules in a user's Drive. T
 credentials should be done by you once after deploying.
 
 ## Version notes
+### v2.2.91 – Paw Derby: accidents and disasters in the painted broadcast view
+- Race accidents and disasters now play out in the **broadcast camera** too, on the painted biome stadium, instead of a knocked-out racer simply vanishing. Each one has its own on-track moment: the explosion burst and blast-off, the horse bucking its rider off, the dog and cat brawling, the cat chasing a mouse, the dog chasing a bouncing ball, tripping into a quake crack, being swept back by the flood, a lightning strike, the tornado funnel snatching runners skyward, a boulder dropping on them, sliding out on ice, bouncing off a cactus, sinking into a mud pit, the rabbit freezing near the line, and a tumbling traffic cone.
+- Disaster effects now hit the broadcast track as well: swirling hurricane wind, rising flood water with waves, thunderstorm flashes, the quake shake and ground cracks, rockfall dust, icy sparkle, cactus warmth, mud darkening and the bee swarm glow — along with the bee particles, jet-pack flame, snake legs, super-jump hops, the running telegraph warning and name labels that keep pace with the action.
+- The event callout pill, slow-motion windows and the pre-rolled result are unchanged; this is purely how the race looks in the broadcast/side-view canvas.
+
 ### v2.2.90 – Paw Derby: side-view track colours match the broadcast stadiums
 - In the Neon theme at night, the side-view track now keeps each biome's own colours instead of turning blue, so it matches the broadcast stadium for the same track: warm Meadow clay, orange USA desert dirt, red Australian outback, dark wet Indian mud, brown Brazil earth and icy blue-white Japanese snow, with white lane lines (navy lines on the snow).
 - The dusk sky behind the side-view scenery follows each biome's painting too (purple sunset for USA, orange outback for Australia, lavender snow dusk for Japan, stormy grey for India, teal jungle for Brazil).
