@@ -992,11 +992,12 @@
     <!-- Quick-add item modal (Log page) -->
     <div class="modal" id="quickItemModal" hidden>
       <div class="modal-box">
-        <h3>New item</h3>
+        <h3 id="qiTitle">New item</h3>
         <div class="f"><label for="qi-name">Item name</label><input type="text" id="qi-name" maxlength="80" autocomplete="off" autocapitalize="words" enterkeyhint="done" placeholder="e.g. Parking, Gym, Pet food"></div>
         <div class="f">
-          <label>Category</label>
+          <label for="qi-catSel">Category</label>
           <div class="qi-cat" id="qi-cat" aria-label="Category"></div>
+          <select id="qi-catSel" hidden aria-label="Category"></select>
         </div>
         <div class="f">
           <label for="qi-type">Type</label>

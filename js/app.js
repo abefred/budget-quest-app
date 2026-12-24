@@ -178,6 +178,32 @@
       const kindBtn = e.target.closest(".kind-seg:not(.period-seg) button");
       if (kindBtn) { setKind(card, kindBtn.dataset.kind); fxClass_(kindBtn, "fx-pop", 240); return; }
 
+      // Monthly mode: checklist picker, add monthly item, due-day display/edit, quick-fill amount.
+      const mrow = e.target.closest(".mchk-item[data-mitem]");
+      if (mrow) {
+        if (typeof pickMonthlyItem_ === "function") pickMonthlyItem_(card, mrow.dataset.mitem, mrow.dataset.mcat);
+        const onRow = card.querySelector(".mchk-item.on") || mrow;
+        fxClass_(onRow, "fx-pop", 240);
+        return;
+      }
+      if (e.target.closest("[data-addmonthly]")) { openQuickItemModal(card); return; }
+      const dueBtn = e.target.closest("[data-dueedit]");
+      if (dueBtn) {
+        card._dueEditing = !card._dueEditing;
+        if (typeof refreshMonthlyUI_ === "function") refreshMonthlyUI_(card);
+        if (card._dueEditing) {
+          const sel = card.querySelector(".f-dueDay");
+          if (sel) { try { sel.focus({ preventScroll: true }); } catch (err) { /* ignore */ } }
+        }
+        return;
+      }
+      const amtChip = e.target.closest("[data-useamt]");
+      if (amtChip) {
+        if (typeof useMonthlyAmount_ === "function") useMonthlyAmount_(card, amtChip.dataset.useamt);
+        fxClass_(amtChip, "fx-pop", 220);
+        return;
+      }
+
       if (e.target.closest("[data-calc-open]")) { openCalc(card); return; }
 
       const tile = e.target.closest(".cat-tile");
@@ -654,6 +680,17 @@
 
     // Quick-add item from the Log form.
     $("qi-type").addEventListener("change", quickItemTypeHint_);
+    $("qi-catSel").addEventListener("change", () => {
+      const chosen = $("qi-catSel").value || "";
+      $("qi-name").placeholder = quickItemExamples_(chosen);
+      if (quickItemCard && cardPeriod_(quickItemCard) === "monthly" && cardEntryKind_(quickItemCard) === "expense") {
+        $("qi-type").value = "Fixed";
+      } else {
+        const isInc = quickItemCard && quickItemCard.dataset.kind === "income";
+        $("qi-type").value = quickItemInferType_(chosen, isInc);
+      }
+      quickItemTypeHint_();
+    });
     $("qiSave").addEventListener("click", quickItemSave);
     $("qiCancel").addEventListener("click", closeQuickItemModal);
     $("qiManage").addEventListener("click", () => { closeQuickItemModal(); openItemsEditor("log", false); });

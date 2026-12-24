@@ -316,6 +316,15 @@ in the OAuth client, and real `drive.file` visibility rules in a user's Drive. T
 credentials should be done by you once after deploying.
 
 ## Version notes
+### v2.2.79 – Pay from your monthly checklist on the Log page
+- In **Monthly** mode the Log card now shows your monthly checklist instead of the category tiles: each item
+  shows its category, budget, due day and status (Overdue, Due soon, Logged ✓, Not logged yet, Set amount).
+  Tap an item to fill it in, and use **＋ Add monthly item** to create a new one right there.
+- Tapping an item keeps its saved due day and last-used payment method. The due day is shown as a row and
+  changed with **Change** only when you want to edit it.
+- Quick-fill chips fill the amount in one tap: the item's checklist budget and/or the **Last paid** amount.
+- Daily mode still uses the usual category tiles and item chips.
+
 ### v2.2.78 – Fix Daily/Monthly switch not responding
 - Tapping **Monthly** (or **Daily**) on a Log card now switches the mode. The Expense/Income handler was catching the tap first because the Daily/Monthly control shares the `kind-seg` styling class; event handling and button-state updates are now scoped to the right control.
 

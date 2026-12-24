@@ -268,15 +268,50 @@ input:focus, select:focus { outline: 2px solid var(--accent); outline-offset: 0;
 .repeat-toggle[aria-pressed="true"] { border-style: solid; border-color: var(--accent); background: var(--soft); color: var(--soft-text); }
 .repeat-toggle:active { transform: scale(0.97); }
 .row-extras:has(.note-toggle[hidden]):has(.repeat-toggle[hidden]) { display: none; }
-/* Monthly mode (Log card): due-day picker replaces the Repeat button. */
+/* Monthly mode (Log card): checklist picker + due-day display/quick-fill replace the Repeat button. */
+.monthly-picker { margin: 0 0 12px; }
+.monthly-picker[hidden] { display: none !important; }
+.monthly-picker.field-missing { outline: 2px solid var(--danger); outline-offset: 3px; border-radius: 12px; }
+.mchk-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin: 0 2px 6px; }
+.mchk-title { font-size: 12.5px; font-weight: 800; color: var(--head); letter-spacing: 0.01em; }
+.mchk-sub { font-size: 11px; font-weight: 600; color: var(--muted); }
+.mchk-list { display: flex; flex-direction: column; gap: 6px; max-height: 264px; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 1px; }
+.mchk-item { display: flex; align-items: center; gap: 9px; width: 100%; margin: 0; padding: 8px 10px; border: 1px solid var(--border); border-radius: 11px; background: var(--field); color: var(--text); font: inherit; text-align: left; cursor: pointer; touch-action: manipulation; }
+.mchk-item:active { transform: scale(0.99); }
+.mchk-item.on { border-color: var(--accent); background: var(--soft); box-shadow: inset 0 0 0 1px var(--accent); }
+.mchk-item.is-done:not(.on) { opacity: 0.72; }
+.mchk-ico { flex: none; width: 28px; height: 28px; display: inline-flex; align-items: center; justify-content: center; border-radius: 8px; background: var(--card); font-size: 16px; line-height: 1; }
+.mchk-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.mchk-name { font-size: 13.5px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mchk-meta { font-size: 11px; font-weight: 600; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mchk-status { flex: none; padding: 3px 7px; border-radius: 999px; font-size: 10px; font-weight: 800; line-height: 1.35; white-space: nowrap; }
+.mchk-st-done { background: var(--ok-soft); color: var(--ok-soft-text); }
+.mchk-st-overdue { background: var(--danger-soft); color: var(--danger-soft-text); }
+.mchk-st-soon, .mchk-st-unset, .mchk-st-new { background: var(--warn-soft); color: var(--warn-soft-text); }
+.mchk-st-pending { background: var(--soft); color: var(--soft-text); }
+.mchk-empty { padding: 10px 4px; font-size: 12.5px; font-weight: 600; color: var(--muted); }
+.mchk-add { display: block; width: 100%; margin-top: 8px; padding: 9px 10px; border: 1px dashed var(--border); border-radius: 10px; background: transparent; color: var(--muted); font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
+.mchk-add:active { transform: scale(0.99); border-color: var(--accent); }
 .monthly-row { margin: 0 0 12px; }
 .monthly-row[hidden] { display: none; }
-.monthly-due { display: flex; align-items: center; gap: 8px; margin: 0; padding: 0 12px; border: 1px dashed var(--border); border-radius: 10px; background: transparent; color: var(--muted); }
-.monthly-due:focus-within { border-style: solid; border-color: var(--accent); color: var(--text); }
+.monthly-picked { display: flex; flex-direction: column; gap: 8px; }
+.monthly-picked[hidden] { display: none !important; }
+.monthly-due { display: flex; align-items: center; gap: 8px; width: 100%; margin: 0; padding: 10px 12px; border: 1px dashed var(--border); border-radius: 10px; background: transparent; color: var(--muted); font: inherit; font-size: 13.5px; font-weight: 700; text-align: left; cursor: pointer; }
+.monthly-due[hidden] { display: none !important; }
+.monthly-due:active { transform: scale(0.99); }
+.monthly-due:focus-visible { outline: 2px solid var(--accent); outline-offset: 0; }
+.monthly-due-text { flex: 1; min-width: 0; }
+.monthly-due-change { flex: none; padding: 3px 8px; border-radius: 999px; background: var(--soft); color: var(--soft-text); font-size: 12px; font-weight: 800; }
 .monthly-due-ico { flex: none; font-size: 14px; line-height: 1; }
-.monthly-due select.f-dueDay { flex: 1; width: auto; min-width: 0; margin: 0; padding: 10px 0; border: none; border-radius: 0; background: transparent; color: inherit; font: inherit; font-size: 13.5px; font-weight: 700; appearance: none; -webkit-appearance: none; cursor: pointer; }
-.monthly-due select.f-dueDay:focus { outline: none; }
-.monthly-due::after { content: "▾"; flex: none; font-size: 12px; opacity: 0.7; }
+.monthly-due-edit { display: flex; align-items: center; gap: 8px; margin: 0; padding: 0 12px; border: 1px dashed var(--accent); border-radius: 10px; background: transparent; color: var(--text); }
+.monthly-due-edit[hidden] { display: none !important; }
+.monthly-due-edit select.f-dueDay { flex: 1; width: auto; min-width: 0; margin: 0; padding: 10px 0; border: none; border-radius: 0; background: transparent; color: inherit; font: inherit; font-size: 13.5px; font-weight: 700; appearance: none; -webkit-appearance: none; cursor: pointer; }
+.monthly-due-edit select.f-dueDay:focus { outline: none; }
+.monthly-due-edit::after { content: "▾"; flex: none; font-size: 12px; opacity: 0.7; }
+.monthly-quickfill { display: flex; flex-wrap: wrap; gap: 6px; }
+.monthly-quickfill[hidden] { display: none !important; }
+.mq-chip { display: inline-flex; align-items: center; gap: 4px; padding: 7px 11px; border: 1px solid var(--border); border-radius: 999px; background: var(--field); color: var(--text); font: inherit; font-size: 12px; font-weight: 800; cursor: pointer; touch-action: manipulation; }
+.mq-chip:active { transform: scale(0.96); border-color: var(--accent); }
 .monthly-hint { margin-top: 6px; padding: 0 2px; font-size: 11.5px; line-height: 1.4; font-weight: 600; color: var(--muted); }
 .monthly-hint[hidden] { display: none !important; }
 .repeat-hint { margin: -4px 0 12px; padding: 8px 10px; border-radius: 10px; background: var(--soft); color: var(--soft-text); font-size: 12px; line-height: 1.4; font-weight: 600; }

@@ -253,11 +253,28 @@
     quickItemBusy = false;
     const cur = card.querySelector(".f-cat").value || "";
     const isInc = card.dataset.kind === "income" || isIncomeCat(cur);
-    $("qi-cat").textContent = cur ? catIcon(cur) + "  " + cur : "";
-    $("qi-name").placeholder = quickItemExamples_(cur);
-    $("qi-type").innerHTML = TYPE_OPTIONS.map(t => `<option value="${esc(t.value)}">${esc(typeOptionLabel_(t))}</option>`).join("");
-    $("qi-type").value = quickItemInferType_(cur, isInc);
-    if (!isInc && cardPeriod_(card) === "monthly" && ITEM_TYPES.indexOf($("qi-type").value) !== -1) $("qi-type").value = "Fixed";
+    const monthlyMode = !isInc && cardEntryKind_(card) === "expense" && cardPeriod_(card) === "monthly";
+    const catSel = $("qi-catSel"), catBox = $("qi-cat");
+    let catForForm = cur;
+    if (monthlyMode) {
+      const cats = catsEverydayFirst_().filter(c => !isIncomeCat(c.name) && !isTransferCat(c.name));
+      catSel.innerHTML = '<option value="">Pick a category…</option>' + cats.map(c =>
+        `<option value="${esc(c.name)}">${catIcon(c.name)} ${esc(c.name)}</option>`).join("");
+      catSel.value = cats.some(c => c.name === cur) ? cur : "";
+      catForForm = catSel.value || "";
+      catBox.hidden = true;
+      catSel.hidden = false;
+    } else {
+      catSel.hidden = true;
+      catSel.innerHTML = "";
+      catBox.hidden = false;
+    }
+    catBox.textContent = catForForm ? catIcon(catForForm) + "  " + catForForm : "";
+    $("qi-name").placeholder = quickItemExamples_(catForForm);
+    $("qiTitle").textContent = monthlyMode ? "New monthly item" : "New item";
+    const typeOpts = monthlyMode ? TYPE_OPTIONS.filter(t => isBillType(t.value)) : TYPE_OPTIONS;
+    $("qi-type").innerHTML = typeOpts.map(t => `<option value="${esc(t.value)}">${esc(typeOptionLabel_(t))}</option>`).join("");
+    $("qi-type").value = monthlyMode ? "Fixed" : quickItemInferType_(cur, isInc);
     quickItemTypeHint_();
     $("qi-name").value = "";
     const msg = $("qiMsg"); msg.hidden = true; msg.textContent = "";
@@ -308,13 +325,16 @@
   async function quickItemSave() {
     if (quickItemBusy || !quickItemCard) return;
     const fail = t => { const m = $("qiMsg"); m.hidden = false; m.className = "msg err"; m.textContent = t; };
+    const card = quickItemCard;
     const name = $("qi-name").value.trim();
-    const category = (quickItemCard.querySelector(".f-cat").value || "").trim();
-    const type = $("qi-type").value;
+    const monthlyAdd = cardEntryKind_(card) === "expense" && cardPeriod_(card) === "monthly";
+    const catSel = $("qi-catSel");
+    const category = (monthlyAdd && catSel && !catSel.hidden ? catSel.value : (card.querySelector(".f-cat").value || "")).trim();
+    let type = $("qi-type").value;
+    if (monthlyAdd && !isBillType(type)) type = "Fixed";
     if (!name) return fail("Item name is required.");
     if (!category) return fail("Category is required.");
     if (ITEM_TYPES.indexOf(type) === -1) return fail("Pick a Type.");
-    const card = quickItemCard;
     quickItemBusy = true;
     const btn = $("qiSave"); btn.disabled = true; btn.textContent = "Adding…";
     $("qiMsg").hidden = true;
@@ -1015,6 +1035,7 @@
     renderTiles(card);
     renderItems(card);
     card._periodPicked = false;
+    card._dueEditing = false;
     if (typeof syncMonthlyForCard_ === "function") syncMonthlyForCard_(card, true);
     updateSaveLabel();
   }
