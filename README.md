@@ -316,6 +316,9 @@ in the OAuth client, and real `drive.file` visibility rules in a user's Drive. T
 credentials should be done by you once after deploying.
 
 ## Version notes
+### v2.2.98 – Paw Derby: better broadcast speed lines
+- The broadcast speed lines are no longer static pulsing wedges. They are now slim comet-like wind streaks that **travel** from ahead of each runner back past it toward the bend (following the painted lanes), with a bright kite-tapered core and a soft glow halo, a gradient fade along the tail, a bright soft-tipped head, per-streak length variation and an eased fade-in/out. A fourth streak joins in the sprint; picks stay golden.
+
 ### v2.2.97 – Paw Derby: broadcast frame smoothing
 - In the broadcast camera the 8-frame run cycles now **blend from one frame to the next**: the gait exposes its continuous stride phase, and mid-step the canvas cross-fades the current pose into the next one (crisp hold at each end, full swap exactly at the step). The stepping is much smoother, especially at sprint speed; knocked-out runners and accident poses are unchanged, and the side view keeps its CSS frames.
 

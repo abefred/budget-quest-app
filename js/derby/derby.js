@@ -3179,35 +3179,59 @@
       });
       ctx.globalAlpha = 1;
     }
-    // Anime speed lines: tapered cream streaks streaming up-track from beside each runner (the
-    // painted lanes converge on the bend, so straight streaks read as speed). They pulse as the
-    // runner advances and flare up in the sprint; picks get a warm golden tint.
-    const spK = sprinting ? 1.45 : 1;
-    const STREAK_LAT = [-0.4, -0.18, 0.18, 0.4];
-    const STREAK_W = [0.09, 0.14, 0.14, 0.09];
-    entries.forEach((en, idx) => {
+    // Anime speed lines: slim comet-like wind streaks that stream from ahead of each runner (the
+    // camera side, larger s) back past it toward the bend, following the painted lanes. Each streak
+    // has a soft glow halo and a bright kite-tapered core with a gradient tail-to-head fade; they
+    // travel instead of just pulsing, flare in the sprint, and picks get a warm golden tint.
+    const spK = sprinting ? 1.35 : 1;
+    const STREAK_MS = 520; // ms a streak takes to travel from ahead of its runner to behind it
+    const STREAK_LAT = [-0.38, -0.06, 0.26, 0.48];
+    entries.forEach(en => {
       if (en.p <= 0.004 || en.v <= 0.02) return;
-      const lenBase = (0.36 + 0.3 * (sprinting ? 1 : 0)) * (0.5 + 0.5 * en.s) * en.s * (0.8 + 0.25 * Math.min(1.2, en.v));
-      const boost = (en.picked ? 1.25 : 1) * (en.winner ? 1.35 : 1);
-      const col = en.picked ? "255,226,130" : "255,248,234";
-      ctx.fillStyle = "rgb(" + col + ")";
-      for (let j = 0; j < 4; j++) {
-        const ph = t / 170 + idx * 1.7 + j * 2.3 + en.r.laneIdx * 1.1;
-        const pulse = 0.5 + 0.5 * Math.sin(ph);
-        const sHead = en.s + 0.004 - j * 0.006;
-        const sTail = Math.max(0.3, sHead - lenBase * (0.4 + 0.6 * pulse));
-        if (!(sHead - sTail > 0.02)) continue;
-        const lat = STREAK_LAT[j], w = STREAK_W[j];
-        const b = lanePt(en.off + lat - w / 2, sHead), c = lanePt(en.off + lat + w / 2, sHead), d = lanePt(en.off + lat, sTail);
-        const a = Math.min(0.85, 0.56 * boost * spK * calm * Math.min(1, en.v * 1.2)) * (0.4 + 0.6 * pulse);
-        if (!(a > 0.01)) continue;
-        ctx.globalAlpha = a;
-        ctx.beginPath();
-        ctx.moveTo(b.x, b.y);
-        ctx.lineTo(c.x, c.y);
-        ctx.lineTo(d.x, d.y);
-        ctx.closePath();
-        ctx.fill();
+      const boost = (en.picked ? 1.12 : 1) * (en.winner ? 1.15 : 1);
+      const col = en.picked ? "255,226,130" : "255,250,236";
+      const seed = hash(en.num, en.r.laneIdx + 5);
+      const speedK = Math.min(1.2, en.v);
+      const lenBase = (0.2 + 0.16 * (sprinting ? 1 : 0)) * (0.45 + 0.55 * en.s) * en.s * (0.8 + 0.3 * speedK) * boost;
+      const n = sprinting ? 4 : 3;
+      const sFront = en.s + 0.1 * en.s;
+      const sBack = Math.max(0.3, en.s - 0.42 * en.s);
+      for (let j = 0; j < n; j++) {
+        let q = (t / STREAK_MS + j / n + seed * 0.7 + en.r.laneIdx * 0.13) % 1;
+        if (q < 0) q += 1;
+        const len = lenBase * (0.72 + 0.55 * hash(seed * 3.7 + j * 1.3, en.num));
+        const sHead = sFront + (sBack - sFront) * q;
+        const sTail = sHead - len;
+        if (!(sHead - sTail > 0.03)) continue;
+        const env = Math.min(1, q / 0.12) * Math.min(1, (1 - q) / 0.28);
+        const a = Math.min(0.9, 0.72 * spK * boost * calm * speedK) * env;
+        if (!(a > 0.015)) continue;
+        const lat = STREAK_LAT[j % STREAK_LAT.length] + (hash(seed, j + 9) - 0.5) * 0.08;
+        const sSh = sHead - len * 0.26;
+        const halfW = (0.034 + 0.024 * en.s) * (1 + 0.25 * (sprinting ? 1 : 0));
+        const pHead = lanePt(en.off + lat, sHead);
+        const pTail = lanePt(en.off + lat, sTail);
+        const pass = wk => {
+          const pL = lanePt(en.off + lat - halfW * wk, sSh);
+          const pR = lanePt(en.off + lat + halfW * wk, sSh);
+          const g = ctx.createLinearGradient(pTail.x, pTail.y, pHead.x, pHead.y);
+          g.addColorStop(0, "rgba(" + col + ",0)");
+          g.addColorStop(0.5, "rgba(" + col + ",0.35)");
+          g.addColorStop(0.88, "rgba(" + col + ",1)");
+          g.addColorStop(1, "rgba(" + col + ",0.1)");
+          ctx.fillStyle = g;
+          ctx.beginPath();
+          ctx.moveTo(pHead.x, pHead.y);
+          ctx.lineTo(pR.x, pR.y);
+          ctx.lineTo(pTail.x, pTail.y);
+          ctx.lineTo(pL.x, pL.y);
+          ctx.closePath();
+          ctx.fill();
+        };
+        ctx.globalAlpha = a * 0.3; // soft glow halo
+        pass(2.3);
+        ctx.globalAlpha = a; // bright core
+        pass(1);
       }
     });
     ctx.globalAlpha = 1;
