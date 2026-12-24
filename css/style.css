@@ -3253,3 +3253,17 @@ html.derby-profile-open main { position: relative; z-index: 75; }
 .pl-meta-row .pl-date-chip { padding: 7px 12px; font-size: 12.5px; font-weight: 800; }
 .pl-note-input { flex: 1; min-width: 110px; font: inherit; font-size: 12.5px; color: var(--text); background: var(--field); border: 1px solid var(--border); border-radius: 9px; padding: 8px 9px; box-sizing: border-box; }
 .pl-add-line { flex-wrap: wrap; }
+
+/* Planner amount fields mirror the expense amount box (RM prefix, paw steps, calculator) in compact form */
+.pl-amt-box, .pl-tray-amt-box { flex: 0 0 132px; margin: 0; padding: 4px 5px 4px 9px; border-radius: 10px; gap: 5px; overflow: hidden; }
+.pl-tray-amt-box { flex-basis: 136px; }
+.pl-amt-box input.f-amt, .pl-tray-amt-box input.f-amt { flex: 1; width: 100%; min-width: 0; border: none; border-radius: 0; background: transparent; text-align: right; font: inherit; font-size: 16px; font-weight: 900; font-variant-numeric: tabular-nums; letter-spacing: -0.2px; line-height: 1.15; padding: 0; color: var(--text); caret-color: var(--accent); }
+.pl-amt-box input.f-amt:focus, .pl-tray-amt-box input.f-amt:focus { outline: none; border: none; }
+.pl-amt-box input.f-amt::placeholder, .pl-tray-amt-box input.f-amt::placeholder { color: var(--muted); opacity: 0.5; }
+.pl-amt-box .amt-rm, .pl-tray-amt-box .amt-rm { font-size: 12px; }
+.pl-amt-box .paw-steps { display: none; }
+.pl-amt-box .amt-calc, .pl-tray-amt-box .amt-calc { width: 30px; height: 30px; border-radius: 8px; }
+.pl-amt-box .amt-calc svg, .pl-tray-amt-box .amt-calc svg { width: 16px; height: 16px; }
+.pl-tray-row .pl-tray-amt-box { margin-left: auto; }
+.pl-meta-row .pl-date-chip { position: relative; }
+.pl-meta-row .pl-date-chip input { z-index: 2; }

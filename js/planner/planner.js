@@ -265,10 +265,17 @@
   function resolveCategoryItem_(name, cat) {
     const cats = (opts && opts.categories) || [];
     const norm = x => String(x || "").trim().toLowerCase();
+    if (!norm(name)) return { cat: cat || "", item: name };
     if (cat) {
       const c = cats.find(x => x.name === cat);
       const hit = c && (c.items || []).find(n => norm(n) === norm(name));
-      return { cat: cat, item: hit || name };
+      if (hit) return { cat: cat, item: hit };
+      // The chosen category doesn't have it, but another master category does: follow the item.
+      for (const c2 of cats) {
+        const h2 = (c2.items || []).find(n => norm(n) === norm(name));
+        if (h2) return { cat: c2.name, item: h2 };
+      }
+      return { cat: cat, item: name };
     }
     for (const c of cats) {
       const hit = (c.items || []).find(n => norm(n) === norm(name));
@@ -338,8 +345,8 @@
     '</div>';
     html += '<form id="plAddForm" class="pl-add-form" autocomplete="off">' +
       '<div class="pl-add-line">' +
-        '<input id="plAddName" class="pl-name-input" type="text" list="plItemList" placeholder="' + (l.kind === "hutang" ? "Who owes you?" : "Add item…") + '" maxlength="80" aria-label="Item name">' +
-        '<input id="plAddAmt" class="pl-amt-input" type="text" inputmode="decimal" placeholder="RM" aria-label="Amount (optional)">' +
+        '<input id="plAddName" class="pl-name-input" type="text" list="plItemList" placeholder="Add item…" maxlength="80" aria-label="Item name">' +
+        '<div class="amt-box pl-amt-box"><span class="amt-rm">RM</span><input type="text" inputmode="decimal" enterkeyhint="done" autocomplete="off" placeholder="0.00" class="f-amt" id="plAddAmt" aria-label="Amount (optional)"><button type="button" class="amt-calc" data-pl-calc="1" aria-label="Open calculator" title="Calculator"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><rect x="4" y="2.5" width="16" height="19" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/><rect x="7.5" y="5.5" width="9" height="3.5" rx="1" fill="currentColor"/><circle cx="8.6" cy="13" r="1.15" fill="currentColor"/><circle cx="12" cy="13" r="1.15" fill="currentColor"/><circle cx="15.4" cy="13" r="1.15" fill="currentColor"/><circle cx="8.6" cy="17" r="1.15" fill="currentColor"/><circle cx="12" cy="17" r="1.15" fill="currentColor"/><circle cx="15.4" cy="17" r="1.15" fill="currentColor"/></svg></button></div>' +
         '<button type="submit" class="btn primary pl-add-btn">＋ Add</button>' +
       '</div>' +
       '<div class="pl-add-line">' +
@@ -360,7 +367,8 @@
     }
     if (ready.length) {
       html += '<div class="pl-tray"><div class="pl-tray-head"><b>' + (dir === "income" ? "Ready to save as income" : "Ready to log") + '</b><span>' + ready.length + (ready.length === 1 ? " item" : " items") + ' · <b>' + rm(readySum) + '</b></span></div>';
-      html += ready.map(i => '<div class="pl-tray-row"><span>✓</span><span class="pl-tray-name">' + esc(i.name) + '</span><input type="text" inputmode="decimal" data-pl-tray-amt="' + esc(i.id) + '" value="' + Number(i.amount).toFixed(2) + '" aria-label="Amount for ' + esc(i.name) + '"></div>').join("");
+      html += ready.map(i => '<div class="pl-tray-row"><span>✓</span><span class="pl-tray-name">' + esc(i.name) + '</span>' +
+        '<div class="amt-box pl-tray-amt-box"><span class="amt-rm">RM</span><input type="text" inputmode="decimal" enterkeyhint="done" autocomplete="off" class="f-amt" data-pl-tray-amt="' + esc(i.id) + '" value="' + Number(i.amount).toFixed(2) + '" aria-label="Amount for ' + esc(i.name) + '"><button type="button" class="amt-calc" data-pl-calc="1" aria-label="Open calculator" title="Calculator"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><rect x="4" y="2.5" width="16" height="19" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/><rect x="7.5" y="5.5" width="9" height="3.5" rx="1" fill="currentColor"/><circle cx="8.6" cy="13" r="1.15" fill="currentColor"/><circle cx="12" cy="13" r="1.15" fill="currentColor"/><circle cx="15.4" cy="13" r="1.15" fill="currentColor"/><circle cx="8.6" cy="17" r="1.15" fill="currentColor"/><circle cx="12" cy="17" r="1.15" fill="currentColor"/><circle cx="15.4" cy="17" r="1.15" fill="currentColor"/></svg></button></div></div>').join("");
       html += '<div class="pl-tray-note">' + (dir === "income" ? "Ticked items with an amount are saved to Badjet as income. Tap an amount to adjust it." : "Only ticked items with an amount are logged — ticked tasks without a price stay as checklist items. Tap an amount to adjust it.") + '</div>';
       html += '<div class="pl-tray-actions">' +
         '<button type="button" class="btn primary" data-pl-save-tray="' + esc(l.id) + '">' + (dir === "income" ? "Save as income · " + rm(readySum) : "Save " + ready.length + (ready.length === 1 ? " item" : " items") + " to Badjet · " + rm(readySum)) + '</button>' +
@@ -406,8 +414,22 @@
     return isFinite(n) && n > 0 ? Math.round(n * 100) / 100 : null;
   }
   function onSheetClick_(e) {
+    // Whole date chip opens the native picker (not just the input overlay area).
+    const chip = e.target.closest ? e.target.closest(".pl-date-chip") : null;
+    if (chip && e.target.tagName !== "INPUT") {
+      const inp = chip.querySelector("input");
+      if (inp) {
+        try { if (typeof inp.showPicker === "function") inp.showPicker(); else inp.focus(); } catch (err) { try { inp.focus(); } catch (e2) {} }
+      }
+      return;
+    }
     const b = e.target.closest("button");
     if (!b) return;
+    if (b.dataset.plCalc != null) {
+      const box = b.closest(".pl-tray-row") || b.closest("form") || b.closest(".pl-add-form");
+      if (box && typeof openCalc === "function") openCalc(box);
+      return;
+    }
     if (b.dataset.plClose != null) { closeSheet_(); return; }
     if (b.dataset.plClearTitle != null) {
       const inp = $("plTitleInput") || $("plEditTitle");
@@ -528,7 +550,25 @@
     if (inp) setTimeout(() => { try { inp.focus({ preventScroll: true }); } catch (e) {} }, 30);
   }
   function onSheetInput_(e) {
-    if (e.target && e.target.id === "plTitleInput" && newDraft) newDraft.title = e.target.value;
+    const t = e.target;
+    if (!t) return;
+    if (t.id === "plTitleInput" && newDraft) newDraft.title = t.value;
+    if (t.id === "plAddName") {
+      // Typing/picking a Category-master item maps its category automatically.
+      const catSel = $("plAddCat");
+      if (catSel) {
+        const res = resolveCategoryItem_(t.value.trim(), "");
+        if (res.cat && res.cat !== catSel.value) {
+          catSel.value = res.cat;
+          const dl = $("plItemList");
+          if (dl) dl.innerHTML = itemOptionsHtml_(res.cat);
+        }
+      }
+    }
+    if (t.dataset && t.dataset.plTrayAmt != null) {
+      // Calculator/dispatch input event on a tray amount: treat like a change so totals update.
+      onSheetChange_({ target: t });
+    }
   }
   function onSheetChange_(e) {
     const t = e.target;
@@ -546,6 +586,11 @@
     if (t.id === "plAddCat") {
       const dl = $("plItemList");
       if (dl) dl.innerHTML = itemOptionsHtml_(t.value);
+      return;
+    }
+    if (t.id === "plAddAmt") {
+      const amt = parseAmount_(t.value);
+      if (amt != null) t.value = amt.toFixed(2);
       return;
     }
     if (t.id === "plEditTitle") {

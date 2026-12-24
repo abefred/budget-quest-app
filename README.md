@@ -316,6 +316,12 @@ in the OAuth client, and real `drive.file` visibility rules in a user's Drive. T
 credentials should be done by you once after deploying.
 
 ## Version notes
+### v2.3.2 – Badjet Planner: consistent amounts, date chip, category mapping
+- Planner amount fields (add-item and Ready-to-log tray) now use the same compact expense-style amount box as Badjet: RM prefix, decimal keyboard, 2-decimal formatting on blur and the calculator button.
+- The date chip now opens the native calendar from anywhere on the pill, and new lists default to today.
+- Picking/typing a Category-master item auto-selects its category (and updates the item suggestions); if the currently chosen category doesn't hold that item, it follows the item to its master category.
+- Add-item placeholder is now the same "Add item…" for every list icon. Icon-driven wording (To buy / To pack / Outstanding, Already repaid) is cosmetic — any list can mix plain tasks and priced items; only 💸 Hutang saves priced ticked items as income and ✅/😤 treat them as plain tasks.
+
 ### v2.3.1 – Badjet Planner refinements
 - Planner has a single **＋ New list** button (the big empty-state button is gone). List titles get a quick-clear ✕ button and the placeholder "Give this list a name".
 - List type is now chosen by an **emoji icon picker** (default 📝 List): tap the icon to open a palette — 📝 List, 🛒 Shopping, 🎁 Wishlist, 🧳 Packing, ✅ To-do, 💸 Hutang, 😤 Grudge plus extra emojis (Checklist, Event, Food, Home, School, Trip, Projects, Work). The chosen emoji drives the list behaviour.
