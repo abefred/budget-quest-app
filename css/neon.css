@@ -834,21 +834,28 @@
       linear-gradient(180deg, var(--nsky1, #131a45) 0, var(--nsky2, #22265f) var(--bg-sky, 40px), var(--ngnd1, #6f4d5c) var(--bg-sky, 40px), var(--ngnd2, #4d364d) var(--bg-gnd, 268px), var(--ngr1, #1b2056) var(--bg-gnd, 268px), var(--ngr2, #0d1132) 100%);
     box-shadow: inset 0 16px 14px -14px rgba(0, 0, 0, 0.55), inset 0 -16px 14px -14px rgba(0, 0, 0, 0.5), 0 0 18px rgba(34, 211, 238, 0.18);
   }
-  /* Night biome palettes: warm USA desert, dusty Australia, icy Japan, green-black India/Brazil. */
-  :root[data-theme="neon"] .derby-track[data-biome="usa"] { --nsky1: #3a2340; --nsky2: #4a2a44; --ngnd1: #8a5a4a; --ngnd2: #6d4640; --ngr1: #3f2a4a; --ngr2: #241733; }
-  :root[data-theme="neon"] .derby-track[data-biome="australia"] { --nsky1: #1e2440; --nsky2: #2d2f58; --ngnd1: #6b5a58; --ngnd2: #54464c; --ngr1: #2c2c55; --ngr2: #16173a; }
-  :root[data-theme="neon"] .derby-track[data-biome="japan"] { --nsky1: #16305a; --nsky2: #274a7c; --ngnd1: #a9c4dc; --ngnd2: #8fb0cc; --ngr1: #1d3a68; --ngr2: #0f2448; }
-  :root[data-theme="neon"] .derby-track[data-biome="india"] { --nsky1: #10322f; --nsky2: #1d4a44; --ngnd1: #5e5a44; --ngnd2: #474436; --ngr1: #163c38; --ngr2: #0b2424; }
-  :root[data-theme="neon"] .derby-track[data-biome="brazil"] { --nsky1: #123030; --nsky2: #1c4a40; --ngnd1: #5a6040; --ngnd2: #464a34; --ngr1: #143c34; --ngr2: #0a2420; }
-  :root[data-theme="neon"] .derby-track[data-biome="usa"] .derby-near,
-  :root[data-theme="neon"] .derby-track[data-biome="australia"] .derby-near,
-  :root[data-theme="neon"] .derby-track[data-biome="india"] .derby-near,
-  :root[data-theme="neon"] .derby-track[data-biome="brazil"] .derby-near { filter: brightness(0.55) saturate(0.82) hue-rotate(8deg) sepia(0.35); }
-  /* Night-tint the biome far backdrop and dirt texture (instead of replacing them), so every
-     biome keeps its own scenery in the neon theme. */
-  :root[data-theme="neon"] .derby-far { filter: brightness(0.52) saturate(0.72) hue-rotate(195deg) contrast(1.05); }
-  :root[data-theme="neon"] .derby-near { filter: brightness(0.55) saturate(0.82) hue-rotate(8deg); }
-  :root[data-theme="neon"] .derby-dirt { opacity: 1; filter: brightness(0.5) saturate(0.65) hue-rotate(195deg) contrast(1.06); }
+  /* Dusk biome palettes: the sky colours behind the far-strip gaps follow each biome's painted
+     twilight (purple sunset USA, orange outback Australia, lavender snow Japan, stormy India,
+     teal Brazil), and the ground fallbacks match the dirt/near art so loading never flashes blue. */
+  :root[data-theme="neon"] .derby-track[data-biome="meadow"] { --nsky1: #1c2c56; --nsky2: #33507e; --ngnd1: #5a3e28; --ngnd2: #46301f; --ngr1: #2a3a20; --ngr2: #1c2a16; }
+  :root[data-theme="neon"] .derby-track[data-biome="usa"] { --nsky1: #3a2650; --nsky2: #7a4458; --ngnd1: #6b432f; --ngnd2: #543425; --ngr1: #3b2a22; --ngr2: #261b16; }
+  :root[data-theme="neon"] .derby-track[data-biome="australia"] { --nsky1: #2a2c5a; --nsky2: #8a4a42; --ngnd1: #6e3b24; --ngnd2: #552d1c; --ngr1: #3a2418; --ngr2: #261710; }
+  :root[data-theme="neon"] .derby-track[data-biome="japan"] { --nsky1: #2c3460; --nsky2: #8a6a86; --ngnd1: #7f9bb8; --ngnd2: #6c86a2; --ngr1: #2a3f5c; --ngr2: #1c2c44; }
+  :root[data-theme="neon"] .derby-track[data-biome="india"] { --nsky1: #1e2c3a; --nsky2: #4a5a5c; --ngnd1: #4a3a2a; --ngnd2: #382c20; --ngr1: #1f3328; --ngr2: #15251d; }
+  :root[data-theme="neon"] .derby-track[data-biome="brazil"] { --nsky1: #17323c; --nsky2: #2a5450; --ngnd1: #4a3322; --ngnd2: #382618; --ngr1: #172a1e; --ngr2: #101e15; }
+  /* Dusk-tint the biome far backdrop, dirt texture and near foreground WITHOUT hue-rotating them
+     blue, so the side view keeps the same earth/snow colours as the biome's broadcast painting.
+     Each biome tunes brightness/saturation through custom properties to sit at its painting's
+     dusk level (India's soil tile is already dark, so it is lifted; snow stays icy blue-white). */
+  :root[data-theme="neon"] .derby-track[data-biome="meadow"] { --nfar-b: 0.72; --nfar-s: 0.92; --ndirt-b: 0.88; --ndirt-s: 1; --nnear-b: 0.74; --nnear-s: 0.92; }
+  :root[data-theme="neon"] .derby-track[data-biome="usa"] { --nfar-b: 0.7; --nfar-s: 0.95; --ndirt-b: 0.8; --ndirt-s: 1.02; --nnear-b: 0.72; --nnear-s: 0.92; }
+  :root[data-theme="neon"] .derby-track[data-biome="australia"] { --nfar-b: 0.72; --nfar-s: 0.95; --ndirt-b: 0.9; --ndirt-s: 1.15; --nnear-b: 0.74; --nnear-s: 0.95; }
+  :root[data-theme="neon"] .derby-track[data-biome="japan"] { --nfar-b: 0.78; --nfar-s: 0.9; --ndirt-b: 0.84; --ndirt-s: 0.88; --nnear-b: 0.8; --nnear-s: 0.88; }
+  :root[data-theme="neon"] .derby-track[data-biome="india"] { --nfar-b: 0.72; --nfar-s: 0.92; --ndirt-b: 1.2; --ndirt-s: 1.12; --nnear-b: 0.78; --nnear-s: 0.95; }
+  :root[data-theme="neon"] .derby-track[data-biome="brazil"] { --nfar-b: 0.72; --nfar-s: 0.95; --ndirt-b: 0.88; --ndirt-s: 0.98; --nnear-b: 0.8; --nnear-s: 0.95; }
+  :root[data-theme="neon"] .derby-far { filter: brightness(var(--nfar-b, 0.72)) saturate(var(--nfar-s, 0.92)) contrast(1.04); }
+  :root[data-theme="neon"] .derby-near { filter: brightness(var(--nnear-b, 0.74)) saturate(var(--nnear-s, 0.92)) contrast(1.03); }
+  :root[data-theme="neon"] .derby-dirt { opacity: 1; filter: brightness(var(--ndirt-b, 0.88)) saturate(var(--ndirt-s, 1)) contrast(1.04); }
   :root[data-theme="neon"] .derby-lane-guides {
     --g0: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='26' height='28' viewBox='0 0 26 28'%3E%3Cpath d='M0 0.5 H26' fill='none' stroke='%23ffe4cf' stroke-opacity='0.20' stroke-width='0.7' stroke-dasharray='2 11'/%3E%3C/svg%3E");
     --g1: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='26' height='28' viewBox='0 0 26 28'%3E%3Cpath d='M0 0.5 H26' fill='none' stroke='%23ffe4cf' stroke-opacity='0.23' stroke-width='0.85' stroke-dasharray='4 9'/%3E%3C/svg%3E");
@@ -856,7 +863,9 @@
     --g3: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='26' height='28' viewBox='0 0 26 28'%3E%3Cpath d='M0 0.5 H26' fill='none' stroke='%23ffe4cf' stroke-opacity='0.29' stroke-width='1.2' stroke-dasharray='8 5'/%3E%3C/svg%3E");
     --g4: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='26' height='28' viewBox='0 0 26 28'%3E%3Cpath d='M0 0.5 H26' fill='none' stroke='%23ffe4cf' stroke-opacity='0.32' stroke-width='1.4' stroke-dasharray='10 3'/%3E%3C/svg%3E");
   }
-  :root[data-theme="neon"] .derby-lanes { --line: rgba(165, 243, 252, 0.5); }
+  /* Painted white lane lines (navy on Japan's snow), matching the broadcast paintings. */
+  :root[data-theme="neon"] .derby-lanes { --line: rgba(255, 248, 238, 0.55); }
+  :root[data-theme="neon"] .derby-track[data-biome="japan"] .derby-lanes { --line: rgba(36, 64, 102, 0.6); }
   :root[data-theme="neon"] .derby-rail { background-image: repeating-linear-gradient(90deg, #a5f3fc 0 5px, transparent 5px 96px); }
   :root[data-theme="neon"] .derby-rail::before { background: linear-gradient(90deg, #67e8f9, #f0abfc, #67e8f9); box-shadow: 0 0 8px rgba(34, 211, 238, 0.55), 0 2px 0 rgba(8, 10, 32, 0.65); }
   :root[data-theme="neon"] .derby-post-pole {
@@ -866,6 +875,7 @@
   :root[data-theme="neon"] .derby-post-pole.near { background: repeating-linear-gradient(180deg, #f472b6 0 10px, #fde047 10px 20px); }
   :root[data-theme="neon"] .derby-post-pole.far::before { box-shadow: 0 1px 3px rgba(0, 0, 0, 0.45), 0 0 8px rgba(253, 224, 71, 0.5); }
   :root[data-theme="neon"] .derby-runner { --dust: rgba(255, 228, 204, 0.72); }
+  :root[data-theme="neon"] .derby-track[data-biome="japan"] .derby-runner { --dust: rgba(238, 247, 255, 0.8); }
   /* Keep the painted wooden stalls un-tinted (matching the gate sign) so the lamp bulb keeps its full glow. */
   :root[data-theme="neon"] .derby-stall { filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.35)); }
   /* Night odds board: brighter heat-map figures so the tiers stay legible on navy. */

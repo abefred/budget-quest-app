@@ -316,6 +316,11 @@ in the OAuth client, and real `drive.file` visibility rules in a user's Drive. T
 credentials should be done by you once after deploying.
 
 ## Version notes
+### v2.2.90 – Paw Derby: side-view track colours match the broadcast stadiums
+- In the Neon theme at night, the side-view track now keeps each biome's own colours instead of turning blue, so it matches the broadcast stadium for the same track: warm Meadow clay, orange USA desert dirt, red Australian outback, dark wet Indian mud, brown Brazil earth and icy blue-white Japanese snow, with white lane lines (navy lines on the snow).
+- The dusk sky behind the side-view scenery follows each biome's painting too (purple sunset for USA, orange outback for Australia, lavender snow dusk for Japan, stormy grey for India, teal jungle for Brazil).
+- The six broadcast stadium paintings were refreshed with matching track colours and lighting.
+
 ### v2.2.89 – Paw Derby: biome broadcast stadiums
 - The broadcast camera now has its own **painted stadium for every track biome** — a sunny Meadow country racecourse, snowy Japan at dusk, a Route 66 desert rodeo, a monsoon Indian temple festival, a red Australian outback track and a jungle carnival in Brazil — all in the same rich painted style and with the same lane layout, so runners stay on their lanes.
 - The painting loads as soon as a new track is rolled, so it is ready before the sprint auto-switch to the broadcast camera. If a biome painting is ever missing, the original night stadium is used instead.
