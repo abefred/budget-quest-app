@@ -2824,6 +2824,11 @@
       const y = VP_Y + (LEADER_Y - off * TILT - VP_Y) * s;
       return { x: laneX(off, y), y: y };
     };
+    // Average painted lane width in screen px at the leader's depth. Runner sprites are capped to
+    // fit inside a lane, so on phones (where the lanes are ~half as wide but sprites were kept
+    // large) a side-by-side line-up at the gate doesn't pile the six animals on top of each other.
+    const lanePx = ((laneX(3, LEADER_Y) - laneX(-3, LEADER_Y)) / 6) * k;
+    const runnerBaseW = Math.min(W * 0.18, 76, lanePx * 0.74);
     const buf = derbyRace.runners || [];
     const leaderP = Math.max(0, Math.min(1, derbyLeaderProgress_(buf, t)));
     const leaderDist = leaderP * roadM;
@@ -3034,7 +3039,7 @@
         }
         // Size the stalls against the runner sprites (not just the backdrop scale) so they stand
         // about as tall as a runner on phones and desktops alike, shrinking as the gate recedes.
-        const runnerH = Math.min(W * 0.18, 76) * (252 / 224);
+        const runnerH = runnerBaseW * (252 / 224);
         const gw = Math.max(5, (runnerH * 0.92 / k) * (95 / 360) * s0);
         const gh = gw * (360 / 95);
         // Back lanes first (higher lane offset sits higher on screen), front lanes last.
@@ -3372,7 +3377,7 @@
     ctx.globalAlpha = 1;
     ctx.restore();
     const sprites = derbyCamSprites_();
-    const baseW = Math.min(W * 0.18, 76);
+    const baseW = runnerBaseW;
     // Resolve each runner's sprite (front art when loaded, else the side strip) once so the label
     // layout and the draw pass agree on its size: front cells are taller than side-profile cells.
     // Back-markers keep their true depth scale for their screen position, but the drawn sprite has

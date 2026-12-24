@@ -316,6 +316,9 @@ in the OAuth client, and real `drive.file` visibility rules in a user's Drive. T
 credentials should be done by you once after deploying.
 
 ## Version notes
+### v2.2.110 – Paw Derby: broadcast runners fit their lanes on phones
+- On narrow screens the broadcast runner sprites are now capped to fit inside a painted lane (~74% of the average lane width at the leader's depth). At the gate line-up on a phone the six animals no longer pile on top of each other, and the starting-stall posts sit cleanly between them; desktop sizes are unchanged (the old 76px cap still applies). The gate stalls are sized from the same runner width, so they stay proportional.
+
 ### v2.2.109 – Paw Derby: broadcast starting gate with lamps
 - The broadcast starting line is now the same painted starting stalls as the side view: six timber posts (the side view's stall art) stand across the lanes at the gate, behind the lined-up runners, each with a brass-socket lamp. The lamps match the side view — breathing amber at the gate, pulsing red through 3·2·1 and flashing green at GO — and the gate recedes toward the bend and fades as the pack leaves. The checkered start band is gone. Stall size follows the runner sprites so they look right on phones and desktops.
 
