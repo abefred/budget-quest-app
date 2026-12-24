@@ -3274,3 +3274,13 @@ html.derby-profile-open main { position: relative; z-index: 75; }
 /* Inline list editor inside the Your Lists card (replaces the bottom-sheet modal) */
 .pl-inline-editor { margin-top: 8px; padding: 10px; border: 1px solid var(--border); border-radius: 14px; background: var(--row); }
 .pl-inline-editor + .plist-row, .plist-row + .pl-inline-editor { margin-top: 10px; }
+
+/* Planner inline editor: clean view mode with Edit / Add item buttons */
+.pl-view-head { gap: 9px; }
+.pl-view-ico { width: 42px; height: 42px; flex: none; display: inline-flex; align-items: center; justify-content: center; font-size: 23px; line-height: 1; border-radius: 11px; border: 1px solid var(--border); background: var(--row); }
+.pl-view-title { flex: 1; min-width: 0; font-size: 19px; font-weight: 900; color: var(--text); line-height: 1.2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pl-edit-btn, .pl-edit-done { flex: none; height: 34px; padding: 0 11px; border-radius: 9px; border: 1px solid var(--border); background: var(--soft); color: var(--soft-text); font: inherit; font-size: 12px; font-weight: 800; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; white-space: nowrap; }
+.pl-edit-done { background: var(--accent); color: var(--primary-text); border-color: transparent; }
+.pl-date-view { display: inline-flex; align-items: center; gap: 5px; padding: 6px 12px; border-radius: 999px; background: var(--soft); color: var(--soft-text); font-size: 12.5px; font-weight: 800; border: 1px solid var(--border); }
+.pl-add-toggle { display: flex; width: 100%; align-items: center; justify-content: center; gap: 6px; padding: 10px; margin: 2px 0 4px; border-radius: 11px; border: 1.5px dashed var(--border); background: transparent; color: var(--soft-text); font: inherit; font-size: 13px; font-weight: 800; cursor: pointer; box-sizing: border-box; }
+.pl-add-toggle:active { transform: scale(0.99); }

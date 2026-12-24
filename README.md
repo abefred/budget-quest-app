@@ -316,6 +316,11 @@ in the OAuth client, and real `drive.file` visibility rules in a user's Drive. T
 credentials should be done by you once after deploying.
 
 ## Version notes
+### v2.3.5 – Badjet Planner: clean view mode, Edit and Add item buttons
+- Opening an existing list now shows a clean read-only header (icon, title, date pill) with an **✎ Edit** and collapse **✕** button. Title, icon/type, date and the delete-list button only become editable after tapping Edit (Done returns to view mode).
+- The **Add item** form is hidden by default for existing lists; a dashed **＋ Add item** button reveals it (new lists created in this session still open ready to add items).
+- Items can be ticked off directly in view mode; delete buttons (✕) on items and tray rows only appear in Edit mode.
+
 ### v2.3.4 – Badjet Planner: inline list editor in Your Lists
 - The list editor is no longer a bottom-sheet modal: tapping a list — or **＋ New list** — opens the editor inline inside the **Your Lists** card. Creating a list keeps the editor open with the add-item form ready; closing (✕) collapses it back to the compact list card showing its current progress.
 - Removed the duplicate **End date** field from packing lists — the editor now shows a single compact date chip.

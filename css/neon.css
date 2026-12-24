@@ -939,3 +939,9 @@
 :root[data-theme="neon"] .pl-emoji-opt.on { border-color: var(--n-cyan); background: rgba(34,211,238,0.14); color: var(--text); box-shadow: 0 0 12px rgba(34,211,238,0.22); }
 :root[data-theme="neon"] .pl-note-input { background: var(--n-field); border-color: var(--n-line); color: var(--text); }
 :root[data-theme="neon"] .pl-inline-editor { border-color: var(--n-line); background: rgba(255, 255, 255, 0.03); box-shadow: inset 0 0 14px rgba(34, 211, 238, 0.04); }
+:root[data-theme="neon"] .pl-view-ico { border-color: var(--n-line); background: var(--n-chip); }
+:root[data-theme="neon"] .pl-view-title { color: var(--head); }
+:root[data-theme="neon"] .pl-edit-btn { border-color: var(--n-line); background: var(--n-chip); color: var(--soft-text); }
+:root[data-theme="neon"] .pl-edit-done { background: linear-gradient(135deg, #1e1b4b 0%, #3730a3 48%, #0e7490 100%); color: #fff; border-color: var(--n-line); }
+:root[data-theme="neon"] .pl-date-view { border-color: var(--n-line); background: var(--n-chip); color: var(--soft-text); }
+:root[data-theme="neon"] .pl-add-toggle { border-color: var(--n-line); color: var(--n-cyan-text); background: rgba(34, 211, 238, 0.04); }
