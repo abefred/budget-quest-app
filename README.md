@@ -316,6 +316,10 @@ in the OAuth client, and real `drive.file` visibility rules in a user's Drive. T
 credentials should be done by you once after deploying.
 
 ## Version notes
+### v2.2.84 – Paw Derby: angled broadcast track
+- The broadcast camera's track is now angled to match the front-facing runners: the track recedes to a vanishing point toward the upper left, lanes fan out down and to the right, and the checkered start and finish lines tilt with the plane.
+- The far end of the track is cut off at the stands instead of coming to a point, and the ground stripes and finish line follow the same tilted projection.
+
 ### v2.2.83 – Paw Derby: front-facing runners for the broadcast camera
 - All six racers now have **front-view running art** (facing the camera, 8-frame stride) in the broadcast camera, so the pack looks right when the camera rides ahead of the leader.
 - The race automatically cuts to the broadcast camera in the final stretch again, with the front-facing runners and the checkered finish line rising from the bottom.
