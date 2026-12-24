@@ -316,6 +316,11 @@ in the OAuth client, and real `drive.file` visibility rules in a user's Drive. T
 credentials should be done by you once after deploying.
 
 ## Version notes
+### v2.2.82 – Paw Derby: broadcast camera tracks the leader
+- The **broadcast camera** has been reworked into a front view that rides just ahead of the race leader and looks back at the pack: runners are small near the horizon and grow larger and lower on the screen as they close in, lane lines fan out from the horizon, and the ground stripes slide up toward the horizon to show the pace.
+- Over the last 100 m the checkered **finish line** rises from the bottom of the screen and meets the leader's feet as it crosses the line; finishers then run past the camera and fade out.
+- The automatic cut to the broadcast view in the final stretch now waits until front-facing runner art is installed, and stays on the classic side view until then. You can still tap the **📷 camera button** to preview the broadcast view at any time.
+
 ### v2.2.81 – Paw Derby: try the broadcast camera
 - While a race is running you can tap the **📷 camera button** in the top-left corner of the track to switch between the usual side view and a new **broadcast view** that looks down the track from the finish line, with runners growing as they come toward you.
 - In the final stretch the race automatically cuts to the broadcast view once. Tap the button any time to switch back and forth.
