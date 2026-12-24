@@ -31,6 +31,12 @@
   --warning-text: #fcd34d;
   --focus-ring: rgba(34, 211, 238, 0.24);
 
+  /* Planner neon HUD additions */
+  --pl-btn-primary: linear-gradient(135deg, #1e3a8a 0%, #2563eb 48%, #4f46e5 100%);
+  --pl-btn-primary-hover: linear-gradient(135deg, #1e40af 0%, #3b82f6 48%, #6366f1 100%);
+  --pl-check-bg: #22d3ee;
+  --pl-check-mark: #06131f;
+
   /* Radii (strictly locked) */
   --radius-card: 10px;
   --radius-control: 6px;
@@ -88,6 +94,10 @@
   --warning-bg: rgba(245, 158, 11, 0.16);
   --warning-text: #fcd34d;
   --focus-ring: rgba(34, 211, 238, 0.24);
+  --pl-btn-primary: linear-gradient(135deg, #1e3a8a 0%, #2563eb 48%, #4f46e5 100%);
+  --pl-btn-primary-hover: linear-gradient(135deg, #1e40af 0%, #3b82f6 48%, #6366f1 100%);
+  --pl-check-bg: #22d3ee;
+  --pl-check-mark: #06131f;
 }
 
 /* Light mode equivalents so Planner stays coherent with both themes. */
@@ -114,6 +124,8 @@
     --warning-bg: #fef3c7;
     --warning-text: #92400e;
     --focus-ring: rgba(45, 106, 79, 0.22);
+    --pl-check-bg: #1b4332;
+    --pl-check-mark: #ffffff;
   }
   :root[data-theme="neon"] #view-planner {
     --bg-page: #eef2ff;
@@ -137,5 +149,7 @@
     --warning-bg: #fff1cc;
     --warning-text: #8a5300;
     --focus-ring: rgba(14, 116, 144, 0.22);
+    --pl-check-bg: #0e7490;
+    --pl-check-mark: #ffffff;
   }
 }

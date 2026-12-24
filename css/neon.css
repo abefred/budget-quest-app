@@ -899,3 +899,356 @@
 :root[data-theme="neon"] .page-head p { color: var(--muted); }
 :root[data-theme="neon"] .page-head .page-plane { filter: drop-shadow(0 0 6px rgba(34, 211, 238, 0.55)); display: inline-block; transform: translateY(-1px) rotate(-8deg); }
 
+
+/* ---------- Badjet Planner: neon HUD skin (consistent with Badjet / Home / Win) ---------- */
+/* Sizing: chunkier neon controls, rounded fields, larger outlined checkboxes. */
+:root[data-theme="neon"] #view-planner {
+  --radius-control: 10px;
+  --radius-badge: 8px;
+  --radius-checkbox: 8px;
+  --control-h: 44px;
+  --control-h-sm: 36px;
+  --checkbox-size: 24px;
+}
+
+/* Section header sits above the HUD card, matching the reference layout. */
+:root[data-theme="neon"] #view-planner #plannerCard {
+  margin: 0 0 var(--space-4);
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  clip-path: none;
+  filter: none;
+  animation: none;
+}
+:root[data-theme="neon"] #view-planner #plannerCard::before { content: none; display: none; }
+:root[data-theme="neon"] #view-planner #plannerCard .card-title {
+  margin: 0 0 var(--space-3);
+  color: var(--n-faint-text);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-bold);
+  letter-spacing: 0.1em;
+}
+:root[data-theme="neon"] #view-planner .page-head h2 {
+  color: var(--n-ink);
+  text-shadow: 0 0 18px var(--n-glow);
+}
+
+/* HUD panels: chamfered cut corners + cyan→violet→pink gradient rim. */
+:root[data-theme="neon"] #view-planner .pl-inline-editor,
+:root[data-theme="neon"] #view-planner .plist-row,
+:root[data-theme="neon"] #view-planner .pl-add-form,
+:root[data-theme="neon"] #view-planner .pl-item,
+:root[data-theme="neon"] #view-planner .pl-tray {
+  --pl-cut: 12px;
+  --pl-hud-fill: var(--n-input);
+  position: relative;
+  border: 0;
+  border-radius: 0;
+  background: var(--n-edge);
+  clip-path: polygon(var(--pl-cut) 0, 100% 0, 100% calc(100% - var(--pl-cut)), calc(100% - var(--pl-cut)) 100%, 0 100%, 0 var(--pl-cut));
+  box-shadow: none;
+  filter: drop-shadow(0 0 10px var(--n-glow));
+  animation: none;
+}
+:root[data-theme="neon"] #view-planner .pl-inline-editor::before,
+:root[data-theme="neon"] #view-planner .plist-row::before,
+:root[data-theme="neon"] #view-planner .pl-add-form::before,
+:root[data-theme="neon"] #view-planner .pl-item::before,
+:root[data-theme="neon"] #view-planner .pl-tray::before {
+  content: "";
+  position: absolute;
+  inset: 1px;
+  z-index: -1;
+  pointer-events: none;
+  background: var(--pl-hud-fill, var(--n-input));
+  clip-path: polygon(calc(var(--pl-cut) - 1px) 0, 100% 0, 100% calc(100% - var(--pl-cut) + 1px), calc(100% - var(--pl-cut) + 1px) 100%, 0 100%, 0 calc(var(--pl-cut) - 1px));
+}
+:root[data-theme="neon"] #view-planner .pl-inline-editor {
+  --pl-cut: 16px;
+  --pl-hud-fill: var(--n-panel);
+  padding: var(--space-4);
+  gap: var(--space-4);
+  filter: drop-shadow(0 10px 22px var(--n-glow)) drop-shadow(0 0 12px var(--n-glow-pink));
+}
+:root[data-theme="neon"] #view-planner .plist-row {
+  --pl-hud-fill: var(--n-chip);
+  padding: var(--space-3) var(--space-4);
+}
+:root[data-theme="neon"] #view-planner .plist-row:hover {
+  background: var(--n-edge);
+  filter: drop-shadow(0 0 12px var(--n-glow)) drop-shadow(0 0 8px var(--n-glow-pink));
+}
+:root[data-theme="neon"] #view-planner .plist-row:focus-visible {
+  outline: none;
+  background: var(--n-edge);
+  filter: drop-shadow(0 0 6px var(--n-cyan)) drop-shadow(0 0 12px var(--n-glow));
+}
+:root[data-theme="neon"] #view-planner .pl-add-form { --pl-cut: 12px; --pl-hud-fill: var(--n-input); }
+:root[data-theme="neon"] #view-planner .pl-item { --pl-cut: 10px; --pl-hud-fill: var(--n-input); }
+:root[data-theme="neon"] #view-planner .pl-item:hover {
+  background: var(--n-edge);
+  filter: drop-shadow(0 0 10px var(--n-glow));
+}
+:root[data-theme="neon"] #view-planner .pl-tray { --pl-cut: 12px; --pl-hud-fill: var(--n-panel); }
+
+/* Page and section typography */
+:root[data-theme="neon"] #view-planner .pl-view-title { color: var(--n-ink); font-size: 16px; font-weight: var(--weight-bold); }
+:root[data-theme="neon"] #view-planner .pl-name { color: var(--n-ink); font-size: 14px; font-weight: var(--weight-semibold); }
+:root[data-theme="neon"] #view-planner .plist-name { color: var(--n-ink); font-size: 15px; font-weight: var(--weight-bold); }
+:root[data-theme="neon"] #view-planner .pl-add-title,
+:root[data-theme="neon"] #view-planner .pl-sec { color: var(--n-faint-text); font-weight: var(--weight-bold); }
+:root[data-theme="neon"] #view-planner .pl-sec span:last-child { color: var(--muted); }
+
+/* Icon tiles (user-picked list emoji) get the gradient neon frame. */
+:root[data-theme="neon"] #view-planner .pl-emoji-btn,
+:root[data-theme="neon"] #view-planner .pl-view-ico,
+:root[data-theme="neon"] #view-planner .plist-ico {
+  background: var(--n-chip) padding-box, var(--n-edge) border-box;
+  border: 1.5px solid transparent;
+  border-radius: var(--radius-control);
+  box-shadow: 0 0 12px var(--n-glow);
+}
+:root[data-theme="neon"] #view-planner .pl-emoji-btn { width: var(--control-h); height: var(--control-h); }
+:root[data-theme="neon"] #view-planner .pl-view-ico { width: var(--control-h); height: var(--control-h); font-size: 20px; }
+:root[data-theme="neon"] #view-planner .pl-edit-head .btn--icon { width: var(--control-h); height: var(--control-h); }
+:root[data-theme="neon"] #view-planner .plist-ico { width: 42px; height: 42px; }
+
+/* Buttons: neon chip for ghost, brighter blue gradient + cyan rim for primary. */
+:root[data-theme="neon"] #view-planner .btn {
+  border-radius: var(--radius-control);
+  background: var(--n-chip);
+  color: var(--text);
+  border: 1px solid var(--n-line);
+  box-shadow: inset 0 0 10px var(--n-glow), 0 0 10px var(--n-glow);
+}
+:root[data-theme="neon"] #view-planner .btn:hover {
+  border-color: var(--n-cyan);
+  background: var(--n-input);
+}
+:root[data-theme="neon"] #view-planner .btn--ghost {
+  background: var(--n-chip);
+  color: var(--soft-text);
+  border-color: var(--n-line);
+}
+:root[data-theme="neon"] #view-planner .btn--ghost:hover {
+  border-color: var(--n-cyan);
+  color: var(--text);
+  background: var(--n-input);
+}
+:root[data-theme="neon"] #view-planner .btn--primary {
+  background: var(--pl-btn-primary);
+  color: var(--primary-text);
+  border: 1px solid var(--n-cyan);
+  font-weight: var(--weight-semibold);
+  box-shadow: 0 0 14px var(--n-glow), 0 0 8px var(--n-glow-pink), inset 0 1px 0 var(--n-rim-sheen);
+}
+:root[data-theme="neon"] #view-planner .btn--primary:hover {
+  background: var(--pl-btn-primary-hover);
+  border-color: var(--n-cyan-hi);
+  box-shadow: 0 0 18px var(--n-glow), 0 0 12px var(--n-glow-pink), inset 0 1px 0 var(--n-rim-sheen);
+}
+:root[data-theme="neon"] #view-planner .btn--danger {
+  background: var(--n-chip);
+  color: var(--danger);
+  border-color: var(--n-line-2);
+  box-shadow: inset 0 0 10px var(--n-glow-pink), 0 0 10px var(--n-glow-pink);
+}
+:root[data-theme="neon"] #view-planner .btn--danger:hover {
+  border-color: var(--danger);
+  background: var(--n-input);
+}
+:root[data-theme="neon"] #view-planner .btn--danger.pl-del {
+  background: transparent;
+  color: var(--soft-text);
+  border-color: transparent;
+  box-shadow: none;
+}
+:root[data-theme="neon"] #view-planner .btn--danger.pl-del:hover {
+  color: var(--danger);
+  border-color: var(--n-line-2);
+  background: var(--n-input);
+  box-shadow: 0 0 10px var(--n-glow-pink);
+}
+:root[data-theme="neon"] #view-planner .pl-title-clear {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+  color: var(--soft-text);
+}
+:root[data-theme="neon"] #view-planner .pl-title-clear:hover {
+  background: var(--n-chip);
+  border-color: var(--n-line);
+  color: var(--text);
+}
+:root[data-theme="neon"] #view-planner .pl-add-toggle {
+  border-style: dashed;
+  border-color: var(--n-line);
+  background: var(--n-chip);
+  color: var(--soft-text);
+  box-shadow: inset 0 0 10px var(--n-glow);
+}
+:root[data-theme="neon"] #view-planner .pl-add-toggle:hover {
+  border-color: var(--n-cyan);
+  background: var(--n-input);
+  color: var(--text);
+}
+
+/* Fields, selects, amount box and date chip */
+:root[data-theme="neon"] #view-planner .field {
+  border: 1px solid var(--n-line);
+  border-radius: var(--radius-control);
+  background: var(--n-input);
+  color: var(--text);
+  box-shadow: inset 0 0 10px var(--n-glow);
+}
+:root[data-theme="neon"] #view-planner .field:hover { border-color: var(--n-line); }
+:root[data-theme="neon"] #view-planner .field:focus {
+  border-color: var(--n-cyan);
+  box-shadow: 0 0 0 2px var(--n-glow), 0 0 14px var(--n-glow);
+}
+:root[data-theme="neon"] #view-planner .field::placeholder { color: var(--text-placeholder); opacity: 1; }
+:root[data-theme="neon"] #view-planner .pl-title-input { color: var(--n-ink); font-size: 16px; font-weight: var(--weight-semibold); }
+:root[data-theme="neon"] #view-planner .pl-select-wrap .pl-ico { color: var(--soft-text); }
+
+:root[data-theme="neon"] #view-planner .pl-date-chip {
+  border: 1px solid var(--n-line);
+  border-radius: var(--radius-control);
+  background: var(--n-input);
+  color: var(--text);
+  font-weight: var(--weight-semibold);
+  box-shadow: inset 0 0 10px var(--n-glow);
+}
+:root[data-theme="neon"] #view-planner .pl-date-chip:hover { border-color: var(--n-cyan); }
+:root[data-theme="neon"] #view-planner .pl-date-chip:focus-within {
+  border-color: var(--n-cyan);
+  box-shadow: 0 0 0 2px var(--n-glow), 0 0 14px var(--n-glow);
+}
+:root[data-theme="neon"] #view-planner .pl-date-chip .pl-ico { color: var(--soft-text); }
+
+:root[data-theme="neon"] #view-planner .pl-amt-box {
+  border: 1px solid var(--n-line);
+  border-radius: var(--radius-control);
+  background: var(--n-input);
+  box-shadow: inset 0 0 10px var(--n-glow);
+}
+:root[data-theme="neon"] #view-planner .pl-amt-box:focus-within {
+  border-color: var(--n-cyan);
+  box-shadow: 0 0 0 2px var(--n-glow), 0 0 14px var(--n-glow);
+}
+:root[data-theme="neon"] #view-planner .pl-amt-box .amt-rm { color: var(--soft-text); font-weight: var(--weight-semibold); }
+:root[data-theme="neon"] #view-planner .pl-amt-box input.f-amt { color: var(--text); caret-color: var(--n-cyan); }
+:root[data-theme="neon"] #view-planner .pl-amt-box input.f-amt::placeholder { color: var(--text-placeholder); opacity: 1; }
+:root[data-theme="neon"] #view-planner .pl-amt-box .amt-calc {
+  border: 1px solid var(--n-line);
+  border-radius: var(--radius-badge);
+  background: var(--n-chip);
+  color: var(--soft-text);
+  box-shadow: none;
+}
+:root[data-theme="neon"] #view-planner .pl-amt-box .amt-calc:hover {
+  border-color: var(--n-cyan);
+  color: var(--text);
+  box-shadow: 0 0 10px var(--n-glow);
+}
+
+/* Checkboxes: larger rounded squares with bright cyan outline + glow */
+:root[data-theme="neon"] #view-planner .checkbox,
+:root[data-theme="neon"] #view-planner .pl-cb {
+  width: var(--checkbox-size);
+  height: var(--checkbox-size);
+  border: 1.5px solid var(--n-cyan);
+  border-radius: var(--radius-badge);
+  background: var(--n-input);
+  box-shadow: 0 0 10px var(--n-glow), inset 0 0 8px var(--n-glow);
+}
+:root[data-theme="neon"] #view-planner .checkbox:hover,
+:root[data-theme="neon"] #view-planner .pl-cb:hover {
+  border-color: var(--n-cyan-hi);
+  box-shadow: 0 0 14px var(--n-glow), inset 0 0 8px var(--n-glow);
+}
+:root[data-theme="neon"] #view-planner .checkbox:checked {
+  border-color: var(--pl-check-bg);
+  background: var(--pl-check-bg);
+  box-shadow: 0 0 12px var(--n-glow);
+}
+:root[data-theme="neon"] #view-planner .checkbox:checked::after { border-color: var(--pl-check-mark); left: 8px; top: 4px; width: 6px; height: 11px; }
+:root[data-theme="neon"] #view-planner .pl-cb.on {
+  border-color: var(--pl-check-bg);
+  background: var(--pl-check-bg);
+  color: var(--pl-check-mark);
+  box-shadow: 0 0 12px var(--n-glow);
+}
+:root[data-theme="neon"] #view-planner .pl-cb .pl-ico { width: 16px; height: 16px; }
+:root[data-theme="neon"] #view-planner .pl-cb::after { inset: -8px; }
+
+/* Tags / pills: outlined dark badges with cyan text like the reference */
+:root[data-theme="neon"] #view-planner .badge,
+:root[data-theme="neon"] #view-planner .pl-tag,
+:root[data-theme="neon"] #view-planner .plist-pill {
+  border: 1px solid var(--n-line);
+  border-radius: var(--radius-badge);
+  background: var(--n-chip);
+  color: var(--soft-text);
+  font-weight: var(--weight-semibold);
+}
+:root[data-theme="neon"] #view-planner .pl-tag.ready,
+:root[data-theme="neon"] #view-planner .pl-tag.logged {
+  border-color: var(--ok-soft-text);
+  background: var(--ok-soft);
+  color: var(--ok-soft-text);
+}
+:root[data-theme="neon"] #view-planner .pl-income-tag {
+  border: 1px solid var(--n-line);
+  border-radius: var(--radius-control);
+  background: var(--n-chip);
+  color: var(--soft-text);
+}
+
+/* Emoji picker + suggestions */
+:root[data-theme="neon"] #view-planner .pl-emoji-pop {
+  border: 1px solid var(--n-line);
+  border-radius: var(--radius-control);
+  background: var(--n-input);
+  box-shadow: inset 0 0 12px var(--n-glow);
+}
+:root[data-theme="neon"] #view-planner .pl-emoji-opt:hover { background: var(--n-chip); }
+:root[data-theme="neon"] #view-planner .pl-emoji-opt.on {
+  border-color: var(--n-cyan);
+  background: var(--soft);
+  color: var(--soft-text);
+  box-shadow: inset 0 0 0 1px var(--n-cyan), 0 0 10px var(--n-glow);
+}
+:root[data-theme="neon"] #view-planner .pl-sugg {
+  border: 1px solid var(--n-line);
+  border-radius: var(--radius-badge);
+  background: var(--n-chip);
+  color: var(--soft-text);
+}
+:root[data-theme="neon"] #view-planner .pl-sugg:hover {
+  border-color: var(--n-cyan);
+  background: var(--n-input);
+  color: var(--text);
+}
+
+/* Tray details */
+:root[data-theme="neon"] #view-planner .pl-tray-head { color: var(--n-ink); }
+:root[data-theme="neon"] #view-planner .pl-tray-head span { color: var(--muted); }
+:root[data-theme="neon"] #view-planner .pl-tray-row {
+  border: 1px solid var(--n-line);
+  border-radius: var(--radius-control);
+  background: var(--n-input);
+  box-shadow: inset 0 0 10px var(--n-glow);
+}
+:root[data-theme="neon"] #view-planner .pl-tray-note { color: var(--muted); }
+:root[data-theme="neon"] #view-planner .plist-progress { background: var(--n-line); }
+:root[data-theme="neon"] #view-planner .plist-progress::-webkit-progress-bar { background: var(--n-line); }
+:root[data-theme="neon"] #view-planner .plist-progress::-webkit-progress-value { background: linear-gradient(90deg, var(--n-cyan), var(--n-pink)); box-shadow: 0 0 6px var(--n-glow); }
+:root[data-theme="neon"] #view-planner .plist-progress::-moz-progress-bar { background: linear-gradient(90deg, var(--n-cyan), var(--n-pink)); }
+:root[data-theme="neon"] #view-planner .pl-empty-note,
+:root[data-theme="neon"] #view-planner .pl-view-date { color: var(--muted); }
+:root[data-theme="neon"] #view-planner .pl-view-date .pl-ico { color: var(--soft-text); }
+:root[data-theme="neon"] #view-planner .planner-empty-ico { color: var(--soft-text); }
+:root[data-theme="neon"] #view-planner .planner-empty-t { color: var(--n-ink); }

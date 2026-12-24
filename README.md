@@ -316,6 +316,12 @@ in the OAuth client, and real `drive.file` visibility rules in a user's Drive. T
 credentials should be done by you once after deploying.
 
 ## Version notes
+### v2.5.0 – Badjet Planner: neon HUD styling consistent with the rest of the app
+- Planner now uses the app's neon cyberpunk language end to end: “Your lists” sits above chamfered HUD cards with the cyan→violet→pink rim and glow; collapsed lists, the inline editor, Add item composer, item rows and Ready-to-log tray are matching cut-corner panels with dark navy fills.
+- Header controls follow the neon theme: gradient-rimmed emoji/icon tiles, neon chip icon buttons, pink-outlined delete, and blue-gradient glowing primary buttons (New list, Done, Add item, Save to Badjet).
+- Inputs, selects, amount box and date chip use 44px rounded dark controls with cyan borders/glow; checkboxes are larger rounded squares with bright cyan outlines; tags are outlined dark badges with cyan text; progress bars use the cyan→pink gradient.
+- Neon sizing overrides use Planner radius/control tokens; classic theme keeps the flat styleguide look. Verified in dark and light neon themes at phone width.
+
 ### v2.4.1 – Badjet Planner: restore neon chamfered HUD card
 - Restored the neon theme's signature chamfered Planner card with the cyan→violet→pink rim (matching Badjet / Home / Win) while keeping the clean flat inner editor/rows so there is no double-outline clutter.
 - Classic theme keeps the flat rounded Planner card.
