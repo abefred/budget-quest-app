@@ -3192,10 +3192,18 @@
     const STREAK_MS = 520; // ms a streak takes to travel from ahead of its runner to behind it
     const STREAK_LAT = [-0.38, -0.06, 0.26, 0.48];
     const STREAK_SEGS = 9;
+    // Streak tint follows the track's own dirt: each biome's broadcast-painting dirt colour sampled
+    // near the lanes and lightened toward warm white, so the gusts feel like the surface itself.
+    // Picks keep the golden accent.
+    const STREAK_TINT = {
+      meadow: "212,187,168", usa: "233,197,172", australia: "222,180,159",
+      japan: "233,237,241", india: "201,188,181", brazil: "212,183,164"
+    };
+    const trackTint = STREAK_TINT[derbyBiome] || "255,250,236";
     entries.forEach(en => {
       if (en.p <= 0.004 || en.v <= 0.02) return;
       const boost = (en.picked ? 1.12 : 1) * (en.winner ? 1.15 : 1);
-      const col = en.picked ? "255,226,130" : "255,250,236";
+      const col = en.picked ? "255,226,130" : trackTint;
       const seed = hash(en.num, en.r.laneIdx + 5);
       const speedK = Math.min(1.2, en.v);
       const lenBase = (0.2 + 0.16 * (sprinting ? 1 : 0)) * (0.45 + 0.55 * en.s) * en.s * (0.8 + 0.3 * speedK) * boost;
@@ -3210,7 +3218,11 @@
         const sTail = sHead - len;
         if (!(sHead - sTail > 0.03)) continue;
         const env = Math.min(1, q / 0.12) * Math.min(1, (1 - q) / 0.28);
-        const a = Math.min(0.9, 0.72 * spK * boost * calm * speedK) * env;
+        // Per-streak thickness: most are wispy and thin, a few are fuller ribbons. Thicker ribbons
+        // are drawn fainter so the thin lines stay the brightest, sharpest gusts.
+        const widthK = 0.3 + 1.05 * Math.pow(hash(seed * 9.3 + j * 2.7, en.num + 6.1), 1.5);
+        const thickFade = 0.95 / (0.55 + 0.9 * widthK);
+        const a = Math.min(0.9, 0.72 * spK * boost * calm * speedK * thickFade) * env;
         if (!(a > 0.015)) continue;
         const lat0 = STREAK_LAT[j % STREAK_LAT.length] + (hash(seed, j + 9) - 0.5) * 0.08;
         // Swoosh shaping: each streak gets its own bend direction, amplitude, wave count and phase.
@@ -3219,8 +3231,6 @@
         const bendWaves = 1.05 + 0.75 * hash(seed * 5.1, j + 2.2);
         const bendPh = hash(seed * 7.7, j + 3.3) * Math.PI * 2;
         const bendAt = u => bendAmp * (0.7 * Math.sin(Math.PI * u * bendWaves + bendPh) + 0.3 * Math.sin(Math.PI * u * bendWaves * 2.1 + bendPh * 1.7)) * (0.35 + 0.65 * u);
-        // Per-streak thickness: most are wispy and thin, a few are fuller ribbons.
-        const widthK = 0.3 + 1.05 * Math.pow(hash(seed * 9.3 + j * 2.7, en.num + 6.1), 1.5);
         const halfW = (0.032 + 0.024 * en.s) * (1 + 0.25 * (sprinting ? 1 : 0)) * widthK;
         const pass = wk => {
           const L = [], R = [];

@@ -316,6 +316,10 @@ in the OAuth client, and real `drive.file` visibility rules in a user's Drive. T
 credentials should be done by you once after deploying.
 
 ## Version notes
+### v2.2.102 – Paw Derby: track-tinted wind streaks, fainter when thicker
+- Broadcast wind streaks now take their colour from the track's own dirt (each biome's broadcast painting dirt colour, lightened toward warm white), so the gusts blend with the surface — meadow clay beige, USA terracotta, Australian red, icy Japan blue-white, Indian mud and Brazilian earth. Picks keep their golden accent.
+- Thicker streak ribbons are drawn fainter, so the thin wispy lines stay the brightest and sharpest gusts.
+
 ### v2.2.101 – Paw Derby: overtaker dust stays around the feet
 - The overtaker's trailing dust in the broadcast view now stays right around its feet: the puffs are anchored at the feet baseline, are smaller and tighter laterally, swell and fade quicker (~0.38 s), and creep back only slightly up the lane instead of streaming far behind.
 
