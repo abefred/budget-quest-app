@@ -316,6 +316,9 @@ in the OAuth client, and real `drive.file` visibility rules in a user's Drive. T
 credentials should be done by you once after deploying.
 
 ## Version notes
+### v2.2.101 – Paw Derby: overtaker dust stays around the feet
+- The overtaker's trailing dust in the broadcast view now stays right around its feet: the puffs are anchored at the feet baseline, are smaller and tighter laterally, swell and fade quicker (~0.38 s), and creep back only slightly up the lane instead of streaming far behind.
+
 ### v2.2.100 – Paw Derby: thinner wind streaks, dust only on overtakes
 - Broadcast wind streaks now vary a lot in thickness: most are wispy thin lines and a few are fuller ribbons, so the gusts look layered.
 - Trailing dust in the broadcast view is now shown **only by a runner that is overtaking** — everyone else runs clean, and the overtaker's dust scales smoothly with its overtake surge (size, opacity and trail length) as the pass swells and fades.

@@ -3146,10 +3146,11 @@
     ctx.rect(0, 0, BG_W, BG_H);
     ctx.clip();
     // Dust: trailing dust is shown only by a runner that is overtaking (its smoothed overtake surge
-    // drives size, opacity and trail length); everyone else runs clean. Puffs drift back toward the
-    // bend as they age and reuse the side view's dust-puff strip (tinted warm cream).
-    const PUFF_LIFE = 480; // ms a puff takes to drift from the runner's feet back along the trail
-    const TRAIL_M = 6; // metres of track a puff falls behind its runner over its life
+    // drives size and opacity); everyone else runs clean. The puffs stay right around the runner's
+    // feet — they swell and thin out in place rather than streaming back up the lane — and reuse
+    // the side view's dust-puff strip (tinted warm cream).
+    const PUFF_LIFE = 380; // ms a puff takes to swell and fade at the feet
+    const TRAIL_M = 0.9; // metres the cloud creeps back from the feet over its life (kept tight)
     const puffG = derbyCamPuffTinted_();
     if (puffG) {
       entries.forEach(en => {
@@ -3157,25 +3158,26 @@
         const dust = en.dust || 0; // 0..1 overtake surge: trailing dust only shows while overtaking
         if (dust <= 0.04) return;
         const seed = hash(en.num, en.r.laneIdx);
-        const trail = TRAIL_M * (1 + 1.1 * dust);
-        const sizeK = 0.75 + 0.7 * dust;
+        const trail = TRAIL_M * (1 + 0.4 * dust);
+        const sizeK = 0.7 + 0.65 * dust;
         const strength = 0.92 * dust;
         for (let j = 0; j < 4; j++) {
           let age = (t / PUFF_LIFE + j / 4 + seed) % 1;
           if (age < 0) age += 1;
           const sP = en.s / (1 + (en.s * age * trail) / CAM_GAP);
           const y = VP_Y + (LEADER_Y - en.off * TILT - VP_Y) * sP;
-          const lat = (hash(seed * 7.3, j + 1) - 0.5) * 0.7; // -0.35..0.35 lanes
+          const lat = (hash(seed * 7.3, j + 1) - 0.5) * 0.34; // -0.17..0.17 lanes: hugs the feet
           const x = laneX(en.off + lat, y);
           const frame = Math.min(3, Math.floor(age * 4.4));
-          const w = (24 + 62 * age) * (0.5 + 0.5 * en.s) * sizeK;
+          const w = (20 + 46 * age) * (0.5 + 0.5 * en.s) * sizeK;
           const h = w * (80 / 128);
           const aIn = Math.min(1, age / 0.14);
           const aOut = Math.max(0, Math.min(1, (1 - age) / 0.45));
           const a = Math.min(1, strength * en.v) * calm * aIn * aOut * en.alpha;
           if (!(a > 0.01)) continue;
           ctx.globalAlpha = a;
-          ctx.drawImage(puffG, frame * 128, 0, 128, 80, x - w / 2, y - h + 3, w, h);
+          // Anchor the puff at the feet baseline so the cloud wraps the hooves/paws.
+          ctx.drawImage(puffG, frame * 128, 0, 128, 80, x - w / 2, y - h * 0.82, w, h);
         }
       });
       ctx.globalAlpha = 1;
