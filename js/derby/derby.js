@@ -43,6 +43,7 @@
   let derbyCamBg = null; // painted broadcast backdrop for the current biome (reloaded when the biome changes)
   let derbyCamBgKey = ""; // biome id the broadcast backdrop was last pointed at ("" = stadium fallback art)
   const derbyCamBgFailed = {}; // biome ids whose broadcast painting failed to load -> use the stadium fallback
+  let derbyCamWings = null; // cached blurred wing fill for wide strips where the painting is pillarboxed
   let derbyCamPuff = null; // existing dust-puff strip, tinted warm for the broadcast canvas
   let derbyZoom = 1; // logical->screen scale applied to the scene while the race arena fills the screen
   let derbyResultStage = false; // keep the fullscreen arena behind the result popup until it is dismissed
@@ -2184,6 +2185,34 @@
     const im = derbyCamBgImg_();
     return !!(im && im.complete && im.naturalWidth > 0);
   }
+  // On wide screens the portrait backdrop is pillarboxed (see V_SPAN in derbyBroadcastFrame_) so
+  // the whole track from the bend to the foreground stays on screen. The wings either side get a
+  // darkened, blurred copy of the backdrop stretched to cover the strip: it uses the same vertical
+  // framing as the sharp scene, so the fill colour matches the painting at every height.
+  function derbyCamWings_(bg, W, H, BG_W, BG_H, anchorY, V_SPAN) {
+    const key = (derbyCamBgKey || "fallback") + "|" + W + "x" + H;
+    if (derbyCamWings && derbyCamWings.key === key) return derbyCamWings.cv;
+    try {
+      const res = 0.5; // half resolution: it is blurred anyway, and keeps the fill cheap
+      const c = document.createElement("canvas");
+      c.width = Math.max(1, Math.round(W * res));
+      c.height = Math.max(1, Math.round(H * res));
+      const g = c.getContext("2d");
+      if (!g) return null;
+      const k = Math.min(Math.max(W / BG_W, H / BG_H), H / V_SPAN);
+      const cropTop = Math.max(0, Math.min(BG_H * k - H, anchorY * k - H * 0.66));
+      const blur = typeof g.filter === "string";
+      if (blur) g.filter = "blur(7px) brightness(0.56) saturate(0.9)";
+      // Slight horizontal overscan hides the blur fading out at the strip edges.
+      g.drawImage(bg, 0, 0, BG_W, BG_H, -c.width * 0.04, -cropTop * res, c.width * 1.08, BG_H * k * res);
+      if (blur) g.filter = "none";
+      else { g.fillStyle = "rgba(8, 12, 24, 0.5)"; g.fillRect(0, 0, c.width, c.height); }
+      derbyCamWings = { key: key, cv: c };
+      return c;
+    } catch (e) {
+      return null;
+    }
+  }
   // Reuse the side view's dust-puff strip (4 cloud frames) as the broadcast dust: tinted warm
   // cream once on an offscreen canvas so it reads as terracotta kick-up instead of white mask.
   function derbyCamPuff_() {
@@ -2754,12 +2783,22 @@
     const STEP = 0.07; // minimum separation between two runners' depth scales
     const roadM = Math.max(1, Number(DERBY_RACE_METERS) || 1000);
     const lanes = 6;
-    const k = Math.max(W / BG_W, H / BG_H);
-    const cropLeft = Math.max(0, (BG_W * k - W) / 2);
+    // Cover-fit the painting to the strip, but on wide screens never zoom in so far that the
+    // track's bend and the back of the pack fall off the top: cap the scale so at least V_SPAN
+    // artwork rows stay visible (the full depth range S_MIN..1 fits inside them), and centre the
+    // painted scene, pillarboxing the wings with a blurred copy of the backdrop. Narrow screens
+    // (where the width fit is already under the cap) are unchanged.
+    const V_SPAN = 460; // artwork rows kept on screen at the capped zoom (~y 416..876 at the anchor)
+    const kTrack = Math.max(W / BG_W, H / BG_H);
+    const k = Math.min(kTrack, H / V_SPAN);
+    const offX = (W - BG_W * k) / 2; // > 0: pillarboxed scene centred in the strip; < 0: centre crop
     const anchorY = LEADER_Y + 2.5 * TILT; // lane-0 leader's feet in image space
     const cropTop = Math.max(0, Math.min(BG_H * k - H, anchorY * k - H * 0.66));
-    const sx = x => x * k - cropLeft;
+    const sx = x => x * k + offX;
     const sy = y => y * k - cropTop;
+    // Screen-space bounds of the sharp painted scene; track-attached drawing is clipped to it so
+    // nothing leaks onto the blurred wings.
+    const sceneL = Math.max(0, offX), sceneR = Math.min(W, offX + BG_W * k);
     // x of the track at lane-unit offset `off` (-3 = outer edge of lane 0, +3 = lane 5 outer edge)
     // on image row y; fractional offsets interpolate between the two neighbouring painted lines.
     const laneX = (off, y) => {
@@ -2787,21 +2826,37 @@
     const slowMo = !!(derbyRace.photoFinish && derbyRace.slowStart != null && t >= derbyRace.slowStart && t < derbyRace.slowEnd);
     // Image-space drawing: everything inside this save/restore works in artwork pixels (832 x
     // 1248) so decals sit on the painted lanes at any strip size.
-    ctx.save();
-    ctx.translate(-cropLeft, -cropTop);
-    ctx.scale(k, k);
     const bg = derbyCamBgImg_();
-    if (bg && bg.complete && bg.naturalWidth > 0) {
+    const bgOk = !!(bg && bg.complete && bg.naturalWidth > 0);
+    if (bgOk) {
+      // Pillarboxed scene: fill the wings with a blurred copy of the painting first.
+      if (BG_W * k < W - 0.5) {
+        const wings = derbyCamWings_(bg, W, H, BG_W, BG_H, anchorY, V_SPAN);
+        if (wings) ctx.drawImage(wings, 0, 0, W, H);
+      }
+    } else {
+      // Fallback while the backdrop loads (or if it is missing): fill the whole strip so the
+      // pillarbox wings aren't transparent.
+      const strip = ctx.createLinearGradient(0, 0, 0, H);
+      strip.addColorStop(0, "#0b1530");
+      strip.addColorStop(0.24, "#16233f");
+      strip.addColorStop(0.3, "#3b2318");
+      strip.addColorStop(1, "#b05c36");
+      ctx.fillStyle = strip;
+      ctx.fillRect(0, 0, W, H);
+    }
+    ctx.save();
+    ctx.translate(offX, -cropTop);
+    ctx.scale(k, k);
+    // Keep image-space drawing (backdrop, stripes, checker) inside the artwork rectangle so it
+    // never paints over the blurred wings on wide screens.
+    ctx.beginPath();
+    ctx.rect(0, 0, BG_W, BG_H);
+    ctx.clip();
+    if (bgOk) {
       ctx.drawImage(bg, 0, 0, BG_W, BG_H);
     } else {
-      // Fallback while the backdrop loads (or if it is missing): night sky + terracotta wedge.
-      const sky = ctx.createLinearGradient(0, 0, 0, BG_H);
-      sky.addColorStop(0, "#0b1530");
-      sky.addColorStop(0.24, "#16233f");
-      sky.addColorStop(0.3, "#3b2318");
-      sky.addColorStop(1, "#b05c36");
-      ctx.fillStyle = sky;
-      ctx.fillRect(0, 0, BG_W, BG_H);
+      // Fallback track wedge while the backdrop loads (or if it is missing).
       const sFar = Math.max(0.3, sBottom + 0.4);
       const p0 = lanePt(-3, 0), p1 = lanePt(3, 0), p2 = lanePt(3, sFar), p3 = lanePt(-3, sFar);
       ctx.fillStyle = "#b8603a";
@@ -3001,8 +3056,11 @@
     };
     const calm = slowMo ? 0.4 : 1;
     ctx.save();
-    ctx.translate(-cropLeft, -cropTop);
+    ctx.translate(offX, -cropTop);
     ctx.scale(k, k);
+    ctx.beginPath();
+    ctx.rect(0, 0, BG_W, BG_H);
+    ctx.clip();
     // Dust: each runner kicks up a rolling cloud that drifts back toward the bend as it ages; the
     // puffs reuse the side view's dust-puff strip (tinted warm cream) so no new art is needed.
     const PUFF_LIFE = 480; // ms a puff takes to drift from the runner's feet back along the trail
@@ -3207,6 +3265,14 @@
       }
       en.pose = pose;
     });
+    // Everything track-attached from here on (ground decals, runners, event props, name pills) is
+    // clipped to the sharp painted scene so nothing spills onto the blurred pillarbox wings.
+    ctx.save();
+    if (sceneR > sceneL) {
+      ctx.beginPath();
+      ctx.rect(sceneL, 0, sceneR - sceneL, H);
+      ctx.clip();
+    }
     // Ground decals (quake cracks, ice patches, mud pits, cacti) sit under the runners.
     entries.forEach(en => {
       const pose = en.pose, dt = en.dtEv, kind = en.kind, sc = en.h / 44;
@@ -3245,7 +3311,7 @@
     // Try the preferred spot (below the feet), then lift the label above the runner if the feet
     // spot would cover another animal, nudging sideways or further out when the pack is tight.
     const placeLabel = (en, lx, wantY, aboveY, lw, lh) => {
-      const clampX = x => Math.max(3, Math.min(W - lw - 3, x));
+      const clampX = x => Math.max(sceneL + 3, Math.min(sceneR - lw - 3, x));
       const clampY = y => Math.max(3, Math.min(H - lh - 3, y));
       const tryAt = (x, y) => {
         const cx = clampX(x), cy = clampY(y);
@@ -3272,7 +3338,7 @@
       if (!en.fullLabel) {
         // Compact number-only badge for the rest of the pack.
         const d = Math.max(16, Math.min(22, fs * 1.75));
-        const lx = Math.max(3, Math.min(W - d - 3, pxx - d / 2));
+        const lx = Math.max(sceneL + 3, Math.min(sceneR - d - 3, pxx - d / 2));
         const wantY = pyy + fs * 0.3;
         const aboveY = pyy - en.h * (106 / 112) - d - fs * 0.2;
         const pos = placeLabel(en, lx, wantY, aboveY, d, d);
@@ -3288,7 +3354,7 @@
       const starW = en.picked ? fs * 1.05 : 0;
       const lw = badge + padL + tw + fs * 0.28 + starW + padR;
       const lh = fs * 1.72;
-      const lx = Math.max(3, Math.min(W - lw - 3, pxx - lw / 2));
+      const lx = Math.max(sceneL + 3, Math.min(sceneR - lw - 3, pxx - lw / 2));
       const wantY = pyy + fs * 0.55;
       const aboveY = pyy - en.h * (106 / 112) - lh - fs * 0.3;
       const pos = placeLabel(en, lx, wantY, aboveY, lw, lh);
@@ -3520,6 +3586,7 @@
       }
       ctx.restore();
     });
+    ctx.restore();
   }
   function derbyRenderFrame_(t, G) {
     if (!derbyRace) return;

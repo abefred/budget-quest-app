@@ -316,6 +316,10 @@ in the OAuth client, and real `drive.file` visibility rules in a user's Drive. T
 credentials should be done by you once after deploying.
 
 ## Version notes
+### v2.2.92 – Paw Derby: broadcast view fixed on wide screens
+- On wide screens (desktop or landscape tablets) the broadcast camera no longer zooms into a thin slice of dirt that pushes the pack off the top edge. The painted scene is now capped in zoom so the whole track — from the bend down to the foreground — stays visible, with the runners spread across the lanes as on phones.
+- The portrait painting is centred in the strip, and the space either side is filled with a darkened, blurred copy of the same backdrop (pillarbox wings) so nothing is clipped or left empty. Track-attached effects, runners, accidents and name pills stay inside the painted scene.
+
 ### v2.2.91 – Paw Derby: accidents and disasters in the painted broadcast view
 - Race accidents and disasters now play out in the **broadcast camera** too, on the painted biome stadium, instead of a knocked-out racer simply vanishing. Each one has its own on-track moment: the explosion burst and blast-off, the horse bucking its rider off, the dog and cat brawling, the cat chasing a mouse, the dog chasing a bouncing ball, tripping into a quake crack, being swept back by the flood, a lightning strike, the tornado funnel snatching runners skyward, a boulder dropping on them, sliding out on ice, bouncing off a cactus, sinking into a mud pit, the rabbit freezing near the line, and a tumbling traffic cone.
 - Disaster effects now hit the broadcast track as well: swirling hurricane wind, rising flood water with waves, thunderstorm flashes, the quake shake and ground cracks, rockfall dust, icy sparkle, cactus warmth, mud darkening and the bee swarm glow — along with the bee particles, jet-pack flame, snake legs, super-jump hops, the running telegraph warning and name labels that keep pace with the action.
