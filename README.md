@@ -316,6 +316,9 @@ in the OAuth client, and real `drive.file` visibility rules in a user's Drive. T
 credentials should be done by you once after deploying.
 
 ## Version notes
+### v2.2.105 – Paw Derby: broadcast labels only for the leading two
+- In the broadcast view only the top two racers keep the full name pill; every other runner (including your picks) now shows just the small number badge, which keeps the track calm. Picked runners keep a gold ring on their small badge so you can still spot them; a picked runner who moves into the top two regains the full starred pill.
+
 ### v2.2.104 – Paw Derby: refreshed icon-style broadcast track paintings
 - All six broadcast stadium paintings (meadow, Japan, USA, India, Australia, Brazil) were replaced with the smoothed icon-style versions — same 832×1248 size and lane layout (verified the measured lane lines still sit on the painted lanes), with a cleaner track surface that suits running animation and bright character sprites.
 - The broadcast wind-streak tints and moving-dirt artifact tones were re-sampled from the new paintings so they still match each biome's track colour.

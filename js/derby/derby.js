@@ -3468,11 +3468,11 @@
         derbyCamCactus_(ctx, en.x - en.w * 0.18, en.y + 2 * sc, en.h * 0.85, a);
       }
     });
-    // Full name pills stay for the leaders and your picks; distant back-markers shrink to a number
-    // badge so the back of the pack doesn't turn into a wall of overlapping labels.
+    // Full name pills stay only for the leading two racers; everyone else (picks included) gets the
+    // small number badge so the broadcast stays calm and nothing crowds the runners.
     const ranked = entries.filter(en => !en.exiting && !en.out).sort((a, b) => b.p - a.p);
     const leaders = new Set(ranked.slice(0, 2));
-    entries.forEach(en => { en.fullLabel = !!(en.picked || en.winner || leaders.has(en)); });
+    entries.forEach(en => { en.fullLabel = leaders.has(en); });
     const labelFont = fs => "800 " + fs.toFixed(1) + "px system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif";
     // Every runner sprite is an obstacle for the labels, so a name pill is nudged away from any
     // animal (not just other labels) and never hides a racer behind it.
@@ -3530,7 +3530,7 @@
         const aboveY = pyy - en.h * (106 / 112) - d - fs * 0.2;
         const pos = placeLabel(en, lx, wantY, aboveY, d, d);
         placed.push({ x: pos.x, y: pos.y, w: d, h: d, own: en });
-        labelAt.set(en, { compact: true, d: d, lx: pos.x, ly: pos.y, fs: fs });
+        labelAt.set(en, { compact: true, d: d, lx: pos.x, ly: pos.y, fs: fs, picked: en.picked });
         return;
       }
       ctx.font = labelFont(fs);
@@ -3753,8 +3753,9 @@
         ctx.arc(bx, by, d / 2, 0, Math.PI * 2);
         ctx.fillStyle = "rgba(8,12,24,0.86)";
         ctx.fill();
-        ctx.lineWidth = 1;
-        ctx.strokeStyle = "rgba(255,255,255,0.38)";
+        // Your picks keep a gold ring on the small badge so they're still easy to spot.
+        ctx.lineWidth = lay.picked ? 2 : 1;
+        ctx.strokeStyle = lay.picked ? "#fde047" : "rgba(255,255,255,0.38)";
         ctx.stroke();
         ctx.beginPath();
         ctx.arc(bx, by, d / 2 - 1.7, 0, Math.PI * 2);
