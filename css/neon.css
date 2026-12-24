@@ -938,3 +938,4 @@
 :root[data-theme="neon"] .pl-emoji-pop { background: var(--n-field); border-color: var(--n-line); }
 :root[data-theme="neon"] .pl-emoji-opt.on { border-color: var(--n-cyan); background: rgba(34,211,238,0.14); color: var(--text); box-shadow: 0 0 12px rgba(34,211,238,0.22); }
 :root[data-theme="neon"] .pl-note-input { background: var(--n-field); border-color: var(--n-line); color: var(--text); }
+:root[data-theme="neon"] .pl-inline-editor { border-color: var(--n-line); background: rgba(255, 255, 255, 0.03); box-shadow: inset 0 0 14px rgba(34, 211, 238, 0.04); }

@@ -316,6 +316,10 @@ in the OAuth client, and real `drive.file` visibility rules in a user's Drive. T
 credentials should be done by you once after deploying.
 
 ## Version notes
+### v2.3.4 – Badjet Planner: inline list editor in Your Lists
+- The list editor is no longer a bottom-sheet modal: tapping a list — or **＋ New list** — opens the editor inline inside the **Your Lists** card. Creating a list keeps the editor open with the add-item form ready; closing (✕) collapses it back to the compact list card showing its current progress.
+- Removed the duplicate **End date** field from packing lists — the editor now shows a single compact date chip.
+
 ### v2.3.3 – Badjet Planner: stable list editor height
 - The list editor sheet now keeps a fixed height while editing a list, so adding items grows the list inside its scroll area instead of resizing the bottom sheet upward under your finger. The add form and header stay put, the add-name field keeps focus for quick multi-item entry, and the new-list sheet still sizes to its content.
 

@@ -42,7 +42,7 @@
   let lists = [];
   let pending = [];
   let activeId = null;
-  let sheetOpen = false;
+  let editingNew = false;
   let busy = false;
   let inited = false;
   let emojiOpen = false;
@@ -71,8 +71,7 @@
     pending = pending.filter(p => p.listId !== list.id);
     pending.push({ op: "save", listId: list.id, list: JSON.parse(JSON.stringify(list)) });
     persist(); persistQ();
-    if (!o.silent) renderPlanner_();
-    if (sheetOpen && !o.noSheet) renderSheet_();
+    if (!o.silent && !o.noSheet) renderPlanner_();
     scheduleSync_();
   }
   function localDelete(id) {
@@ -80,7 +79,7 @@
     pending = pending.filter(p => p.listId !== id);
     pending.push({ op: "delete", listId: id });
     persist(); persistQ();
-    if (activeId === id) { activeId = null; sheetOpen = false; hideSheet_(); }
+    if (activeId === id) { activeId = null; editingNew = false; }
     renderPlanner_();
     scheduleSync_();
   }
@@ -119,7 +118,6 @@
           lists = res.lists;
           persist();
           renderPlanner_();
-          if (sheetOpen) renderSheet_();
         }
       }
     } catch (e) {
@@ -143,14 +141,12 @@
       const row = e.target.closest("[data-plist-open]");
       if (row) openListSheet_(row.dataset.plistOpen);
     });
-    const modal = $("plannerSheet");
-    if (modal) modal.addEventListener("click", e => { if (e.target === modal) closeSheet_(); });
-    const body = $("plannerSheetBody");
-    if (body) {
-      body.addEventListener("click", onSheetClick_);
-      body.addEventListener("submit", onSheetSubmit_);
-      body.addEventListener("change", onSheetChange_);
-      body.addEventListener("input", onSheetInput_);
+    const listBox = $("plannerLists");
+    if (listBox) {
+      listBox.addEventListener("click", onSheetClick_);
+      listBox.addEventListener("submit", onSheetSubmit_);
+      listBox.addEventListener("change", onSheetChange_);
+      listBox.addEventListener("input", onSheetInput_);
     }
     renderPlanner_();
   }
@@ -159,12 +155,19 @@
   function renderPlanner_() {
     const box = $("plannerLists"), card = $("plannerCard"), empty = $("plannerEmpty");
     if (!box) return;
+    if (activeId && !byId(activeId)) activeId = null;
     const visible = lists.filter(l => !l.isTemplate && !l.archived)
       .sort((a, b) => String(b.updatedAt || "").localeCompare(String(a.updatedAt || "")));
-    if (card) card.hidden = visible.length === 0;
-    if (empty) empty.hidden = visible.length !== 0;
-    if (!visible.length) { box.innerHTML = ""; return; }
-    box.innerHTML = visible.map(listRowHtml_).join("");
+    const hasEditor = editingNew || !!activeId;
+    if (card) card.hidden = !hasEditor && visible.length === 0;
+    if (empty) empty.hidden = hasEditor || visible.length !== 0;
+    let html = "";
+    if (editingNew) html += '<div class="pl-inline-editor" data-pl-editor="new">' + editorNewHtml_() + '</div>';
+    visible.forEach(l => {
+      if (!editingNew && activeId === l.id) html += '<div class="pl-inline-editor" data-pl-editor="' + esc(l.id) + '">' + editorListHtml_(l) + '</div>';
+      else html += listRowHtml_(l);
+    });
+    box.innerHTML = html;
   }
   function listRowHtml_(l) {
     const k = kindOf(l);
@@ -199,34 +202,22 @@
     '</button>';
   }
 
-  // ---------- Sheet ----------
-  function showSheet_() {
-    const modal = $("plannerSheet");
-    if (!modal) return;
-    modal.hidden = false;
-    document.body.classList.add("planner-open");
-  }
-  function hideSheet_() {
-    const modal = $("plannerSheet");
-    if (modal) modal.hidden = true;
-    document.body.classList.remove("planner-open");
-  }
+  // ---------- Inline editor ----------
   function closeSheet_() {
-    sheetOpen = false; activeId = null;
-    hideSheet_();
+    activeId = null; editingNew = false; emojiOpen = false;
     renderPlanner_();
   }
   function openNewList_() {
-    activeId = null; sheetOpen = true; emojiOpen = false;
+    activeId = null; editingNew = true; emojiOpen = false;
     newDraft = { title: "", start: todayISO(), icon: "📝", kind: "custom" };
-    renderSheet_(); showSheet_();
+    renderPlanner_();
     const inp = $("plTitleInput");
     if (inp) setTimeout(() => { try { inp.focus({ preventScroll: true }); } catch (e) {} }, 60);
   }
   function openListSheet_(id) {
     if (!byId(id)) return;
-    activeId = id; sheetOpen = true;
-    renderSheet_(); showSheet_();
+    activeId = id; editingNew = false; emojiOpen = false;
+    renderPlanner_();
   }
   function kindOptionsHtml_(sel) {
     return KIND_ORDER.map(k => '<option value="' + k + '"' + (k === sel ? " selected" : "") + '>' + KIND[k].ico + " " + KIND[k].label + '</option>').join("");
@@ -295,32 +286,20 @@
       if (l && t && t.value.trim()) l.title = t.value.trim();
     }
   }
-  function renderSheet_() {
-    const body = $("plannerSheetBody");
-    if (!body) return;
-    const sheetBox = body.closest(".planner-sheet");
-    const scroll = sheetBox ? sheetBox.scrollTop : 0;
-    // Editing an existing list keeps a fixed-height sheet so adding items grows the list inside
-    // the scroll area instead of resizing the sheet upward (which moved the add form under your finger).
-    if (sheetBox) sheetBox.classList.toggle("pl-sheet-fixed", !!activeId);
-    if (!activeId) {
-      const d = newDraft || (newDraft = { title: "", start: todayISO(), icon: "📝", kind: "custom" });
-      body.innerHTML =
-        '<div class="pl-sheet-head">' +
-          '<button type="button" class="pl-emoji-btn" data-pl-toggle-emoji="1" aria-label="Choose list icon" title="Choose list icon">' + esc(d.icon) + '</button>' +
-          '<div class="pl-title-wrap"><input id="plTitleInput" class="pl-title-input" type="text" placeholder="Give this list a name" aria-label="List title" maxlength="80" value="' + esc(d.title) + '">' +
-            '<button type="button" class="pl-title-clear" data-pl-clear-title="1" aria-label="Clear title" title="Clear title">✕</button></div>' +
-          '<button type="button" class="pl-icon-btn" data-pl-close="1" aria-label="Close">✕</button>' +
-        '</div>' +
-        (emojiOpen ? emojiPopHtml_(d.icon) : '') +
-        '<div class="pl-meta-row">' + dateChipHtml_("plNewDate", d.start, "Date") + '</div>' +
-        '<p class="pl-sheet-note">Pick an icon for the list. Items can be plain tasks or priced purchases — priced ticked items can be saved to Badjet.</p>' +
-        '<button type="button" class="btn primary block" data-pl-create="1">Create list</button>';
-      if (sheetBox) sheetBox.scrollTop = 0;
-      return;
-    }
-    const l = byId(activeId);
-    if (!l) { closeSheet_(); return; }
+  function editorNewHtml_() {
+    const d = newDraft || (newDraft = { title: "", start: todayISO(), icon: "📝", kind: "custom" });
+    return '<div class="pl-sheet-head">' +
+        '<button type="button" class="pl-emoji-btn" data-pl-toggle-emoji="1" aria-label="Choose list icon" title="Choose list icon">' + esc(d.icon) + '</button>' +
+        '<div class="pl-title-wrap"><input id="plTitleInput" class="pl-title-input" type="text" placeholder="Give this list a name" aria-label="List title" maxlength="80" value="' + esc(d.title) + '">' +
+          '<button type="button" class="pl-title-clear" data-pl-clear-title="1" aria-label="Clear title" title="Clear title">✕</button></div>' +
+        '<button type="button" class="pl-icon-btn" data-pl-close="1" aria-label="Collapse" title="Collapse">✕</button>' +
+      '</div>' +
+      (emojiOpen ? emojiPopHtml_(d.icon) : '') +
+      '<div class="pl-meta-row">' + dateChipHtml_("plNewDate", d.start, "Date") + '</div>' +
+      '<p class="pl-sheet-note">Pick an icon for the list. Items can be plain tasks or priced purchases — priced ticked items can be saved to Badjet.</p>' +
+      '<button type="button" class="btn primary block" data-pl-create="1">Create list</button>';
+  }
+  function editorListHtml_(l) {
     const k = kindOf(l);
     if (!Array.isArray(l.items)) l.items = [];
     const dir = k.save;
@@ -340,12 +319,9 @@
       '<div class="pl-title-wrap"><input id="plEditTitle" class="pl-title-input" type="text" value="' + esc(l.title || "") + '" placeholder="Give this list a name" aria-label="List title" maxlength="80">' +
         '<button type="button" class="pl-title-clear" data-pl-clear-title="1" aria-label="Clear title" title="Clear title">✕</button></div>' +
       '<button type="button" class="pl-icon-btn danger" data-pl-del-list="' + esc(l.id) + '" aria-label="Delete list" title="Delete list">🗑</button>' +
-      '<button type="button" class="pl-icon-btn" data-pl-close="1" aria-label="Close">✕</button></div>';
+      '<button type="button" class="pl-icon-btn" data-pl-close="1" aria-label="Collapse" title="Collapse">✕</button></div>';
     html += emojiOpen ? emojiPopHtml_(curIcon) : '';
-    html += '<div class="pl-meta-row">' +
-      dateChipHtml_("plEditDate", l.start, "Date") +
-      (l.kind === "packing" ? dateChipHtml_("plEditEnd", l.end, "End date") : '') +
-    '</div>';
+    html += '<div class="pl-meta-row">' + dateChipHtml_("plEditDate", l.start, "Date") + '</div>';
     html += '<form id="plAddForm" class="pl-add-form" autocomplete="off">' +
       '<div class="pl-add-line">' +
         '<input id="plAddName" class="pl-name-input" type="text" list="plItemList" placeholder="Add item…" maxlength="80" aria-label="Item name">' +
@@ -382,8 +358,7 @@
       html += '<div class="pl-sec"><span>' + (dir === "income" ? "Repaid" : "Logged") + '</span><span>' + logged.length + '</span></div>';
       html += logged.map(i => itemRowHtml_(l, i, true)).join("");
     }
-    body.innerHTML = html;
-    if (sheetBox) sheetBox.scrollTop = scroll;
+    return html;
   }
   function itemRowHtml_(l, i, logged) {
     const dir = kindOf(l).save;
@@ -446,7 +421,7 @@
     if (b.dataset.plToggleEmoji != null) {
       syncSheetDraft_();
       emojiOpen = !emojiOpen;
-      renderSheet_();
+      renderPlanner_();
       return;
     }
     if (b.dataset.plEmoji != null) {
@@ -456,7 +431,7 @@
       if (!activeId) {
         if (!newDraft) newDraft = { title: "", start: todayISO(), icon: "📝", kind: "custom" };
         newDraft.icon = e; newDraft.kind = kind;
-        renderSheet_();
+        renderPlanner_();
       } else {
         const l = byId(activeId);
         if (l) { l.icon = e; l.kind = kind; localSave(l); }
@@ -476,8 +451,10 @@
         icon: d.icon || "📝", isTemplate: false, archived: false, notes: "", createdAt: now, updatedAt: now, revision: 0, items: []
       };
       lists.push(l); persist();
-      activeId = l.id;
-      localSave(l, { noSheet: false });
+      activeId = l.id; editingNew = false; emojiOpen = false;
+      localSave(l);
+      const addInp = $("plAddName");
+      if (addInp) setTimeout(() => { try { addInp.focus({ preventScroll: true }); } catch (e) {} }, 60);
       return;
     }
     if (b.dataset.plDelList != null) {

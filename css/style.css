@@ -3270,3 +3270,7 @@ html.derby-profile-open main { position: relative; z-index: 75; }
 
 /* List editor: fixed-height sheet while editing so adding items never shifts the sheet upward */
 .planner-sheet.pl-sheet-fixed { height: 92vh; height: 92dvh; max-height: 92vh; max-height: 92dvh; }
+
+/* Inline list editor inside the Your Lists card (replaces the bottom-sheet modal) */
+.pl-inline-editor { margin-top: 8px; padding: 10px; border: 1px solid var(--border); border-radius: 14px; background: var(--row); }
+.pl-inline-editor + .plist-row, .plist-row + .pl-inline-editor { margin-top: 10px; }
