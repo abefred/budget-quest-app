@@ -316,6 +316,9 @@ in the OAuth client, and real `drive.file` visibility rules in a user's Drive. T
 credentials should be done by you once after deploying.
 
 ## Version notes
+### v2.2.114 – Paw Derby: stable broadcast label slots
+- Rewrote the broadcast pill/badge layout so labels stop jumping around when a small number badge becomes a full name pill. Name pills for the current top two are placed first (leader, then runner-up), then small badges in fixed racer-number order — the processing order no longer changes as runners move. Each label remembers its slot role relative to its own runner (below, above, left/right, side) and keeps it while it clears every sprite and already-placed label; when a badge grows into a name pill it keeps its spot if it fits, and any neighbour whose slot got covered shifts once to the nearest free local slot instead of the whole set hopping between grid positions. Position easing was removed so pills sit exactly on their slot and never lag into another badge.
+
 ### v2.2.113 – Paw Derby: overtaken leaders shrink to badges, tidier pick chips, photo-finish callout
 - Broadcast name pills now belong strictly to the current top two with no carry-over: an overtaken leader drops to its small number badge immediately instead of keeping a full name pill further down the order. Label position easing is a little snappier too, so pills don't trail behind their runner during a pass.
 - The YOUR PICKS HUD card was widened and its number chips made smaller/cleaner (17px, thinner ring, no heavy glow) so four picks fit without clipping into the next card.

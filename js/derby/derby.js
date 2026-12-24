@@ -3577,8 +3577,7 @@
     });
     // Full name pills belong to the leading two racers right now; everyone else (picks included)
     // gets the small number badge. No carry-over: an overtaken leader drops to its small badge
-    // immediately instead of keeping a stale name pill down the order. (Position easing below keeps
-    // the remaining labels from hopping.)
+    // immediately instead of keeping a stale name pill down the order.
     const ranked = entries.filter(en => !en.exiting && !en.out).sort((a, b) => b.p - a.p);
     const rankNow = new Map();
     ranked.forEach((en, i) => rankNow.set(en, i));
@@ -3594,59 +3593,17 @@
       placed.push({ x: en.x + en.pose.dx - en.w / 2, y: en.y + en.pose.dy - en.h * (106 / 112), w: en.w, h: en.h, own: en });
     });
     const overlaps = (x, y, w, h, own) => placed.some(b => b.own !== own && x < b.x + b.w + 2 && x + w + 2 > b.x && y < b.y + b.h + 2 && y + h + 2 > b.y);
-    // Lay out the name pills (near runners get first pick), nudging each box to the next free spot
-    // so a tight pack at the start stays readable. Picked runners get a gold star inside their pill.
-    const orderNear = entries.slice().sort((a, b) => b.s - a.s);
+    // Label layout: name pills for the current top two are placed first (leader, then runner-up),
+    // then the small number badges in fixed racer-number order, so the placement order never
+    // reshuffles as runners move. Each label remembers its slot role relative to its own runner
+    // (below, above, left/right variations, side) and keeps it for as long as it clears every
+    // sprite and already-placed label. When a badge turns into a name pill, it keeps its role if
+    // possible; a neighbour whose slot got covered moves once to the nearest free role instead of
+    // the whole set hopping around.
     const labelAt = new Map();
-    // Try the preferred spot (below the feet), then lift the label above the runner if the feet
-    // spot would cover another animal. If both are blocked (tight pack), fan outward through grid
-    // slots around the runner, nearest first, until a spot is free of every sprite AND every pill
-    // already placed — so badges never stack on top of each other when runners bunch up.
-    const placeLabel = (en, lx, wantY, aboveY, lw, lh) => {
-      const clampX = x => Math.max(sceneL + 3, Math.min(sceneR - lw - 3, x));
-      const clampY = y => Math.max(3, Math.min(H - lh - 3, y));
-      const tryAt = (x, y) => {
-        const cx = clampX(x), cy = clampY(y);
-        return overlaps(cx, cy, lw, lh, en) ? null : { x: cx, y: cy };
-      };
-      let hit = tryAt(lx, wantY) || tryAt(lx, aboveY);
-      if (hit) return hit;
-      const prev = en.r.bcLbl; // last frame's drawn pill spot: prefer staying near it (no slot flicker)
-      const stepX = lw + 2, stepY = lh + 2;
-      const slots = [];
-      for (let b = -8; b <= 8; b++) {
-        for (let a = -7; a <= 7; a++) {
-          if (b === 0 && a === 0) continue; // aboveY is slot (0,0), already tried
-          let cost = Math.hypot(a * stepX, b * stepY);
-          if (prev) {
-            const px = clampX(lx + a * stepX), py = clampY(aboveY + b * stepY);
-            cost += 1.5 * Math.hypot(px - prev.x, py - prev.y);
-          }
-          slots.push({ a: a, b: b, cost: cost });
-        }
-      }
-      slots.sort((p, q) => p.cost - q.cost);
-      for (let i = 0; i < slots.length; i++) {
-        const sl = slots[i];
-        hit = tryAt(lx + sl.a * stepX, aboveY + sl.b * stepY);
-        if (hit) return hit;
-      }
-      return { x: clampX(lx), y: clampY(aboveY) };
-    };
-    // Ease each pill/badge toward its new slot so a crowded pack (race start) doesn't make labels
-    // hop between spots frame to frame; a compact/full type change snaps instead of morphing.
-    const settleLabel = (en, pos, compact) => {
-      const prev = en.r.bcLbl;
-      if (prev && prev.compact === compact) {
-        pos.x = prev.x + (pos.x - prev.x) * 0.6;
-        pos.y = prev.y + (pos.y - prev.y) * 0.6;
-      }
-      en.r.bcLbl = { x: pos.x, y: pos.y, compact: compact };
-      return pos;
-    };
-    orderNear.forEach(en => {
-      // Finishers keep no pill/badge after crossing — their label disappears with their exit
-      // instead of being clamped to the track edge while the sprite fades away.
+    const items = [];
+    entries.forEach(en => {
+      // Finishers keep no pill/badge after crossing — their label disappears with their exit.
       if (en.exiting) return;
       // Knocked-out runners keep their event animation clear of name pills (the stopped rabbit and
       // the brief telegraph still get their label/badge).
@@ -3655,14 +3612,8 @@
       const fs = Math.max(8, Math.min(13, 8.2 + 4.2 * en.s));
       const pxx = en.x + en.pose.dx, pyy = en.y + en.pose.dy;
       if (!en.fullLabel) {
-        // Compact number-only badge for the rest of the pack.
         const d = Math.max(16, Math.min(22, fs * 1.75));
-        const lx = Math.max(sceneL + 3, Math.min(sceneR - d - 3, pxx - d / 2));
-        const wantY = pyy + fs * 0.3;
-        const aboveY = pyy - en.h * (106 / 112) - d - fs * 0.2;
-        const pos = settleLabel(en, placeLabel(en, lx, wantY, aboveY, d, d), true);
-        placed.push({ x: pos.x, y: pos.y, w: d, h: d, own: en });
-        labelAt.set(en, { compact: true, d: d, lx: pos.x, ly: pos.y, fs: fs, picked: en.picked });
+        items.push({ en, compact: true, fs, pxx, pyy, lw: d, lh: d, d });
         return;
       }
       ctx.font = labelFont(fs);
@@ -3673,12 +3624,68 @@
       const starW = en.picked ? fs * 1.05 : 0;
       const lw = badge + padL + tw + fs * 0.28 + starW + padR;
       const lh = fs * 1.72;
-      const lx = Math.max(sceneL + 3, Math.min(sceneR - lw - 3, pxx - lw / 2));
-      const wantY = pyy + fs * 0.55;
-      const aboveY = pyy - en.h * (106 / 112) - lh - fs * 0.3;
-      const pos = settleLabel(en, placeLabel(en, lx, wantY, aboveY, lw, lh), false);
-      placed.push({ x: pos.x, y: pos.y, w: lw, h: lh, own: en });
-      labelAt.set(en, { lx: pos.x, ly: pos.y, lw: lw, lh: lh, fs: fs, badge: badge, padL: padL, tw: tw, star: en.picked });
+      items.push({ en, compact: false, fs, pxx, pyy, lw, lh, tw, badge, padL, star: en.picked });
+    });
+    items.sort((a, b) => {
+      if (a.compact !== b.compact) return a.compact ? 1 : -1;
+      if (!a.compact) return (rankNow.get(a.en) || 0) - (rankNow.get(b.en) || 0);
+      return a.en.num - b.en.num;
+    });
+    const ROLE_COUNT = 8;
+    items.forEach(it => {
+      const en = it.en, fs = it.fs, lw = it.lw, lh = it.lh;
+      const cx = it.pxx - lw / 2;
+      const wantY = it.pyy + (it.compact ? fs * 0.3 : fs * 0.55);
+      const aboveY = it.pyy - en.h * (106 / 112) - lh - (it.compact ? fs * 0.2 : fs * 0.3);
+      const shiftX = lw + 4;
+      const sideY = it.pyy - en.h * 0.62 - lh / 2;
+      const posFor = role => {
+        switch (role) {
+          case 0: return [cx, wantY];
+          case 1: return [cx, aboveY];
+          case 2: return [cx - shiftX, wantY];
+          case 3: return [cx + shiftX, wantY];
+          case 4: return [cx - shiftX, aboveY];
+          case 5: return [cx + shiftX, aboveY];
+          case 6: return [it.pxx + en.w * 0.5 + 3, sideY];
+          default: return [it.pxx - en.w * 0.5 - 3 - lw, sideY];
+        }
+      };
+      const clampX = x => Math.max(sceneL + 3, Math.min(sceneR - lw - 3, x));
+      const clampY = y => Math.max(3, Math.min(H - lh - 3, y));
+      const tryRole = role => {
+        const p = posFor(role);
+        const x = clampX(p[0]), y = clampY(p[1]);
+        return overlaps(x, y, lw, lh, en) ? null : { x: x, y: y, role: role };
+      };
+      const prev = en.r.bcRole;
+      let hit = null;
+      if (prev != null && prev >= 0 && prev < ROLE_COUNT) hit = tryRole(prev);
+      if (!hit) {
+        for (let role = 0; role < ROLE_COUNT && !hit; role++) {
+          if (role === prev) continue;
+          hit = tryRole(role);
+        }
+      }
+      if (!hit) {
+        // Emergency grid search around the runner if every local role is blocked.
+        const stepX = lw + 2, stepY = lh + 2;
+        const slots = [];
+        for (let b = -7; b <= 7; b++) {
+          for (let a = -6; a <= 6; a++) {
+            if (!a && !b) continue;
+            const px = clampX(cx + a * stepX), py = clampY(aboveY + b * stepY);
+            if (!overlaps(px, py, lw, lh, en)) slots.push({ x: px, y: py, cost: Math.hypot(a * stepX, b * stepY) });
+          }
+        }
+        slots.sort((p, q) => p.cost - q.cost);
+        hit = slots[0] ? { x: slots[0].x, y: slots[0].y } : { x: clampX(cx), y: clampY(aboveY) };
+        hit.role = -1;
+      }
+      en.r.bcRole = hit.role;
+      placed.push({ x: hit.x, y: hit.y, w: lw, h: lh, own: en });
+      if (it.compact) labelAt.set(en, { compact: true, d: it.d, lx: hit.x, ly: hit.y, fs: fs, picked: en.picked });
+      else labelAt.set(en, { lx: hit.x, ly: hit.y, lw: lw, lh: lh, fs: fs, badge: it.badge, padL: it.padL, tw: it.tw, star: en.picked });
     });
     // Jet-pack flames belong BEHIND the runner (the pack is on its back), so they are drawn in
     // the under-sprite pass, before the runners; every other event prop stays over the sprites.
