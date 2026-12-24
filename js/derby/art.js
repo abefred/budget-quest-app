@@ -259,7 +259,31 @@
     const base = "../assets/derby/sprites/" + h.id;
     const vars = `--sprite-run:url('${base}-run.png');--sprite-idle:url('${base}-idle.png');` +
       (h.id === "mochi" ? `--sprite-buck:url('${base}-buck.png');` : "");
-    const jet = h.species === "tortoise" ? '<span class="derby-jet" aria-hidden="true"></span>' : "";
+    // Tortoise jet pack: a layered painterly exhaust plume (soft halo, orange outer flame, golden
+    // middle, white-blue core + drifting embers) instead of the old flat capsule.
+    const jet = h.species === "tortoise"
+      ? '<span class="derby-jet" aria-hidden="true"><svg class="derby-jet-svg" viewBox="0 0 64 32">' +
+          '<defs>' +
+            '<linearGradient id="bqJetOuter" x1="1" y1="0" x2="0" y2="0">' +
+              '<stop offset="0" stop-color="#ffe08a"/><stop offset="0.2" stop-color="#fdba4d"/><stop offset="0.52" stop-color="#fb7a2c"/>' +
+              '<stop offset="0.8" stop-color="#ef4444" stop-opacity="0.72"/><stop offset="1" stop-color="#991b1b" stop-opacity="0"/>' +
+            '</linearGradient>' +
+            '<linearGradient id="bqJetMid" x1="1" y1="0" x2="0" y2="0">' +
+              '<stop offset="0" stop-color="#fffdf0"/><stop offset="0.3" stop-color="#fff0a6"/><stop offset="0.68" stop-color="#ffc93c"/><stop offset="1" stop-color="#fb923c" stop-opacity="0"/>' +
+            '</linearGradient>' +
+            '<linearGradient id="bqJetCore" x1="1" y1="0" x2="0" y2="0">' +
+              '<stop offset="0" stop-color="#e0f2fe"/><stop offset="0.45" stop-color="#ffffff"/><stop offset="1" stop-color="#bae6fd" stop-opacity="0"/>' +
+            '</linearGradient>' +
+          '</defs>' +
+          '<path class="jet-halo" d="M60 8 C52 2 41 1 31 4 C23 6 17 2 9 6 C14 10 13 14 4 16 C13 18 14 22 10 26 C18 28 25 25 32 27 C42 30 52 28 60 24 Z" fill="url(#bqJetOuter)" opacity="0.32"/>' +
+          '<path class="jet-outer" d="M62 11 C54 6 46 5 38 7 C31 9 26 5 18 7 C15 8 13 8 11 10 C14 12 14 14 8 16 C14 18 15 20 12 23 C17 24 22 23 27 23 C33 24 36 25 41 25 C48 26 55 24 62 21 Z" fill="url(#bqJetOuter)"/>' +
+          '<path class="jet-mid" d="M62 13 C56 10 50 9 44 11 C38 13 34 10 28 12 C25 13 22 14 20 16 C23 17 24 18 22 20 C26 21 30 20 34 20 C39 21 42 21 46 21 C52 21 57 20 62 18.5 Z" fill="url(#bqJetMid)"/>' +
+          '<path class="jet-core" d="M62 14.2 C58 12.8 54 12.4 50 13.2 C46 14 42 13 38 14.2 C40 15.2 40.5 16.6 38 17.6 C42 18.6 46 18.2 50 18 C54 18.2 58 17.4 62 17.6 Z" fill="url(#bqJetCore)"/>' +
+          '<circle class="jet-ember jet-ember-a" cx="17" cy="10" r="1.1" fill="#fde68a"/>' +
+          '<circle class="jet-ember jet-ember-b" cx="12" cy="21" r="0.9" fill="#fdba74"/>' +
+          '<circle class="jet-ember jet-ember-c" cx="22" cy="24" r="0.8" fill="#fde68a"/>' +
+        '</svg></span>'
+      : "";
     const legs = h.species === "snake"
       ? '<svg class="derby-snake-legs" viewBox="0 0 40 24" aria-hidden="true">' +
           '<g class="derby-legs derby-legs-back"><path d="M12 16 L9 22"/><path d="M16 16.5 L16.5 22.5"/></g>' +

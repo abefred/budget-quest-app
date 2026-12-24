@@ -3693,22 +3693,73 @@
     });
     // Jet-pack flames belong BEHIND the runner (the pack is on its back), so they are drawn in
     // the under-sprite pass, before the runners; every other event prop stays over the sprites.
+    // The exhaust is a layered painterly plume (soft halo, orange outer flame, golden middle and
+    // white-blue core with swaying tip + drifting embers) matching the side view's new flame.
     entries.forEach(en => {
       if (!en.jetOn) return;
       const pose = en.pose;
       if (pose.spriteHidden || pose.alpha < 0.3) return;
       const r = en.r, w = en.w, h = en.h;
       const px = en.x + pose.dx + pose.wx, py = en.y + pose.dy + pose.wy;
-      const fl = 0.8 + 0.2 * Math.sin(t * 0.07 + r.laneIdx);
+      const pa = pose.alpha == null ? 1 : pose.alpha;
+      const ph = (Number(r.phase) || 0) + r.laneIdx;
+      const fl = 0.92 + 0.06 * Math.sin(t * 0.071 + ph) + 0.04 * Math.sin(t * 0.23 + ph * 1.7);
+      const fh = h * 0.68 * fl;
+      const sway = Math.sin(t * 0.045 + ph) * h * 0.02;
       ctx.save();
-      ctx.globalAlpha = 0.95 * (pose.alpha == null ? 1 : pose.alpha);
-      ctx.translate(px - w * 0.24, py - h * 0.16);
-      ctx.rotate(-0.85);
-      const fh = h * 0.6 * fl;
-      ctx.fillStyle = "rgba(249, 115, 22, 0.95)";
-      ctx.beginPath(); ctx.ellipse(0, fh * 0.45, h * 0.14, fh * 0.55, 0, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = "rgba(253, 224, 71, 0.95)";
-      ctx.beginPath(); ctx.ellipse(0, fh * 0.52, h * 0.07, fh * 0.32, 0, 0, Math.PI * 2); ctx.fill();
+      // Nozzle tucked behind the left flank of the shell, exhaust streaming back-left like the
+      // side view (instead of the old blob shooting down across the tortoise's belly).
+      ctx.translate(px - w * 0.3, py - h * 0.4);
+      ctx.rotate(1.08);
+      const plume = (len, halfW, fill, ox, alpha) => {
+        const sx = ox || 0;
+        ctx.globalAlpha = pa * alpha;
+        ctx.beginPath();
+        ctx.moveTo(sx, -len * 0.06);
+        ctx.bezierCurveTo(sx + halfW * 1.15, len * 0.1, sx + halfW * 0.95 + sway * 0.6, len * 0.42, sx + sway, len * 0.72);
+        ctx.quadraticCurveTo(sx + sway * 1.2 + halfW * 0.1, len * 0.92, sx + sway * 1.4, len);
+        ctx.quadraticCurveTo(sx + sway * 1.2 - halfW * 0.1, len * 0.92, sx + sway * 0.7, len * 0.72);
+        ctx.bezierCurveTo(sx - halfW * 0.95 + sway * 0.6, len * 0.42, sx - halfW * 1.15, len * 0.1, sx, -len * 0.06);
+        ctx.closePath();
+        ctx.fillStyle = fill;
+        ctx.fill();
+      };
+      let g = ctx.createLinearGradient(0, 0, 0, fh * 1.22);
+      g.addColorStop(0, "rgba(255, 190, 90, 0.55)");
+      g.addColorStop(0.5, "rgba(251, 120, 50, 0.26)");
+      g.addColorStop(1, "rgba(239, 68, 68, 0)");
+      plume(fh * 1.22, h * 0.215, g, 0, 0.55);
+      g = ctx.createLinearGradient(0, -h * 0.02, 0, fh);
+      g.addColorStop(0, "#ffe08a");
+      g.addColorStop(0.18, "#fdba4d");
+      g.addColorStop(0.5, "#fb7a2c");
+      g.addColorStop(0.8, "rgba(239, 68, 68, 0.78)");
+      g.addColorStop(1, "rgba(153, 27, 27, 0)");
+      plume(fh, h * 0.165, g, 0, 0.94);
+      g = ctx.createLinearGradient(0, 0, 0, fh * 0.78);
+      g.addColorStop(0, "#fffdf0");
+      g.addColorStop(0.3, "#fff0a6");
+      g.addColorStop(0.68, "#ffc93c");
+      g.addColorStop(1, "rgba(251, 146, 60, 0)");
+      plume(fh * 0.74, h * 0.1, g, sway * 0.4, 0.95);
+      g = ctx.createLinearGradient(0, 0, 0, fh * 0.46);
+      g.addColorStop(0, "rgba(224, 242, 254, 0.98)");
+      g.addColorStop(0.45, "rgba(255, 255, 255, 0.95)");
+      g.addColorStop(1, "rgba(186, 230, 253, 0)");
+      plume(fh * 0.44, h * 0.055, g, sway * 0.15, 0.92);
+      // Embers drifting off the tail.
+      for (let i = 0; i < 6; i++) {
+        const life = 0.42 + 0.12 * (i % 3);
+        const q = ((t / 1000) / life + i * 0.173 + ph * 0.11) % 1;
+        const ex = Math.sin(i * 2.3 + ph) * h * 0.075 + sway * q * 1.5;
+        const ey = fh * (0.3 + q * 1.1);
+        const rad = Math.max(0.6, h * (0.016 + 0.01 * (1 - q)));
+        ctx.globalAlpha = pa * (1 - q) * 0.85;
+        ctx.fillStyle = i % 2 ? "#fde68a" : "#fdba74";
+        ctx.beginPath();
+        ctx.arc(ex, ey, rad, 0, Math.PI * 2);
+        ctx.fill();
+      }
       ctx.restore();
     });
     entries.forEach(en => {

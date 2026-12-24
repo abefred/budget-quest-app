@@ -1407,12 +1407,28 @@ html.derby-race-lock, html.derby-race-lock body { overflow: hidden; }
 /* Super-jump rabbit: golden glow while it soars ahead. */
 .derby-runner.superjump-on .derby-animal-svg { filter: drop-shadow(0 0 2px #fff7cc) drop-shadow(0 0 6px #fde047) drop-shadow(0 0 1.4px rgba(20, 12, 4, 0.65)); }
 .derby-jet {
-  display: none; position: absolute; left: 0; top: 13px; width: 16px; height: 9px; pointer-events: none;
-  border-radius: 50% 20% 20% 50%; transform-origin: right center;
-  background: radial-gradient(ellipse at 80% 50%, #fff7cc 0 18%, #fde047 19% 42%, #f97316 43% 72%, rgba(220, 38, 38, 0) 74%);
+  display: none; position: absolute; left: -16px; top: 8.5px; width: 32px; height: 18px; pointer-events: none;
+  transform-origin: right center; will-change: transform;
+  filter: drop-shadow(0 0 2px rgba(255, 170, 70, 0.85)) drop-shadow(0 0 6px rgba(255, 110, 30, 0.45));
+}
+.derby-jet-svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.derby-jet .jet-outer, .derby-jet .jet-mid, .derby-jet .jet-core { transform-box: fill-box; transform-origin: 100% 50%; }
+.derby-jet .jet-outer { animation: jet-outer-flicker 0.13s ease-in-out infinite alternate; }
+.derby-jet .jet-mid { animation: jet-mid-flicker 0.1s ease-in-out infinite alternate; }
+.derby-jet .jet-core { animation: jet-core-pulse 0.08s ease-in-out infinite alternate; }
+.derby-jet .jet-ember { opacity: 0; animation: jet-ember 0.55s linear infinite; }
+.derby-jet .jet-ember-b { animation-delay: -0.2s; animation-duration: 0.48s; }
+.derby-jet .jet-ember-c { animation-delay: -0.36s; animation-duration: 0.62s; }
+@keyframes jet-outer-flicker { from { transform: scaleX(0.9) scaleY(0.94) skewY(-2deg); } to { transform: scaleX(1.09) scaleY(1.05) skewY(2deg); } }
+@keyframes jet-mid-flicker { from { transform: scaleX(0.86); opacity: 0.85; } to { transform: scaleX(1.07); opacity: 1; } }
+@keyframes jet-core-pulse { from { transform: scaleX(0.82); opacity: 0.85; } to { transform: scaleX(1.06); opacity: 1; } }
+@keyframes jet-ember {
+  0% { transform: translate(0, 0) scale(1); opacity: 0; }
+  18% { opacity: 0.95; }
+  100% { transform: translate(-13px, -1px) scale(0.35); opacity: 0; }
 }
 .derby-runner.jet-on .derby-jet { display: block; animation: derby-flame 0.12s linear infinite alternate; }
-@keyframes derby-flame { from { transform: scaleX(0.85) scaleY(0.85); opacity: 0.88; } to { transform: scaleX(1.18) scaleY(1.08); opacity: 1; } }
+@keyframes derby-flame { from { transform: scaleX(0.93) scaleY(0.95); opacity: 0.94; } to { transform: scaleX(1.07) scaleY(1.04); opacity: 1; } }
 .derby-warn {
   display: none; position: absolute; left: -5px; top: 1px; width: 15px; height: 15px; border-radius: 50%;
   background: #fde047; color: #7c2d12; font-size: 10.5px; font-weight: 900; line-height: 15px; text-align: center;
@@ -2324,6 +2340,7 @@ html.derby-race-lock, html.derby-race-lock body { overflow: hidden; }
   .derby-wallet.derby-pop { animation: none; }
   .derby-track.racing .derby-animal-svg, .derby-track.racing .derby-legs-back, .derby-track.racing .derby-legs-front,
   .derby-track.racing .derby-runner[data-species="rabbit"] .derby-animal-svg, .derby-runner.jet-on .derby-jet,
+  .derby-jet .jet-outer, .derby-jet .jet-mid, .derby-jet .jet-core, .derby-jet .jet-ember,
   .derby-track.racing .derby-runner.fighting .derby-animal-svg { animation: none; }
   .derby-win-confetti { display: none; }
   .derby-win-box, .derby-win-ico { animation: none; }
