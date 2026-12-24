@@ -3575,18 +3575,15 @@
         derbyCamCactus_(ctx, en.x - en.w * 0.18, en.y + 2 * sc, en.h * 0.85, a);
       }
     });
-    // Full name pills stay only for the leading two racers; everyone else (picks included) gets the
-    // small number badge so the broadcast stays calm and nothing crowds the runners. A little
-    // hysteresis keeps the pills from flickering between riders in a close pack at the start: a
-    // current leader keeps its pill unless it slips to 4th, a challenger must reach the top two.
+    // Full name pills belong to the leading two racers right now; everyone else (picks included)
+    // gets the small number badge. No carry-over: an overtaken leader drops to its small badge
+    // immediately instead of keeping a stale name pill down the order. (Position easing below keeps
+    // the remaining labels from hopping.)
     const ranked = entries.filter(en => !en.exiting && !en.out).sort((a, b) => b.p - a.p);
     const rankNow = new Map();
     ranked.forEach((en, i) => rankNow.set(en, i));
     entries.forEach(en => {
-      const rk = rankNow.has(en) ? rankNow.get(en) : 99;
-      const full = en.r.bcFull ? rk <= 2 : rk <= 1;
-      en.r.bcFull = full;
-      en.fullLabel = full;
+      en.fullLabel = rankNow.has(en) && rankNow.get(en) <= 1;
     });
     const labelFont = fs => "800 " + fs.toFixed(1) + "px system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif";
     // Every runner sprite is an obstacle for the labels, so a name pill is nudged away from any
@@ -3641,8 +3638,8 @@
     const settleLabel = (en, pos, compact) => {
       const prev = en.r.bcLbl;
       if (prev && prev.compact === compact) {
-        pos.x = prev.x + (pos.x - prev.x) * 0.4;
-        pos.y = prev.y + (pos.y - prev.y) * 0.4;
+        pos.x = prev.x + (pos.x - prev.x) * 0.6;
+        pos.y = prev.y + (pos.y - prev.y) * 0.6;
       }
       en.r.bcLbl = { x: pos.x, y: pos.y, compact: compact };
       return pos;

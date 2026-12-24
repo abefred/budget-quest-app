@@ -316,6 +316,11 @@ in the OAuth client, and real `drive.file` visibility rules in a user's Drive. T
 credentials should be done by you once after deploying.
 
 ## Version notes
+### v2.2.113 – Paw Derby: overtaken leaders shrink to badges, tidier pick chips, photo-finish callout
+- Broadcast name pills now belong strictly to the current top two with no carry-over: an overtaken leader drops to its small number badge immediately instead of keeping a full name pill further down the order. Label position easing is a little snappier too, so pills don't trail behind their runner during a pass.
+- The YOUR PICKS HUD card was widened and its number chips made smaller/cleaner (17px, thinner ring, no heavy glow) so four picks fit without clipping into the next card.
+- In broadcast mode the Photo finish / track-event callout now sits just below the top chips row (46px) instead of crowding the Broadcast LIVE and distance pills.
+
 ### v2.2.112 – Paw Derby: broadcast framing, calmer finish, live bet status, HUD polish
 - **Mobile framing:** on tall narrow strips the broadcast view now zooms in a bit more (cropping the painted grass margins, keeping every lane in frame) and seats the pack at 80% of the strip height instead of mid-screen, so runners are larger with far less empty foreground below. The countdown glyph is slightly smaller to stay clear of the lower pack.
 - **Finish:** runners now decelerate past the camera after crossing (1.5 s eased exit, staying solid and fading only near the end), and a finisher's badge disappears with them instead of lingering/clamping at the track edge.
