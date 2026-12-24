@@ -316,6 +316,10 @@ in the OAuth client, and real `drive.file` visibility rules in a user's Drive. T
 credentials should be done by you once after deploying.
 
 ## Version notes
+### v2.4.1 – Badjet Planner: restore neon chamfered HUD card
+- Restored the neon theme's signature chamfered Planner card with the cyan→violet→pink rim (matching Badjet / Home / Win) while keeping the clean flat inner editor/rows so there is no double-outline clutter.
+- Classic theme keeps the flat rounded Planner card.
+
 ### v2.4.0 – Badjet Planner: UI styleguide pass (tokens, primitives, SVG chrome)
 - Added `css/variables.css` (Planner design tokens, light + dark) and `UI_STYLEGUIDE.md` (the five UI rules: token lock, shared primitives, single SVG icon grammar, layout rhythm, pre-done audit).
 - Planner UI rebuilt on the shared primitives: `.btn`/`.btn--primary`/`.btn--ghost`/`.btn--danger`/`.btn--sm`/`.btn--icon`, `.field`, `.badge`, `.checkbox`; locked radii (card 10, control 6, badge 6, checkbox 4) and 40/32px control heights.

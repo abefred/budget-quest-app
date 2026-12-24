@@ -3386,9 +3386,14 @@ html.derby-profile-open main { position: relative; z-index: 75; }
 /* ----- cards ----- */
 #view-planner #plannerCard,
 #view-planner #plannerEmpty {
-  position: relative;
   margin: 0 0 var(--space-4);
   padding: var(--space-4);
+}
+/* Classic theme keeps the flat rounded Planner card. Neon inherits the signature chamfered
+   HUD panel + cyan→violet→pink rim from .card so Planner matches Badjet / Home / Win. */
+:root:not([data-theme="neon"]) #view-planner #plannerCard,
+:root:not([data-theme="neon"]) #view-planner #plannerEmpty {
+  position: relative;
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-card);
   background: var(--bg-surface);
@@ -3396,11 +3401,6 @@ html.derby-profile-open main { position: relative; z-index: 75; }
   clip-path: none;
   filter: none;
   animation: none;
-}
-#view-planner #plannerCard::before,
-#view-planner #plannerEmpty::before {
-  content: none;
-  display: none;
 }
 #view-planner #plannerCard .card-title {
   display: block;
