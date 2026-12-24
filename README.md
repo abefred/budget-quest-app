@@ -316,6 +316,10 @@ in the OAuth client, and real `drive.file` visibility rules in a user's Drive. T
 credentials should be done by you once after deploying.
 
 ## Version notes
+### v2.5.1 – Badjet Planner: primary buttons match the app-wide neon style
+- Planner’s full-size primary buttons (New list, Create list, Add item, Save to Badjet) now use the same `.btn.primary` neon recipe as Spend on Badjet and Play Paw Derby on Win: navy→indigo→teal gradient, translucent cyan border, 12px radius, 16px/700 text, 13×16 padding and the layered dark shadow.
+- Compact Done keeps the same primary colors at 36px/12px with Planner’s 10px control radius; hover no longer washes out primary buttons.
+
 ### v2.5.0 – Badjet Planner: neon HUD styling consistent with the rest of the app
 - Planner now uses the app's neon cyberpunk language end to end: “Your lists” sits above chamfered HUD cards with the cyan→violet→pink rim and glow; collapsed lists, the inline editor, Add item composer, item rows and Ready-to-log tray are matching cut-corner panels with dark navy fills.
 - Header controls follow the neon theme: gradient-rimmed emoji/icon tiles, neon chip icon buttons, pink-outlined delete, and blue-gradient glowing primary buttons (New list, Done, Add item, Save to Badjet).

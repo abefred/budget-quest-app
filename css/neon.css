@@ -1039,16 +1039,31 @@
   background: var(--n-input);
 }
 :root[data-theme="neon"] #view-planner .btn--primary {
-  background: var(--pl-btn-primary);
+  height: auto;
+  padding: 13px 16px;
+  background: var(--n-btn-primary);
   color: var(--primary-text);
-  border: 1px solid var(--n-cyan);
-  font-weight: var(--weight-semibold);
-  box-shadow: 0 0 14px var(--n-glow), 0 0 8px var(--n-glow-pink), inset 0 1px 0 var(--n-rim-sheen);
+  border: 1px solid rgba(103, 232, 249, 0.42);
+  border-radius: 12px;
+  box-shadow: 0 6px 16px rgba(15, 23, 42, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.2), inset 0 -8px 14px rgba(2, 6, 23, 0.22);
+  font-size: 16px;
+  font-weight: var(--weight-bold);
+  line-height: normal;
+  letter-spacing: 0.01em;
+  text-shadow: 0 1px 1px rgba(2, 6, 23, 0.35);
 }
 :root[data-theme="neon"] #view-planner .btn--primary:hover {
-  background: var(--pl-btn-primary-hover);
-  border-color: var(--n-cyan-hi);
-  box-shadow: 0 0 18px var(--n-glow), 0 0 12px var(--n-glow-pink), inset 0 1px 0 var(--n-rim-sheen);
+  background: var(--n-btn-primary);
+  border-color: rgba(103, 232, 249, 0.42);
+}
+:root[data-theme="neon"] #view-planner .btn--primary:active { transform: scale(0.97); }
+:root[data-theme="neon"] #view-planner .btn--primary.btn--sm {
+  height: var(--control-h-sm);
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-control);
+  font-size: var(--text-xs);
+  line-height: 1;
+  letter-spacing: normal;
 }
 :root[data-theme="neon"] #view-planner .btn--danger {
   background: var(--n-chip);

@@ -31,9 +31,6 @@
   --warning-text: #fcd34d;
   --focus-ring: rgba(34, 211, 238, 0.24);
 
-  /* Planner neon HUD additions */
-  --pl-btn-primary: linear-gradient(135deg, #1e3a8a 0%, #2563eb 48%, #4f46e5 100%);
-  --pl-btn-primary-hover: linear-gradient(135deg, #1e40af 0%, #3b82f6 48%, #6366f1 100%);
   --pl-check-bg: #22d3ee;
   --pl-check-mark: #06131f;
 
@@ -94,8 +91,6 @@
   --warning-bg: rgba(245, 158, 11, 0.16);
   --warning-text: #fcd34d;
   --focus-ring: rgba(34, 211, 238, 0.24);
-  --pl-btn-primary: linear-gradient(135deg, #1e3a8a 0%, #2563eb 48%, #4f46e5 100%);
-  --pl-btn-primary-hover: linear-gradient(135deg, #1e40af 0%, #3b82f6 48%, #6366f1 100%);
   --pl-check-bg: #22d3ee;
   --pl-check-mark: #06131f;
 }
