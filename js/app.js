@@ -285,7 +285,7 @@
 
       if (e.target.closest(".del-btn")) {
         const ps = pageCards();
-        if (ps.length <= 1) { if (typeof resetForm === "function") resetForm(); return; } // single card → Clear/Reset
+        if (ps.length <= 1) { if (typeof resetForm === "function") resetForm(true); return; } // single card → Clear every field
         const idx = ps.indexOf(card);
         card.remove();
         showPage(Math.min(idx, pageCards().length - 1));

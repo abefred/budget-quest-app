@@ -316,6 +316,9 @@ in the OAuth client, and real `drive.file` visibility rules in a user's Drive. T
 credentials should be done by you once after deploying.
 
 ## Version notes
+### v2.2.80 – Log Clear resets every field
+- The **Clear** button on a single Log card now empties the whole form: category, item, payment method, amount, note, date and Monthly/Daily mode all go back to blank/default instead of keeping the remembered category and payment method selected.
+
 ### v2.2.79 – Pay from your monthly checklist on the Log page
 - In **Monthly** mode the Log card now shows your monthly checklist instead of the category tiles: each item
   shows its category, budget, due day and status (Overdue, Due soon, Logged ✓, Not logged yet, Set amount).

@@ -412,7 +412,7 @@
     });
   }
 
-  function addRow(defaultDate) {
+  function addRow(defaultDate, clearAll) {
     if (!opts) return null;
     const dueOpts = ['<option value="0">No fixed due day</option>'];
     for (let d = 1; d <= 31; d++) dueOpts.push('<option value="' + d + '">Due on day ' + d + ' every month</option>');
@@ -556,10 +556,11 @@
     }));
 
     // Start blank except for the remembered defaults (category, payment method, today's date).
-    if (lastUsed.__cat && opts.categories.some(c => c.name === lastUsed.__cat) && !isIncomeCat(lastUsed.__cat)) {
+    // Clearing the form (clearAll) skips those defaults so every field really is empty.
+    if (!clearAll && lastUsed.__cat && opts.categories.some(c => c.name === lastUsed.__cat) && !isIncomeCat(lastUsed.__cat)) {
       card.querySelector(".f-cat").value = lastUsed.__cat;
     }
-    setMethod(card, lastUsed.__method && opts.methods.indexOf(lastUsed.__method) !== -1 ? lastUsed.__method : (orderedMethods_()[0] || ""));
+    setMethod(card, clearAll ? "" : (lastUsed.__method && opts.methods.indexOf(lastUsed.__method) !== -1 ? lastUsed.__method : (orderedMethods_()[0] || "")));
     renderTiles(card);
     renderItems(card);
     refreshMonthlyUI_(card);
@@ -619,14 +620,14 @@
     showPage(pageCards().length - 1);
   }
 
-  function resetForm() {
+  function resetForm(clearAll) {
     pageCards().forEach(c => {
       c._scanSeq = (c._scanSeq || 0) + 1; // ignore any OCR result that arrives after the form resets
       if (c._receipt && c._receipt.url) URL.revokeObjectURL(c._receipt.url);
     });
     $("rowsContainer").innerHTML = "";
     pageIdx = 0;
-    addRow(todayISO());
+    addRow(todayISO(), !!clearAll);
     showPage(0);
     logMsg("");
   }
