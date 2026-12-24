@@ -316,6 +316,10 @@ in the OAuth client, and real `drive.file` visibility rules in a user's Drive. T
 credentials should be done by you once after deploying.
 
 ## Version notes
+### v2.2.83 – Paw Derby: front-facing runners for the broadcast camera
+- All six racers now have **front-view running art** (facing the camera, 8-frame stride) in the broadcast camera, so the pack looks right when the camera rides ahead of the leader.
+- The race automatically cuts to the broadcast camera in the final stretch again, with the front-facing runners and the checkered finish line rising from the bottom.
+
 ### v2.2.82 – Paw Derby: broadcast camera tracks the leader
 - The **broadcast camera** has been reworked into a front view that rides just ahead of the race leader and looks back at the pack: runners are small near the horizon and grow larger and lower on the screen as they close in, lane lines fan out from the horizon, and the ground stripes slide up toward the horizon to show the pace.
 - Over the last 100 m the checkered **finish line** rises from the bottom of the screen and meets the leader's feet as it crosses the line; finishers then run past the camera and fade out.

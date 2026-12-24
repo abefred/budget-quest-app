@@ -1,6 +1,6 @@
 // Budget Quest service worker: opens instantly and works offline.
 // Bump VERSION whenever you change any file in SHELL so phones pick up the update.
-const VERSION = "bq-v2.2.82";
+const VERSION = "bq-v2.2.83";
 // Large, rarely-changing runtime engines (on-device OCR ~26 MB + PDF.js ~4 MB) live in their own
 // cache so an app version bump does NOT force a re-download on the next receipt scan. Bump this
 // only if those files actually change.
@@ -75,6 +75,12 @@ const SHELL = [
   "assets/derby/sprites/midnight-idle.png",
   "assets/derby/sprites/boba-run.png",
   "assets/derby/sprites/boba-idle.png",
+  "assets/derby/sprites/mochi-front.png",
+  "assets/derby/sprites/pepper-front.png",
+  "assets/derby/sprites/biscuit-front.png",
+  "assets/derby/sprites/noodle-front.png",
+  "assets/derby/sprites/midnight-front.png",
+  "assets/derby/sprites/boba-front.png",
   "assets/derby/track/meadow-far.webp",
   "assets/derby/track/meadow-near.webp",
   "assets/derby/track/meadow-dirt.webp",

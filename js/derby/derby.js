@@ -2426,7 +2426,19 @@
     entries.sort((a, b) => a.s - b.s);
     const sprites = derbyCamSprites_();
     const baseW = Math.min(W * 0.18, 76);
-    const baseH = baseW * (112 / 192);
+    // Resolve each runner's sprite (front art when loaded, else the side strip) once so the label
+    // layout and the draw pass agree on its size: front cells are taller than side-profile cells.
+    entries.forEach(en => {
+      const pair = sprites[en.r.horse.id] || {};
+      const front = pair.front;
+      const hasFront = !!(front && front.complete && front.naturalWidth > 0);
+      const img = hasFront ? front : pair.side;
+      en.img = img;
+      en.cellW = img && img.naturalWidth ? img.naturalWidth / 8 : 192;
+      en.cellH = img && img.naturalHeight ? img.naturalHeight : 112;
+      en.w = baseW * en.s;
+      en.h = en.w * (en.cellH / en.cellW);
+    });
     const labelFont = fs => "800 " + fs.toFixed(1) + "px system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif";
     // Lay out the gold PICK tags first, then the name pills (near runners get first pick), nudging
     // each box to the next free spot so a tight pack at the start stays readable.
@@ -2441,7 +2453,7 @@
       const tagW = ctx.measureText("PICK").width + tagFs * 1.1;
       const tagH = tagFs * 1.6;
       const baseX = Math.max(3, Math.min(W - tagW - 3, en.x - tagW / 2));
-      const baseY = Math.max(3, en.y - baseH * en.s * (106 / 112) - tagH - tagFs * 0.45);
+      const baseY = Math.max(3, en.y - en.h * (106 / 112) - tagH - tagFs * 0.45);
       let tx = baseX, ty = baseY;
       const tries = [[0, 0], [0, -1], [0, 1], [-0.75, 0], [0.75, 0], [0, -2], [-0.75, -1], [0.75, -1]];
       for (let i = 0; i < tries.length; i++) {
@@ -2464,7 +2476,7 @@
       const lh = fs * 1.72;
       const lx = Math.max(3, Math.min(W - lw - 3, en.x - lw / 2));
       const wantY = en.y + fs * 0.55;
-      const aboveY = en.y - baseH * en.s * (106 / 112) - lh - fs * 0.3;
+      const aboveY = en.y - en.h * (106 / 112) - lh - fs * 0.3;
       const fits = y => !overlaps(lx, y, lw, lh);
       let ly = Math.max(3, Math.min(H - lh - 3, wantY));
       if (!fits(ly)) ly = null;
@@ -2481,14 +2493,8 @@
     });
     entries.forEach(en => {
       const r = en.r, el = r.el;
-      const pair = sprites[r.horse.id] || {};
-      const front = pair.front;
-      const hasFront = !!(front && front.complete && front.naturalWidth > 0);
-      const img = hasFront ? front : pair.side;
-      const cellW = img && img.naturalWidth ? img.naturalWidth / 8 : 192;
-      const cellH = img && img.naturalHeight ? img.naturalHeight : 112;
-      const w = baseW * en.s;
-      const h = w * (cellH / cellW);
+      const img = en.img, cellW = en.cellW, cellH = en.cellH;
+      const w = en.w, h = en.h;
       const x = en.x, y = en.y;
       ctx.save();
       ctx.globalAlpha = en.alpha;
