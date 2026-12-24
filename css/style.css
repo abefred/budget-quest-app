@@ -3325,3 +3325,51 @@ html.derby-profile-open main { position: relative; z-index: 75; }
 .pl-add-submit { flex: none; min-height: 40px; padding: 0 16px; border-radius: 10px; font-size: 13px; font-weight: 900; white-space: nowrap; }
 .pl-add-form .pl-suggest { margin-top: -4px; gap: 6px; }
 .pl-add-form .pl-sugg { padding: 5px 10px; font-size: 11.5px; }
+
+/* ======================= Planner editor spacing pass =======================
+   One spacing scale inside the inline editor: 14px padding, 12px between blocks,
+   8px inside groups, 6px between list rows, uniform 40px controls. No nested borders. */
+.pl-inline-editor { display: flex; flex-direction: column; gap: 12px; padding: 14px; border-radius: 14px; }
+.pl-inline-editor > .pl-sheet-head { margin: 0; }
+.pl-inline-editor .pl-meta-row { margin: 0; gap: 8px; }
+.pl-inline-editor .pl-sheet-note { margin: 0; }
+.pl-inline-editor .pl-emoji-pop { margin: 0; }
+.pl-inline-editor .pl-meta-row .pl-date-chip { padding: 7px 12px; }
+.pl-inline-editor .pl-view-ico { width: 40px; height: 40px; font-size: 20px; }
+.pl-inline-editor .pl-edit-btn, .pl-inline-editor .pl-edit-done, .pl-inline-editor .pl-icon-btn { height: 34px; }
+.pl-inline-editor .pl-edit-btn, .pl-inline-editor .pl-edit-done { padding: 0 12px; }
+.pl-inline-editor .pl-icon-btn { width: 34px; }
+
+/* Add item toggle + composer (borderless well, generous rhythm) */
+.pl-add-toggle { margin: 0; padding: 11px 12px; border-radius: 12px; }
+.pl-add-form { display: flex; flex-direction: column; gap: 10px; margin: 0; padding: 12px; border: none; border-radius: 12px; background: var(--row); }
+:root[data-theme="neon"] .pl-add-form { background: rgba(255, 255, 255, 0.03); }
+.pl-add-head { display: flex; align-items: center; justify-content: space-between; margin: 0 0 2px; min-height: 30px; }
+.pl-add-close { width: 30px; height: 30px; }
+.pl-add-form .pl-name-input, .pl-add-form .pl-note-input { min-height: 42px; padding: 10px 12px; border-radius: 10px; }
+.pl-add-fields { gap: 8px; }
+.pl-add-fields .pl-amt-box, .pl-add-fields .pl-select, .pl-add-fields .pl-income-tag { height: 42px; }
+.pl-add-foot { gap: 10px; margin-top: 2px; }
+.pl-add-submit { min-height: 42px; padding: 0 18px; border-radius: 10px; }
+
+/* Groups: section label + rows */
+.pl-group { display: flex; flex-direction: column; gap: 6px; }
+.pl-sec { margin: 0; padding: 0 2px 2px; font-size: 10.5px; font-weight: 900; letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); display: flex; align-items: center; justify-content: space-between; }
+.pl-sec span { letter-spacing: 0; text-transform: none; font-weight: 600; font-size: 11px; }
+.pl-item { margin: 0; padding: 10px 12px; border-radius: 12px; gap: 10px; }
+.pl-item .pl-name { font-size: 13.5px; }
+.pl-item .pl-sub { margin-top: 3px; gap: 5px; }
+.pl-item .pl-tag { font-size: 10px; padding: 2px 7px; }
+.pl-item .pl-cb { width: 24px; height: 24px; border-radius: 8px; }
+.pl-item .pl-del { width: 30px; height: 30px; }
+.pl-item .pl-amount { font-size: 13px; }
+.pl-empty-note { margin: 0; padding: 4px 2px; font-size: 12px; color: var(--muted); font-weight: 600; }
+
+/* Ready-to-log tray */
+.pl-tray { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 12px; border-radius: 12px; }
+.pl-tray-head { margin: 0; font-size: 12px; }
+.pl-tray-head span { font-size: 11px; }
+.pl-tray-row { margin: 0; padding: 7px 9px; border-radius: 10px; gap: 9px; }
+.pl-tray-note { margin: 0; font-size: 11px; line-height: 1.5; }
+.pl-tray-actions { margin: 0; gap: 8px; }
+.pl-tray-actions .btn { min-height: 40px; border-radius: 10px; padding: 10px 12px; font-size: 12.5px; }

@@ -316,6 +316,9 @@ in the OAuth client, and real `drive.file` visibility rules in a user's Drive. T
 credentials should be done by you once after deploying.
 
 ## Version notes
+### v2.3.9 – Badjet Planner: consistent spacing scale in the list editor
+- Pass over the inline editor layout (guided by the bundled design skill, no external sites): one spacing scale — 14px editor padding, 12px between blocks, 6px between rows inside a section group, 10–12px composer padding, uniform 40–42px control heights. Sections (To pack / Done / Ready to log / Logged) are now grouped so labels and rows keep consistent rhythm, and the Add item composer is a borderless subtle well inside the editor instead of a third nested bordered box.
+
 ### v2.3.8 – Badjet Planner: roomier Add item composer
 - Redesigned the composer with proper hierarchy and spacing: a "NEW ITEM" header row with the close ✕ at the top-right (no more tiny ✕ tucked beside the checkbox), a full-width item-name field, one row for the amount box + Category + Payment, a full-width note field, and a footer with the "Already bought" chip on the left and a prominent **＋ Add item** button on the right. Consistent 40px control heights, 8–10px gaps and 12–14px padding.
 

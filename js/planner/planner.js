@@ -361,11 +361,15 @@
         '</div>' +
       '</form>';
     }
-    html += '<div class="pl-sec"><span>' + esc(openLabel) + '</span><span>' + open.length + (open.length === 1 ? " item" : " items") + '</span></div>';
-    html += open.length ? open.map(i => itemRowHtml_(l, i, false)).join("") : '<div class="pl-sheet-note">Nothing here yet — add an item above.</div>';
+    html += '<div class="pl-group">' +
+      '<div class="pl-sec"><span>' + esc(openLabel) + '</span><span>' + open.length + (open.length === 1 ? " item" : " items") + '</span></div>' +
+      (open.length ? open.map(i => itemRowHtml_(l, i, false)).join("") : '<div class="pl-empty-note">Nothing here yet — tap Add item above.</div>') +
+    '</div>';
     if (doneTasks.length) {
-      html += '<div class="pl-sec"><span>Done</span><span>' + doneTasks.length + '</span></div>';
-      html += doneTasks.map(i => itemRowHtml_(l, i, false)).join("");
+      html += '<div class="pl-group">' +
+        '<div class="pl-sec"><span>Done</span><span>' + doneTasks.length + '</span></div>' +
+        doneTasks.map(i => itemRowHtml_(l, i, false)).join("") +
+      '</div>';
     }
     if (ready.length) {
       html += '<div class="pl-tray"><div class="pl-tray-head"><b>' + (dir === "income" ? "Ready to save as income" : "Ready to log") + '</b><span>' + ready.length + (ready.length === 1 ? " item" : " items") + ' · <b>' + rm(readySum) + '</b></span></div>';
@@ -378,8 +382,10 @@
       '</div></div>';
     }
     if (logged.length) {
-      html += '<div class="pl-sec"><span>' + (dir === "income" ? "Repaid" : "Logged") + '</span><span>' + logged.length + '</span></div>';
-      html += logged.map(i => itemRowHtml_(l, i, true)).join("");
+      html += '<div class="pl-group">' +
+        '<div class="pl-sec"><span>' + (dir === "income" ? "Repaid" : "Logged") + '</span><span>' + logged.length + '</span></div>' +
+        logged.map(i => itemRowHtml_(l, i, true)).join("") +
+      '</div>';
     }
     return html;
   }
