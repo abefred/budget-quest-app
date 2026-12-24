@@ -316,6 +316,10 @@ in the OAuth client, and real `drive.file` visibility rules in a user's Drive. T
 credentials should be done by you once after deploying.
 
 ## Version notes
+### v2.2.93 – Paw Derby: broadcast track no longer looks static
+- The broadcast ground now visibly rushes past: world-anchored pale speed dashes alternate with dark shutter bands (every ~5 m, with a wide marker band every 26 m) and debris specks stream toward the camera. The bands brighten with pace and peak in the final sprint, and dust clouds and speed lines are stronger too.
+- The broadcast camera has a gentle handheld feel: a light cadence bob/sway plus a slow zoom breathing that swells with pace and drops to a whisper in photo-finish slow motion, so the painted stands and track feel filmed rather than pasted.
+
 ### v2.2.92 – Paw Derby: broadcast view fixed on wide screens
 - On wide screens (desktop or landscape tablets) the broadcast camera no longer zooms into a thin slice of dirt that pushes the pack off the top edge. The painted scene is now capped in zoom so the whole track — from the bend down to the foreground — stays visible, with the runners spread across the lanes as on phones.
 - The portrait painting is centred in the strip, and the space either side is filled with a darkened, blurred copy of the same backdrop (pillarbox wings) so nothing is clipped or left empty. Track-attached effects, runners, accidents and name pills stay inside the painted scene.

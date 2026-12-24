@@ -2824,6 +2824,28 @@
     const sBottom = (yBot - VP_Y) / (LEADER_Y - VP_Y);
     const sprinting = derbyPhaseAt_(camP) === "sprint";
     const slowMo = !!(derbyRace.photoFinish && derbyRace.slowStart != null && t >= derbyRace.slowStart && t < derbyRace.slowEnd);
+    const calm = slowMo ? 0.4 : 1;
+    // Near-instant pace of the leader (1 = nominal race speed, 0 when stalled/finished/idle): drives
+    // the scrolling ground brightness, dust and the handheld camera so the track visibly speeds up
+    // into the sprint and slows through photo-finish slow motion.
+    const leaderPrevP = Math.max(0, Math.min(1, derbyLeaderProgress_(buf, Math.max(0, t - 40))));
+    const paceNow = Math.max(0, Math.min(1.3, (leaderP - leaderPrevP) / 0.0032)) || 0;
+    // Handheld broadcast camera: a light cadence bob/sway plus a slow zoom breathing that swells
+    // with pace, so the painted stands and track feel filmed rather than pasted. Wraps the whole
+    // canvas scene so runners, labels and effects all move with the frame.
+    const camPace = Math.min(1.2, paceNow) * calm;
+    const camAmp = 0.7 + 2.6 * camPace + (sprinting ? 0.8 * calm : 0);
+    const bobX = Math.sin(t * 0.011 + 0.6) * camAmp * 0.55;
+    const bobY = Math.sin(t * 0.021) * camAmp + Math.sin(t * 0.043 + 1.3) * camAmp * 0.3;
+    const zoomAmp = 0.006 + 0.009 * camPace + (sprinting ? 0.008 * calm : 0);
+    const camZoom = 1 + zoomAmp * (0.5 + 0.5 * Math.sin(t * 0.006 + 0.4));
+    ctx.save();
+    ctx.translate(W / 2 + bobX, H / 2 + bobY);
+    ctx.scale(camZoom, camZoom);
+    ctx.translate(-W / 2, -H / 2);
+    // Oversized base fill: the bob/zoom never exposes transparent canvas edges.
+    ctx.fillStyle = "#0a101e";
+    ctx.fillRect(-24, -24, W + 48, H + 48);
     // Image-space drawing: everything inside this save/restore works in artwork pixels (832 x
     // 1248) so decals sit on the painted lanes at any strip size.
     const bg = derbyCamBgImg_();
@@ -2832,7 +2854,7 @@
       // Pillarboxed scene: fill the wings with a blurred copy of the painting first.
       if (BG_W * k < W - 0.5) {
         const wings = derbyCamWings_(bg, W, H, BG_W, BG_H, anchorY, V_SPAN);
-        if (wings) ctx.drawImage(wings, 0, 0, W, H);
+        if (wings) ctx.drawImage(wings, -24, -24, W + 48, H + 48);
       }
     } else {
       // Fallback while the backdrop loads (or if it is missing): fill the whole strip so the
@@ -2843,7 +2865,7 @@
       strip.addColorStop(0.3, "#3b2318");
       strip.addColorStop(1, "#b05c36");
       ctx.fillStyle = strip;
-      ctx.fillRect(0, 0, W, H);
+      ctx.fillRect(-24, -24, W + 48, H + 48);
     }
     ctx.save();
     ctx.translate(offX, -cropTop);
@@ -2865,25 +2887,68 @@
       ctx.closePath();
       ctx.fill();
     }
-    // Ground stripes at fixed track distances: as the camera backs away with the leader they flow
-    // up toward the bend, selling forward speed without moving any runner sideways.
-    const stripeGap = 15, stripeW = 2.2;
+    // Scrolling ground pass: world-anchored pale and dark bands plus debris specks that stream
+    // toward the camera as the leader advances (fixed track distances, so they move on their own).
+    // Pairing cream dashes with dark "shutter" bands reads on every biome's dirt; the bands are
+    // dense enough that several are always on screen, and the whole pass brightens with pace so
+    // the track visibly speeds up into the sprint.
+    const hash = (a, b) => {
+      const h = Math.sin(a * 127.1 + b * 311.7 + 17.3) * 43758.5453;
+      return h - Math.floor(h);
+    };
     const sHiDecal = sBottom + 0.14;
     const depFar = CAM_GAP / S_MIN, depNear = CAM_GAP / sHiDecal;
-    const gFirst = Math.ceil((camPos - depFar) / stripeGap) * stripeGap;
-    const gLast = Math.floor((camPos - depNear) / stripeGap) * stripeGap;
-    for (let g = gFirst; g <= gLast; g += stripeGap) {
-      if (g <= 2 || g >= roadM - 12 || g < 0) continue;
-      const dep = camPos - g;
-      const sA = CAM_GAP / Math.max(depNear, Math.min(depFar, dep));
-      const sB = CAM_GAP / Math.max(depNear, Math.min(depFar, dep - stripeW));
-      if (!(sB > sA)) continue;
-      const a = lanePt(-3, sA), b = lanePt(3, sA), c = lanePt(3, sB), d = lanePt(-3, sB);
-      ctx.globalAlpha = Math.max(0, Math.min(0.24, 0.26 * (1 - dep / depFar)));
-      ctx.fillStyle = "#fff3dd";
+    const sprintK = sprinting ? 1.2 : 1;
+    const groundBoost = (0.62 + 0.58 * Math.min(1.2, paceNow)) * sprintK * calm;
+    const sOfDep = d => CAM_GAP / Math.max(depNear, Math.min(depFar, d));
+    const drawBand = (g0, w, fill, maxA, fadePow) => {
+      if (g0 < 0 || g0 + w > roadM - 8) return;
+      const dN = camPos - g0, dF = camPos - (g0 + w);
+      if (dN <= depNear || dF >= depFar) return; // wholly past the camera or beyond the bend window
+      const sA = sOfDep(dN), sB = sOfDep(dF);
+      if (!(sB > sA)) return;
+      const fade = Math.max(0, 1 - ((dN + dF) / 2) / depFar);
+      const a = maxA * groundBoost * Math.pow(fade, fadePow);
+      if (!(a > 0.008)) return;
+      const pA = lanePt(-3, sA), pB = lanePt(3, sA), pC = lanePt(3, sB), pD = lanePt(-3, sB);
+      ctx.globalAlpha = Math.min(0.85, a);
+      ctx.fillStyle = fill;
       ctx.beginPath();
-      ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.lineTo(c.x, c.y); ctx.lineTo(d.x, d.y);
+      ctx.moveTo(pA.x, pA.y); ctx.lineTo(pB.x, pB.y); ctx.lineTo(pC.x, pC.y); ctx.lineTo(pD.x, pD.y);
       ctx.closePath();
+      ctx.fill();
+    };
+    const gLo = camPos - depFar, gHi = camPos - depNear;
+    const GROUND_GAP = 5.2;
+    for (let i = Math.floor(gLo / GROUND_GAP) - 1; i <= Math.ceil(gHi / GROUND_GAP) + 1; i++) {
+      const g = i * GROUND_GAP;
+      drawBand(g, 0.85, "#fff3dd", 0.3, 0.75); // pale speed dash
+      drawBand(g + GROUND_GAP * 0.5, 1.25, "#2a160c", 0.18, 0.75); // dark shutter band
+    }
+    // Wide marker band every 26 m: a strong recurring cue that the whole ground is rushing past.
+    const MARK_GAP = 26;
+    for (let i = Math.floor(gLo / MARK_GAP) - 1; i <= Math.ceil(gHi / MARK_GAP) + 1; i++) {
+      drawBand(i * MARK_GAP + 4, 1.9, "#fff7e6", 0.34, 0.6);
+      drawBand(i * MARK_GAP + 5.9, 0.5, "#2a160c", 0.16, 0.6);
+    }
+    // Debris specks (pebbles / grit) flung up toward the camera, deterministic per track position.
+    const SPECK_GAP = 1.7;
+    for (let i = Math.floor(gLo / SPECK_GAP) - 1; i <= Math.ceil(gHi / SPECK_GAP) + 1; i++) {
+      const g = i * SPECK_GAP;
+      const h1 = hash(g * 0.37, 1.7), h2 = hash(g * 0.91, 4.3), h3 = hash(g * 1.13, 7.9);
+      const d = camPos - (g + h2 * 1.3);
+      if (d <= depNear || d >= depFar) continue;
+      const s = CAM_GAP / d;
+      const p = lanePt(-2.7 + h1 * 5.4, s);
+      if (p.x < 4 || p.x > BG_W - 4 || p.y < 4 || p.y > BG_H - 4) continue;
+      const fade = Math.max(0, 1 - d / depFar);
+      const a = (0.22 + 0.24 * h3) * groundBoost * Math.pow(fade, 0.6);
+      if (!(a > 0.008)) continue;
+      const r = (1.2 + 2.0 * h3) * (0.55 + 0.45 * s);
+      ctx.globalAlpha = Math.min(0.8, a);
+      ctx.fillStyle = h3 > 0.62 ? "#3a2114" : h3 < 0.3 ? "#fff1da" : "#6b4326";
+      ctx.beginPath();
+      ctx.ellipse(p.x, p.y, r * 1.5, r * 0.62, 0, 0, Math.PI * 2);
       ctx.fill();
     }
     ctx.globalAlpha = 1;
@@ -3050,11 +3115,6 @@
     });
     entries.sort((a, b) => a.s - b.s);
     // ---- image-space effects behind the runners: dust puffs + anime speed streaks ----
-    const hash = (a, b) => {
-      const h = Math.sin(a * 127.1 + b * 311.7 + 17.3) * 43758.5453;
-      return h - Math.floor(h);
-    };
-    const calm = slowMo ? 0.4 : 1;
     ctx.save();
     ctx.translate(offX, -cropTop);
     ctx.scale(k, k);
@@ -3078,11 +3138,11 @@
           const lat = (hash(seed * 7.3, j + 1) - 0.5) * 0.7; // -0.35..0.35 lanes
           const x = laneX(en.off + lat, y);
           const frame = Math.min(3, Math.floor(age * 4.4));
-          const w = (26 + 78 * age) * (0.5 + 0.5 * en.s);
+          const w = (30 + 86 * age) * (0.5 + 0.5 * en.s);
           const h = w * (80 / 128);
           const aIn = Math.min(1, age / 0.14);
           const aOut = Math.max(0, Math.min(1, (1 - age) / 0.45));
-          const a = Math.min(1, 0.55 * en.v) * calm * aIn * aOut * en.alpha;
+          const a = Math.min(1, 0.64 * en.v) * calm * aIn * aOut * en.alpha;
           if (!(a > 0.01)) continue;
           ctx.globalAlpha = a;
           ctx.drawImage(puffG, frame * 128, 0, 128, 80, x - w / 2, y - h + 3, w, h);
@@ -3098,7 +3158,7 @@
     const STREAK_W = [0.09, 0.14, 0.14, 0.09];
     entries.forEach((en, idx) => {
       if (en.p <= 0.004 || en.v <= 0.02) return;
-      const lenBase = (0.36 + 0.3 * (sprinting ? 1 : 0)) * (0.5 + 0.5 * en.s) * en.s;
+      const lenBase = (0.36 + 0.3 * (sprinting ? 1 : 0)) * (0.5 + 0.5 * en.s) * en.s * (0.8 + 0.25 * Math.min(1.2, en.v));
       const boost = (en.picked ? 1.25 : 1) * (en.winner ? 1.35 : 1);
       const col = en.picked ? "255,226,130" : "255,248,234";
       ctx.fillStyle = "rgb(" + col + ")";
@@ -3110,7 +3170,7 @@
         if (!(sHead - sTail > 0.02)) continue;
         const lat = STREAK_LAT[j], w = STREAK_W[j];
         const b = lanePt(en.off + lat - w / 2, sHead), c = lanePt(en.off + lat + w / 2, sHead), d = lanePt(en.off + lat, sTail);
-        const a = Math.min(0.8, 0.46 * boost * spK * calm * Math.min(1, en.v * 1.2)) * (0.4 + 0.6 * pulse);
+        const a = Math.min(0.85, 0.56 * boost * spK * calm * Math.min(1, en.v * 1.2)) * (0.4 + 0.6 * pulse);
         if (!(a > 0.01)) continue;
         ctx.globalAlpha = a;
         ctx.beginPath();
@@ -3586,6 +3646,7 @@
       }
       ctx.restore();
     });
+    ctx.restore();
     ctx.restore();
   }
   function derbyRenderFrame_(t, G) {
