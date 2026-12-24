@@ -3145,20 +3145,21 @@
     ctx.beginPath();
     ctx.rect(0, 0, BG_W, BG_H);
     ctx.clip();
-    // Dust: each runner kicks up a light rolling cloud that drifts back toward the bend as it ages;
-    // a runner that is overtaking gets a much heavier, longer trail. The puffs reuse the side
-    // view's dust-puff strip (tinted warm cream) so no new art is needed.
+    // Dust: trailing dust is shown only by a runner that is overtaking (its smoothed overtake surge
+    // drives size, opacity and trail length); everyone else runs clean. Puffs drift back toward the
+    // bend as they age and reuse the side view's dust-puff strip (tinted warm cream).
     const PUFF_LIFE = 480; // ms a puff takes to drift from the runner's feet back along the trail
     const TRAIL_M = 6; // metres of track a puff falls behind its runner over its life
     const puffG = derbyCamPuffTinted_();
     if (puffG) {
       entries.forEach(en => {
         if (en.p <= 0.004 || en.v <= 0.02) return;
-        const dust = en.dust || 0; // 0..1 overtake surge
+        const dust = en.dust || 0; // 0..1 overtake surge: trailing dust only shows while overtaking
+        if (dust <= 0.04) return;
         const seed = hash(en.num, en.r.laneIdx);
         const trail = TRAIL_M * (1 + 1.1 * dust);
-        const sizeK = 1 + 0.45 * dust;
-        const strength = 0.3 + 0.62 * dust; // subtle kick-up; heavy only for the overtaker
+        const sizeK = 0.75 + 0.7 * dust;
+        const strength = 0.92 * dust;
         for (let j = 0; j < 4; j++) {
           let age = (t / PUFF_LIFE + j / 4 + seed) % 1;
           if (age < 0) age += 1;
@@ -3216,7 +3217,9 @@
         const bendWaves = 1.05 + 0.75 * hash(seed * 5.1, j + 2.2);
         const bendPh = hash(seed * 7.7, j + 3.3) * Math.PI * 2;
         const bendAt = u => bendAmp * (0.7 * Math.sin(Math.PI * u * bendWaves + bendPh) + 0.3 * Math.sin(Math.PI * u * bendWaves * 2.1 + bendPh * 1.7)) * (0.35 + 0.65 * u);
-        const halfW = (0.032 + 0.024 * en.s) * (1 + 0.25 * (sprinting ? 1 : 0));
+        // Per-streak thickness: most are wispy and thin, a few are fuller ribbons.
+        const widthK = 0.3 + 1.05 * Math.pow(hash(seed * 9.3 + j * 2.7, en.num + 6.1), 1.5);
+        const halfW = (0.032 + 0.024 * en.s) * (1 + 0.25 * (sprinting ? 1 : 0)) * widthK;
         const pass = wk => {
           const L = [], R = [];
           let c0 = null, c1 = null;

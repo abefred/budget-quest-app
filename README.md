@@ -316,6 +316,10 @@ in the OAuth client, and real `drive.file` visibility rules in a user's Drive. T
 credentials should be done by you once after deploying.
 
 ## Version notes
+### v2.2.100 – Paw Derby: thinner wind streaks, dust only on overtakes
+- Broadcast wind streaks now vary a lot in thickness: most are wispy thin lines and a few are fuller ribbons, so the gusts look layered.
+- Trailing dust in the broadcast view is now shown **only by a runner that is overtaking** — everyone else runs clean, and the overtaker's dust scales smoothly with its overtake surge (size, opacity and trail length) as the pass swells and fades.
+
 ### v2.2.99 – Paw Derby: broadcast wind streaks curve like whooshes
 - The broadcast speed lines now bend into gentle swooshes instead of straight darts: each ribbon follows a curved path (its own bend direction, amplitude, wave count and phase) with tapered points at both ends and a fuller belly toward the head, keeping the travel, glow halo, gradient core, sprint flare and golden pick tint from v2.2.98.
 
