@@ -32,6 +32,15 @@
   let derbySlipOpen = false; // bottom bet-slip sheet expanded (peek bar by default)
   let derbyNotice = ""; // transient helper/error line shown in the status message
   let derbyRacing = false;
+  // Broadcast-camera prototype: the same race, projected as a pseudo-3D view from the finish line
+  // (runners start small at the horizon and grow as they approach the checkered line at the bottom).
+  // Purely presentational: it reads the existing race state and never changes the result.
+  let derbyCamMode = "side"; // "side" (default) or "broadcast"
+  let derbyCamAutoDone = false; // auto-switched to broadcast this race (only once)
+  let derbyCamManual = false; // player toggled the camera; auto-switch stops fighting them
+  let derbyCamLastT = 0; // last rendered race time, for an immediate redraw on toggle
+  let derbyCamSprites = null; // cached runner sprite strips for the broadcast canvas
+  let derbyCamPal = null; // cached biome palette for the broadcast canvas
   let derbyZoom = 1; // logical->screen scale applied to the scene while the race arena fills the screen
   let derbyResultStage = false; // keep the fullscreen arena behind the result popup until it is dismissed
   let derbyStageOn = false; // whether the fullscreen race arena layout is currently applied
@@ -2081,6 +2090,393 @@
     const lead = derbyLeaderProgress_(derbyRace.runners, t);
     return Math.max(0, Math.min(1, lin * (1 - mix) + lead * mix));
   }
+  // ======================= broadcast camera (prototype) =======================
+  // Canvas overlay projecting the same race from a camera at the finish line looking back down
+  // the track. Everything is derived from the existing race data / DOM at time t (positions,
+  // gait frame, visibility), so the simulation and finish order are untouched.
+  function derbyCamBtn_() {
+    const btn = $("derbyCamBtn");
+    if (!btn) return;
+    const live = derbyCamMode === "broadcast";
+    btn.textContent = live ? "📷 Broadcast" : "📷 Side";
+    btn.setAttribute("aria-pressed", live ? "true" : "false");
+    btn.title = live ? "Switch to side camera" : "Switch to broadcast camera";
+  }
+  function derbyCamSetMode_(mode, manual) {
+    derbyCamMode = mode === "broadcast" ? "broadcast" : "side";
+    if (manual) {
+      derbyCamManual = true;
+      derbyCamAutoDone = true;
+    }
+    const cv = $("derbyCamCanvas");
+    if (cv) cv.classList.toggle("on", derbyCamMode === "broadcast");
+    derbyCamBtn_();
+  }
+  function derbyCamReset_() {
+    derbyCamManual = false;
+    derbyCamAutoDone = false;
+    derbyCamMode = "side";
+    derbyCamLastT = 0;
+    const cv = $("derbyCamCanvas");
+    if (cv) cv.classList.remove("on");
+    derbyCamBtn_();
+  }
+  function derbyCamSprites_() {
+    if (derbyCamSprites) return derbyCamSprites;
+    derbyCamSprites = {};
+    (DERBY_CONFIG.horses || []).forEach(h => {
+      const img = new Image();
+      img.src = "assets/derby/sprites/" + h.id + "-run.png";
+      derbyCamSprites[h.id] = img;
+    });
+    return derbyCamSprites;
+  }
+  function derbyCamPalette_(track) {
+    const biome = (track && track.dataset && track.dataset.biome) || derbyBiome || "meadow";
+    if (derbyCamPal && derbyCamPal.biome === biome) return derbyCamPal;
+    const cs = getComputedStyle(track);
+    const v = (name, fb) => ((cs.getPropertyValue(name) || "").trim() || fb);
+    derbyCamPal = {
+      biome: biome,
+      sky1: v("--sky1", "#bfe2f5"), sky2: v("--sky2", "#9dcced"),
+      gnd1: v("--gnd1", "#d8b17d"), gnd2: v("--gnd2", "#d8b17d"),
+      gr1: v("--gr1", "#2da355"), gr2: v("--gr2", "#23924a")
+    };
+    return derbyCamPal;
+  }
+  function derbyCamRR_(ctx, x, y, w, h, r) {
+    const rr = Math.max(0, Math.min(r, w / 2, h / 2));
+    ctx.beginPath();
+    ctx.moveTo(x + rr, y);
+    ctx.arcTo(x + w, y, x + w, y + h, rr);
+    ctx.arcTo(x + w, y + h, x, y + h, rr);
+    ctx.arcTo(x, y + h, x, y, rr);
+    ctx.arcTo(x, y, x + w, y, rr);
+    ctx.closePath();
+  }
+  function derbyBroadcastFrame_(t, G, camP) {
+    const track = $("derbyTrack");
+    const cv = $("derbyCamCanvas");
+    if (!track || !cv || !derbyRace) return;
+    const sprintAt = (DERBY_CONFIG.phases && Number(DERBY_CONFIG.phases.sprintStart)) || 0.82;
+    if (derbyRacing && !derbyCamManual && !derbyCamAutoDone && camP >= sprintAt) {
+      derbyCamAutoDone = true;
+      derbyCamSetMode_("broadcast", false);
+    }
+    if (derbyCamMode !== "broadcast") return;
+    const W = track.clientWidth, H = track.clientHeight;
+    if (!(W > 0 && H > 0)) return;
+    const dpr = Math.min(2.5, window.devicePixelRatio || 1);
+    if (cv._w !== W || cv._h !== H || cv._dpr !== dpr) {
+      cv.width = Math.round(W * dpr);
+      cv.height = Math.round(H * dpr);
+      cv._w = W; cv._h = H; cv._dpr = dpr;
+    }
+    const ctx = cv.getContext("2d");
+    if (!ctx) return;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, W, H);
+    const pal = derbyCamPalette_(track);
+    const horizonY = H * 0.16;
+    const finishY = H * 0.86;
+    const cx = W * 0.5;
+    // p = race progress (0 start .. 1 finish line). y rises down-screen as runners approach.
+    const yAt = p => horizonY + (finishY - horizonY) * Math.pow(Math.max(0, p), 1.45);
+    const spreadAt = p => W * (0.08 + 0.31 * Math.pow(Math.max(0, Math.min(1.1, p)), 0.55));
+    const scaleAt = p => 0.5 + 0.8 * Math.pow(Math.max(0, Math.min(1, p)), 1.4);
+    const laneAt = (laneF, p) => cx + ((laneF - 2.5) / 2.5) * spreadAt(p);
+    const pBot = Math.pow(Math.max(0, (H - horizonY) / (finishY - horizonY)), 1 / 1.45);
+    // Sky + grandstand with crowd specks and floodlight glows.
+    const sky = ctx.createLinearGradient(0, 0, 0, horizonY);
+    sky.addColorStop(0, pal.sky1);
+    sky.addColorStop(1, pal.sky2);
+    ctx.fillStyle = sky;
+    ctx.fillRect(0, 0, W, horizonY + 0.5);
+    const standH = Math.max(14, H * 0.085);
+    const standTop = Math.max(0, horizonY - standH);
+    ctx.fillStyle = "rgba(13,20,36,0.78)";
+    ctx.fillRect(0, standTop, W, standH);
+    ctx.fillStyle = "rgba(255,255,255,0.18)";
+    ctx.fillRect(0, standTop, W, Math.max(1, standH * 0.12));
+    let seed = 20261217;
+    const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+    const crowd = ["#fde047", "#fb7185", "#38bdf8", "#f8fafc", "#a78bfa", "#34d399", "#fb923c"];
+    const dot = Math.max(1.2, W * 0.0042);
+    for (let i = 0; i < 120; i++) {
+      const px = rnd() * W;
+      const py = standTop + standH * (0.26 + 0.66 * rnd());
+      ctx.globalAlpha = 0.28 + 0.5 * rnd();
+      ctx.fillStyle = crowd[Math.floor(rnd() * crowd.length)];
+      ctx.fillRect(px, py, dot, dot);
+    }
+    ctx.globalAlpha = 1;
+    [0.09, 0.3, 0.7, 0.91].forEach(fx => {
+      const lx = W * fx, ly = Math.max(3, standTop * 0.5);
+      const rad = Math.max(16, W * 0.085);
+      const g = ctx.createRadialGradient(lx, ly, 0, lx, ly, rad);
+      g.addColorStop(0, "rgba(255,248,220,0.6)");
+      g.addColorStop(1, "rgba(255,248,220,0)");
+      ctx.fillStyle = g;
+      ctx.fillRect(lx - rad, 0, rad * 2, Math.max(30, standTop + standH * 0.5));
+    });
+    // Grass surround + dirt track plane narrowing to the horizon.
+    const grass = ctx.createLinearGradient(0, horizonY, 0, H);
+    grass.addColorStop(0, pal.gr1);
+    grass.addColorStop(1, pal.gr2);
+    ctx.fillStyle = grass;
+    ctx.fillRect(0, horizonY, W, H - horizonY);
+    const trackPath = () => {
+      ctx.beginPath();
+      ctx.moveTo(laneAt(-0.5, 0), horizonY);
+      ctx.lineTo(laneAt(5.5, 0), horizonY);
+      ctx.lineTo(laneAt(5.5, pBot), H);
+      ctx.lineTo(laneAt(-0.5, pBot), H);
+      ctx.closePath();
+    };
+    trackPath();
+    const dirt = ctx.createLinearGradient(0, horizonY, 0, H);
+    dirt.addColorStop(0, pal.gnd1);
+    dirt.addColorStop(1, pal.gnd2);
+    ctx.fillStyle = dirt;
+    ctx.fill();
+    trackPath();
+    const haze = ctx.createLinearGradient(0, horizonY, 0, H);
+    haze.addColorStop(0, "rgba(255,255,255,0.32)");
+    haze.addColorStop(0.35, "rgba(255,255,255,0.05)");
+    haze.addColorStop(1, "rgba(10,16,30,0.12)");
+    ctx.fillStyle = haze;
+    ctx.fill();
+    // Alternating lane bands + converging lane lines.
+    ctx.save();
+    trackPath();
+    ctx.clip();
+    for (let lane = 0; lane < 6; lane++) {
+      if (lane % 2 === 0) continue;
+      const l0 = lane - 0.5, l1 = lane + 0.5;
+      ctx.beginPath();
+      ctx.moveTo(laneAt(l0, 0), horizonY);
+      ctx.lineTo(laneAt(l1, 0), horizonY);
+      ctx.lineTo(laneAt(l1, pBot), H);
+      ctx.lineTo(laneAt(l0, pBot), H);
+      ctx.closePath();
+      ctx.fillStyle = "rgba(15,23,42,0.07)";
+      ctx.fill();
+    }
+    for (let b = 0; b <= 6; b++) {
+      const lf = b - 0.5;
+      const x0 = laneAt(lf, 0), x1 = laneAt(lf, pBot);
+      ctx.beginPath();
+      ctx.moveTo(x0, horizonY);
+      ctx.lineTo(x1, H);
+      ctx.strokeStyle = "rgba(15,23,42,0.2)";
+      ctx.lineWidth = 3.2;
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(x0, horizonY);
+      ctx.lineTo(x1, H);
+      ctx.strokeStyle = "rgba(255,255,255,0.62)";
+      ctx.lineWidth = 1.4;
+      ctx.stroke();
+    }
+    ctx.restore();
+    // Checkered finish line across the track near the bottom.
+    const pA = 1.0;
+    const pB = 1.0 + (H * 0.042) / ((finishY - horizonY) * 1.45);
+    const cols = 12, rows = 2;
+    for (let r = 0; r < rows; r++) {
+      const pa = pA + ((pB - pA) * r) / rows;
+      const pb = pA + ((pB - pA) * (r + 1)) / rows;
+      for (let c = 0; c < cols; c++) {
+        const fa = -0.5 + (6 * c) / cols;
+        const fb = -0.5 + (6 * (c + 1)) / cols;
+        ctx.beginPath();
+        ctx.moveTo(laneAt(fa, pa), yAt(pa));
+        ctx.lineTo(laneAt(fb, pa), yAt(pa));
+        ctx.lineTo(laneAt(fb, pb), yAt(pb));
+        ctx.lineTo(laneAt(fa, pb), yAt(pb));
+        ctx.closePath();
+        ctx.fillStyle = (r + c) % 2 ? "#f8fafc" : "#111827";
+        ctx.fill();
+      }
+    }
+    ctx.strokeStyle = "rgba(255,255,255,0.78)";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(laneAt(-0.5, pA), yAt(pA));
+    ctx.lineTo(laneAt(5.5, pA), yAt(pA));
+    ctx.stroke();
+    // Collect visible runners (far first so nearer runners overlap them).
+    const cast = derbyCast_ ? derbyCast_() : [];
+    const numFor = h => { const i = cast.indexOf(h); return i >= 0 ? i + 1 : 1; };
+    const picks = derbyRace.pickIds || [];
+    const entries = [];
+    derbyRace.runners.forEach(r => {
+      const el = r.el;
+      if (!el || !r.horse) return;
+      if (el.style.visibility === "hidden") return;
+      if (el.style.opacity !== "" && parseFloat(el.style.opacity) < 0.08) return;
+      const dnf = !(r.finish > 0);
+      let p = 0, alpha = 1;
+      if (dnf) {
+        if (r.rabbitStop) {
+          p = derbyRunnerProgress_(r, Math.min(t, Math.max(0, r.eventAt - 1)));
+        } else if (r.eventAt > 0 && t >= r.eventAt) {
+          return; // knocked out / left the track (accident animations are not part of this prototype)
+        } else {
+          p = derbyRunnerProgress_(r, t);
+        }
+        p = Math.max(0, Math.min(1, Number(p) || 0));
+      } else if (t > r.finish) {
+        const q = Math.min(1, (t - r.finish) / 800);
+        if (q >= 1) return;
+        p = 1 + q * 0.34;
+        alpha = 1 - q * q;
+      } else {
+        p = Math.max(0, Math.min(1, Number(derbyRunnerProgress_(r, t)) || 0));
+      }
+      entries.push({
+        r: r, p: p, x: laneAt(r.laneIdx, p), y: yAt(p), s: scaleAt(p), alpha: alpha,
+        num: numFor(r.horse), picked: picks.indexOf(r.horse.id) >= 0,
+        winner: !dnf && r.horse.id === derbyRace.winnerId && t >= r.finish
+      });
+    });
+    entries.sort((a, b) => a.p - b.p);
+    const sprites = derbyCamSprites_();
+    const baseW = Math.min(W * 0.16, 76);
+    const baseH = baseW * (112 / 192);
+    const labelFont = fs => "800 " + fs.toFixed(1) + "px system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif";
+    // Lay out the gold PICK tags first, then the name pills (near runners get first pick), nudging
+    // each box to the next free spot so a tight pack at the start stays readable.
+    const orderNear = entries.slice().sort((a, b) => b.p - a.p);
+    const placed = [];
+    const overlaps = (x, y, w, h) => placed.some(b => x < b.x + b.w + 2 && x + w + 2 > b.x && y < b.y + b.h + 2 && y + h + 2 > b.y);
+    const tagAt = new Map();
+    orderNear.forEach(en => {
+      if (!en.picked) return;
+      const tagFs = Math.max(7.5, Math.min(11, 7.5 + 3 * en.s));
+      ctx.font = "900 " + tagFs.toFixed(1) + "px system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif";
+      const tagW = ctx.measureText("PICK").width + tagFs * 1.1;
+      const tagH = tagFs * 1.6;
+      const baseX = Math.max(3, Math.min(W - tagW - 3, en.x - tagW / 2));
+      const baseY = Math.max(3, en.y - baseH * en.s * (106 / 112) - tagH - tagFs * 0.45);
+      let tx = baseX, ty = baseY;
+      const tries = [[0, 0], [0, -1], [0, 1], [-0.75, 0], [0.75, 0], [0, -2], [-0.75, -1], [0.75, -1]];
+      for (let i = 0; i < tries.length; i++) {
+        const cx = Math.max(3, Math.min(W - tagW - 3, baseX + tries[i][0] * (tagW + 2)));
+        const cy = Math.max(3, Math.min(H - tagH - 3, baseY + tries[i][1] * (tagH + 2)));
+        if (!overlaps(cx, cy, tagW, tagH)) { tx = cx; ty = cy; break; }
+      }
+      tagAt.set(en, { tx: tx, ty: ty, w: tagW, h: tagH, fs: tagFs });
+      placed.push({ x: tx, y: ty, w: tagW, h: tagH });
+    });
+    const labelAt = new Map();
+    orderNear.forEach(en => {
+      const fs = Math.max(8, Math.min(13, 8.2 + 4.2 * en.s));
+      ctx.font = labelFont(fs);
+      const name = en.r.horse.name || "";
+      const tw = ctx.measureText(name).width;
+      const badge = fs * 1.32;
+      const padR = fs * 0.62, padL = fs * 0.16;
+      const lw = badge + padL + tw + fs * 0.28 + padR;
+      const lh = fs * 1.72;
+      const lx = Math.max(3, Math.min(W - lw - 3, en.x - lw / 2));
+      const wantY = en.y + fs * 0.55;
+      const aboveY = en.y - baseH * en.s * (106 / 112) - lh - fs * 0.3;
+      const fits = y => !overlaps(lx, y, lw, lh);
+      let ly = Math.max(3, Math.min(H - lh - 3, wantY));
+      if (!fits(ly)) ly = null;
+      for (let k = 1; ly == null && k <= 8; k++) {
+        const tries = [wantY + k * (lh + 2), aboveY - (k - 1) * (lh + 2)];
+        for (let j = 0; j < tries.length; j++) {
+          const y = Math.max(3, Math.min(H - lh - 3, tries[j]));
+          if (fits(y)) { ly = y; break; }
+        }
+      }
+      if (ly == null) ly = Math.max(3, Math.min(H - lh - 3, wantY));
+      placed.push({ x: lx, y: ly, w: lw, h: lh });
+      labelAt.set(en, { lx: lx, ly: ly, lw: lw, lh: lh, fs: fs, badge: badge, padL: padL, tw: tw, tag: tagAt.get(en) || null });
+    });
+    entries.forEach(en => {
+      const r = en.r, el = r.el;
+      const w = baseW * en.s, h = baseH * en.s;
+      const x = en.x, y = en.y;
+      ctx.save();
+      ctx.globalAlpha = en.alpha;
+      ctx.beginPath();
+      ctx.ellipse(x, y + h * 0.04, w * 0.36, Math.max(1.6, h * 0.11), 0, 0, Math.PI * 2);
+      ctx.fillStyle = "rgba(10,8,4,0.32)";
+      ctx.fill();
+      const img = sprites[r.horse.id];
+      let frame = 0;
+      const spr = el.querySelector ? el.querySelector(".derby-sprite") : null;
+      if (spr) {
+        const f = parseInt(spr.style.getPropertyValue("--frame"), 10);
+        if (f >= 0 && f <= 7) frame = f;
+      }
+      if (img && img.complete && img.naturalWidth) {
+        const top = y - h * (106 / 112);
+        ctx.drawImage(img, frame * 192, 0, 192, 112, x - w / 2, top, w, h);
+      } else {
+        ctx.fillStyle = r.horse.color || "#94a3b8";
+        ctx.beginPath();
+        ctx.ellipse(x, y - h * 0.45, w * 0.32, h * 0.32, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      if (en.winner) {
+        ctx.globalAlpha = en.alpha * 0.7;
+        ctx.strokeStyle = "#fde047";
+        ctx.lineWidth = Math.max(1.5, 2.4 * en.s);
+        ctx.beginPath();
+        ctx.ellipse(x, y - h * 0.05, w * 0.46, h * 0.16, 0, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      ctx.restore();
+    });
+    // Name pills (and a gold PICK tag) on top of the sprites.
+    entries.forEach(en => {
+      const r = en.r;
+      const lay = labelAt.get(en);
+      if (!lay) return;
+      const fs = lay.fs, badge = lay.badge, padL = lay.padL, tw = lay.tw;
+      const lx = lay.lx, ly = lay.ly, lw = lay.lw, lh = lay.lh;
+      ctx.save();
+      ctx.globalAlpha = en.alpha;
+      ctx.textBaseline = "middle";
+      ctx.font = labelFont(fs);
+      const name = r.horse.name || "";
+      derbyCamRR_(ctx, lx, ly, lw, lh, lh / 2);
+      ctx.fillStyle = "rgba(8,12,24,0.84)";
+      ctx.fill();
+      ctx.lineWidth = en.picked ? 1.8 : 1;
+      ctx.strokeStyle = en.picked ? "#fde047" : "rgba(255,255,255,0.34)";
+      ctx.stroke();
+      const bx = lx + padL + badge / 2, by = ly + lh / 2;
+      ctx.beginPath();
+      ctx.arc(bx, by, badge / 2, 0, Math.PI * 2);
+      ctx.fillStyle = r.horse.color || "#64748b";
+      ctx.fill();
+      ctx.fillStyle = typeof derbyInkFor_ === "function" ? derbyInkFor_(r.horse.color) : "#ffffff";
+      ctx.textAlign = "center";
+      ctx.font = "900 " + (fs * 0.84).toFixed(1) + "px system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif";
+      ctx.fillText(String(en.num), bx, by + 0.5);
+      ctx.textAlign = "left";
+      ctx.font = "800 " + fs.toFixed(1) + "px system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif";
+      ctx.fillStyle = "#f8fafc";
+      ctx.fillText(name, lx + padL + badge + fs * 0.28, by + 0.5);
+      if (lay.tag) {
+        const tag = lay.tag;
+        ctx.font = "900 " + tag.fs.toFixed(1) + "px system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif";
+        derbyCamRR_(ctx, tag.tx, tag.ty, tag.w, tag.h, tag.h / 2);
+        ctx.fillStyle = "#fde047";
+        ctx.fill();
+        ctx.fillStyle = "#1c1917";
+        ctx.textAlign = "center";
+        ctx.fillText("PICK", tag.tx + tag.w / 2, tag.ty + tag.h / 2 + 0.5);
+        ctx.textAlign = "left";
+      }
+      ctx.restore();
+    });
+  }
   function derbyRenderFrame_(t, G) {
     if (!derbyRace) return;
     G = G || derbyGeometry_();
@@ -2669,6 +3065,8 @@
     derbyUpdateTripCone_(t, camP, G);
     derbyRenderProgress_(t);
     if (derbyResult && derbyResult.orderTimes) derbyRenderOrder_(t);
+    derbyCamLastT = t;
+    derbyBroadcastFrame_(t, G, camP);
   }
   // Push the current biome onto the track/stage so CSS can theme the scene.
   function derbySyncBiome_() {
@@ -2687,6 +3085,7 @@
     derbyResultStage = false;
     derbyResult = null;
     derbyRace = null;
+    derbyCamReset_();
     // A fresh round has a new cast, biome and odds: clear the slip, selections and notices.
     if (derbyRoomOn_()) {
       // Room round (start / rematch): every player keeps their stack, slips are wiped and the
@@ -4024,6 +4423,8 @@
         <div class="derby-order" id="derbyOrder"></div>
       </div>
       </div>
+      <canvas class="derby-cam-canvas" id="derbyCamCanvas" aria-hidden="true"></canvas>
+      <button type="button" class="derby-cam-btn" id="derbyCamBtn" aria-label="Switch camera" title="Switch camera" aria-pressed="false">📷 Side</button>
       <span class="derby-finish-flash" id="derbyFinishFlash" aria-hidden="true"></span>
       <div class="derby-speed" aria-hidden="true"></div>
       <div class="derby-winner-card" id="derbyWinnerCard" hidden aria-hidden="true"></div>
@@ -4038,6 +4439,19 @@
           <span class="derby-reveal-sub" id="derbyRevealSub"></span>
         </div>
       </div>`;
+    const camBtn = $("derbyCamBtn");
+    if (camBtn) {
+      camBtn.addEventListener("click", e => {
+        e.preventDefault();
+        e.stopPropagation();
+        const next = derbyCamMode === "broadcast" ? "side" : "broadcast";
+        derbyCamSetMode_(next, true);
+        if (derbyRace && next === "broadcast") {
+          derbyBroadcastFrame_(derbyCamLastT, derbyGeometry_(), derbyCameraProgress_(derbyCamLastT));
+        }
+      });
+    }
+    derbyCamSprites_();
     const progEl = $("derbyProgress");
     if (progEl) {
       progEl.innerHTML = cfg.horses.map((h, i) =>
@@ -4892,6 +5306,7 @@
   function derbyExitResultStage_() {
     if (!derbyResultStage) return;
     derbyResultStage = false;
+    derbyCamReset_();
     derbyStopCommentary_();
     derbyApplyStageMode_();
     derbyStopAfter_();
@@ -5539,6 +5954,7 @@
     derbyStopCountdown_();
     derbyResultStage = false;
     derbyRacing = true;
+    derbyCamReset_();
     derbyApplyStageMode_();
     const duration = cfg.raceDurationMs;
     if (!derbyForm || derbyForm.length !== cast.length) derbyForm = derbyRollForm_(cast);
@@ -5866,6 +6282,7 @@
       // abruptly; it stops when the arena closes (popup dismissed / leaving the page).
       if (!derbyResultStage) derbyStopCommentary_();
       if (!derbyResultStage) {
+        derbyCamReset_();
         derbyApplyStageMode_(); // leave the fullscreen arena; the result returns to the page layout
         G = derbyGeometry_(); // logical geometry for the normal (unzoomed) stage
       }

@@ -1485,6 +1485,26 @@ html.derby-race-lock, html.derby-race-lock body { overflow: hidden; }
   transform: translateX(calc(var(--post-x, 0px) + 18px)) translateX(-50%);
   background-image: repeating-linear-gradient(180deg, #e11d48 0 10px, #facc15 10px 20px);
 }
+/* Broadcast-camera prototype: canvas overlay projecting the same race from the finish line, plus a
+   small camera toggle shown while the race arena is open. The side view stays underneath as default. */
+.derby-cam-canvas {
+  position: absolute; inset: 0; width: 100%; height: 100%; z-index: 22;
+  pointer-events: none; opacity: 0; visibility: hidden;
+  transition: opacity 0.42s ease, visibility 0s linear 0.42s;
+}
+.derby-cam-canvas.on { opacity: 1; visibility: visible; transition: opacity 0.42s ease; }
+.derby-cam-btn {
+  position: absolute; top: 8px; left: 8px; z-index: 49; display: none; align-items: center; gap: 4px;
+  padding: 6px 10px; border-radius: 999px; border: 1px solid rgba(255, 255, 255, 0.3);
+  background: rgba(8, 12, 24, 0.78); color: #f8fafc; font: inherit; font-size: 11px; font-weight: 800;
+  letter-spacing: 0.02em; line-height: 1; cursor: pointer; touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+}
+.derby-cam-btn:active { transform: scale(0.96); }
+#view-derby.derby-race-mode .derby-cam-btn { display: inline-flex; }
+@media (prefers-reduced-motion: reduce) {
+  .derby-cam-canvas, .derby-cam-canvas.on { transition: none; }
+}
 /* Winner-cross beat: one-shot gold flash over the track and a small confetti burst at the winner's
    lane (spawned by derbyFinishBeat_ when the winner crosses the stripe). */
 .derby-finish-flash {

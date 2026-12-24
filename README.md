@@ -316,6 +316,11 @@ in the OAuth client, and real `drive.file` visibility rules in a user's Drive. T
 credentials should be done by you once after deploying.
 
 ## Version notes
+### v2.2.81 – Paw Derby: try the broadcast camera
+- While a race is running you can tap the **📷 camera button** in the top-left corner of the track to switch between the usual side view and a new **broadcast view** that looks down the track from the finish line, with runners growing as they come toward you.
+- In the final stretch the race automatically cuts to the broadcast view once. Tap the button any time to switch back and forth.
+- It's an early preview: race events, the photo-finish flash and the finish order strip are still shown in the side-view style on top.
+
 ### v2.2.80 – Log Clear resets every field
 - The **Clear** button on a single Log card now empties the whole form: category, item, payment method, amount, note, date and Monthly/Daily mode all go back to blank/default instead of keeping the remembered category and payment method selected.
 
