@@ -342,7 +342,8 @@
     if (bn.receipts > 0) lines.push(`<div class="t-line">🧾 Paper trail secured (+${bn.receipts})</div>`);
     if (g.scans > 0) lines.push(`<div class="t-line">🔍 The scanner did the typing. You just pointed.</div>`);
     lines.push(`<div class="t-sub">🔥 ${g.streak}-day streak · Monthly ${g.billsCleared}/${g.billsTotal} · ${g.xp} XP total</div>`);
-    toast(lines.join(""), { big: !!(g.leveledUp || (g.newBadges || []).length), ms: 6000 });
+    // Top-anchored so the reward banner never covers the Log form / inputs underneath.
+    toast(lines.join(""), { big: !!(g.leveledUp || (g.newBadges || []).length), ms: 6000, top: true });
     seasonBurst();
     if (navigator.vibrate) navigator.vibrate(g.leveledUp ? [40, 60, 40, 60, 120] : 25);
   }

@@ -316,6 +316,10 @@ in the OAuth client, and real `drive.file` visibility rules in a user's Drive. T
 credentials should be done by you once after deploying.
 
 ## Version notes
+### v2.6.1 – Reward popup no longer covers the Log form
+- The XP / streak reward banner (`showReward` toast) now docks just under the sticky top bar (top-anchored) instead of floating above the Log dock, so it no longer overlaps the amount field, category suggestions or other inputs while you're logging entries. It stays click-through (`pointer-events: none`) and slides in from the top under the top bar.
+- Other toasts keep their bottom placement (including the tappable Undo toasts).
+
 ### v2.6.0 – Badjet Planner: swipe actions, tap-to-edit and drag reorder
 - Planner item rows are now wrapped in a swipe surface: swipe left reveals an **Edit** button and a solid danger-red **Delete** button in a tray under the row (logged history rows show Delete only). One row open at a time; tapping elsewhere or scrolling closes it. Swiping right slides the tray back. The open list editor now owns horizontal swipes, so the app's tab swipe only runs on the main Planner list page.
 - Tapping the row body (checkbox and other controls excluded) opens the item's inline editor directly. **Item Delete no longer asks for a confirmation** — the swipe + deliberate red button is the confirmation; deleting a whole list still prompts.

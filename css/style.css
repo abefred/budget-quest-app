@@ -2439,6 +2439,15 @@ html.derby-race-lock, html.derby-race-lock body { overflow: hidden; }
 }
 body[data-tab="log"] .toast { bottom: calc(var(--tabh) + 120px + env(safe-area-inset-bottom)); }
 .toast.show { transform: translate(-50%, 0); visibility: visible; pointer-events: auto; transition: transform 0.35s ease, visibility 0s; }
+/* Reward banners (top: true) dock just under the sticky top bar instead of over the Log form. */
+.toast.top,
+body[data-tab="log"] .toast.top {
+  top: calc(env(safe-area-inset-top, 0px) + 68px); bottom: auto;
+  transform: translate(-50%, calc(-100% - 24px));
+  pointer-events: none;
+}
+.toast.top.show,
+body[data-tab="log"] .toast.top.show { transform: translate(-50%, 0); pointer-events: none; }
 .toast.big { animation: pop 0.6s ease; border: 2px solid #fcd34d; }
 .toast .t-xp { font-size: 26px; font-weight: 800; color: #fcd34d; }
 .toast .t-line { font-size: 15px; font-weight: 700; margin-top: 4px; }
