@@ -316,6 +316,10 @@ in the OAuth client, and real `drive.file` visibility rules in a user's Drive. T
 credentials should be done by you once after deploying.
 
 ## Version notes
+### v2.8.1 – Planner: "Log to Badjet" toggle moved to the bottom of the form
+- Add item: the toggle now sits in the bottom row beside **Add item**; the log fields (RM amount, Category, Pay with), hint and Already bought row appear just above it when switched on. Plain checklist fields (name, note, section, priority) come first.
+- Edit item: the toggle is now the last control at the bottom of the form, below the hint (with the expense fields, Already bought and hint above it when on).
+
 ### v2.8.0 – Planner: explicit per-item "Log to Badjet" toggle (plain checklist by default)
 - Items now carry an explicit **Tracked** flag. In Shopping/Wishlist/Packing/Hutang/List forms, the Add item and Edit item composers start as a **plain checklist item** (Name, Note, Section, Priority only — no amount, category or Already-bought fields). Tapping **Log to Badjet** reveals the RM amount (+ Category for expense lists, Pay with / Already bought when relevant) and turns the item into a tracked purchase/income; toggling it off clears the expense fields while keeping the item's done/open state.
 - Behaviour: untracked items tick straight into the inline Done part of their section and never touch the tray/Badjet. Tracked items tick into **Ready-to-log** and are saved to Badjet from the tray; tracked items added without an estimate show a "Log to Badjet" status and, once ticked, stay in the tray with a blank amount — Save to Badjet asks for the missing amount before posting. To-do / Grudge lists have no toggle at all: no amount fields in Add or Edit; they are pure checklists.

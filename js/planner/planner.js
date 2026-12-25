@@ -643,9 +643,10 @@
         '</div>' +
         '<input id="plAddName" class="field pl-name-input" type="text" placeholder="What are you adding?" maxlength="80" aria-label="Item name">' +
         '<div id="plSuggest" class="pl-suggest" hidden></div>' +
+        '<input id="plAddNote" class="field pl-note-input" type="text" placeholder="Note / remark (optional)" maxlength="120" aria-label="Note or remark">' +
+        itemExtrasHtml_("plAdd", "", false) + sectionOptionsHtml_(l) +
         (showBought
-          ? '<button type="button" class="pl-log-toggle" data-pl-log-toggle="1" aria-pressed="false" title="' + (dir === "income" ? "Track this item and log it to Badjet as income" : "Track this item and log it to Badjet as an expense") + '">' + ico_("tag") + '<span>Log to Badjet</span></button>' +
-            '<div class="pl-add-fields no-pay" data-pl-log-fields hidden>' +
+          ? '<div class="pl-add-fields no-pay" data-pl-log-fields hidden>' +
               '<div class="amt-box pl-amt-box"><span class="amt-rm">RM</span><input type="text" inputmode="decimal" enterkeyhint="done" autocomplete="off" placeholder="0.00" class="f-amt" id="plAddAmt" aria-label="Estimated budget"><button type="button" class="amt-calc" data-pl-calc="1" aria-label="Open calculator" title="Calculator">' + ico_("calc") + '</button></div>' +
               (dir === "income" ? '<span class="badge pl-income-tag">Income</span>' : '<span class="pl-select-wrap"><select id="plAddCat" class="field pl-select pl-cat-select" aria-label="Category">' + catOptionsHtml_("") + '</select>' + ico_("chevron") + '</span>') +
               '<span class="pl-select-wrap pl-pay-wrap" id="plAddMethodWrap" hidden><select id="plAddMethod" class="field pl-select pl-method-select" aria-label="Pay with">' + methodOptionsHtml_("") + '</select>' + ico_("chevron") + '</span>' +
@@ -653,11 +654,10 @@
           : '<div class="pl-add-fields single">' +
               '<span class="pl-select-wrap"><select id="plAddCat" class="field pl-select pl-cat-select" aria-label="Category">' + catOptionsHtml_("") + '</select>' + ico_("chevron") + '</span>' +
             '</div>') +
-        '<input id="plAddNote" class="field pl-note-input" type="text" placeholder="Note / remark (optional)" maxlength="120" aria-label="Note or remark">' +
-        itemExtrasHtml_("plAdd", "", false) + sectionOptionsHtml_(l) +
         '<p class="pl-tray-note pl-add-hint" id="plAddHint">' + esc(logHintText_(dir, showBought, false, false)) + '</p>' +
+        (showBought ? '<label class="pl-bought pl-add-bought-row" data-pl-log-only hidden title="' + (dir === "income" ? "Log this repayment to Badjet now" : "Log this purchase to Badjet right away") + '"><input type="checkbox" id="plAddBought" class="checkbox pl-bought-input"><span>' + (dir === "income" ? "Already repaid" : "Already bought") + '</span></label>' : '') +
         '<div class="pl-add-foot">' +
-          (showBought ? '<label class="pl-bought" data-pl-log-only hidden title="' + (dir === "income" ? "Log this repayment to Badjet now" : "Log this purchase to Badjet right away") + '"><input type="checkbox" id="plAddBought" class="checkbox pl-bought-input"><span>' + (dir === "income" ? "Already repaid" : "Already bought") + '</span></label>' : '<span></span>') +
+          (showBought ? '<button type="button" class="pl-log-toggle" data-pl-log-toggle="1" aria-pressed="false" title="' + (dir === "income" ? "Track this item and log it to Badjet as income" : "Track this item and log it to Badjet as an expense") + '">' + ico_("tag") + '<span>Log to Badjet</span></button>' : '') +
           '<button type="submit" class="btn btn--primary pl-add-submit" aria-label="Add item">' + ico_("plus") + '<span class="pl-add-submit-lbl">Add item</span></button>' +
         '</div>' +
       '</form>';
@@ -791,7 +791,6 @@
         '</span>' +
       '</div>' +
       '<input id="plEditItemName" class="field pl-name-input" type="text" placeholder="Item name" maxlength="80" aria-label="Item name" value="' + esc(i.name || "") + '">' +
-      (showBought ? logToggle : '') +
       (isInc ? '' : '<div' + (showBought ? ' data-pl-log-fields' + hideLog : '') + '>' + editCategoryTilesHtml_(i.category || "") + '</div>') +
       '<input type="hidden" id="plEditItemCat" value="' + esc(i.category || "") + '">' +
       '<input id="plEditItemNote" class="field pl-note-input" type="text" placeholder="Note / remark (optional)" maxlength="120" aria-label="Note or remark" value="' + esc(i.note || "") + '">' +
@@ -806,6 +805,7 @@
         (showBought ? '<button type="button" class="pl-bought-toggle" id="plEditItemBought" data-pl-bought-toggle="1" data-pl-log-only aria-pressed="' + (bought ? "true" : "false") + '"' + hideLog + ' title="' + title + '">' + label + '</button>' : '') +
         '<p class="pl-tray-note pl-add-hint">' + esc(hintTxt) + '</p>' +
       '</div>' +
+      (showBought ? logToggle : '') +
     '</form>';
   }
 
