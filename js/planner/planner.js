@@ -81,12 +81,14 @@
   let swipedId = null;      // existing list: item row currently swiped open (tray revealed)
   let suppressClickUntil = 0; // swallow the synthetic click that follows a swipe or drag gesture
   let rowGesture = null;    // in-progress row swipe / long-press / vertical drag reorder
+  let secGesture = null;    // in-progress section-header long-press drag (reorders whole sections)
   let plannerUi = null;     // device-local view prefs (collapsed kind groups, per-list "Group by category")
   function ui_() {
     if (plannerUi && typeof plannerUi === "object") return plannerUi;
     plannerUi = load("bq.plannerUi", {}) || {};
     if (!plannerUi.collapsedKinds || typeof plannerUi.collapsedKinds !== "object") plannerUi.collapsedKinds = {};
     if (!plannerUi.groupByCat || typeof plannerUi.groupByCat !== "object") plannerUi.groupByCat = {};
+    if (!plannerUi.sectionCollapsed || typeof plannerUi.sectionCollapsed !== "object") plannerUi.sectionCollapsed = {};
     return plannerUi;
   }
   function persistUi_() { save("bq.plannerUi", plannerUi || {}); }
@@ -209,6 +211,7 @@
       listBox.addEventListener("focusin", onSheetFocusIn_);
       listBox.addEventListener("focusout", onSheetFocusOut_);
       initRowGestures_(listBox);
+      initSectionGestures_(listBox);
     }
     renderPlanner_();
   }
@@ -493,8 +496,9 @@
   };
   // Open-section groups: manual item.section groups, or categories when "Group by category" is on.
   // High-priority items sort to the top of their section (stable, so manual order is kept within a tier).
+  const secKeyOf_ = (it, autoCat) => autoCat ? String(it.category || "").trim() : String(it.section || "").trim();
   function buildOpenGroups_(open, autoCat) {
-    const keyOf = autoCat ? (it => String(it.category || "").trim()) : (it => String(it.section || "").trim());
+    const keyOf = it => secKeyOf_(it, autoCat);
     const map = {}, order = [];
     open.forEach(it => {
       const k = keyOf(it);
@@ -518,12 +522,14 @@
     });
     return order;
   }
-  function subsecHeadHtml_(label, icon, count) {
-    return '<div class="pl-subsec">' +
+  function subsecHeadHtml_(label, icon, count, key, collapsed, draggable) {
+    return '<button type="button" class="pl-subsec pl-subsec-btn' + (collapsed ? " is-collapsed" : "") + '" data-pl-sec-head="' + esc(key) + '" data-pl-sec-toggle="' + esc(key) + '" aria-expanded="' + (collapsed ? "false" : "true") + '" title="Tap to collapse · hold and drag to reorder section">' +
+      (draggable ? '<span class="pl-subsec-grip" aria-hidden="true">⠿</span>' : '') +
       '<span class="pl-subsec-ico" aria-hidden="true">' + esc(icon || "🏷️") + '</span>' +
       '<span class="pl-subsec-label">' + esc(label) + '</span>' +
       '<span class="pl-subsec-count">' + count + '</span>' +
-    '</div>';
+      '<span class="pl-subsec-chev" aria-hidden="true">▾</span>' +
+    '</button>';
   }
   function editorNewHtml_() {
     const d = newDraft || (newDraft = { title: "", start: todayISO(), icon: "📝", kind: "custom" });
@@ -610,11 +616,19 @@
         '<span aria-hidden="true">' + esc(kindOf(l).ico) + '</span><span>Group by category</span></button></div>';
     }
     const openGroups = buildOpenGroups_(open, gbc);
+    const uiState = ui_();
+    const secMode = gbc ? "cat" : "sec";
+    const headed = openGroups.filter(g => gbc || g.key);
+    const canDragSec = headed.length > 1 && editItemId == null;
     html += '<div class="pl-group pl-group-open">' +
       '<div class="pl-sec"><span>' + esc(openLabel) + '</span><span>' + open.length + (open.length === 1 ? " item" : " items") + '</span></div>' +
       (open.length ? openGroups.map(g => {
-        const head = (gbc || g.key) ? subsecHeadHtml_(g.label, g.icon, g.items.length) : "";
-        return head + g.items.map(i => i.id === editItemId ? itemEditFormHtml_(l, i) : itemRowHtml_(l, i, false, editItemId == null, { sec: g.key })).join("");
+        const hasHead = gbc || !!g.key;
+        const ck = l.id + "|" + secMode + "|" + g.key;
+        const collapsed = hasHead && !!uiState.sectionCollapsed[ck];
+        const head = hasHead ? subsecHeadHtml_(g.label, g.icon, g.items.length, g.key, collapsed, canDragSec) : "";
+        // Collapsed section rows stay in the DOM (hidden) so drag order/cross-section targets keep working.
+        return head + g.items.map(i => i.id === editItemId ? itemEditFormHtml_(l, i) : itemRowHtml_(l, i, false, editItemId == null, { sec: g.key, hidden: collapsed })).join("");
       }).join("") : '<div class="pl-empty-note">Nothing here yet — tap Add item above.</div>') +
     '</div>';
     if (doneTasks.length) {
@@ -682,7 +696,7 @@
       (!logged ? '<button type="button" tabindex="-1" class="pl-swipe-btn pl-swipe-edit" data-pl-edit-item="' + esc(i.id) + '" aria-label="Edit ' + esc(i.name) + '">' + ico_("edit") + '<span>Edit</span></button>' : '') +
       '<button type="button" tabindex="-1" class="pl-swipe-btn pl-swipe-del" data-pl-del-item="' + esc(i.id) + '" aria-label="Delete ' + esc(i.name) + '">' + ico_("trash") + '<span>Delete</span></button>' +
     '</span>';
-    return '<div class="pl-swipe" data-pl-swipe="' + esc(i.id) + '"' + sortAttrs + '>' +
+    return '<div class="pl-swipe" data-pl-swipe="' + esc(i.id) + '"' + sortAttrs + (sm.hidden ? " hidden" : "") + '>' +
       tray +
       '<div class="' + rowCls + '" data-pl-row="' + esc(i.id) + '">' +
         '<button type="button" class="pl-cb' + (checked ? " on" : "") + '" data-pl-check="' + esc(i.id) + '"' + (logged ? " disabled" : "") + ' aria-label="' + (checked ? "Uncheck" : "Check") + ' ' + esc(i.name) + '" aria-pressed="' + (checked ? "true" : "false") + '">' + (checked ? ico_("check") : "") + '</button>' +
@@ -784,6 +798,14 @@
       document.documentElement.classList.remove("reorder-drag");
       rowGesture = null;
     }
+    if (secGesture) {
+      const s = secGesture;
+      clearTimeout(s.timer);
+      if (s.ghost && s.ghost.parentNode) s.ghost.parentNode.removeChild(s.ghost);
+      if (s.head) s.head.classList.remove("drag-source");
+      document.documentElement.classList.remove("reorder-drag");
+      secGesture = null;
+    }
   }
   // Which `.pl-swipe` wrapper hosts this touch/click target? Controls (checkbox, inputs, links) are excluded.
   function swipeWrapFor_(target) {
@@ -802,30 +824,52 @@
     renderPlanner_();
   }
 
-  // Drag reorder stays inside the row's own section and priority tier (so groups/pins never snap back).
-  function sameSortBucket_(a, b) {
-    return !!a && !!b &&
-      String(a.dataset.plSec || "") === String(b.dataset.plSec || "") &&
-      String(a.dataset.plPri || "") === String(b.dataset.plPri || "");
+  // Row drag reorder: inside a section, rows swap only within the same priority tier (so pins never
+  // snap back); across sections, dropping onto another section (row or header) moves the item there.
+  function sameTier_(a, b) {
+    return !!a && !!b && String(a.dataset.plPri || "") === String(b.dataset.plPri || "");
   }
   function canDragSort_(wrap) {
     if (!wrap || wrap.dataset.plSort !== "1" || !wrap.parentElement) return false;
-    const peers = wrap.parentElement.querySelectorAll('.pl-swipe[data-pl-sort="1"]');
-    let n = 0;
-    Array.prototype.forEach.call(peers, p => { if (sameSortBucket_(p, wrap)) n++; });
-    return n > 1;
+    const box = wrap.parentElement;
+    const peers = box.querySelectorAll('.pl-swipe[data-pl-sort="1"]');
+    const heads = box.querySelectorAll('.pl-subsec[data-pl-sec-head]');
+    return peers.length > 1 || heads.length > 1;
+  }
+  function secHeadOf_(target) {
+    if (!target || !target.closest) return null;
+    const h = target.closest(".pl-subsec[data-pl-sec-head]");
+    return h && h.closest(".pl-group-open") ? h : null;
+  }
+  // A section block is its header plus every following sibling up to the next section header.
+  function secBlockNodes_(head) {
+    const out = [head];
+    let n = head.nextElementSibling;
+    while (n && !(n.classList && n.classList.contains("pl-subsec"))) { out.push(n); n = n.nextElementSibling; }
+    return out;
+  }
+  function secBlockCollapsed_(head) {
+    let n = head.nextElementSibling;
+    while (n && !(n.classList && n.classList.contains("pl-subsec"))) {
+      if (n.classList && n.classList.contains("pl-swipe")) return !!n.hidden;
+      n = n.nextElementSibling;
+    }
+    return false;
   }
   function gestureStart_(wrap, x, y, touch, touchId) {
-    if (rowGesture || !wrap) return;
+    if (rowGesture || secGesture || !wrap) return;
     const row = wrap.querySelector(".pl-item");
     if (!row) return;
     const openNow = swipedId === wrap.dataset.plSwipe;
     const baseX = openNow ? -swipeWidth_(wrap) : 0;
     const sortable = canDragSort_(wrap);
+    const l0 = activeId ? byId(activeId) : null;
+    const autoCat = !!(l0 && saveDir(l0) === "expense" && ui_().groupByCat[l0.id]);
     const g = {
       wrap: wrap, row: row, id: wrap.dataset.plSwipe, touch: !!touch, touchId: touchId,
       startX: x, startY: y, lastX: x, lastY: y, baseX: baseX, width: swipeWidth_(wrap),
-      mode: "", moved: false, dx: 0, tx: baseX, timer: 0, ghost: null, grabX: 0, grabY: 0, startOrder: ""
+      mode: "", moved: false, dx: 0, tx: baseX, timer: 0, ghost: null, grabX: 0, grabY: 0, startOrder: "",
+      autoCat: autoCat, startSec: String(wrap.dataset.plSec || ""), dropSec: null, dropSet: false
     };
     rowGesture = g;
     // Long-press on an Open-section row starts drag reorder (mirrors the Log page hold-to-drag).
@@ -924,19 +968,40 @@
     if (y < 90) window.scrollBy(0, -12);
     else if (vh && y > vh - 120) window.scrollBy(0, 12);
     const under = document.elementFromPoint(x, y);
-    const target = under && under.closest ? under.closest('.pl-swipe[data-pl-sort="1"]') : null;
     const container = g.wrap.parentElement;
-    if (!target || target === g.wrap || !container || !container.contains(target)) return;
-    if (!sameSortBucket_(target, g.wrap)) return; // don't cross sections or priority tiers
+    if (!under || !container) return;
+    // Dropping onto a section header moves the item to the end of that section (works when it's
+    // empty or collapsed too).
+    const head = secHeadOf_(under);
+    if (head && container.contains(head)) {
+      if (String(head.dataset.plSecHead) === String(g.wrap.dataset.plSec || "")) return;
+      const nodes = secBlockNodes_(head);
+      const last = nodes[nodes.length - 1];
+      const ref = last.nextSibling;
+      if (ref === g.wrap) return;
+      g.moved = true;
+      g.dropSec = String(head.dataset.plSecHead);
+      g.dropSet = true;
+      g.wrap.hidden = secBlockCollapsed_(head);
+      container.insertBefore(g.wrap, ref);
+      return;
+    }
+    const target = under.closest ? under.closest('.pl-swipe[data-pl-sort="1"]') : null;
+    if (!target || target === g.wrap || !container.contains(target)) return;
+    const sameSec = String(target.dataset.plSec || "") === String(g.wrap.dataset.plSec || "");
+    if (sameSec && !sameTier_(target, g.wrap)) return; // stay inside your priority tier within a section
     const r = target.getBoundingClientRect();
     g.moved = true;
+    g.dropSec = String(target.dataset.plSec || "");
+    g.dropSet = true;
+    g.wrap.hidden = false;
     if (y > r.top + r.height / 2) container.insertBefore(g.wrap, target.nextSibling);
     else container.insertBefore(g.wrap, target);
   }
   function finishRowDrag_(g, commit) {
     rowGesture = null;
     if (g.ghost && g.ghost.parentNode) g.ghost.parentNode.removeChild(g.ghost);
-    if (g.wrap) g.wrap.classList.remove("drag-source");
+    if (g.wrap) { g.wrap.classList.remove("drag-source"); g.wrap.hidden = false; }
     document.documentElement.classList.remove("reorder-drag");
     suppressClickUntil = Date.now() + 400;
     const container = g.wrap && g.wrap.parentElement;
@@ -944,18 +1009,185 @@
       ? Array.from(container.querySelectorAll('.pl-swipe[data-pl-sort="1"]')).map(w => w.dataset.plSwipe).join("|")
       : "";
     const l = activeId ? byId(activeId) : null;
-    if (!commit || !g.moved || order === g.startOrder || !l) { if (l) renderPlanner_(); else resetRowGestures_(); return; }
+    const secChanged = !!(g.dropSet && String(g.dropSec || "") !== String(g.startSec || ""));
+    if (!l || !commit || !g.moved || (order === g.startOrder && !secChanged)) { if (l) renderPlanner_(); else resetRowGestures_(); return; }
     const map = {};
     l.items.forEach(it => { map[it.id] = it; });
     const open = order.split("|").map(id => map[id]).filter(Boolean);
     if (open.length !== l.items.filter(it => !it.checked).length) { renderPlanner_(); return; }
     // Open items take the new order; ticked/done/logged items keep their relative order.
     l.items = open.concat(l.items.filter(it => it.checked));
+    if (secChanged) {
+      const moved = map[g.id];
+      if (moved) {
+        const key = String(g.dropSec || "");
+        if (g.autoCat) moved.category = key;            // category mode: section == category
+        else moved.section = key.slice(0, 40);          // manual sections: assign the Section field
+        moved.updatedAt = new Date().toISOString();
+      }
+    }
     localSave(l);
   }
+  // Section-header drag: long-press a section header (~0.42 s) then drag up/down to reorder whole
+  // sections (header + its rows travel together). A quick tap toggles collapse instead.
+  function secStart_(head, x, y, touch, touchId) {
+    if (secGesture || rowGesture || editItemId != null) return;
+    const box = head.closest(".pl-group-open");
+    if (!box) return;
+    const heads = box.querySelectorAll(".pl-subsec[data-pl-sec-head]");
+    if (heads.length < 2) return;
+    const g = {
+      head: head, box: box, touch: !!touch, touchId: touchId,
+      startX: x, startY: y, lastX: x, lastY: y, active: false, timer: 0, ghost: null, grabX: 0, grabY: 0, startOrder: ""
+    };
+    secGesture = g;
+    g.timer = setTimeout(() => { if (secGesture === g && !g.active) secActivate_(g); }, 420);
+  }
+  function secActivate_(g) {
+    if (secGesture !== g || g.active || !g.head.isConnected) return;
+    g.active = true;
+    const rect = g.head.getBoundingClientRect();
+    const ed = g.head.closest(".pl-inline-editor");
+    let bg = ed ? String(getComputedStyle(ed).getPropertyValue("--pl-row-bg") || "").trim() : "";
+    if (!bg) bg = "var(--bg-elevated)";
+    const ghost = g.head.cloneNode(true);
+    ghost.classList.add("pl-sec-ghost");
+    ghost.removeAttribute("data-pl-sec-head");
+    ghost.removeAttribute("data-pl-sec-toggle");
+    ghost.style.width = rect.width + "px";
+    ghost.style.height = rect.height + "px";
+    ghost.style.left = "0px";
+    ghost.style.top = "0px";
+    ghost.style.background = bg;
+    (document.getElementById("view-planner") || document.body).appendChild(ghost);
+    g.ghost = ghost;
+    g.grabX = g.lastX - rect.left;
+    g.grabY = g.lastY - rect.top;
+    g.startOrder = Array.from(g.box.querySelectorAll(".pl-subsec[data-pl-sec-head]")).map(h => h.dataset.plSecHead).join("|");
+    g.head.classList.add("drag-source");
+    document.documentElement.classList.add("reorder-drag");
+    secMove_(g, g.lastX, g.lastY);
+    try { if (navigator.vibrate) navigator.vibrate(10); } catch (e) {}
+  }
+  function secMove_(g, x, y) {
+    g.lastX = x; g.lastY = y;
+    if (!g.active) return;
+    if (g.ghost) g.ghost.style.transform = "translate3d(" + (x - g.grabX) + "px," + (y - g.grabY) + "px,0) scale(1.02)";
+    const vh = window.innerHeight || 0;
+    if (y < 90) window.scrollBy(0, -12);
+    else if (vh && y > vh - 120) window.scrollBy(0, 12);
+    const under = document.elementFromPoint(x, y);
+    if (!under || !g.box.contains(under)) return;
+    // Target section = the header under the pointer, or the section that owns the row under it.
+    let target = secHeadOf_(under);
+    if (!target) {
+      const row = under.closest ? under.closest(".pl-swipe") : null;
+      if (row) {
+        let h = row.previousElementSibling;
+        while (h && !(h.classList && h.classList.contains("pl-subsec"))) h = h.previousElementSibling;
+        if (h && h.dataset && h.dataset.plSecHead != null) target = h;
+      }
+    }
+    if (!target || target === g.head || !g.box.contains(target)) return;
+    const tNodes = secBlockNodes_(target);
+    const top = tNodes[0].getBoundingClientRect().top;
+    const bottom = tNodes[tNodes.length - 1].getBoundingClientRect().bottom;
+    const ref = y > (top + bottom) / 2 ? tNodes[tNodes.length - 1].nextElementSibling : target;
+    const nodes = secBlockNodes_(g.head);
+    if (ref && nodes.indexOf(ref) !== -1) return; // already in place
+    const frag = document.createDocumentFragment();
+    nodes.forEach(n => frag.appendChild(n));
+    g.box.insertBefore(frag, ref);
+  }
+  function secEnd_(commit) {
+    const g = secGesture;
+    if (!g) return;
+    secGesture = null;
+    clearTimeout(g.timer);
+    if (g.ghost && g.ghost.parentNode) g.ghost.parentNode.removeChild(g.ghost);
+    if (g.head) g.head.classList.remove("drag-source");
+    document.documentElement.classList.remove("reorder-drag");
+    if (!g.active) return;
+    suppressClickUntil = Date.now() + 400;
+    const box = g.box;
+    const l = activeId ? byId(activeId) : null;
+    if (!commit || !l || !g.head.isConnected) { if (l) renderPlanner_(); return; }
+    const order = Array.from(box.querySelectorAll(".pl-subsec[data-pl-sec-head]")).map(h => h.dataset.plSecHead).join("|");
+    if (order === g.startOrder) { renderPlanner_(); return; }
+    const map = {};
+    l.items.forEach(it => { map[it.id] = it; });
+    const ids = Array.from(box.querySelectorAll('.pl-swipe[data-pl-sort="1"]')).map(w => w.dataset.plSwipe);
+    const open = ids.map(id => map[id]).filter(Boolean);
+    if (open.length !== l.items.filter(it => !it.checked).length) { renderPlanner_(); return; }
+    // The rows now sit in the dragged section order; saving that array order persists the sections.
+    l.items = open.concat(l.items.filter(it => it.checked));
+    localSave(l);
+  }
+  function initSectionGestures_(listBox) {
+    listBox.addEventListener("touchstart", e => {
+      if (e.touches.length !== 1 || rowGesture || secGesture || Date.now() < suppressClickUntil) return;
+      const head = secHeadOf_(e.target);
+      if (!head) return;
+      const t = e.touches[0];
+      secStart_(head, t.clientX, t.clientY, true, t.identifier);
+    }, { passive: true });
+    listBox.addEventListener("touchmove", e => {
+      const g = secGesture;
+      if (!g || !g.touch) return;
+      const list = e.touches && e.touches.length ? Array.from(e.touches) : [];
+      const t = list.find(x => x.identifier === g.touchId) || list[0];
+      if (!t) return;
+      if (!g.active) {
+        if (Math.abs(t.clientX - g.startX) > 8 || Math.abs(t.clientY - g.startY) > 8) { clearTimeout(g.timer); secGesture = null; }
+        return;
+      }
+      if (e.cancelable) e.preventDefault();
+      secMove_(g, t.clientX, t.clientY);
+    }, { passive: false });
+    listBox.addEventListener("touchend", e => {
+      const g = secGesture;
+      if (!g || !g.touch) return;
+      const changed = e.changedTouches && Array.from(e.changedTouches);
+      if (changed && !changed.some(x => x.identifier === g.touchId)) return;
+      secEnd_(true);
+    }, { passive: true });
+    listBox.addEventListener("touchcancel", () => {
+      const g = secGesture;
+      if (!g || !g.touch) return;
+      secEnd_(false);
+    }, { passive: true });
+    listBox.addEventListener("mousedown", e => {
+      if (e.button !== 0 || rowGesture || secGesture || Date.now() < suppressClickUntil) return;
+      const head = secHeadOf_(e.target);
+      if (!head) return;
+      secStart_(head, e.clientX, e.clientY, false, 0);
+    });
+    document.addEventListener("mousemove", e => {
+      const g = secGesture;
+      if (!g || g.touch) return;
+      if (!g.active) {
+        if (Math.abs(e.clientX - g.startX) < 5 && Math.abs(e.clientY - g.startY) < 5) return;
+        clearTimeout(g.timer); secGesture = null;
+        return;
+      }
+      e.preventDefault();
+      secMove_(g, e.clientX, e.clientY);
+    });
+    document.addEventListener("mouseup", () => {
+      const g = secGesture;
+      if (!g || g.touch) return;
+      secEnd_(true);
+    });
+    window.addEventListener("blur", () => {
+      const g = secGesture;
+      if (!g || g.touch) return;
+      secEnd_(false);
+    });
+  }
+
   function initRowGestures_(listBox) {
     listBox.addEventListener("touchstart", e => {
-      if (e.touches.length !== 1 || rowGesture) return;
+      if (e.touches.length !== 1 || rowGesture || secGesture) return;
       const t = e.touches[0];
       if (swipedId) {
         if (e.target.closest && e.target.closest(".pl-swipe-actions")) return; // tray buttons stay tappable
@@ -993,7 +1225,7 @@
     }, { passive: true });
     // Mouse equivalents so desktop can reveal the tray by dragging and can hold-to-reorder too.
     listBox.addEventListener("mousedown", e => {
-      if (e.button !== 0 || rowGesture) return;
+      if (e.button !== 0 || rowGesture || secGesture) return;
       if (swipedId) {
         if (e.target.closest && e.target.closest(".pl-swipe-actions")) return;
         const openWrap = swipeWrapFor_(e.target);
@@ -1069,6 +1301,23 @@
     if (b.dataset.plPriToggle != null) {
       const on = b.getAttribute("aria-pressed") === "true";
       b.setAttribute("aria-pressed", on ? "false" : "true");
+      return;
+    }
+    if (b.dataset.plSecToggle != null) {
+      const l = byId(activeId);
+      if (!l) return;
+      const ui = ui_();
+      const mode = (saveDir(l) === "expense" && ui.groupByCat[l.id]) ? "cat" : "sec";
+      const key = b.dataset.plSecToggle;
+      const ck = l.id + "|" + mode + "|" + key;
+      const willCollapse = !ui.sectionCollapsed[ck];
+      if (willCollapse && editItemId) {
+        const it = l.items.find(x => x.id === editItemId);
+        if (it && secKeyOf_(it, mode === "cat") === key) editItemId = null;
+      }
+      if (willCollapse) ui.sectionCollapsed[ck] = true; else delete ui.sectionCollapsed[ck];
+      persistUi_();
+      renderPlanner_();
       return;
     }
     if (b.dataset.plToggleGbc != null) {
