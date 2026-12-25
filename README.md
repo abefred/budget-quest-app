@@ -316,6 +316,10 @@ in the OAuth client, and real `drive.file` visibility rules in a user's Drive. T
 credentials should be done by you once after deploying.
 
 ## Version notes
+### v2.8.2 – Planner: no strikeout on done rows; quick-clear ✕ on Edit item fields
+- Done Planner item rows keep their quiet success tint but the item name is no longer struck through.
+- Edit item's keyboard fields (Name, Note, Section) show a small ✕ clear button while they have text; tapping it empties the field and keeps focus/keyboard in place.
+
 ### v2.8.1 – Planner: "Log to Badjet" toggle moved to the bottom of the form
 - Add item: the toggle now sits in the bottom row beside **Add item**; the log fields (RM amount, Category, Pay with), hint and Already bought row appear just above it when switched on. Plain checklist fields (name, note, section, priority) come first.
 - Edit item: the toggle is now the last control at the bottom of the form, below the hint (with the expense fields, Already bought and hint above it when on).

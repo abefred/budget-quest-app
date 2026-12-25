@@ -3692,7 +3692,8 @@ html.derby-profile-open main { position: relative; z-index: 75; }
   font-size: var(--text-base);
   font-weight: var(--weight-semibold);
 }
-#view-planner .pl-title-clear {
+#view-planner .pl-title-clear,
+#view-planner .pl-field-clear {
   position: absolute;
   right: var(--space-1);
   top: 50%;
@@ -3703,13 +3704,30 @@ html.derby-profile-open main { position: relative; z-index: 75; }
   color: var(--text-secondary);
 }
 #view-planner .pl-title-clear:hover,
-#view-planner .pl-title-clear:active {
+#view-planner .pl-title-clear:active,
+#view-planner .pl-field-clear:hover,
+#view-planner .pl-field-clear:active {
   background: transparent;
   border-color: transparent;
   box-shadow: none;
   color: var(--text-primary);
 }
-#view-planner .pl-title-clear:active { transform: translateY(-50%); }
+#view-planner .pl-title-clear:active,
+#view-planner .pl-field-clear:active { transform: translateY(-50%); }
+#view-planner .pl-field-clear[hidden] { display: none !important; }
+/* Keyboard-edited fields (name, note, section) with an inline quick-clear ✕. */
+#view-planner .pl-input-wrap {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  width: 100%;
+}
+#view-planner .pl-input-wrap .field {
+  flex: 1;
+  min-width: 0;
+  padding-right: 40px;
+}
 #view-planner .pl-meta-row {
   display: flex;
   align-items: center;
@@ -4226,8 +4244,6 @@ html.derby-profile-open main { position: relative; z-index: 75; }
 }
 #view-planner .pl-item.done .pl-name {
   color: var(--text-secondary);
-  text-decoration: line-through;
-  text-decoration-color: var(--border-default);
 }
 /* Done tasks stay inside their section, ordered after the open items, with a quiet success tint. */
 #view-planner .pl-swipe.is-done { background: var(--success-bg); }
@@ -4239,7 +4255,6 @@ html.derby-profile-open main { position: relative; z-index: 75; }
 #view-planner .pl-swipe.is-done .pl-name {
   color: var(--success-text);
   opacity: 0.8;
-  text-decoration-color: currentColor;
 }
 #view-planner .pl-swipe.is-done .pl-meta,
 #view-planner .pl-swipe.is-done .pl-note { opacity: 0.78; }

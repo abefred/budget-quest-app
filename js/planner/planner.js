@@ -207,6 +207,13 @@
     });
     const listBox = $("plannerLists");
     if (listBox) {
+      // Quick-clear ✕ keeps focus (and the phone keyboard) in its input.
+      const keepClearFocus = e => {
+        const c = e.target && e.target.closest ? e.target.closest("[data-pl-clear-field]") : null;
+        if (c) e.preventDefault();
+      };
+      listBox.addEventListener("pointerdown", keepClearFocus);
+      listBox.addEventListener("mousedown", keepClearFocus);
       listBox.addEventListener("click", onSheetClick_);
       listBox.addEventListener("submit", onSheetSubmit_);
       listBox.addEventListener("change", onSheetChange_);
@@ -509,9 +516,15 @@
     ((l && l.items) || []).forEach(it => { const s = String(it.section || "").trim(); if (s && names.indexOf(s) < 0) names.push(s); });
     return '<datalist id="plSectionList">' + names.map(n => '<option value="' + esc(n) + '"></option>').join("") + '</datalist>';
   }
-  function itemExtrasHtml_(prefix, section, pri) {
+  function clearFieldBtnHtml_(id, label, hasVal) {
+    return '<button type="button" class="btn btn--ghost btn--icon pl-field-clear" data-pl-clear-field="' + esc(id) + '" aria-label="Clear ' + esc(label) + '" title="Clear ' + esc(label) + '"' + (hasVal ? "" : " hidden") + '>' + ico_("x") + '</button>';
+  }
+  function itemExtrasHtml_(prefix, section, pri, clearable) {
+    const secInput = '<input id="' + prefix + 'Section" class="field pl-section-input" type="text" placeholder="Section (optional)" maxlength="40" list="plSectionList" aria-label="Section" value="' + esc(section || "") + '">';
     return '<div class="pl-extra-row">' +
-      '<input id="' + prefix + 'Section" class="field pl-section-input" type="text" placeholder="Section (optional)" maxlength="40" list="plSectionList" aria-label="Section" value="' + esc(section || "") + '">' +
+      (clearable
+        ? '<div class="pl-input-wrap">' + secInput + clearFieldBtnHtml_(prefix + "Section", "section", !!section) + '</div>'
+        : secInput) +
       '<button type="button" class="pl-pri-toggle" data-pl-pri-toggle="1" aria-pressed="' + (pri ? "true" : "false") + '" aria-label="High priority" title="High priority">' + ico_("star") + '<span>High</span></button>' +
     '</div>';
   }
@@ -790,11 +803,13 @@
           '<button type="button" class="btn btn--ghost btn--icon pl-add-close pl-close-btn" data-pl-save-edit-item="1" aria-label="Save item" title="Save">' + ico_("x") + '</button>' +
         '</span>' +
       '</div>' +
-      '<input id="plEditItemName" class="field pl-name-input" type="text" placeholder="Item name" maxlength="80" aria-label="Item name" value="' + esc(i.name || "") + '">' +
+      '<div class="pl-input-wrap"><input id="plEditItemName" class="field pl-name-input" type="text" placeholder="Item name" maxlength="80" aria-label="Item name" value="' + esc(i.name || "") + '">' +
+        clearFieldBtnHtml_("plEditItemName", "item name", !!i.name) + '</div>' +
       (isInc ? '' : '<div' + (showBought ? ' data-pl-log-fields' + hideLog : '') + '>' + editCategoryTilesHtml_(i.category || "") + '</div>') +
       '<input type="hidden" id="plEditItemCat" value="' + esc(i.category || "") + '">' +
-      '<input id="plEditItemNote" class="field pl-note-input" type="text" placeholder="Note / remark (optional)" maxlength="120" aria-label="Note or remark" value="' + esc(i.note || "") + '">' +
-      itemExtrasHtml_("plEditItem", i.section || "", i.priority === "high") + sectionOptionsHtml_(l) +
+      '<div class="pl-input-wrap"><input id="plEditItemNote" class="field pl-note-input" type="text" placeholder="Note / remark (optional)" maxlength="120" aria-label="Note or remark" value="' + esc(i.note || "") + '">' +
+        clearFieldBtnHtml_("plEditItemNote", "note", !!i.note) + '</div>' +
+      itemExtrasHtml_("plEditItem", i.section || "", i.priority === "high", true) + sectionOptionsHtml_(l) +
       (showBought
         ? '<div class="pl-amt-row' + (canPay ? ' has-pay' : '') + '" data-pl-log-fields' + hideLog + '>' +
             '<div class="amt-box pl-amt-box pl-amt-compact"><span class="amt-rm">RM</span><input type="text" inputmode="decimal" enterkeyhint="done" autocomplete="off" placeholder="0.00" class="f-amt" id="plEditItemAmt" value="' + esc(amtVal) + '" aria-label="' + (canPay ? (isInc ? "Repayment amount" : "Amount paid") : (isInc ? "Estimated amount" : "Estimated budget")) + '"></div>' +
@@ -1360,6 +1375,16 @@
     const b = e.target.closest("button");
     if (!b) return;
     if (swipedId) closeSwipe_();
+    if (b.dataset.plClearField != null) {
+      const inp = $(b.dataset.plClearField);
+      if (inp) {
+        inp.value = "";
+        clearFieldMissing_(inp);
+        b.hidden = true;
+        try { inp.focus({ preventScroll: true }); } catch (err) {}
+      }
+      return;
+    }
     if (b.dataset.plSetColor != null) {
       if (!activeId) {
         // New list panel: keep the picked color on the draft so it survives icon/date edits.
@@ -1749,6 +1774,11 @@
   function onSheetInput_(e) {
     const t = e.target;
     if (!t) return;
+    const clearWrap = t.closest && t.closest(".pl-input-wrap");
+    if (clearWrap) {
+      const clr = clearWrap.querySelector("[data-pl-clear-field]");
+      if (clr) clr.hidden = !t.value;
+    }
     if (t.id === "plTitleInput" || t.id === "plEditTitle" || t.id === "plAddName" || t.id === "plEditItemName") clearFieldMissing_(t);
     if (t.id === "plAddAmt" || t.id === "plEditItemAmt") { const ab = t.closest(".amt-box"); if (ab) clearFieldMissing_(ab); }
     if (t.id === "plTitleInput" && newDraft) newDraft.title = t.value;

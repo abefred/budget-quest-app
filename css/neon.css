@@ -1012,7 +1012,7 @@
   color: var(--soft-text);
   border: 1px solid var(--n-line);
 }
-/* Inline done tasks: quiet success tint + green struck name/icon (beats the neon row defaults). */
+/* Inline done tasks: quiet success tint + green name/icon (beats the neon row defaults). */
 :root[data-theme="neon"] #view-planner .pl-swipe.is-done { background: var(--success-bg); }
 :root[data-theme="neon"] #view-planner .pl-swipe.is-done .pl-item-ico {
   background: var(--success-bg);
@@ -1136,14 +1136,17 @@
   background: var(--n-input);
   box-shadow: 0 0 10px var(--n-glow-pink);
 }
-:root[data-theme="neon"] #view-planner .pl-title-clear {
+:root[data-theme="neon"] #view-planner .pl-title-clear,
+:root[data-theme="neon"] #view-planner .pl-field-clear {
   background: transparent;
   border-color: transparent;
   box-shadow: none;
   color: var(--soft-text);
 }
 :root[data-theme="neon"] #view-planner .pl-title-clear:hover,
-:root[data-theme="neon"] #view-planner .pl-title-clear:active {
+:root[data-theme="neon"] #view-planner .pl-title-clear:active,
+:root[data-theme="neon"] #view-planner .pl-field-clear:hover,
+:root[data-theme="neon"] #view-planner .pl-field-clear:active {
   background: transparent;
   border-color: transparent;
   box-shadow: none;
