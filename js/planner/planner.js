@@ -63,6 +63,7 @@
     check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
     calc: '<rect x="4.5" y="3" width="15" height="18" rx="2.5"/><path d="M8 7.5h8M8 12h.01M12 12h.01M16 12h.01M8 16h.01M12 16h.01M16 16h.01"/>',
     chevron: '<path d="M6 9l6 6 6-6"/>',
+    chevronUp: '<path d="M6 15l6-6 6 6"/>',
     star: '<path d="M12 3.6l2.6 5.4 5.9.8-4.3 4.1 1 5.9L12 17l-5.2 2.8 1-5.9L3.5 9.8l5.9-.8z"/>',
     tag: '<path d="M20.6 13.4l-7.2 7.2a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8z"/><circle cx="7.5" cy="7.5" r="1.2"/>'
   };
@@ -81,6 +82,10 @@
   let addOpen = false;    // existing list: Add item form revealed by its button
   let editItemId = null;  // existing list: id of the open item currently being edited inline
   let renderedEditItemId = null; // editItemId from the previous render, so open/close can scroll the right element into view
+  let renderedActiveId = null;   // activeId from the previous render (drives the list expand animation)
+  let pendingOpenAnim = null;    // { id, fromH } captured when a list card was clicked, consumed by the next render
+  let activeRowH = 0;            // height of the list card the open editor replaced (collapse animation target)
+  let plCollapsing = false;      // a collapse animation is in flight
   let newDraft = null;
   let swipedId = null;      // existing list: item row currently swiped open (tray revealed)
   let suppressClickUntil = 0; // swallow the synthetic click that follows a swipe or drag gesture
@@ -264,6 +269,12 @@
     });
     box.innerHTML = html;
     syncEditCatOverflow_();
+    const prevActive = renderedActiveId;
+    renderedActiveId = activeId;
+    if (pendingOpenAnim) {
+      if (activeId && pendingOpenAnim.id === activeId && activeId !== prevActive) expandEditorFrom_(pendingOpenAnim.id, pendingOpenAnim.fromH);
+      pendingOpenAnim = null;
+    }
     // Scroll to the item that was just opened for editing (or back to its row once the form closes).
     const prevEditId = renderedEditItemId;
     renderedEditItemId = editItemId;
@@ -306,6 +317,7 @@
   // ---------- Inline editor ----------
   function closeSheet_() {
     activeId = null; editingNew = false; emojiOpen = false; editMode = false; addOpen = false; editItemId = null;
+    activeRowH = 0; pendingOpenAnim = null;
     renderPlanner_();
   }
   function openNewList_() {
@@ -316,9 +328,79 @@
     if (inp) setTimeout(() => { try { inp.focus({ preventScroll: true }); } catch (e) {} }, 60);
   }
   function openListSheet_(id) {
-    if (!byId(id)) return;
+    if (!byId(id) || plCollapsing) return;
+    // Remember the tapped card's height so the editor can grow out of it smoothly.
+    activeRowH = 0;
+    const cards = document.querySelectorAll("#view-planner .plist-row[data-plist-open]");
+    for (let k = 0; k < cards.length; k++) {
+      if (cards[k].dataset.plistOpen === id) { activeRowH = Math.round(cards[k].getBoundingClientRect().height); break; }
+    }
+    pendingOpenAnim = activeRowH > 0 ? { id: id, fromH: activeRowH } : null;
     activeId = id; editingNew = false; emojiOpen = false; editMode = false; addOpen = false; editItemId = null;
     renderPlanner_();
+  }
+  const reduceMotion_ = () => (typeof reducedMotion === "function" ? reducedMotion() : !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches));
+  function findEditorEl_(id) {
+    const els = document.querySelectorAll("#plannerLists .pl-inline-editor");
+    for (let k = 0; k < els.length; k++) if (els[k].dataset.plEditor === id) return els[k];
+    return null;
+  }
+  function findListRowEl_(id) {
+    const els = document.querySelectorAll("#view-planner .plist-row[data-plist-open]");
+    for (let k = 0; k < els.length; k++) if (els[k].dataset.plistOpen === id) return els[k];
+    return null;
+  }
+  // List card → editor: grow the panel from the card's height up to its natural height.
+  function expandEditorFrom_(id, fromH) {
+    if (reduceMotion_()) return;
+    const editor = findEditorEl_(id);
+    if (!editor || typeof editor.animate !== "function") return;
+    const toH = editor.getBoundingClientRect().height;
+    if (!(fromH > 0) || !(toH > fromH + 2)) return;
+    editor.classList.add("pl-sizing");
+    editor.style.height = fromH + "px";
+    editor.style.overflow = "hidden";
+    const anim = editor.animate(
+      [{ height: fromH + "px", opacity: 0.65 }, { height: toH + "px", opacity: 1 }],
+      { duration: 220, easing: "cubic-bezier(0.22, 0.8, 0.28, 1)" }
+    );
+    const cleanup = () => { editor.classList.remove("pl-sizing"); editor.style.height = ""; editor.style.overflow = ""; };
+    anim.onfinish = cleanup;
+    anim.oncancel = cleanup;
+  }
+  // Editor → list card: shrink the open panel back down to the card height, then render the card.
+  function collapseActiveEditor_() {
+    if (plCollapsing) return;
+    if (!activeId) { closeSheet_(); return; }
+    const id = activeId;
+    const editor = findEditorEl_(id);
+    const fromH = editor ? editor.getBoundingClientRect().height : 0;
+    const toH = activeRowH;
+    if (reduceMotion_() || !editor || typeof editor.animate !== "function" || !(toH > 0) || !(fromH > toH + 4)) { closeSheet_(); return; }
+    plCollapsing = true;
+    editor.classList.add("pl-sizing");
+    editor.style.overflow = "hidden";
+    editor.style.pointerEvents = "none";
+    let done = false;
+    let timer = 0;
+    const finish = () => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      editor.classList.remove("pl-sizing");
+      editor.style.overflow = "";
+      editor.style.pointerEvents = "";
+      plCollapsing = false;
+      closeSheet_();
+      const row = findListRowEl_(id);
+      if (row && !reduceMotion_() && typeof row.animate === "function") row.animate([{ opacity: 0.35 }, { opacity: 1 }], { duration: 160, easing: "ease-out" });
+    };
+    const anim = editor.animate(
+      [{ height: fromH + "px", opacity: 1 }, { height: toH + "px", opacity: 0.2 }],
+      { duration: 190, easing: "cubic-bezier(0.45, 0, 0.75, 0.55)" }
+    );
+    anim.onfinish = finish;
+    timer = setTimeout(finish, 280); // safety net
   }
   function kindOptionsHtml_(sel) {
     return KIND_ORDER.map(k => '<option value="' + k + '"' + (k === sel ? " selected" : "") + '>' + KIND[k].ico + " " + KIND[k].label + '</option>').join("");
@@ -661,7 +743,7 @@
           (dt ? '<span class="pl-view-date">' + ico_("calendar") + esc(dt) + '</span>' : '') + '</div>' +
         '<span class="pl-head-actions">' +
           '<button type="button" class="btn btn--ghost btn--icon pl-edit-btn pl-icon-plain" data-pl-edit="1" aria-label="Edit list" title="Edit list">' + ico_("edit") + '</button>' +
-          '<button type="button" class="btn btn--ghost btn--icon pl-close-btn" data-pl-close="1" aria-label="Collapse" title="Collapse">' + ico_("x") + '</button>' +
+          '<button type="button" class="btn btn--ghost btn--icon pl-close-btn" data-pl-close="1" aria-label="Collapse" title="Collapse">' + ico_("chevronUp") + '</button>' +
         '</span></div>';
     }
     if (!addOpen) {
@@ -1538,8 +1620,9 @@
       if (activeId && editMode) {
         if (!commitListEdit_()) return;
         editMode = false; editItemId = null;
-        renderPlanner_();
-      } else closeSheet_();
+        collapseActiveEditor_();
+      } else if (activeId) collapseActiveEditor_();
+      else closeSheet_();
       return;
     }
     if (b.dataset.plClearTitle != null) {

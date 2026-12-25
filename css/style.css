@@ -3612,6 +3612,9 @@ html.derby-profile-open main { position: relative; z-index: 75; }
   background: var(--bg-elevated);
   box-shadow: none;
 }
+/* During the open/collapse height animation keep children at natural size so they clip, not squish. */
+#view-planner .pl-inline-editor.pl-sizing { will-change: height, opacity; }
+#view-planner .pl-inline-editor.pl-sizing > * { flex-shrink: 0; }
 #view-planner .pl-sheet-head {
   display: flex;
   align-items: center;

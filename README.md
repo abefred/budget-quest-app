@@ -316,6 +316,10 @@ in the OAuth client, and real `drive.file` visibility rules in a user's Drive. T
 credentials should be done by you once after deploying.
 
 ## Version notes
+### v2.8.5 – Planner: collapse arrow + expand/collapse animation
+- The list panel's view-mode close ✕ is now an up chevron (collapse), matching what the button does. Edit list mode keeps ✕ as save & close.
+- Opening a list card animates the panel growing from the card's height to its full height (~220ms); collapsing shrinks the panel back to the card height (~190ms) before the card fades back in. Inner content clips rather than squashes during the motion, and reduced-motion users get the instant version. Animations only run on open/close transitions, not on re-renders while a list is open.
+
 ### v2.8.4 – Planner: Edit item scrolls into view
 - Opening Edit item now scrolls the panel into the visible area below the top bar, so items near the bottom of a long list no longer open half-cut-off at the bottom edge. Short panels are centred; panels taller than the screen align their header just under the top bar.
 - Saving, closing or deleting the edit brings the edited row back into view (if it still exists).
