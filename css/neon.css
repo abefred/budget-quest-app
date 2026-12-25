@@ -940,7 +940,6 @@
 :root[data-theme="neon"] #view-planner .pl-inline-editor,
 :root[data-theme="neon"] #view-planner .plist-row,
 :root[data-theme="neon"] #view-planner .pl-add-form,
-:root[data-theme="neon"] #view-planner .pl-item,
 :root[data-theme="neon"] #view-planner .pl-tray {
   --pl-cut: 12px;
   --pl-hud-fill: var(--n-input);
@@ -956,7 +955,6 @@
 :root[data-theme="neon"] #view-planner .pl-inline-editor::before,
 :root[data-theme="neon"] #view-planner .plist-row::before,
 :root[data-theme="neon"] #view-planner .pl-add-form::before,
-:root[data-theme="neon"] #view-planner .pl-item::before,
 :root[data-theme="neon"] #view-planner .pl-tray::before {
   content: "";
   position: absolute;
@@ -987,16 +985,29 @@
   filter: drop-shadow(0 0 6px var(--n-cyan)) drop-shadow(0 0 12px var(--n-glow));
 }
 :root[data-theme="neon"] #view-planner .pl-add-form { --pl-cut: 12px; --pl-hud-fill: var(--n-input); }
-:root[data-theme="neon"] #view-planner .pl-item { --pl-cut: 10px; --pl-hud-fill: var(--n-input); }
-:root[data-theme="neon"] #view-planner .pl-item:hover {
-  background: var(--n-edge);
-  filter: drop-shadow(0 0 10px var(--n-glow));
+/* Item rows stay flat like Dashboard Entries even inside the neon HUD panel. */
+:root[data-theme="neon"] #view-planner .pl-item {
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  border-radius: 0;
+  background: transparent;
+  clip-path: none;
+  filter: none;
+  box-shadow: none;
+}
+:root[data-theme="neon"] #view-planner .pl-item::before { content: none; display: none; }
+:root[data-theme="neon"] #view-planner .pl-item:last-child { border-bottom: 0; }
+:root[data-theme="neon"] #view-planner .pl-item-ico {
+  background: var(--n-chip);
+  color: var(--soft-text);
+  border: 1px solid var(--n-line);
 }
 :root[data-theme="neon"] #view-planner .pl-tray { --pl-cut: 12px; --pl-hud-fill: var(--n-panel); }
 
 /* Page and section typography */
 :root[data-theme="neon"] #view-planner .pl-view-title { color: var(--n-ink); font-size: 16px; font-weight: var(--weight-bold); }
-:root[data-theme="neon"] #view-planner .pl-name { color: var(--n-ink); font-size: 14px; font-weight: var(--weight-semibold); }
+:root[data-theme="neon"] #view-planner .pl-name { color: var(--n-ink); font-size: 15px; font-weight: var(--weight-bold); }
+:root[data-theme="neon"] #view-planner .pl-status.ok { color: var(--ok-soft-text); }
 :root[data-theme="neon"] #view-planner .plist-name { color: var(--n-ink); font-size: 15px; font-weight: var(--weight-bold); }
 :root[data-theme="neon"] #view-planner .pl-add-title,
 :root[data-theme="neon"] #view-planner .pl-sec { color: var(--n-faint-text); font-weight: var(--weight-bold); }

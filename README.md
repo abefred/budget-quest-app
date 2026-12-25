@@ -316,6 +316,11 @@ in the OAuth client, and real `drive.file` visibility rules in a user's Drive. T
 credentials should be done by you once after deploying.
 
 ## Version notes
+### v2.5.8 – Badjet Planner: item rows match the Dashboard Entries style
+- Planner item rows are now flat Entries-style rows with dividers inside each section, a 34px round category icon (falls back to the list icon), a bold 15px title, a muted category · payment meta line, the note as its own one-line remark, and a right-aligned bold amount with a compact status label (Ready to log / Logged / Est. budget).
+- Open items with an estimated amount show the amount muted with Est. budget / Est. amount underneath, matching pending entries; checkbox, edit pencil/trash, inline item editor and logging logic are unchanged.
+- In neon, item rows stay flat like Dashboard entries inside the chamfered Planner HUD panel instead of drawing a cut-corner card per item.
+
 ### v2.5.7 – Badjet Planner: Add item no longer auto-focuses the name input
 - Opening the Add item composer and submitting a new item no longer focus the name field, so the phone keyboard stays down until you tap a field.
 

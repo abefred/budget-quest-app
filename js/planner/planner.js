@@ -510,26 +510,41 @@
     const hasAmt = Number(i.amount) > 0;
     const checked = !!i.checked;
     const rowCls = "pl-item" + (checked ? " done" : "") + (logged ? " logged" : "");
-    let sub = "";
-    if (i.category) sub += '<span class="badge pl-tag">' + esc(i.category) + '</span>';
-    if (i.method) sub += '<span class="badge pl-tag">' + esc(i.method) + '</span>';
+    const ico = i.category
+      ? (typeof catIcon === "function" ? catIcon(i.category) : "🏷️")
+      : (kindOf(l).ico || "🏷️");
+    const metaParts = [];
+    if (i.category) metaParts.push(i.category);
+    if (i.method) metaParts.push(i.method);
+    let status = "", statusCls = "";
     if (logged) {
-      sub += '<span class="badge pl-tag logged">' + (i.linkedEntryId ? (dir === "income" ? "Logged as income" : "Logged") : (dir === "income" ? "Repaid" : "Done")) + '</span>';
+      status = i.linkedEntryId ? (dir === "income" ? "Logged as income" : "Logged") : (dir === "income" ? "Repaid" : "Done");
+      statusCls = "ok";
     } else if (checked && hasAmt && dir !== "none") {
-      sub += '<span class="badge pl-tag ready">Ready to log</span>';
+      status = dir === "income" ? "Ready to save" : "Ready to log"; statusCls = "ok";
     } else if (hasAmt) {
-      const estLbl = dir === "none" ? (KIND[l.kind] ? kindOf(l).label : "List") : (dir === "income" ? "Est. amount" : "Est. budget");
-      sub += '<span class="badge pl-tag gold">' + esc(estLbl) + '</span>';
+      if (dir === "income") status = "Est. amount";
+      else if (dir === "none") status = KIND[l.kind] ? kindOf(l).label : "List";
+      else status = "Est. budget";
+      statusCls = "est";
     }
-    if (i.note) sub += '<span class="badge pl-tag">' + esc(i.note) + '</span>';
+    const est = !logged && !checked && hasAmt && dir !== "none";
     const actions = (editMode ? '<span class="pl-row-actions">' +
       (!logged ? '<button type="button" class="btn btn--ghost btn--icon pl-edit-item pl-icon-plain" data-pl-edit-item="' + esc(i.id) + '" aria-label="Edit ' + esc(i.name) + '" title="Edit item">' + ico_("edit") + '</button>' : '') +
       '<button type="button" class="btn btn--danger btn--icon pl-del" data-pl-del-item="' + esc(i.id) + '" aria-label="Remove ' + esc(i.name) + '" title="Remove item">' + ico_("trash") + '</button>' +
       '</span>' : '');
     return '<div class="' + rowCls + '">' +
       '<button type="button" class="pl-cb' + (checked ? " on" : "") + '" data-pl-check="' + esc(i.id) + '"' + (logged ? " disabled" : "") + ' aria-label="' + (checked ? "Uncheck" : "Check") + ' ' + esc(i.name) + '" aria-pressed="' + (checked ? "true" : "false") + '">' + (checked ? ico_("check") : "") + '</button>' +
-      '<div class="pl-main"><div class="pl-name">' + esc(i.name) + '</div>' + (sub ? '<div class="pl-sub">' + sub + '</div>' : "") + '</div>' +
-      (hasAmt ? '<div class="pl-right"><div class="pl-amount">' + rm(i.amount) + '</div></div>' : '') +
+      '<span class="pl-item-ico" aria-hidden="true">' + esc(ico) + '</span>' +
+      '<div class="pl-main">' +
+        '<div class="pl-name">' + esc(i.name) + '</div>' +
+        (metaParts.length ? '<div class="pl-meta">' + esc(metaParts.join(" · ")) + '</div>' : '') +
+        (i.note ? '<div class="pl-note">' + esc(i.note) + '</div>' : '') +
+      '</div>' +
+      ((hasAmt || status) ? '<div class="pl-right">' +
+        (hasAmt ? '<div class="pl-amount' + (est ? " is-est" : "") + '">' + rm(i.amount) + '</div>' : '') +
+        (status ? '<span class="pl-status ' + statusCls + '">' + esc(status) + '</span>' : '') +
+      '</div>' : '') +
       actions +
     '</div>';
   }

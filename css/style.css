@@ -4075,9 +4075,10 @@ html.derby-profile-open main { position: relative; z-index: 75; }
 #view-planner .pl-group {
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
+  gap: 0;
   margin: 0;
 }
+#view-planner .pl-group .pl-add-form { margin: var(--space-2) 0; }
 #view-planner .pl-sec {
   display: flex;
   align-items: center;
@@ -4107,18 +4108,35 @@ html.derby-profile-open main { position: relative; z-index: 75; }
   font-weight: var(--weight-regular);
   line-height: 1.45;
 }
+/* Item rows mirror the Dashboard Entries list: flat diary rows with dividers, a round
+   category icon, bold title + muted meta/note lines and a right-aligned amount/status. */
 #view-planner .pl-item {
   display: flex;
   align-items: center;
-  gap: var(--space-3);
+  gap: var(--space-2);
   margin: 0;
-  padding: var(--space-3) var(--space-4);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-control);
-  background: var(--bg-surface);
-  transition: border-color 0.15s ease;
+  padding: var(--space-3) 0;
+  border: 0;
+  border-bottom: 1px solid var(--border-subtle);
+  border-radius: 0;
+  background: transparent;
 }
-#view-planner .pl-item:hover { border-color: var(--border-default); }
+#view-planner .pl-item:last-child { border-bottom: none; }
+#view-planner .pl-item-ico {
+  flex: none;
+  align-self: center;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: var(--badge-bg);
+  color: var(--badge-text);
+  font-size: 17px;
+  line-height: 1;
+}
+#view-planner .pl-item.done .pl-item-ico { opacity: 0.7; }
 #view-planner .pl-cb {
   position: relative;
   flex: none;
@@ -4164,13 +4182,13 @@ html.derby-profile-open main { position: relative; z-index: 75; }
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: var(--space-1);
+  gap: 2px;
 }
 #view-planner .pl-name {
   color: var(--text-primary);
-  font-size: var(--text-sm);
-  font-weight: var(--weight-medium);
-  line-height: 1.35;
+  font-size: 15px;
+  font-weight: var(--weight-bold);
+  line-height: 1.3;
   overflow-wrap: anywhere;
 }
 #view-planner .pl-item.done .pl-name {
@@ -4178,31 +4196,56 @@ html.derby-profile-open main { position: relative; z-index: 75; }
   text-decoration: line-through;
   text-decoration-color: var(--border-default);
 }
-#view-planner .pl-sub {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: var(--space-1);
-  margin: 0;
+#view-planner .pl-meta {
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-regular);
+  line-height: 1.35;
+  overflow-wrap: anywhere;
 }
-#view-planner .pl-tag { padding: var(--space-1) var(--space-2); }
-#view-planner .pl-tag.ready,
-#view-planner .pl-tag.logged {
-  background: var(--success-bg);
-  color: var(--success-text);
+#view-planner .pl-note {
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+  line-height: 1.35;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 1;
+  line-clamp: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  word-break: break-word;
 }
 #view-planner .pl-right {
   flex: none;
   margin-left: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
   text-align: right;
 }
 #view-planner .pl-amount {
   color: var(--text-primary);
-  font-size: var(--text-sm);
-  font-weight: var(--weight-semibold);
+  font-size: 16px;
+  font-weight: var(--weight-bold);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+  line-height: 1.2;
 }
+#view-planner .pl-amount.is-est {
+  color: var(--text-secondary);
+  font-weight: var(--weight-semibold);
+}
+#view-planner .pl-status {
+  display: block;
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-semibold);
+  line-height: 1.2;
+  white-space: nowrap;
+}
+#view-planner .pl-status.ok { color: var(--success-text); }
+#view-planner .pl-status.est { font-weight: var(--weight-regular); }
 #view-planner .pl-del {
   background: transparent;
   border-color: transparent;
