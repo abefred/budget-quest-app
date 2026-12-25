@@ -255,6 +255,11 @@
     return (+m[3]) + " " + MON_[+m[2] - 1] + (sameYear ? "" : " " + m[1]) + " " + t;
   }
 
+  // Swipe-tray icons for entry rows (same stroke grammar as the Planner row actions).
+  const TX_SW_ICO = {
+    edit: '<svg class="tx-swipe-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 20h4L18.5 9.5a2.12 2.12 0 0 0-3-3L5 17v3z"/><path d="M13.5 6.5l4 4"/></svg>',
+    trash: '<svg class="tx-swipe-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 7h16M9.5 7V4.5h5V7M6.5 7l.9 12.2A1.6 1.6 0 0 0 9 20.8h6a1.6 1.6 0 0 0 1.6-1.6L17.5 7M10 11v6M14 11v6"/></svg>'
+  };
   function txRowHtml(r, noDate) {
     const desc = descOf(r);
     const editable = !r.pending && r.row != null;
@@ -270,7 +275,7 @@
     const repeatBtn = typeof repeatRowBtnHtml_ === "function" ? repeatRowBtnHtml_(r) : "";
     const catEmoji = income ? "💵" : (isTransfer(r) ? "↔" : (typeof catIcon === "function" ? catIcon(r.category) : "🏷️"));
     const amtSign = income ? "+ " : "";
-    return `
+    const rowHtml = `
       <div class="tx-item ${r.pending ? "is-pending" : ""} ${armed ? "is-armed" : ""} ${isTransfer(r) ? "is-transfer" : ""}${income ? " is-income" : ""}${hasReceipt ? " has-receipt" : ""}"${editable ? ` data-edit="${Number(r.row)}" role="button" tabindex="0"` : (removable ? ` data-del="${esc(r.id)}" role="button" tabindex="0" title="Remove this pending entry"` : "")}>
         <span class="tx-check" aria-hidden="true"></span>
         <div class="tx-ico" aria-hidden="true">${catEmoji}</div>
@@ -286,6 +291,16 @@
         </div>
         ${editable ? '<div class="chev" aria-hidden="true">›</div>' : (removable ? '<div class="chev" aria-hidden="true">✕</div>' : "")}
       </div>`;
+    if (!editable) return rowHtml; // pending rows keep their tap-again remove behaviour
+    // Swipe-left reveal tray (Edit + danger Delete), same gesture language as Planner item rows.
+    const rid = Number(r.row);
+    return `<div class="tx-swipe${income ? " is-income" : ""}" data-swipe-row="${rid}">` +
+      `<div class="tx-swipe-track">${rowHtml}` +
+      `<div class="tx-swipe-actions" aria-hidden="true">` +
+        `<button type="button" tabindex="-1" class="tx-swipe-btn tx-swipe-edit" data-swipe-edit="${rid}" aria-label="Edit ${esc(r.expenseItem)}">${TX_SW_ICO.edit}<span>Edit</span></button>` +
+        `<button type="button" tabindex="-1" class="tx-swipe-btn tx-swipe-del" data-swipe-del="${rid}" aria-label="Delete ${esc(r.expenseItem)}">${TX_SW_ICO.trash}<span>Delete</span></button>` +
+      `</div>` +
+      `</div></div>`;
   }
 
   // Transfers (moving your own money, e.g. a TnG top-up) are listed but never counted as spending.
@@ -744,6 +759,7 @@
   }
 
   function renderEntries() {
+    if (typeof entrySwipeReset_ === "function") entrySwipeReset_();
     const listBox = $("txList"), info = $("entryInfo"), seg = $("entryScopeSeg"), receiptChip = $("entryReceiptFilter");
     // Entries is the full diary for the selected period (bills and periodic items included too).
     const base = currentRows.slice();

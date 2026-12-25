@@ -580,6 +580,27 @@ html.reorder-drag body { cursor: grabbing; }
 .pending-item.is-armed, .tx-item.is-armed { background: rgba(253, 224, 71, 0.16); }
 .tx-item[data-edit] { cursor: pointer; align-items: center; margin: 0 -6px; padding: 10px 6px; border-radius: 0; }
 .tx-item[data-edit]:active { background: var(--soft); }
+/* Swipe-left Edit/Delete tray on entry rows (Entries list + Search results). The row and the tray
+   sit side by side on a sliding track, so the row stays transparent over cards and income tints. */
+.tx-swipe { position: relative; overflow: hidden; margin: 0 -6px; border-bottom: 1px solid var(--border); touch-action: pan-y; }
+.tx-swipe:last-child { border-bottom: none; }
+.tx-swipe.is-income { margin: 0 -8px; border-bottom-color: transparent; }
+.tx-swipe-track { display: flex; align-items: stretch; transition: transform 210ms cubic-bezier(0.2, 0.7, 0.2, 1); will-change: transform; }
+.tx-swipe.is-swiping .tx-swipe-track { transition: none; }
+.tx-swipe .tx-item[data-edit] { flex: 0 0 100%; width: 100%; min-width: 0; box-sizing: border-box; margin: 0; padding: 10px 6px; border-bottom: none; border-radius: 0; }
+.tx-swipe .tx-item.is-income { margin: 0; padding: 10px 8px 10px 12px; }
+.tx-swipe.is-open .tx-item[data-edit] .chev, .tx-swipe.is-swiping .tx-item[data-edit] .chev { visibility: hidden; }
+.tx-swipe-actions { flex: 0 0 auto; display: flex; align-items: stretch; width: 136px; }
+.tx-swipe-btn { display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; width: 68px; margin: 0; padding: 0; border: 0; border-radius: 0; font: inherit; font-size: 11px; font-weight: 800; letter-spacing: 0.05em; line-height: 1.1; text-transform: uppercase; cursor: pointer; }
+.tx-swipe-ico { width: 17px; height: 17px; }
+.tx-swipe-btn:focus-visible { outline: 2px solid var(--head); outline-offset: -3px; }
+.tx-swipe-edit { background: var(--soft); color: var(--soft-text); }
+.tx-swipe-edit:hover, .tx-swipe-edit:active { background: var(--soft-text); color: var(--soft); }
+.tx-swipe-del { background: #dc2626; color: #fff; box-shadow: inset 3px 0 10px rgba(0, 0, 0, 0.18); }
+.tx-swipe-del:hover, .tx-swipe-del:active { background: #991b1b; }
+/* Bulk select mode owns the row tap: no swipe tray while selecting search results. */
+#view-search.is-selecting .tx-swipe-actions { visibility: hidden; }
+#view-search.is-selecting .tx-swipe-track { transform: none !important; }
 .tx-main { flex: 1; min-width: 0; }
 .chev { font-size: 22px; color: var(--muted); line-height: 1; padding-left: 2px; }
 .tx-title { font-weight: 700; font-size: 15px; }

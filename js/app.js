@@ -26,6 +26,7 @@
 
   function wire() {
     initReorder_();
+    if (typeof initEntrySwipe_ === "function") initEntrySwipe_();
     if (typeof initDerby_ === "function") initDerby_();
     if (typeof initPlanner_ === "function") initPlanner_();
     $("setupBtn").addEventListener("click", connect);
@@ -394,6 +395,27 @@
     });
 
     const openFromList = e => {
+      // Swipe-left tray on entry rows (Entries list + Search results): swallow synthetic clicks,
+      // handle Edit / danger Delete, and let a tap dismiss an open tray first.
+      if (typeof entrySwipeSuppressed_ === "function" && entrySwipeSuppressed_()) return;
+      const swEdit = e.target.closest("[data-swipe-edit]");
+      if (swEdit) {
+        e.preventDefault(); e.stopPropagation();
+        closeEntrySwipe_();
+        openEdit(Number(swEdit.dataset.swipeEdit));
+        return;
+      }
+      const swDel = e.target.closest("[data-swipe-del]");
+      if (swDel) {
+        e.preventDefault(); e.stopPropagation();
+        const row = Number(swDel.dataset.swipeDel);
+        closeEntrySwipe_();
+        deleteEntryRow_(row);
+        return;
+      }
+      if (typeof entrySwipeOpen_ === "function" && entrySwipeOpen_()) {
+        if (e.target.closest && e.target.closest(".tx-swipe")) { e.preventDefault(); closeEntrySwipe_(); return; }
+      }
       const rc = e.target.closest("[data-recent]");
       if (rc) { $("searchInput").value = rc.dataset.recent; if (typeof runSearch === "function") runSearch(); return; }
       if (typeof bulkIsSelecting_ === "function" && bulkIsSelecting_()) {
@@ -736,9 +758,10 @@
     let swipeAnimating = false;
     const swipeBlocked = target => {
       if (!target || !target.closest) return true;
-      // An open Planner list editor owns horizontal swipes (row swipe-to-reveal + drag reorder), so the
-      // tab swipe only runs on the main Planner list page.
-      if (target.closest("textarea, select, [contenteditable], .modal, .sheet-back, .batch-bar, .tr-svg, .seg, .opt-row, .chips, .date-controls, .log-dock, .tabbar, .pl-inline-editor")) return true;
+      // An open Planner list editor owns horizontal swipes (row swipe-to-reveal + drag reorder), and
+      // entry rows (Entries list + Search results) own them for their own swipe-left tray — so the
+      // tab swipe only runs on the remaining surfaces.
+      if (target.closest("textarea, select, [contenteditable], .modal, .sheet-back, .batch-bar, .tr-svg, .seg, .opt-row, .chips, .date-controls, .log-dock, .tabbar, .pl-inline-editor, .tx-swipe")) return true;
       // Text inputs keep their normal caret/selection drag, but the Log amount field is a swipe surface too.
       if (target.closest("input") && !target.closest("input.f-amt")) return true;
       let el = target;

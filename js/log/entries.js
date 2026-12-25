@@ -44,6 +44,7 @@
   }
 
   function renderSearch(res, q) {
+    if (typeof entrySwipeReset_ === "function") entrySwipeReset_();
     lastSearchRes = res; lastSearchQ = q;
     const box = $("searchResults");
     if (!res.rows.length) {
@@ -532,23 +533,18 @@
     }
   }
 
-  async function deleteEntry() {
-    if (!editing) return;
-    const b = $("delBtn");
-    if (!delArmed) {
-      delArmed = true;
-      b.textContent = "Tap again to delete";
-      b.classList.add("armed");
-      return;
-    }
+  // Optimistic delete for one row (shared by the Edit modal's Delete button and the swipe-left tray):
+  // the entry disappears now, the Sheet is touched after 5 s so "Undo" is a true undo.
+  async function deleteRowNow_(target) {
+    if (!target) return;
     if (pendingDelete) await pendingDelete.flush(); // sheet rows shift, so settle the previous delete first
-    const target = editing, snap = snapshotDash();
-    closeEdit();
+    const snap = snapshotDash();
     const removeFn = () => null; removeFn.removes = true;
     patchRowsLocal(target.row, removeFn);
-    document.querySelectorAll('#searchResults [data-edit="' + Number(target.row) + '"]').forEach(el => el.remove());
+    const sw = document.querySelector('#searchResults .tx-swipe[data-swipe-row="' + Number(target.row) + '"]');
+    if (sw) sw.remove();
+    else document.querySelectorAll('#searchResults [data-edit="' + Number(target.row) + '"]').forEach(el => el.remove());
     renderDashboard();
-    // The entry disappears now, but the sheet is only touched after 5 s so "Undo" is a true undo.
     const job = { done: false, timer: 0 };
     job.flush = async () => {
       if (job.done) return;
@@ -572,8 +568,192 @@
       if ($("searchInput").value.trim().length >= 2) runSearch();
     });
   }
+
+  async function deleteEntry() {
+    if (!editing) return;
+    const b = $("delBtn");
+    if (!delArmed) {
+      delArmed = true;
+      b.textContent = "Tap again to delete";
+      b.classList.add("armed");
+      return;
+    }
+    const target = editing;
+    closeEdit();
+    await deleteRowNow_(target);
+  }
+
+  // Swipe-left tray Delete for an entry row (Entries list or Search results) — optimistic + Undo toast.
+  async function deleteEntryRow_(row) {
+    const target = rowIndex[row];
+    if (!target) return;
+    if (offline()) { toast("📴 Deleting needs a connection", { ms: 3000 }); return; }
+    await deleteRowNow_(target);
+  }
   let pendingDelete = null;
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden" && pendingDelete) pendingDelete.flush(); });
+
+  // ======================= swipe-left Edit/Delete for entry rows =======================
+  // Same gesture language as Planner item rows, applied to every editable entry row in the Dashboard
+  // Entries list (#txList) and Search results (#searchResults). The row and its action tray sit side
+  // by side on a sliding track, so no opaque row background is needed over cards/income tints.
+  let eswOpen = null;      // currently revealed row wrapper
+  let esw = null;          // gesture in progress
+  let eswSuppress = 0;     // swallow the synthetic click after a swipe/dismiss
+
+  function eswWrapFor_(target) {
+    if (!target || !target.closest) return null;
+    if (target.closest(".tx-swipe-actions")) return null;
+    if (target.closest("button, a, input, select, textarea, [data-rep-add]")) return null;
+    const wrap = target.closest(".tx-swipe");
+    return wrap && wrap.querySelector(".tx-item[data-edit]") ? wrap : null;
+  }
+  function eswWidth_(wrap) {
+    const acts = wrap.querySelector(".tx-swipe-actions");
+    return acts ? acts.offsetWidth : 136;
+  }
+  function eswSetOpen_(wrap, on) {
+    if (!wrap) return;
+    const track = wrap.querySelector(".tx-swipe-track");
+    const acts = wrap.querySelector(".tx-swipe-actions");
+    wrap.classList.toggle("is-open", !!on);
+    if (track) track.style.transform = on ? "translate3d(" + (-eswWidth_(wrap)) + "px,0,0)" : "";
+    if (acts) {
+      acts.setAttribute("aria-hidden", on ? "false" : "true");
+      Array.prototype.forEach.call(acts.querySelectorAll("button"), b => { b.tabIndex = on ? 0 : -1; });
+    }
+  }
+  function closeEntrySwipe_() {
+    const o = eswOpen;
+    eswOpen = null;
+    if (o) eswSetOpen_(o.wrap, false);
+  }
+  function entrySwipeReset_() { // the list is about to re-render: drop state without touching old DOM
+    eswOpen = null;
+    esw = null;
+  }
+  function entrySwipeOpen_() { return !!eswOpen; }
+  function entrySwipeSuppressed_() { return Date.now() < eswSuppress; }
+
+  function eswStart_(wrap, x, y, touch, touchId) {
+    if (esw) return;
+    const track = wrap.querySelector(".tx-swipe-track");
+    if (!track) return;
+    const openNow = !!(eswOpen && eswOpen.wrap === wrap);
+    const base = openNow ? -eswWidth_(wrap) : 0;
+    esw = { wrap: wrap, track: track, touch: !!touch, touchId: touchId, startX: x, startY: y, base: base, width: eswWidth_(wrap), mode: "", dx: 0, tx: base };
+  }
+  function eswMove_(x, y, ev) {
+    const g = esw;
+    if (!g) return;
+    const dx = x - g.startX, dy = y - g.startY;
+    g.dx = dx;
+    if (!g.mode) {
+      if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
+      // Direction lock: horizontal = swipe reveal (leftward, or rightward when this row is already open).
+      if (Math.abs(dx) > Math.abs(dy) && (dx < 0 || g.base < 0)) {
+        g.mode = "swipe";
+        if (eswOpen && eswOpen.wrap !== g.wrap) closeEntrySwipe_();
+        g.wrap.classList.add("is-swiping");
+      } else {
+        g.mode = "scroll";
+        esw = null;
+        return;
+      }
+    }
+    if (g.mode === "swipe") {
+      if (ev && ev.cancelable) ev.preventDefault();
+      const tx = Math.max(-g.width, Math.min(0, g.base + dx));
+      g.tx = tx;
+      g.track.style.transform = "translate3d(" + tx + "px,0,0)";
+    }
+  }
+  function eswEnd_(cancelled) {
+    const g = esw;
+    if (!g) return;
+    esw = null;
+    if (g.mode !== "swipe") return;
+    g.wrap.classList.remove("is-swiping");
+    const keep = cancelled ? g.base < 0
+      : (g.base < 0 ? g.dx < g.width * 0.4 : g.tx <= -g.width * 0.45);
+    if (keep) {
+      eswOpen = { wrap: g.wrap };
+      eswSetOpen_(g.wrap, true);
+    } else {
+      if (eswOpen && eswOpen.wrap === g.wrap) eswOpen = null;
+      eswSetOpen_(g.wrap, false);
+    }
+    eswSuppress = Date.now() + 350;
+  }
+
+  function initEntrySwipe_() {
+    ["txList", "searchResults"].forEach(id => {
+      const box = $(id);
+      if (!box || box._eswBound) return;
+      box._eswBound = true;
+      box.addEventListener("touchstart", e => {
+        if (e.touches.length !== 1 || esw) return;
+        if (bulkIsSelecting_()) { if (eswOpen) closeEntrySwipe_(); return; }
+        const t = e.touches[0];
+        if (eswOpen) {
+          if (e.target.closest && e.target.closest(".tx-swipe-actions")) return; // tray buttons stay tappable
+          const wrap = eswWrapFor_(e.target);
+          if (wrap && wrap === eswOpen.wrap) { eswStart_(wrap, t.clientX, t.clientY, true, t.identifier); return; }
+          closeEntrySwipe_();
+          eswSuppress = Date.now() + 350;
+          return;
+        }
+        const wrap = eswWrapFor_(e.target);
+        if (wrap) eswStart_(wrap, t.clientX, t.clientY, true, t.identifier);
+      }, { passive: true });
+      box.addEventListener("touchmove", e => {
+        const g = esw;
+        if (!g || !g.touch) return;
+        const list = e.touches && e.touches.length ? Array.from(e.touches) : [];
+        const t = list.find(x => x.identifier === g.touchId) || list[0];
+        if (t) eswMove_(t.clientX, t.clientY, e);
+      }, { passive: false });
+      box.addEventListener("touchend", e => {
+        const g = esw;
+        if (!g || !g.touch) return;
+        const changed = e.changedTouches && Array.from(e.changedTouches);
+        if (changed && !changed.some(x => x.identifier === g.touchId)) return;
+        eswEnd_(false);
+      }, { passive: true });
+      box.addEventListener("touchcancel", () => {
+        const g = esw;
+        if (!g || !g.touch) return;
+        eswEnd_(true);
+      }, { passive: true });
+      // Mouse equivalents so desktop can drag a row left to reveal the tray.
+      box.addEventListener("mousedown", e => {
+        if (e.button !== 0 || esw) return;
+        if (bulkIsSelecting_()) { if (eswOpen) closeEntrySwipe_(); return; }
+        if (eswOpen) {
+          if (e.target.closest && e.target.closest(".tx-swipe-actions")) return;
+          const wrap = eswWrapFor_(e.target);
+          if (wrap && wrap === eswOpen.wrap) { eswStart_(wrap, e.clientX, e.clientY, false, 0); return; }
+          closeEntrySwipe_();
+          eswSuppress = Date.now() + 300;
+          return;
+        }
+        const wrap = eswWrapFor_(e.target);
+        if (wrap) eswStart_(wrap, e.clientX, e.clientY, false, 0);
+      });
+    });
+    document.addEventListener("mousemove", e => {
+      const g = esw;
+      if (!g || g.touch) return;
+      eswMove_(e.clientX, e.clientY, e);
+    });
+    document.addEventListener("mouseup", () => {
+      const g = esw;
+      if (!g || g.touch) return;
+      eswEnd_(false);
+    });
+    window.addEventListener("scroll", () => { if (!esw && eswOpen) closeEntrySwipe_(); }, true);
+    window.addEventListener("blur", () => { if (esw && !esw.touch) eswEnd_(true); });
+  }
 
   // ======================= bulk edit (multi-select) =======================
   // Search → Select toggles a selection mode over the results; each row then toggles a check
@@ -618,6 +798,7 @@
   }
 
   function bulkSetMode_(on) {
+    if (on) closeEntrySwipe_(); // no swipe tray while picking rows for bulk actions
     selectMode = on;
     const view = $("view-search"), btn = $("searchSelectBtn");
     if (view) view.classList.toggle("is-selecting", on);

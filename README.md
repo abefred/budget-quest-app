@@ -316,6 +316,11 @@ in the OAuth client, and real `drive.file` visibility rules in a user's Drive. T
 credentials should be done by you once after deploying.
 
 ## Version notes
+### v2.6.3 – Swipe Edit/Delete tray is now universal: Entries list + Search results too
+- Every editable entry row (`txRowHtml`: Dashboard **Entries** list and **Search results**) now uses the same swipe-left reveal tray as Planner items — **Edit** (neutral chip) and danger-red **Delete** — with tap-to-edit still working as before. The row and tray slide side by side on a track, so income tints and card backgrounds stay untouched.
+- Tray **Delete** runs the existing optimistic delete (entry disappears at once, Sheet write after 5 s, **Undo** toast restores it) — no extra confirmation prompt. Pending "waiting to sync" rows keep their tap-again remove, and Search multi-select (bulk) mode disables swipe so row taps still pick rows.
+- Entry-row touches are added to the global tab-swipe block list (`swipeBlocked`, `.tx-swipe`) so swiping an entry on the Dashboard no longer flips the bottom tabs; the tray also closes when the list re-renders, when scrolling, or when tapping elsewhere.
+
 ### v2.6.2 – Badjet Planner: list edit-mode header tidy + no redundant row icons
 - List Edit mode header now has the icon picker on the left and the danger **Delete list** trash button to the left of the **Save & close** ✕ on the right. The title input moved down to the second row and shares one line with the date chip beside it (title flexes, date stays compact; no overflow at 360 px).
 - Edit mode no longer draws per-row pencil/trash icons on item rows — tap-to-edit and the swipe-left Edit/Delete tray cover those actions. The Ready-to-log tray keeps its Edit-mode remove button since tray rows aren't swipeable.
