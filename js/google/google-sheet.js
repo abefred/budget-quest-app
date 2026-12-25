@@ -12,8 +12,8 @@
   const SETTINGS_SHEET = "Settings";
   const LISTS_SHEET = "Lists";
   const LIST_ITEMS_SHEET = "List Items";
-  const LIST_HEADERS = ["List ID", "Title", "Kind", "Date Start", "Date End", "Icon", "Is Template", "Archived", "Notes", "Created At", "Updated At", "Revision"];
-  const LIST_ITEM_HEADERS = ["List ID", "Item ID", "Position", "Name", "Checked", "Amount (RM)", "Category", "Payment Method", "Paid Date", "Section", "Note", "Logged", "Linked Entry ID", "Logged At", "Updated At"];
+  const LIST_HEADERS = ["List ID", "Title", "Kind", "Date Start", "Date End", "Icon", "Is Template", "Archived", "Notes", "Created At", "Updated At", "Revision", "Color"];
+  const LIST_ITEM_HEADERS = ["List ID", "Item ID", "Position", "Name", "Checked", "Amount (RM)", "Category", "Payment Method", "Paid Date", "Section", "Note", "Logged", "Linked Entry ID", "Logged At", "Updated At", "Priority"];
   const LOG_HEADERS = [
     "Date", "Category", "Expense Item", "Description",
     "Payment Method", "Amount (RM)", "Old Payee", "Logged At", "Entry ID", "Receipt File ID"
@@ -1327,20 +1327,36 @@
   async function ensurePlannerTabs_() {
     const meta = await sheetMeta_();
     const ensure = async (title, headers, cols, endCol) => {
-      if (meta.sheets[title]) return;
+      const existing = meta.sheets[title];
+      if (existing) {
+        // Older tabs predate appended columns (Color / Priority): widen the grid and label any
+        // blank header cells so reads/writes of the full header width keep working.
+        if ((existing.columnCount || 0) < cols) {
+          const add = cols - (existing.columnCount || 0);
+          await sheetsBatchUpdate_([{ appendDimension: { sheetId: existing.sheetId, dimension: "COLUMNS", length: add } }]);
+          existing.columnCount = cols;
+        }
+        const hdr = (await readGrid_(title, cols))[0] || [];
+        for (let c = 0; c < cols; c++) {
+          if (!String(hdr[c] == null ? "" : hdr[c]).trim()) {
+            await sheetUpdate_(`'${title}'!${colLetter_(c + 1)}1`, [[headers[c]]], "RAW");
+          }
+        }
+        return;
+      }
       const res = await sheetsBatchUpdate_([{ addSheet: { properties: { title: title, gridProperties: { columnCount: cols, frozenRowCount: 1 } } } }]);
       const p = res && res.replies && res.replies[0] && res.replies[0].addSheet && res.replies[0].addSheet.properties;
       meta.sheets[title] = { sheetId: p ? p.sheetId : 0, columnCount: cols, rowCount: 1000 };
       await sheetUpdate_(`'${title}'!A1:${endCol}1`, [headers], "RAW");
     };
-    await ensure(LISTS_SHEET, LIST_HEADERS, 12, "L");
-    await ensure(LIST_ITEMS_SHEET, LIST_ITEM_HEADERS, 15, "O");
+    await ensure(LISTS_SHEET, LIST_HEADERS, 13, "M");
+    await ensure(LIST_ITEMS_SHEET, LIST_ITEM_HEADERS, 16, "P");
     return meta;
   }
   async function readPlannerRows_() {
     await ensurePlannerTabs_();
-    const lv = await readGrid_(LISTS_SHEET, 12);
-    const iv = await readGrid_(LIST_ITEMS_SHEET, 15);
+    const lv = await readGrid_(LISTS_SHEET, 13);
+    const iv = await readGrid_(LIST_ITEMS_SHEET, 16);
     const lists = [];
     const byId = {};
     for (let i = 1; i < lv.length; i++) {
@@ -1352,6 +1368,7 @@
         start: plannerDate_(r[3]), end: plannerDate_(r[4]), icon: String(r[5] || ""),
         isTemplate: plannerBool_(r[6]), archived: plannerBool_(r[7]), notes: String(r[8] || ""),
         createdAt: String(r[9] || ""), updatedAt: String(r[10] || ""), revision: Number(r[11]) || 0,
+        color: String(r[12] || ""),
         items: []
       };
       lists.push(list);
@@ -1367,7 +1384,8 @@
         amount: r[5] === "" || r[5] == null ? null : (Number(r[5]) || 0),
         category: String(r[6] || ""), method: String(r[7] || ""), paidDate: plannerDate_(r[8]),
         section: String(r[9] || ""), note: String(r[10] || ""), logged: plannerBool_(r[11]),
-        linkedEntryId: String(r[12] || ""), loggedAt: String(r[13] || ""), updatedAt: String(r[14] || "")
+        linkedEntryId: String(r[12] || ""), loggedAt: String(r[13] || ""), updatedAt: String(r[14] || ""),
+        priority: String(r[15] || "")
       });
     }
     lists.forEach(l => l.items.sort((a, b) => a.pos - b.pos || a.id.localeCompare(b.id)));
@@ -1379,12 +1397,13 @@
     const iRows = [];
     listsJson.forEach(l => {
       lRows.push([l.id || "", l.title || "", l.kind || "shopping", l.start || "", l.end || "", l.icon || "",
-        l.isTemplate ? "Y" : "N", l.archived ? "Y" : "N", l.notes || "", l.createdAt || "", l.updatedAt || "", Number(l.revision) || 0]);
+        l.isTemplate ? "Y" : "N", l.archived ? "Y" : "N", l.notes || "", l.createdAt || "", l.updatedAt || "", Number(l.revision) || 0,
+        l.color || ""]);
       (l.items || []).forEach((it, idx) => {
         iRows.push([l.id || "", it.id || "", Number(it.pos != null ? it.pos : idx) || 0, it.name || "",
           it.checked ? "Y" : "N", it.amount === null || it.amount === undefined || it.amount === "" ? "" : Number(it.amount) || 0,
           it.category || "", it.method || "", it.paidDate || "", it.section || "", it.note || "",
-          it.logged ? "Y" : "N", it.linkedEntryId || "", it.loggedAt || "", it.updatedAt || ""]);
+          it.logged ? "Y" : "N", it.linkedEntryId || "", it.loggedAt || "", it.updatedAt || "", it.priority || ""]);
       });
     });
     const id = currentSheetId();
@@ -1393,8 +1412,8 @@
       const values = [headers].concat(rows);
       await sheetUpdate_(`'${title}'!A1:${endCol}${values.length}`, values, "RAW");
     };
-    await writeTab(LISTS_SHEET, LIST_HEADERS, lRows, "L");
-    await writeTab(LIST_ITEMS_SHEET, LIST_ITEM_HEADERS, iRows, "O");
+    await writeTab(LISTS_SHEET, LIST_HEADERS, lRows, "M");
+    await writeTab(LIST_ITEMS_SHEET, LIST_ITEM_HEADERS, iRows, "P");
   }
   async function getLists_() {
     return { ok: true, lists: (await readPlannerRows_()).lists };
@@ -1412,14 +1431,15 @@
       checked: !!it.checked, amount: it.amount === "" || it.amount == null ? null : (Number(it.amount) || 0),
       category: String(it.category || ""), method: String(it.method || ""), paidDate: String(it.paidDate || ""),
       section: String(it.section || ""), note: String(it.note || ""), logged: !!it.logged,
-      linkedEntryId: String(it.linkedEntryId || ""), loggedAt: String(it.loggedAt || ""), updatedAt: String(it.updatedAt || now)
+      linkedEntryId: String(it.linkedEntryId || ""), loggedAt: String(it.loggedAt || ""), updatedAt: String(it.updatedAt || now),
+      priority: String(it.priority || "")
     }));
     const saved = {
       id: incoming.id, title: String(incoming.title).trim(), kind: String(incoming.kind || "shopping"),
       start: String(incoming.start || ""), end: String(incoming.end || ""), icon: String(incoming.icon || ""),
       isTemplate: !!incoming.isTemplate, archived: !!incoming.archived, notes: String(incoming.notes || ""),
       createdAt: keep ? keep.createdAt : (incoming.createdAt || now),
-      updatedAt: now, revision: (keep ? keep.revision : 0) + 1, items: items
+      updatedAt: now, revision: (keep ? keep.revision : 0) + 1, color: String(incoming.color || ""), items: items
     };
     if (idx >= 0) all[idx] = saved; else all.push(saved);
     await writePlannerTabs_(all);

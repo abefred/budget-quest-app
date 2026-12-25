@@ -316,6 +316,13 @@ in the OAuth client, and real `drive.file` visibility rules in a user's Drive. T
 credentials should be done by you once after deploying.
 
 ## Version notes
+### v2.7.0 – Badjet Planner: grouping, pastel list colors and high-priority flag
+- **Main Planner page groups lists by kind** (Shopping, Wishlist, Packing, To-do, Hutang, Grudge, List) under cheqmark-style collapsible headers (small icon + uppercase label + count + chevron). Collapse state is remembered per device (`bq.plannerUi`); collapsing a group containing the open list closes that editor first.
+- **In-list grouping:** items gain an optional **Section** field in the Add item and Edit item forms (with suggestions from the list's existing sections). The Open section renders named groups (ungrouped items first, then sections in order of first appearance) with icon + uppercase label + count + rule headers. Priced lists (Shopping, Wishlist, Packing, List) also get a one-tap **Group by category** chip that sections the Open list by each item's Category instead (with a persisted per-list toggle).
+- **Pastel list colors:** Edit list now shows 7 swatches (None, Mint, Sky, Lilac, Peach, Butter, Rose). The token is stored on the list (`color`) and drawn as a soft accent bar on the list row / open list panel plus a tinted icon chip — no full background wash, works in dark/light and neon themes.
+- **High priority:** Add/Edit item has a star **High** toggle; flagged items show a gold ★ before their name and sort to the top of their section (stable, so manual order is kept within the same tier). Long-press drag reorder is restricted to the same section and priority tier so items never snap back.
+- **Schema:** `Lists` gains a **Color** column and `List Items` gains a **Priority** column in `Code.gs` and the Google-mode port (`js/google/google-sheet.js`). Existing tabs are auto-widened/relabelled on first read. Google mode updates automatically with this deploy; **Apps Script deployments must paste the updated `Code.gs` and redeploy** for colors/priority to persist.
+
 ### v2.6.4 – Entries rows: remove the › chevron
 - Editable entry rows in the Dashboard Entries list and Search results no longer render the trailing `›` chevron (the Pending-row remove `✕` is unchanged). Tapping or swiping the row still opens Edit.
 

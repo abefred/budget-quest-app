@@ -3,8 +3,8 @@ const SHEET_NAME = "Expense Log";
 const SETTINGS_SHEET = "Settings";
 const LISTS_SHEET = "Lists";
 const LIST_ITEMS_SHEET = "List Items";
-const LIST_HEADERS = ["List ID", "Title", "Kind", "Date Start", "Date End", "Icon", "Is Template", "Archived", "Notes", "Created At", "Updated At", "Revision"];
-const LIST_ITEM_HEADERS = ["List ID", "Item ID", "Position", "Name", "Checked", "Amount (RM)", "Category", "Payment Method", "Paid Date", "Section", "Note", "Logged", "Linked Entry ID", "Logged At", "Updated At"];
+const LIST_HEADERS = ["List ID", "Title", "Kind", "Date Start", "Date End", "Icon", "Is Template", "Archived", "Notes", "Created At", "Updated At", "Revision", "Color"];
+const LIST_ITEM_HEADERS = ["List ID", "Item ID", "Position", "Name", "Checked", "Amount (RM)", "Category", "Payment Method", "Paid Date", "Section", "Note", "Logged", "Linked Entry ID", "Logged At", "Updated At", "Priority"];
 const LOG_HEADERS = [
   "Date", "Category", "Expense Item", "Description",
   "Payment Method", "Amount (RM)", "Old Payee", "Logged At", "Entry ID", "Receipt File ID"
@@ -1326,14 +1326,26 @@ function ensurePlannerTabs_() {
     ls = ss.insertSheet(LISTS_SHEET);
     ls.getRange(1, 1, 1, LIST_HEADERS.length).setValues([LIST_HEADERS]).setFontWeight("bold");
     ls.setFrozenRows(1);
-  }
+  } else ensurePlannerCols_(ls, LIST_HEADERS);
   let is = ss.getSheetByName(LIST_ITEMS_SHEET);
   if (!is) {
     is = ss.insertSheet(LIST_ITEMS_SHEET);
     is.getRange(1, 1, 1, LIST_ITEM_HEADERS.length).setValues([LIST_ITEM_HEADERS]).setFontWeight("bold");
     is.setFrozenRows(1);
-  }
+  } else ensurePlannerCols_(is, LIST_ITEM_HEADERS);
   return { ls: ls, is: is };
+}
+// Older Planner tabs predate appended columns (Color / Priority): widen the grid and label any
+// blank header cells so reads/writes of the full header width keep working.
+function ensurePlannerCols_(sh, headers) {
+  const have = sh.getMaxColumns();
+  if (have < headers.length) sh.insertColumnsAfter(have, headers.length - have);
+  const cur = sh.getRange(1, 1, 1, headers.length).getValues()[0];
+  let changed = false;
+  for (let i = 0; i < headers.length; i++) {
+    if (!String(cur[i] == null ? "" : cur[i]).trim()) { cur[i] = headers[i]; changed = true; }
+  }
+  if (changed) sh.getRange(1, 1, 1, headers.length).setValues([cur]).setFontWeight("bold");
 }
 function plannerBool_(v) {
   return v === true || /^(y|yes|true|1)$/i.test(String(v == null ? "" : v).trim());
@@ -1357,6 +1369,7 @@ function readPlannerRows_() {
       start: plannerDate_(r[3]), end: plannerDate_(r[4]), icon: String(r[5] || ""),
       isTemplate: plannerBool_(r[6]), archived: plannerBool_(r[7]), notes: String(r[8] || ""),
       createdAt: String(r[9] || ""), updatedAt: String(r[10] || ""), revision: Number(r[11]) || 0,
+      color: String(r[12] || ""),
       items: []
     };
     lists.push(list);
@@ -1371,7 +1384,8 @@ function readPlannerRows_() {
       amount: r[5] === "" || r[5] == null ? null : (Number(r[5]) || 0),
       category: String(r[6] || ""), method: String(r[7] || ""), paidDate: plannerDate_(r[8]),
       section: String(r[9] || ""), note: String(r[10] || ""), logged: plannerBool_(r[11]),
-      linkedEntryId: String(r[12] || ""), loggedAt: String(r[13] || ""), updatedAt: String(r[14] || "")
+      linkedEntryId: String(r[12] || ""), loggedAt: String(r[13] || ""), updatedAt: String(r[14] || ""),
+      priority: String(r[15] || "")
     });
   });
   lists.forEach(l => l.items.sort((a, b) => a.pos - b.pos || a.id.localeCompare(b.id)));
@@ -1384,12 +1398,13 @@ function writePlannerTabs_(listsJson) {
   const iRows = [];
   listsJson.forEach(l => {
     lRows.push([l.id || "", l.title || "", l.kind || "shopping", l.start || "", l.end || "", l.icon || "",
-      l.isTemplate ? "Y" : "N", l.archived ? "Y" : "N", l.notes || "", l.createdAt || "", l.updatedAt || "", Number(l.revision) || 0]);
+      l.isTemplate ? "Y" : "N", l.archived ? "Y" : "N", l.notes || "", l.createdAt || "", l.updatedAt || "", Number(l.revision) || 0,
+      l.color || ""]);
     (l.items || []).forEach((it, idx) => {
       iRows.push([l.id || "", it.id || "", Number(it.pos != null ? it.pos : idx) || 0, it.name || "",
         it.checked ? "Y" : "N", it.amount === null || it.amount === undefined || it.amount === "" ? "" : Number(it.amount) || 0,
         it.category || "", it.method || "", it.paidDate || "", it.section || "", it.note || "",
-        it.logged ? "Y" : "N", it.linkedEntryId || "", it.loggedAt || "", it.updatedAt || ""]);
+        it.logged ? "Y" : "N", it.linkedEntryId || "", it.loggedAt || "", it.updatedAt || "", it.priority || ""]);
     });
   });
   const writeTab_ = function (sh, headers, rows) {
@@ -1420,14 +1435,15 @@ function saveList_(a) {
     checked: !!it.checked, amount: it.amount === "" || it.amount == null ? null : (Number(it.amount) || 0),
     category: String(it.category || ""), method: String(it.method || ""), paidDate: String(it.paidDate || ""),
     section: String(it.section || ""), note: String(it.note || ""), logged: !!it.logged,
-    linkedEntryId: String(it.linkedEntryId || ""), loggedAt: String(it.loggedAt || ""), updatedAt: String(it.updatedAt || now)
+    linkedEntryId: String(it.linkedEntryId || ""), loggedAt: String(it.loggedAt || ""), updatedAt: String(it.updatedAt || now),
+    priority: String(it.priority || "")
   }));
   const saved = {
     id: incoming.id, title: String(incoming.title).trim(), kind: String(incoming.kind || "shopping"),
     start: String(incoming.start || ""), end: String(incoming.end || ""), icon: String(incoming.icon || ""),
     isTemplate: !!incoming.isTemplate, archived: !!incoming.archived, notes: String(incoming.notes || ""),
     createdAt: keep ? keep.createdAt : (incoming.createdAt || now),
-    updatedAt: now, revision: (keep ? keep.revision : 0) + 1, items: items
+    updatedAt: now, revision: (keep ? keep.revision : 0) + 1, color: String(incoming.color || ""), items: items
   };
   if (idx >= 0) all[idx] = saved; else all.push(saved);
   writePlannerTabs_(all);

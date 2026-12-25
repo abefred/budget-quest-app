@@ -38,6 +38,18 @@
   const choiceFor = e => ICON_CHOICES.find(c => c.e === e) || ICON_CHOICES[0];
   const kindOf = l => KIND[l && l.kind] || KIND.shopping;
   const saveDir = l => kindOf(l).save;
+  // Pastel list color tokens (stored on the list as a token, styled per theme in CSS).
+  const LIST_COLORS = [
+    { id: "", name: "No color" },
+    { id: "mint", name: "Mint" },
+    { id: "sky", name: "Sky" },
+    { id: "lilac", name: "Lilac" },
+    { id: "peach", name: "Peach" },
+    { id: "butter", name: "Butter" },
+    { id: "rose", name: "Rose" }
+  ];
+  const VALID_COLORS = LIST_COLORS.map(c => c.id).filter(Boolean);
+  const colorId_ = l => (l && VALID_COLORS.indexOf(l.color) !== -1) ? l.color : "";
 
   // Single monochrome inline SVG icon grammar (UI_STYLEGUIDE.md · icon-guard).
   const ICON_PATHS = {
@@ -48,7 +60,8 @@
     trash: '<path d="M4 7h16M9.5 7V4.5h5V7M6.5 7l.9 12.2A1.6 1.6 0 0 0 9 20.8h6a1.6 1.6 0 0 0 1.6-1.6L17.5 7M10 11v6M14 11v6"/>',
     check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
     calc: '<rect x="4.5" y="3" width="15" height="18" rx="2.5"/><path d="M8 7.5h8M8 12h.01M12 12h.01M16 12h.01M8 16h.01M12 16h.01M16 16h.01"/>',
-    chevron: '<path d="M6 9l6 6 6-6"/>'
+    chevron: '<path d="M6 9l6 6 6-6"/>',
+    star: '<path d="M12 3.6l2.6 5.4 5.9.8-4.3 4.1 1 5.9L12 17l-5.2 2.8 1-5.9L3.5 9.8l5.9-.8z"/>'
   };
   function ico_(name) {
     return '<svg class="pl-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">' + (ICON_PATHS[name] || "") + '</svg>';
@@ -68,6 +81,15 @@
   let swipedId = null;      // existing list: item row currently swiped open (tray revealed)
   let suppressClickUntil = 0; // swallow the synthetic click that follows a swipe or drag gesture
   let rowGesture = null;    // in-progress row swipe / long-press / vertical drag reorder
+  let plannerUi = null;     // device-local view prefs (collapsed kind groups, per-list "Group by category")
+  function ui_() {
+    if (plannerUi && typeof plannerUi === "object") return plannerUi;
+    plannerUi = load("bq.plannerUi", {}) || {};
+    if (!plannerUi.collapsedKinds || typeof plannerUi.collapsedKinds !== "object") plannerUi.collapsedKinds = {};
+    if (!plannerUi.groupByCat || typeof plannerUi.groupByCat !== "object") plannerUi.groupByCat = {};
+    return plannerUi;
+  }
+  function persistUi_() { save("bq.plannerUi", plannerUi || {}); }
 
   const byId = id => lists.find(l => l.id === id) || null;
   const isIso = s => /^\d{4}-\d{2}-\d{2}$/.test(String(s || ""));
@@ -159,6 +181,22 @@
     if (newBtn) newBtn.addEventListener("click", openNewList_);
     const card = $("plannerCard");
     if (card) card.addEventListener("click", e => {
+      const kt = e.target.closest("[data-pl-kind-toggle]");
+      if (kt) {
+        const k = kt.dataset.plKindToggle;
+        const ui = ui_();
+        const collapsing = !ui.collapsedKinds[k];
+        if (collapsing && activeId) {
+          const al = byId(activeId);
+          if (al && (KIND[al.kind] ? al.kind : "shopping") === k) {
+            activeId = null; editMode = false; addOpen = false; editItemId = null;
+          }
+        }
+        ui.collapsedKinds[k] = collapsing;
+        persistUi_();
+        renderPlanner_();
+        return;
+      }
       const row = e.target.closest("[data-plist-open]");
       if (row) openListSheet_(row.dataset.plistOpen);
     });
@@ -186,12 +224,29 @@
     const hasEditor = editingNew || !!activeId;
     if (card) card.hidden = !hasEditor && visible.length === 0;
     if (empty) empty.hidden = hasEditor || visible.length !== 0;
+    const ui = ui_();
+    const editorHtml_ = l => '<div class="pl-inline-editor" data-pl-editor="' + esc(l.id) + '" data-color="' + esc(colorId_(l)) + '">' + editorListHtml_(l) + '</div>';
     let html = "";
     if (editingNew) html += '<div class="pl-inline-editor" data-pl-editor="new">' + editorNewHtml_() + '</div>';
-    visible.forEach(l => {
-      if (!editingNew && activeId === l.id) {
-        html += '<div class="pl-inline-editor" data-pl-editor="' + esc(l.id) + '">' + editorListHtml_(l) + '</div>';
-      } else html += listRowHtml_(l);
+    // Main page: group lists by kind (Shopping, Wishlist, Packing, ...) under collapsible headers.
+    const effKind = l => KIND[l.kind] ? l.kind : "shopping";
+    KIND_ORDER.forEach(k => {
+      const items = visible.filter(l => effKind(l) === k);
+      if (!items.length) return;
+      const kd = KIND[k];
+      const hasActive = !editingNew && items.some(l => l.id === activeId);
+      const collapsed = !!ui.collapsedKinds[k] && !hasActive;
+      html += '<section class="pl-kind-group" data-pl-kind-group="' + esc(k) + '">' +
+        '<button type="button" class="pl-kind-head" data-pl-kind-toggle="' + esc(k) + '" aria-expanded="' + (collapsed ? "false" : "true") + '">' +
+          '<span class="pl-kind-ico" aria-hidden="true">' + esc(kd.ico) + '</span>' +
+          '<span class="pl-kind-label">' + esc(kd.label) + '</span>' +
+          '<span class="pl-kind-count">' + items.length + (items.length === 1 ? " list" : " lists") + '</span>' +
+          '<span class="pl-kind-chev" aria-hidden="true">▾</span>' +
+        '</button>' +
+        '<div class="pl-kind-body"' + (collapsed ? " hidden" : "") + '>' +
+          items.map(l => (!editingNew && activeId === l.id) ? editorHtml_(l) : listRowHtml_(l)).join("") +
+        '</div>' +
+      '</section>';
     });
     box.innerHTML = html;
     syncEditCatOverflow_();
@@ -218,7 +273,7 @@
     } else if (ready.length && dir === "income") {
       pill = rm(readySum) + " in"; pillCls = "green";
     }
-    return '<button type="button" class="plist-row" data-plist-open="' + esc(l.id) + '">' +
+    return '<button type="button" class="plist-row" data-plist-open="' + esc(l.id) + '" data-color="' + esc(colorId_(l)) + '">' +
       '<span class="plist-ico" aria-hidden="true">' + (l.icon ? esc(l.icon) : k.ico) + '</span>' +
       '<span class="plist-main">' +
         '<span class="plist-name">' + esc(l.title || "Untitled list") + '</span>' +
@@ -409,6 +464,67 @@
     if (changed) localSave(l, { noSheet: true });
     return true;
   }
+  function colorSwatchesHtml_(cur) {
+    const sel = VALID_COLORS.indexOf(cur) !== -1 ? cur : "";
+    return '<div class="pl-color-row" role="radiogroup" aria-label="List color">' +
+      LIST_COLORS.map(c => {
+        const on = sel === c.id;
+        return '<button type="button" class="pl-color-swatch' + (on ? " on" : "") + '" data-pl-set-color="' + esc(c.id) + '"' +
+          (c.id ? ' data-color="' + esc(c.id) + '"' : ' data-none="1"') +
+          ' role="radio" aria-checked="' + (on ? "true" : "false") + '" aria-label="' + esc(c.name) + '" title="' + esc(c.name) + '">' +
+          '<span class="pl-color-dot" aria-hidden="true"></span></button>';
+      }).join("") +
+    '</div>';
+  }
+  function sectionOptionsHtml_(l) {
+    const names = [];
+    ((l && l.items) || []).forEach(it => { const s = String(it.section || "").trim(); if (s && names.indexOf(s) < 0) names.push(s); });
+    return '<datalist id="plSectionList">' + names.map(n => '<option value="' + esc(n) + '"></option>').join("") + '</datalist>';
+  }
+  function itemExtrasHtml_(prefix, section, pri) {
+    return '<div class="pl-extra-row">' +
+      '<input id="' + prefix + 'Section" class="field pl-section-input" type="text" placeholder="Section (optional)" maxlength="40" list="plSectionList" aria-label="Section" value="' + esc(section || "") + '">' +
+      '<button type="button" class="pl-pri-toggle" data-pl-pri-toggle="1" aria-pressed="' + (pri ? "true" : "false") + '" aria-label="High priority" title="High priority">' + ico_("star") + '<span>High</span></button>' +
+    '</div>';
+  }
+  const priOn_ = form => {
+    const b = form && form.querySelector("[data-pl-pri-toggle]");
+    return !!(b && b.getAttribute("aria-pressed") === "true");
+  };
+  // Open-section groups: manual item.section groups, or categories when "Group by category" is on.
+  // High-priority items sort to the top of their section (stable, so manual order is kept within a tier).
+  function buildOpenGroups_(open, autoCat) {
+    const keyOf = autoCat ? (it => String(it.category || "").trim()) : (it => String(it.section || "").trim());
+    const map = {}, order = [];
+    open.forEach(it => {
+      const k = keyOf(it);
+      let g = map[k];
+      if (!g) { g = { key: k, label: "", icon: "", items: [] }; map[k] = g; order.push(g); }
+      g.items.push(it);
+    });
+    if (!autoCat) {
+      const emptyIdx = order.findIndex(g => !g.key);
+      if (emptyIdx > 0) order.unshift(order.splice(emptyIdx, 1)[0]);
+    }
+    order.forEach(g => {
+      g.items.sort((a, b) => (b.priority === "high" ? 1 : 0) - (a.priority === "high" ? 1 : 0));
+      if (autoCat) {
+        g.label = g.key || "Uncategorized";
+        g.icon = g.key ? (typeof catIcon === "function" ? (catIcon(g.key) || "🏷️") : "🏷️") : "🏷️";
+      } else {
+        g.label = g.key;
+        g.icon = "🗂️";
+      }
+    });
+    return order;
+  }
+  function subsecHeadHtml_(label, icon, count) {
+    return '<div class="pl-subsec">' +
+      '<span class="pl-subsec-ico" aria-hidden="true">' + esc(icon || "🏷️") + '</span>' +
+      '<span class="pl-subsec-label">' + esc(label) + '</span>' +
+      '<span class="pl-subsec-count">' + count + '</span>' +
+    '</div>';
+  }
   function editorNewHtml_() {
     const d = newDraft || (newDraft = { title: "", start: todayISO(), icon: "📝", kind: "custom" });
     return '<div class="pl-sheet-head pl-edit-head">' +
@@ -451,6 +567,7 @@
         '<div class="pl-title-wrap"><input id="plEditTitle" class="field pl-title-input" type="text" value="' + esc(l.title || "") + '" placeholder="Give this list a name" aria-label="List title" maxlength="80">' +
           '<button type="button" class="btn btn--ghost btn--icon pl-title-clear" data-pl-clear-title="1" aria-label="Clear title" title="Clear title">' + ico_("x") + '</button></div>' +
         dateChipHtml_("plEditDate", l.start, "Date") + '</div>';
+      html += colorSwatchesHtml_(colorId_(l));
     } else {
       const dt = fmtListDate(l);
       html += '<div class="pl-sheet-head pl-view-head">' +
@@ -478,6 +595,7 @@
           (showBought ? '<span class="pl-select-wrap pl-pay-wrap" id="plAddMethodWrap" hidden><select id="plAddMethod" class="field pl-select pl-method-select" aria-label="Pay with">' + methodOptionsHtml_("") + '</select>' + ico_("chevron") + '</span>' : '') +
         '</div>' +
         '<input id="plAddNote" class="field pl-note-input" type="text" placeholder="Note / remark (optional)" maxlength="120" aria-label="Note or remark">' +
+        itemExtrasHtml_("plAdd", "", false) + sectionOptionsHtml_(l) +
         '<p class="pl-tray-note pl-add-hint" id="plAddHint">' + esc(amountHint_(dir, false)) + '</p>' +
         '<div class="pl-add-foot">' +
           (showBought ? '<label class="pl-bought" title="' + (dir === "income" ? "Log this repayment to Badjet now" : "Log this purchase to Badjet right away") + '"><input type="checkbox" id="plAddBought" class="checkbox pl-bought-input"><span>' + (dir === "income" ? "Already repaid" : "Already bought") + '</span></label>' : '<span></span>') +
@@ -485,9 +603,19 @@
         '</div>' +
       '</form>';
     }
-    html += '<div class="pl-group">' +
+    const canAutoCat = dir === "expense";
+    const gbc = canAutoCat && !!ui_().groupByCat[l.id];
+    if (canAutoCat && !editMode) {
+      html += '<div class="pl-group-opts"><button type="button" class="pl-gbc-chip' + (gbc ? " on" : "") + '" data-pl-toggle-gbc="' + esc(l.id) + '" aria-pressed="' + (gbc ? "true" : "false") + '" title="Group open items by their category">' +
+        '<span aria-hidden="true">' + esc(kindOf(l).ico) + '</span><span>Group by category</span></button></div>';
+    }
+    const openGroups = buildOpenGroups_(open, gbc);
+    html += '<div class="pl-group pl-group-open">' +
       '<div class="pl-sec"><span>' + esc(openLabel) + '</span><span>' + open.length + (open.length === 1 ? " item" : " items") + '</span></div>' +
-      (open.length ? open.map(i => i.id === editItemId ? itemEditFormHtml_(l, i) : itemRowHtml_(l, i, false, editItemId == null)).join("") : '<div class="pl-empty-note">Nothing here yet — tap Add item above.</div>') +
+      (open.length ? openGroups.map(g => {
+        const head = (gbc || g.key) ? subsecHeadHtml_(g.label, g.icon, g.items.length) : "";
+        return head + g.items.map(i => i.id === editItemId ? itemEditFormHtml_(l, i) : itemRowHtml_(l, i, false, editItemId == null, { sec: g.key })).join("");
+      }).join("") : '<div class="pl-empty-note">Nothing here yet — tap Add item above.</div>') +
     '</div>';
     if (doneTasks.length) {
       html += '<div class="pl-group">' +
@@ -514,10 +642,13 @@
     }
     return html;
   }
-  function itemRowHtml_(l, i, logged, sortable) {
+  function itemRowHtml_(l, i, logged, sortable, sortMeta) {
     const dir = kindOf(l).save;
     const hasAmt = Number(i.amount) > 0;
     const checked = !!i.checked;
+    const isHigh = String(i.priority || "") === "high";
+    const sm = sortMeta || {};
+    const sortAttrs = (sortable ? ' data-pl-sort="1" data-pl-sec="' + esc(sm.sec != null ? sm.sec : "") + '"' + (isHigh ? ' data-pl-pri="1"' : "") : "");
     const rowCls = "pl-item" + (checked ? " done" : "") + (logged ? " logged" : "");
     const ico = i.category
       ? (typeof catIcon === "function" ? catIcon(i.category) : "🏷️")
@@ -551,13 +682,13 @@
       (!logged ? '<button type="button" tabindex="-1" class="pl-swipe-btn pl-swipe-edit" data-pl-edit-item="' + esc(i.id) + '" aria-label="Edit ' + esc(i.name) + '">' + ico_("edit") + '<span>Edit</span></button>' : '') +
       '<button type="button" tabindex="-1" class="pl-swipe-btn pl-swipe-del" data-pl-del-item="' + esc(i.id) + '" aria-label="Delete ' + esc(i.name) + '">' + ico_("trash") + '<span>Delete</span></button>' +
     '</span>';
-    return '<div class="pl-swipe" data-pl-swipe="' + esc(i.id) + '"' + (sortable ? ' data-pl-sort="1"' : '') + '>' +
+    return '<div class="pl-swipe" data-pl-swipe="' + esc(i.id) + '"' + sortAttrs + '>' +
       tray +
       '<div class="' + rowCls + '" data-pl-row="' + esc(i.id) + '">' +
         '<button type="button" class="pl-cb' + (checked ? " on" : "") + '" data-pl-check="' + esc(i.id) + '"' + (logged ? " disabled" : "") + ' aria-label="' + (checked ? "Uncheck" : "Check") + ' ' + esc(i.name) + '" aria-pressed="' + (checked ? "true" : "false") + '">' + (checked ? ico_("check") : "") + '</button>' +
         '<span class="pl-item-ico" aria-hidden="true">' + esc(ico) + '</span>' +
         '<div class="pl-main">' +
-          '<div class="pl-name">' + esc(i.name) + '</div>' +
+          '<div class="pl-name">' + (isHigh ? '<span class="pl-pri-star" aria-label="High priority" title="High priority">★</span>' : '') + esc(i.name) + '</div>' +
           (metaParts.length ? '<div class="pl-meta">' + esc(metaParts.join(" · ")) + '</div>' : '') +
           (i.note ? '<div class="pl-note">' + esc(i.note) + '</div>' : '') +
         '</div>' +
@@ -588,6 +719,7 @@
       (isInc ? '' : editCategoryTilesHtml_(i.category || "")) +
       '<input type="hidden" id="plEditItemCat" value="' + esc(i.category || "") + '">' +
       '<input id="plEditItemNote" class="field pl-note-input" type="text" placeholder="Note / remark (optional)" maxlength="120" aria-label="Note or remark" value="' + esc(i.note || "") + '">' +
+      itemExtrasHtml_("plEditItem", i.section || "", i.priority === "high") + sectionOptionsHtml_(l) +
       '<div class="pl-amt-row' + (canPay ? ' has-pay' : '') + '">' +
         '<div class="amt-box pl-amt-box pl-amt-compact"><span class="amt-rm">RM</span><input type="text" inputmode="decimal" enterkeyhint="done" autocomplete="off" placeholder="0.00" class="f-amt" id="plEditItemAmt" value="' + esc(amtVal) + '" aria-label="' + (canPay ? (isInc ? "Repayment amount" : "Amount paid") : (isInc ? "Estimated amount" : "Estimated budget")) + '"></div>' +
         (showBought ? '<span class="pl-select-wrap pl-pay-wrap"' + (canPay ? '' : ' hidden') + '><select id="plEditItemMethod" class="field pl-select pl-method-select" aria-label="Pay with">' + methodOptionsHtml_(i.method || "") + '</select>' + ico_("chevron") + '</span>' : '') +
@@ -670,14 +802,26 @@
     renderPlanner_();
   }
 
+  // Drag reorder stays inside the row's own section and priority tier (so groups/pins never snap back).
+  function sameSortBucket_(a, b) {
+    return !!a && !!b &&
+      String(a.dataset.plSec || "") === String(b.dataset.plSec || "") &&
+      String(a.dataset.plPri || "") === String(b.dataset.plPri || "");
+  }
+  function canDragSort_(wrap) {
+    if (!wrap || wrap.dataset.plSort !== "1" || !wrap.parentElement) return false;
+    const peers = wrap.parentElement.querySelectorAll('.pl-swipe[data-pl-sort="1"]');
+    let n = 0;
+    Array.prototype.forEach.call(peers, p => { if (sameSortBucket_(p, wrap)) n++; });
+    return n > 1;
+  }
   function gestureStart_(wrap, x, y, touch, touchId) {
     if (rowGesture || !wrap) return;
     const row = wrap.querySelector(".pl-item");
     if (!row) return;
     const openNow = swipedId === wrap.dataset.plSwipe;
     const baseX = openNow ? -swipeWidth_(wrap) : 0;
-    const sortable = wrap.dataset.plSort === "1" && wrap.parentElement &&
-      wrap.parentElement.querySelectorAll('.pl-swipe[data-pl-sort="1"]').length > 1;
+    const sortable = canDragSort_(wrap);
     const g = {
       wrap: wrap, row: row, id: wrap.dataset.plSwipe, touch: !!touch, touchId: touchId,
       startX: x, startY: y, lastX: x, lastY: y, baseX: baseX, width: swipeWidth_(wrap),
@@ -783,6 +927,7 @@
     const target = under && under.closest ? under.closest('.pl-swipe[data-pl-sort="1"]') : null;
     const container = g.wrap.parentElement;
     if (!target || target === g.wrap || !container || !container.contains(target)) return;
+    if (!sameSortBucket_(target, g.wrap)) return; // don't cross sections or priority tiers
     const r = target.getBoundingClientRect();
     g.moved = true;
     if (y > r.top + r.height / 2) container.insertBefore(g.wrap, target.nextSibling);
@@ -911,6 +1056,29 @@
     const b = e.target.closest("button");
     if (!b) return;
     if (swipedId) closeSwipe_();
+    if (b.dataset.plSetColor != null) {
+      const l = byId(activeId);
+      if (!l) return;
+      syncSheetDraft_();
+      const dEl = $("plEditDate");
+      if (dEl && isIso(dEl.value)) l.start = dEl.value;
+      l.color = b.dataset.plSetColor;
+      localSave(l);
+      return;
+    }
+    if (b.dataset.plPriToggle != null) {
+      const on = b.getAttribute("aria-pressed") === "true";
+      b.setAttribute("aria-pressed", on ? "false" : "true");
+      return;
+    }
+    if (b.dataset.plToggleGbc != null) {
+      const id = b.dataset.plToggleGbc;
+      const ui = ui_();
+      if (ui.groupByCat[id]) delete ui.groupByCat[id]; else ui.groupByCat[id] = true;
+      persistUi_();
+      renderPlanner_();
+      return;
+    }
     if (b.dataset.plCalc != null) {
       const box = b.closest(".pl-tray-row") || b.closest("form") || b.closest(".pl-add-form");
       if (box && typeof openCalc === "function") openCalc(box);
@@ -1006,7 +1174,7 @@
       const choice = choiceFor(d.icon);
       const l = {
         id: uuid(), title: title, kind: d.kind || choice.kind || "custom", start: dateInp ? dateInp.value : (d.start || ""), end: "",
-        icon: d.icon || "📝", isTemplate: false, archived: false, notes: "", createdAt: now, updatedAt: now, revision: 0, items: []
+        icon: d.icon || "📝", isTemplate: false, archived: false, notes: "", createdAt: now, updatedAt: now, revision: 0, color: "", items: []
       };
       lists.push(l); persist();
       activeId = l.id; editingNew = false; emojiOpen = false; editMode = false; addOpen = true;
@@ -1074,7 +1242,7 @@
     e.preventDefault();
     const l = byId(activeId);
     if (!l) return;
-    const nameInp = $("plAddName"), amtInp = $("plAddAmt"), catSel = $("plAddCat"), methodSel = $("plAddMethod"), bought = $("plAddBought"), noteInp = $("plAddNote");
+    const nameInp = $("plAddName"), amtInp = $("plAddAmt"), catSel = $("plAddCat"), methodSel = $("plAddMethod"), bought = $("plAddBought"), noteInp = $("plAddNote"), secInp = $("plAddSection");
     const rawName = nameInp ? nameInp.value.trim() : "";
     if (!rawName) { markFieldMissing_(nameInp); if (nameInp) nameInp.focus(); toast("Item name is required.", { ms: 2200 }); return; }
     const res = resolveCategoryItem_(rawName, catSel ? catSel.value : "");
@@ -1092,8 +1260,9 @@
     const it = {
       id: uuid(), listId: l.id, name: name, checked: wantBuy, amount: amount,
       category: res.cat || (catSel ? catSel.value : ""), method: wantBuy && methodSel ? methodSel.value : "",
-      paidDate: wantBuy ? todayISO() : "", section: "", note: noteInp ? noteInp.value.trim() : "", logged: false,
-      linkedEntryId: "", loggedAt: "", updatedAt: new Date().toISOString(), settingsItem: res.item || name
+      paidDate: wantBuy ? todayISO() : "", section: secInp ? secInp.value.trim().slice(0, 40) : "", note: noteInp ? noteInp.value.trim() : "", logged: false,
+      linkedEntryId: "", loggedAt: "", updatedAt: new Date().toISOString(), settingsItem: res.item || name,
+      priority: priOn_(form) ? "high" : ""
     };
     l.items.push(it);
     if (wantBuy) queueItemLog_(l, it, dir);
@@ -1107,7 +1276,7 @@
     const dir = saveDir(l);
     const isInc = dir === "income";
     const showBought = dir !== "none";
-    const nameInp = $("plEditItemName"), amtInp = $("plEditItemAmt"), catSel = $("plEditItemCat"), methodSel = $("plEditItemMethod"), noteInp = $("plEditItemNote");
+    const nameInp = $("plEditItemName"), amtInp = $("plEditItemAmt"), catSel = $("plEditItemCat"), methodSel = $("plEditItemMethod"), noteInp = $("plEditItemNote"), secInp = $("plEditItemSection");
     const rawName = nameInp ? nameInp.value.trim() : "";
     if (!rawName) { markFieldMissing_(nameInp); toast("Item name is required.", { ms: 2200 }); return; }
     const amount = parseAmount_(amtInp ? amtInp.value : "");
@@ -1139,6 +1308,8 @@
     it.amount = amount;
     it.method = canPay && methodSel ? methodSel.value : "";
     it.note = noteInp ? noteInp.value.trim() : "";
+    it.section = secInp ? secInp.value.trim().slice(0, 40) : "";
+    it.priority = priOn_(form) ? "high" : "";
     it.updatedAt = now;
     if (showBought) {
       it.checked = boughtChecked;
