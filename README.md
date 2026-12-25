@@ -316,6 +316,12 @@ in the OAuth client, and real `drive.file` visibility rules in a user's Drive. T
 credentials should be done by you once after deploying.
 
 ## Version notes
+### v2.5.3 – Badjet Planner: lighter edit controls and save-on-close
+- Entering list Edit mode or editing an item no longer auto-focuses the text input, so the phone keyboard stays down until you tap a field.
+- Planner list Edit is now an icon-only pencil matching the item pencil; edit pencils and close ✕ controls in list headers, add-item and edit-item forms are borderless ghost icons, with edit/delete actions grouped to keep header spacing tight.
+- Item removal buttons in rows and the Ready-to-log tray now use the trash icon instead of ✕.
+- Removed the separate Done button from list edit mode: the header ✕ now saves and closes the edit header, and empty list/item names show the same red field outline + error toast as the expense form instead of closing or silently refocusing.
+
 ### v2.5.2 – Badjet Planner: edit existing items, Pay with only when bought, estimated budgets
 - Existing open/done Planner items can now be edited from Edit mode (pencil button): name, amount, category, note, Payment ("Pay with") and an **Already bought / Already repaid** toggle that reveals Pay with and saves + logs the item to Badjet in one step.
 - Add item and Edit item forms hide **Pay with** until the item is toggled bought/repaid, since a payment method only applies to an actual purchase or repayment. Amounts on unbought items are labelled **Est. budget** (Est. amount for Hutang) in the form hint and item badge.

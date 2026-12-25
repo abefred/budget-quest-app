@@ -1038,6 +1038,19 @@
   color: var(--text);
   background: var(--n-input);
 }
+/* Borderless icon-only actions (edit pencil, close ✕) in Planner headers/rows. */
+:root[data-theme="neon"] #view-planner .btn--ghost.pl-icon-plain {
+  background: transparent;
+  border-color: transparent;
+  color: var(--soft-text);
+  box-shadow: none;
+}
+:root[data-theme="neon"] #view-planner .btn--ghost.pl-icon-plain:hover {
+  background: var(--n-chip);
+  border-color: transparent;
+  color: var(--text);
+  box-shadow: none;
+}
 :root[data-theme="neon"] #view-planner .btn--primary {
   height: auto;
   padding: 13px 16px;

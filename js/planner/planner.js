@@ -341,13 +341,36 @@
       if (l && t && t.value.trim()) l.title = t.value.trim();
     }
   }
+  function markFieldMissing_(el) { if (el) el.classList.add("field-missing"); }
+  function clearFieldMissing_(el) { if (el) el.classList.remove("field-missing"); }
+  // Close/Save in the list edit header: validate the title, persist edits, then leave edit mode.
+  function commitListEdit_() {
+    const l = byId(activeId);
+    if (!l) return false;
+    let changed = false;
+    const t = $("plEditTitle");
+    if (t) {
+      const v = t.value.trim();
+      if (!v) {
+        markFieldMissing_(t);
+        toast("List name is required.", { ms: 2200 });
+        return false;
+      }
+      clearFieldMissing_(t);
+      if (v !== l.title) { l.title = v; changed = true; }
+    }
+    const d = $("plEditDate");
+    if (d && isIso(d.value) && d.value !== l.start) { l.start = d.value; changed = true; }
+    if (changed) localSave(l, { noSheet: true });
+    return true;
+  }
   function editorNewHtml_() {
     const d = newDraft || (newDraft = { title: "", start: todayISO(), icon: "📝", kind: "custom" });
     return '<div class="pl-sheet-head pl-edit-head">' +
         '<button type="button" class="btn btn--ghost pl-emoji-btn" data-pl-toggle-emoji="1" aria-label="Choose list icon" title="Choose list icon" aria-expanded="' + (emojiOpen ? "true" : "false") + '"><span aria-hidden="true">' + esc(d.icon) + '</span></button>' +
         '<div class="pl-title-wrap"><input id="plTitleInput" class="field pl-title-input" type="text" placeholder="Give this list a name" aria-label="List title" maxlength="80" value="' + esc(d.title) + '">' +
           '<button type="button" class="btn btn--ghost btn--icon pl-title-clear" data-pl-clear-title="1" aria-label="Clear title" title="Clear title">' + ico_("x") + '</button></div>' +
-        '<button type="button" class="btn btn--ghost btn--icon" data-pl-close="1" aria-label="Collapse" title="Collapse">' + ico_("x") + '</button>' +
+        '<button type="button" class="btn btn--ghost btn--icon pl-icon-plain" data-pl-close="1" aria-label="Close" title="Close">' + ico_("x") + '</button>' +
       '</div>' +
       (emojiOpen ? emojiPopHtml_(d.icon) : '') +
       '<div class="pl-meta-row">' + dateChipHtml_("plNewDate", d.start, "Date") + '</div>' +
@@ -375,19 +398,20 @@
         '<button type="button" class="btn btn--ghost pl-emoji-btn" data-pl-toggle-emoji="1" aria-label="Choose list icon" title="Choose list icon" aria-expanded="' + (emojiOpen ? "true" : "false") + '"><span aria-hidden="true">' + esc(curIcon) + '</span></button>' +
         '<div class="pl-title-wrap"><input id="plEditTitle" class="field pl-title-input" type="text" value="' + esc(l.title || "") + '" placeholder="Give this list a name" aria-label="List title" maxlength="80">' +
           '<button type="button" class="btn btn--ghost btn--icon pl-title-clear" data-pl-clear-title="1" aria-label="Clear title" title="Clear title">' + ico_("x") + '</button></div>' +
-        '<button type="button" class="btn btn--ghost btn--icon" data-pl-close="1" aria-label="Collapse" title="Collapse">' + ico_("x") + '</button></div>';
+        '<button type="button" class="btn btn--ghost btn--icon pl-icon-plain" data-pl-close="1" aria-label="Save list" title="Save and close">' + ico_("x") + '</button></div>';
       html += emojiOpen ? emojiPopHtml_(curIcon) : '';
       html += '<div class="pl-meta-row">' + dateChipHtml_("plEditDate", l.start, "Date") +
-        '<button type="button" class="btn btn--danger btn--icon pl-del-list" data-pl-del-list="' + esc(l.id) + '" aria-label="Delete list" title="Delete list">' + ico_("trash") + '</button>' +
-        '<button type="button" class="btn btn--primary btn--sm pl-edit-done" data-pl-edit="1" aria-label="Done editing" title="Done editing">' + ico_("check") + '<span>Done</span></button></div>';
+        '<button type="button" class="btn btn--danger btn--icon pl-del-list" data-pl-del-list="' + esc(l.id) + '" aria-label="Delete list" title="Delete list">' + ico_("trash") + '</button></div>';
     } else {
       const dt = fmtListDate(l);
       html += '<div class="pl-sheet-head pl-view-head">' +
         '<span class="pl-view-ico" aria-hidden="true">' + esc(curIcon) + '</span>' +
         '<div class="pl-view-main"><div class="pl-view-title">' + esc(l.title || "Untitled list") + '</div>' +
           (dt ? '<span class="pl-view-date">' + ico_("calendar") + esc(dt) + '</span>' : '') + '</div>' +
-        '<button type="button" class="btn btn--ghost btn--sm pl-edit-btn" data-pl-edit="1" aria-label="Edit list" title="Edit list">' + ico_("edit") + '<span>Edit</span></button>' +
-        '<button type="button" class="btn btn--ghost btn--icon" data-pl-close="1" aria-label="Collapse" title="Collapse">' + ico_("x") + '</button></div>';
+        '<span class="pl-head-actions">' +
+          '<button type="button" class="btn btn--ghost btn--icon pl-edit-btn pl-icon-plain" data-pl-edit="1" aria-label="Edit list" title="Edit list">' + ico_("edit") + '</button>' +
+          '<button type="button" class="btn btn--ghost btn--icon pl-icon-plain" data-pl-close="1" aria-label="Collapse" title="Collapse">' + ico_("x") + '</button>' +
+        '</span></div>';
     }
     if (!addOpen) {
       html += '<button type="button" class="btn btn--ghost pl-add-toggle" data-pl-toggle-add="1" aria-expanded="false">' + ico_("plus") + '<span>Add item</span></button>';
@@ -395,7 +419,7 @@
       html += '<form id="plAddForm" class="pl-add-form" data-pl-dir="' + esc(dir) + '" autocomplete="off">' +
         '<div class="pl-add-head">' +
           '<span class="pl-add-title">New item</span>' +
-          '<button type="button" class="btn btn--ghost btn--icon pl-add-close" data-pl-toggle-add="1" aria-label="Close add item" title="Close add item">' + ico_("x") + '</button>' +
+          '<button type="button" class="btn btn--ghost btn--icon pl-add-close pl-icon-plain" data-pl-toggle-add="1" aria-label="Close add item" title="Close add item">' + ico_("x") + '</button>' +
         '</div>' +
         '<input id="plAddName" class="field pl-name-input" type="text" placeholder="What are you adding?" maxlength="80" aria-label="Item name">' +
         '<div id="plSuggest" class="pl-suggest" hidden></div>' +
@@ -426,7 +450,7 @@
       html += '<div class="pl-tray"><div class="pl-tray-head"><b>' + (dir === "income" ? "Ready to save as income" : "Ready to log") + '</b><span>' + ready.length + (ready.length === 1 ? " item" : " items") + ' · <b>' + rm(readySum) + '</b></span></div>';
       html += ready.map(i => '<div class="pl-tray-row"><span class="pl-tray-check" aria-hidden="true">' + ico_("check") + '</span><span class="pl-tray-name">' + esc(i.name) + '</span>' +
         '<span class="pl-select-wrap pl-tray-method-wrap"><select class="field pl-select pl-tray-method" data-pl-tray-method="' + esc(i.id) + '" aria-label="Pay with for ' + esc(i.name) + '">' + methodOptionsHtml_(i.method || defaultMethod_()) + '</select>' + ico_("chevron") + '</span>' +
-        '<div class="amt-box pl-amt-box pl-tray-amt-box"><span class="amt-rm">RM</span><input type="text" inputmode="decimal" enterkeyhint="done" autocomplete="off" class="f-amt" data-pl-tray-amt="' + esc(i.id) + '" value="' + Number(i.amount).toFixed(2) + '" aria-label="Amount paid for ' + esc(i.name) + '"><button type="button" class="amt-calc" data-pl-calc="1" aria-label="Open calculator" title="Calculator">' + ico_("calc") + '</button></div>' + (editMode ? '<button type="button" class="btn btn--danger btn--icon pl-del" data-pl-del-item="' + esc(i.id) + '" aria-label="Remove ' + esc(i.name) + '" title="Remove item">' + ico_("x") + '</button>' : '') + '</div>').join("");
+        '<div class="amt-box pl-amt-box pl-tray-amt-box"><span class="amt-rm">RM</span><input type="text" inputmode="decimal" enterkeyhint="done" autocomplete="off" class="f-amt" data-pl-tray-amt="' + esc(i.id) + '" value="' + Number(i.amount).toFixed(2) + '" aria-label="Amount paid for ' + esc(i.name) + '"><button type="button" class="amt-calc" data-pl-calc="1" aria-label="Open calculator" title="Calculator">' + ico_("calc") + '</button></div>' + (editMode ? '<button type="button" class="btn btn--danger btn--icon pl-del" data-pl-del-item="' + esc(i.id) + '" aria-label="Remove ' + esc(i.name) + '" title="Remove item">' + ico_("trash") + '</button>' : '') + '</div>').join("");
       html += '<div class="pl-tray-note">' + (dir === "income" ? "Ticked items with an amount are saved to Badjet as income. Tap an amount or Pay with to adjust." : "Only ticked items with an amount are logged — ticked tasks without a price stay as checklist items. Tap an amount or Pay with to adjust.") + '</div>';
       html += '<div class="pl-tray-actions">' +
         '<button type="button" class="btn btn--primary" data-pl-save-tray="' + esc(l.id) + '">' + (dir === "income" ? "Save as income · " + rm(readySum) : "Save " + ready.length + (ready.length === 1 ? " item" : " items") + " to Badjet · " + rm(readySum)) + '</button>' +
@@ -458,12 +482,15 @@
       sub += '<span class="badge pl-tag gold">' + esc(estLbl) + '</span>';
     }
     if (i.note) sub += '<span class="badge pl-tag">' + esc(i.note) + '</span>';
+    const actions = (editMode ? '<span class="pl-row-actions">' +
+      (!logged ? '<button type="button" class="btn btn--ghost btn--icon pl-edit-item pl-icon-plain" data-pl-edit-item="' + esc(i.id) + '" aria-label="Edit ' + esc(i.name) + '" title="Edit item">' + ico_("edit") + '</button>' : '') +
+      '<button type="button" class="btn btn--danger btn--icon pl-del" data-pl-del-item="' + esc(i.id) + '" aria-label="Remove ' + esc(i.name) + '" title="Remove item">' + ico_("trash") + '</button>' +
+      '</span>' : '');
     return '<div class="' + rowCls + '">' +
       '<button type="button" class="pl-cb' + (checked ? " on" : "") + '" data-pl-check="' + esc(i.id) + '"' + (logged ? " disabled" : "") + ' aria-label="' + (checked ? "Uncheck" : "Check") + ' ' + esc(i.name) + '" aria-pressed="' + (checked ? "true" : "false") + '">' + (checked ? ico_("check") : "") + '</button>' +
       '<div class="pl-main"><div class="pl-name">' + esc(i.name) + '</div>' + (sub ? '<div class="pl-sub">' + sub + '</div>' : "") + '</div>' +
       (hasAmt ? '<div class="pl-right"><div class="pl-amount">' + rm(i.amount) + '</div></div>' : '') +
-      (editMode && !logged ? '<button type="button" class="btn btn--ghost btn--icon pl-edit-item" data-pl-edit-item="' + esc(i.id) + '" aria-label="Edit ' + esc(i.name) + '" title="Edit item">' + ico_("edit") + '</button>' : '') +
-      (editMode ? '<button type="button" class="btn btn--danger btn--icon pl-del" data-pl-del-item="' + esc(i.id) + '" aria-label="Remove ' + esc(i.name) + '" title="Remove item">' + ico_("x") + '</button>' : '') +
+      actions +
     '</div>';
   }
   function itemEditFormHtml_(l, i) {
@@ -480,7 +507,7 @@
     return '<form id="plEditItemForm" class="pl-add-form pl-item-edit" data-pl-dir="' + esc(dir) + '" data-pl-edit-item-form="' + esc(i.id) + '" autocomplete="off">' +
       '<div class="pl-add-head">' +
         '<span class="pl-add-title">Edit item</span>' +
-        '<button type="button" class="btn btn--ghost btn--icon pl-add-close" data-pl-cancel-edit-item="1" aria-label="Cancel editing" title="Cancel">' + ico_("x") + '</button>' +
+        '<button type="button" class="btn btn--ghost btn--icon pl-add-close pl-icon-plain" data-pl-cancel-edit-item="1" aria-label="Cancel editing" title="Cancel">' + ico_("x") + '</button>' +
       '</div>' +
       '<input id="plEditItemName" class="field pl-name-input" type="text" placeholder="Item name" maxlength="80" aria-label="Item name" value="' + esc(i.name || "") + '">' +
       '<div class="pl-add-fields' + (canPay ? '' : ' no-pay') + '">' +
@@ -531,11 +558,19 @@
       if (amt) setTimeout(() => { try { amt.focus({ preventScroll: true }); } catch (e) {} }, 20);
       return;
     }
-    if (b.dataset.plClose != null) { closeSheet_(); return; }
+    if (b.dataset.plClose != null) {
+      if (activeId && editMode) {
+        if (!commitListEdit_()) return;
+        editMode = false; editItemId = null;
+        renderPlanner_();
+      } else closeSheet_();
+      return;
+    }
     if (b.dataset.plClearTitle != null) {
       const inp = $("plTitleInput") || $("plEditTitle");
       if (inp) {
         inp.value = "";
+        clearFieldMissing_(inp);
         if (!activeId && newDraft) newDraft.title = "";
         try { inp.focus({ preventScroll: true }); } catch (e) {}
       }
@@ -547,10 +582,6 @@
       emojiOpen = false;
       if (!editMode) editItemId = null;
       renderPlanner_();
-      if (editMode) {
-        const inp = $("plEditTitle");
-        if (inp) setTimeout(() => { try { inp.focus({ preventScroll: true }); inp.select(); } catch (e) {} }, 40);
-      }
       return;
     }
     if (b.dataset.plToggleAdd != null) {
@@ -586,7 +617,7 @@
     if (b.dataset.plCreate != null) {
       const titleInp = $("plTitleInput");
       const title = titleInp ? titleInp.value.trim() : "";
-      if (!title) { if (titleInp) titleInp.focus(); toast("Give this list a name", { ms: 1800 }); return; }
+      if (!title) { markFieldMissing_(titleInp); toast("List name is required.", { ms: 2200 }); return; }
       const d = newDraft || { start: todayISO(), icon: "📝", kind: "custom" };
       const dateInp = $("plNewDate");
       const now = new Date().toISOString();
@@ -626,8 +657,6 @@
       if (!it || it.logged) return;
       editItemId = it.id; addOpen = false;
       renderPlanner_();
-      const inp = $("plEditItemName");
-      if (inp) setTimeout(() => { try { inp.focus({ preventScroll: true }); } catch (e) {} }, 40);
       return;
     }
     if (b.dataset.plCancelEditItem != null) {
@@ -673,7 +702,7 @@
     if (!l) return;
     const nameInp = $("plAddName"), amtInp = $("plAddAmt"), catSel = $("plAddCat"), methodSel = $("plAddMethod"), bought = $("plAddBought"), noteInp = $("plAddNote");
     const rawName = nameInp ? nameInp.value.trim() : "";
-    if (!rawName) { if (nameInp) nameInp.focus(); return; }
+    if (!rawName) { markFieldMissing_(nameInp); if (nameInp) nameInp.focus(); toast("Item name is required.", { ms: 2200 }); return; }
     const res = resolveCategoryItem_(rawName, catSel ? catSel.value : "");
     const name = res.item || rawName;
     const amount = parseAmount_(amtInp ? amtInp.value : "");
@@ -708,7 +737,7 @@
     const showBought = dir !== "none";
     const nameInp = $("plEditItemName"), amtInp = $("plEditItemAmt"), catSel = $("plEditItemCat"), methodSel = $("plEditItemMethod"), bought = $("plEditItemBought"), noteInp = $("plEditItemNote");
     const rawName = nameInp ? nameInp.value.trim() : "";
-    if (!rawName) { if (nameInp) nameInp.focus(); return; }
+    if (!rawName) { markFieldMissing_(nameInp); toast("Item name is required.", { ms: 2200 }); return; }
     const amount = parseAmount_(amtInp ? amtInp.value : "");
     if (amtInp && amtInp.value.trim() && amount == null) { amtInp.focus(); toast("Enter a valid amount or leave it blank", { ms: 2000 }); return; }
     const boughtChecked = !!(showBought && bought && bought.checked);
@@ -774,6 +803,7 @@
   function onSheetInput_(e) {
     const t = e.target;
     if (!t) return;
+    if (t.id === "plTitleInput" || t.id === "plEditTitle" || t.id === "plAddName" || t.id === "plEditItemName") clearFieldMissing_(t);
     if (t.id === "plTitleInput" && newDraft) newDraft.title = t.value;
     if (t.id === "plAddName") {
       // Typing/picking a Category-master item maps its category automatically.
@@ -831,8 +861,10 @@
     }
     if (t.id === "plEditTitle") {
       const v = t.value.trim();
-      if (!v) { t.value = l.title; return; }
-      l.title = v; localSave(l, { noSheet: true }); return;
+      if (!v) return; // stay empty so Close/Save can show the required-name prompt
+      clearFieldMissing_(t);
+      if (v !== l.title) { l.title = v; localSave(l, { noSheet: true }); }
+      return;
     }
     if (t.id === "plEditKind") {
       l.kind = t.value;
