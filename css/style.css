@@ -589,7 +589,6 @@ html.reorder-drag body { cursor: grabbing; }
 .tx-swipe.is-swiping .tx-swipe-track { transition: none; }
 .tx-swipe .tx-item[data-edit] { flex: 0 0 100%; width: 100%; min-width: 0; box-sizing: border-box; margin: 0; padding: 10px 6px; border-bottom: none; border-radius: 0; }
 .tx-swipe .tx-item.is-income { margin: 0; padding: 10px 8px 10px 12px; }
-.tx-swipe.is-open .tx-item[data-edit] .chev, .tx-swipe.is-swiping .tx-item[data-edit] .chev { visibility: hidden; }
 .tx-swipe-actions { flex: 0 0 auto; display: flex; align-items: stretch; width: 136px; }
 .tx-swipe-btn { display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; width: 68px; margin: 0; padding: 0; border: 0; border-radius: 0; font: inherit; font-size: 11px; font-weight: 800; letter-spacing: 0.05em; line-height: 1.1; text-transform: uppercase; cursor: pointer; }
 .tx-swipe-ico { width: 17px; height: 17px; }

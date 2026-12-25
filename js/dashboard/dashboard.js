@@ -289,7 +289,7 @@
           ${r.pending ? (armed ? '<span class="tag-pending">⚠️ Tap again to remove</span>' : '<span class="tag-pending">⏳ waiting to sync</span>')
             : (editable ? '' : '<span class="tag-saved">✓ saved</span>')}
         </div>
-        ${editable ? '<div class="chev" aria-hidden="true">›</div>' : (removable ? '<div class="chev" aria-hidden="true">✕</div>' : "")}
+        ${removable ? '<div class="chev" aria-hidden="true">✕</div>' : ""}
       </div>`;
     if (!editable) return rowHtml; // pending rows keep their tap-again remove behaviour
     // Swipe-left reveal tray (Edit + danger Delete), same gesture language as Planner item rows.

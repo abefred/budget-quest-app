@@ -316,6 +316,9 @@ in the OAuth client, and real `drive.file` visibility rules in a user's Drive. T
 credentials should be done by you once after deploying.
 
 ## Version notes
+### v2.6.4 – Entries rows: remove the › chevron
+- Editable entry rows in the Dashboard Entries list and Search results no longer render the trailing `›` chevron (the Pending-row remove `✕` is unchanged). Tapping or swiping the row still opens Edit.
+
 ### v2.6.3 – Swipe Edit/Delete tray is now universal: Entries list + Search results too
 - Every editable entry row (`txRowHtml`: Dashboard **Entries** list and **Search results**) now uses the same swipe-left reveal tray as Planner items — **Edit** (neutral chip) and danger-red **Delete** — with tap-to-edit still working as before. The row and tray slide side by side on a track, so income tints and card backgrounds stay untouched.
 - Tray **Delete** runs the existing optimistic delete (entry disappears at once, Sheet write after 5 s, **Undo** toast restores it) — no extra confirmation prompt. Pending "waiting to sync" rows keep their tap-again remove, and Search multi-select (bulk) mode disables swipe so row taps still pick rows.
