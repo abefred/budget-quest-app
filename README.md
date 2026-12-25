@@ -316,6 +316,10 @@ in the OAuth client, and real `drive.file` visibility rules in a user's Drive. T
 credentials should be done by you once after deploying.
 
 ## Version notes
+### v2.8.4 – Planner: Edit item scrolls into view
+- Opening Edit item now scrolls the panel into the visible area below the top bar, so items near the bottom of a long list no longer open half-cut-off at the bottom edge. Short panels are centred; panels taller than the screen align their header just under the top bar.
+- Saving, closing or deleting the edit brings the edited row back into view (if it still exists).
+
 ### v2.8.3 – Planner: compact Edit item panel
 - Edit item now reads header → Name → Note → one meta row (Section chip, High priority, Log to Badjet) → hint, matching the mockup. Section keeps typing/suggestions with a chevron hint that swaps to the ✕ clear when filled.
 - When Log to Badjet is on, the Category tiles, RM amount (+ Pay with when bought) and Already bought toggle appear directly under the meta row, above the hint. The off-state hint is the compact "Tick to complete • Tap Log to Badjet" line; lists that never log show "Tick to complete".

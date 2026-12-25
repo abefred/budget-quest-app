@@ -80,6 +80,7 @@
   let editMode = false;   // existing list: header (icon/title/date) + delete controls editable only after Edit
   let addOpen = false;    // existing list: Add item form revealed by its button
   let editItemId = null;  // existing list: id of the open item currently being edited inline
+  let renderedEditItemId = null; // editItemId from the previous render, so open/close can scroll the right element into view
   let newDraft = null;
   let swipedId = null;      // existing list: item row currently swiped open (tray revealed)
   let suppressClickUntil = 0; // swallow the synthetic click that follows a swipe or drag gesture
@@ -263,6 +264,11 @@
     });
     box.innerHTML = html;
     syncEditCatOverflow_();
+    // Scroll to the item that was just opened for editing (or back to its row once the form closes).
+    const prevEditId = renderedEditItemId;
+    renderedEditItemId = editItemId;
+    if (editItemId && editItemId !== prevEditId) scrollEditItemIntoView_();
+    else if (!editItemId && prevEditId) revealPlannerRow_(prevEditId);
   }
   function listRowHtml_(l) {
     const k = kindOf(l);
@@ -915,6 +921,42 @@
     swipedId = null;
     editItemId = it.id; addOpen = false;
     renderPlanner_();
+  }
+  // Visible scroll area below the sticky top bar (shrinks on phones when the keyboard is up).
+  function viewBounds_() {
+    let bar = null;
+    document.querySelectorAll(".topbar").forEach(b => { if (!bar && b.getClientRects().length) bar = b; });
+    const top = (bar ? bar.getBoundingClientRect().bottom : 0) + 8;
+    const vv = window.visualViewport;
+    const bottom = vv ? (vv.offsetTop + vv.height) : window.innerHeight;
+    return { top, bottom };
+  }
+  function scrollEditItemIntoView_() {
+    requestAnimationFrame(() => {
+      const form = document.getElementById("plEditItemForm");
+      if (!form) return;
+      const { top, bottom } = viewBounds_();
+      const r = form.getBoundingClientRect();
+      if (r.top >= top && r.bottom <= bottom - 12) return; // already fully on screen
+      const avail = Math.max(0, bottom - top);
+      // Fits on screen: centre it. Taller than the screen: put the header just under the top bar.
+      const targetTop = top + (r.height < avail ? Math.max(0, (avail - r.height) / 2) : 0);
+      window.scrollBy({ top: r.top - targetTop, behavior: "smooth" });
+    });
+  }
+  function revealPlannerRow_(id) {
+    if (!id) return;
+    requestAnimationFrame(() => {
+      const rows = document.querySelectorAll("#view-planner .pl-item[data-pl-row]");
+      let row = null;
+      for (let k = 0; k < rows.length; k++) if (rows[k].dataset.plRow === id) { row = rows[k]; break; }
+      if (!row) return;
+      const { top, bottom } = viewBounds_();
+      const r = row.getBoundingClientRect();
+      if (r.top >= top && r.bottom <= bottom - 12) return;
+      const delta = r.top < top ? r.top - top - 16 : r.bottom - bottom + 24;
+      window.scrollBy({ top: delta, behavior: "smooth" });
+    });
   }
 
   // Row drag reorder: inside a section, rows swap only within the same priority tier (so pins never
