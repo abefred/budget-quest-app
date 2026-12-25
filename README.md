@@ -316,6 +316,11 @@ in the OAuth client, and real `drive.file` visibility rules in a user's Drive. T
 credentials should be done by you once after deploying.
 
 ## Version notes
+### v2.5.4 – Badjet Planner: edit item uses swipable category tiles, compact amount and save-on-close
+- Edit item layout is now name → swipeable category icon tiles (same `cat-icon` tiles used in Edit expense) → note → compact amount input without the calculator button.
+- “Already bought / Already repaid” is a pill toggle button in Edit item; toggling it reveals the **Pay with** select beside the amount, and the amount switches between estimated budget and actual paid.
+- Removed the Edit item Save changes button: the header **✕ button now saves** (validating the item name with the red outline + “Item name is required.” toast), with a trash button beside it to delete the item from the edit view.
+
 ### v2.5.3 – Badjet Planner: lighter edit controls and save-on-close
 - Entering list Edit mode or editing an item no longer auto-focuses the text input, so the phone keyboard stays down until you tap a field.
 - Planner list Edit is now an icon-only pencil matching the item pencil; edit pencils and close ✕ controls in list headers, add-item and edit-item forms are borderless ghost icons, with edit/delete actions grouped to keep header spacing tight.

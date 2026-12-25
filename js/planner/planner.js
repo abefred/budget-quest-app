@@ -189,6 +189,7 @@
       } else html += listRowHtml_(l);
     });
     box.innerHTML = html;
+    syncEditCatOverflow_();
   }
   function listRowHtml_(l) {
     const k = kindOf(l);
@@ -263,27 +264,66 @@
     return isInc ? "Estimated amount — confirm it with Pay with when repaid." : "Estimated budget — you'll enter the actual amount and Pay with when bought.";
   }
   function canPayDir_(dir, bought) { return dir !== "none" && !!bought; }
+  function isBoughtOn_(form) {
+    if (!form) return false;
+    const cb = form.querySelector(".pl-bought-input");
+    if (cb) return !!cb.checked;
+    const tg = form.querySelector(".pl-bought-toggle");
+    return !!(tg && tg.getAttribute("aria-pressed") === "true");
+  }
   function syncBoughtUi_(form) {
     if (!form) return;
     const dir = form.dataset.plDir || "expense";
-    const bought = form.querySelector(".pl-bought-input");
-    const on = !!(bought && bought.checked);
-    const pay = canPayDir_(dir, on);
+    const pay = canPayDir_(dir, isBoughtOn_(form));
     const wrap = form.querySelector(".pl-pay-wrap");
     if (wrap) wrap.hidden = !pay;
     const fields = form.querySelector(".pl-add-fields");
     if (fields) fields.classList.toggle("no-pay", !pay);
+    const amtRow = form.querySelector(".pl-amt-row");
+    if (amtRow) amtRow.classList.toggle("has-pay", pay);
     const hint = form.querySelector(".pl-add-hint");
     if (hint) hint.textContent = amountHint_(dir, pay);
-    const submitLbl = form.querySelector(".pl-add-submit-lbl");
-    if (submitLbl && form.id === "plEditItemForm") {
-      submitLbl.textContent = pay ? (dir === "income" ? "Save & log income" : "Save & log to Badjet") : "Save changes";
-    }
     const amt = form.querySelector(".f-amt");
     if (amt) {
       const isInc = dir === "income";
       amt.setAttribute("aria-label", pay ? (isInc ? "Repayment amount" : "Amount paid") : (isInc ? "Estimated amount" : "Estimated budget"));
     }
+  }
+  function editCategoryTilesHtml_(sel) {
+    const cats = ((opts && opts.categories) || []).map(c => c.name).filter(Boolean);
+    if (sel && cats.indexOf(sel) === -1) cats.push(sel);
+    if (!cats.length) return "";
+    const shortOf = n => (typeof catShort === "function" ? catShort(n) : n);
+    const shorts = cats.map(shortOf);
+    return '<div class="cat-grid edit-cat-grid pl-edit-cat-grid" id="plEditItemCatGrid" role="group" aria-label="Category">' +
+      cats.map((n, idx) => {
+        const lbl = shorts.indexOf(shorts[idx]) === shorts.lastIndexOf(shorts[idx]) ? shorts[idx] : n;
+        const ico = typeof catIcon === "function" ? catIcon(n) : "🏷️";
+        const on = n === sel;
+        return '<button type="button" class="cat-tile' + (on ? " on" : "") + '" data-pl-edit-cat="' + esc(n) + '" aria-pressed="' + (on ? "true" : "false") + '" title="' + esc(n) + '">' +
+          '<span class="ci" aria-hidden="true">' + esc(ico) + '</span><span class="cl">' + esc(lbl) + '</span></button>';
+      }).join("") + '</div>';
+  }
+  function syncEditCatOverflow_() {
+    const grid = $("plEditItemCatGrid");
+    if (!grid) return;
+    const over = grid.scrollWidth > grid.clientWidth + 2;
+    grid.classList.toggle("overflowing", over);
+    if (!over) return;
+    const on = grid.querySelector(".cat-tile.on");
+    if (on) grid.scrollLeft = Math.max(0, on.offsetLeft - (grid.clientWidth - on.offsetWidth) / 2);
+  }
+  function setEditCat_(form, cat) {
+    if (!form) return;
+    const inp = form.querySelector("#plEditItemCat");
+    if (!inp) return;
+    inp.value = cat || "";
+    form.querySelectorAll("[data-pl-edit-cat]").forEach(t => {
+      const on = t.dataset.plEditCat === inp.value;
+      t.classList.toggle("on", on);
+      t.setAttribute("aria-pressed", on ? "true" : "false");
+    });
+    syncEditCatOverflow_();
   }
   function fmtChipDate_(iso) {
     if (!isIso(iso)) return "Pick date";
@@ -503,24 +543,26 @@
     const amtVal = hasAmt ? Number(i.amount).toFixed(2) : "";
     const label = isInc ? "Already repaid" : "Already bought";
     const title = isInc ? "Save this repayment to Badjet as income" : "Save this purchase to Badjet as an expense";
-    const submitLbl = canPay ? (isInc ? "Save & log income" : "Save & log to Badjet") : "Save changes";
+    const hint = '<p class="pl-tray-note pl-add-hint">' + esc(amountHint_(dir, canPay)) + '</p>';
     return '<form id="plEditItemForm" class="pl-add-form pl-item-edit" data-pl-dir="' + esc(dir) + '" data-pl-edit-item-form="' + esc(i.id) + '" autocomplete="off">' +
       '<div class="pl-add-head">' +
         '<span class="pl-add-title">Edit item</span>' +
-        '<button type="button" class="btn btn--ghost btn--icon pl-add-close pl-icon-plain" data-pl-cancel-edit-item="1" aria-label="Cancel editing" title="Cancel">' + ico_("x") + '</button>' +
+        '<span class="pl-head-actions">' +
+          '<button type="button" class="btn btn--danger btn--icon pl-del" data-pl-del-item="' + esc(i.id) + '" aria-label="Remove ' + esc(i.name) + '" title="Remove item">' + ico_("trash") + '</button>' +
+          '<button type="button" class="btn btn--ghost btn--icon pl-add-close pl-icon-plain" data-pl-save-edit-item="1" aria-label="Save item" title="Save">' + ico_("x") + '</button>' +
+        '</span>' +
       '</div>' +
       '<input id="plEditItemName" class="field pl-name-input" type="text" placeholder="Item name" maxlength="80" aria-label="Item name" value="' + esc(i.name || "") + '">' +
-      '<div class="pl-add-fields' + (canPay ? '' : ' no-pay') + '">' +
-        '<div class="amt-box pl-amt-box"><span class="amt-rm">RM</span><input type="text" inputmode="decimal" enterkeyhint="done" autocomplete="off" placeholder="0.00" class="f-amt" id="plEditItemAmt" value="' + esc(amtVal) + '" aria-label="' + (canPay ? (isInc ? "Repayment amount" : "Amount paid") : (isInc ? "Estimated amount" : "Estimated budget")) + '"><button type="button" class="amt-calc" data-pl-calc="1" aria-label="Open calculator" title="Calculator">' + ico_("calc") + '</button></div>' +
-        (isInc ? '<span class="badge pl-income-tag">Income</span>' : '<span class="pl-select-wrap"><select id="plEditItemCat" class="field pl-select pl-cat-select" aria-label="Category">' + catOptionsHtml_(i.category || "") + '</select>' + ico_("chevron") + '</span>') +
+      (isInc ? '' : editCategoryTilesHtml_(i.category || "")) +
+      '<input type="hidden" id="plEditItemCat" value="' + esc(i.category || "") + '">' +
+      '<input id="plEditItemNote" class="field pl-note-input" type="text" placeholder="Note / remark (optional)" maxlength="120" aria-label="Note or remark" value="' + esc(i.note || "") + '">' +
+      '<div class="pl-amt-row' + (canPay ? ' has-pay' : '') + '">' +
+        '<div class="amt-box pl-amt-box pl-amt-compact"><span class="amt-rm">RM</span><input type="text" inputmode="decimal" enterkeyhint="done" autocomplete="off" placeholder="0.00" class="f-amt" id="plEditItemAmt" value="' + esc(amtVal) + '" aria-label="' + (canPay ? (isInc ? "Repayment amount" : "Amount paid") : (isInc ? "Estimated amount" : "Estimated budget")) + '"></div>' +
         (showBought ? '<span class="pl-select-wrap pl-pay-wrap"' + (canPay ? '' : ' hidden') + '><select id="plEditItemMethod" class="field pl-select pl-method-select" aria-label="Pay with">' + methodOptionsHtml_(i.method || "") + '</select>' + ico_("chevron") + '</span>' : '') +
       '</div>' +
-      '<input id="plEditItemNote" class="field pl-note-input" type="text" placeholder="Note / remark (optional)" maxlength="120" aria-label="Note or remark" value="' + esc(i.note || "") + '">' +
-      '<p class="pl-tray-note pl-add-hint">' + esc(amountHint_(dir, canPay)) + '</p>' +
-      '<div class="pl-add-foot">' +
-        (showBought ? '<label class="pl-bought" title="' + title + '"><input type="checkbox" id="plEditItemBought" class="checkbox pl-bought-input"' + (bought ? ' checked' : '') + '><span>' + label + '</span></label>' : '<span></span>') +
-        '<button type="submit" class="btn btn--primary pl-add-submit" aria-label="Save item">' + ico_("check") + '<span class="pl-add-submit-lbl">' + submitLbl + '</span></button>' +
-      '</div>' +
+      (showBought
+        ? '<div class="pl-item-edit-foot"><button type="button" class="pl-bought-toggle" id="plEditItemBought" data-pl-bought-toggle="1" aria-pressed="' + (bought ? "true" : "false") + '" title="' + title + '">' + label + '</button>' + hint + '</div>'
+        : hint) +
     '</form>';
   }
 
@@ -547,6 +589,25 @@
     if (b.dataset.plCalc != null) {
       const box = b.closest(".pl-tray-row") || b.closest("form") || b.closest(".pl-add-form");
       if (box && typeof openCalc === "function") openCalc(box);
+      return;
+    }
+    if (b.dataset.plBoughtToggle != null) {
+      const on = b.getAttribute("aria-pressed") === "true";
+      b.setAttribute("aria-pressed", on ? "false" : "true");
+      syncBoughtUi_(b.closest("form"));
+      return;
+    }
+    if (b.dataset.plEditCat != null) {
+      const form = b.closest("form");
+      if (!form) return;
+      const cur = form.querySelector("#plEditItemCat");
+      const val = b.dataset.plEditCat;
+      setEditCat_(form, cur && cur.value === val ? "" : val);
+      return;
+    }
+    if (b.dataset.plSaveEditItem != null) {
+      const form = b.closest("form");
+      if (form) submitItemEdit_(form);
       return;
     }
     if (b.dataset.plSugg != null) {
@@ -659,11 +720,6 @@
       renderPlanner_();
       return;
     }
-    if (b.dataset.plCancelEditItem != null) {
-      editItemId = null;
-      renderPlanner_();
-      return;
-    }
     if (b.dataset.plDelItem != null) {
       const l = byId(activeId);
       if (!l) return;
@@ -735,24 +791,35 @@
     const dir = saveDir(l);
     const isInc = dir === "income";
     const showBought = dir !== "none";
-    const nameInp = $("plEditItemName"), amtInp = $("plEditItemAmt"), catSel = $("plEditItemCat"), methodSel = $("plEditItemMethod"), bought = $("plEditItemBought"), noteInp = $("plEditItemNote");
+    const nameInp = $("plEditItemName"), amtInp = $("plEditItemAmt"), catSel = $("plEditItemCat"), methodSel = $("plEditItemMethod"), noteInp = $("plEditItemNote");
     const rawName = nameInp ? nameInp.value.trim() : "";
     if (!rawName) { markFieldMissing_(nameInp); toast("Item name is required.", { ms: 2200 }); return; }
     const amount = parseAmount_(amtInp ? amtInp.value : "");
-    if (amtInp && amtInp.value.trim() && amount == null) { amtInp.focus(); toast("Enter a valid amount or leave it blank", { ms: 2000 }); return; }
-    const boughtChecked = !!(showBought && bought && bought.checked);
+    if (amtInp && amtInp.value.trim() && amount == null) { markFieldMissing_(amtInp.closest(".amt-box")); toast("Enter a valid amount or leave it blank", { ms: 2000 }); return; }
+    const boughtChecked = !!(showBought && isBoughtOn_(form));
     if (boughtChecked && amount == null) {
-      if (amtInp) amtInp.focus();
+      if (amtInp) markFieldMissing_(amtInp.closest(".amt-box"));
       toast(isInc ? "Enter the amount repaid to log it now" : "Enter the amount paid to log it now", { ms: 2200 });
       return;
     }
-    const res = resolveCategoryItem_(rawName, catSel ? catSel.value : "");
-    const name = res.item || rawName;
+    const chosenCat = catSel ? catSel.value : "";
+    let name = rawName, catOut = chosenCat;
+    if (isInc) {
+      const res = resolveCategoryItem_(rawName, "");
+      name = res.item || rawName;
+    } else if (chosenCat) {
+      const c0 = ((opts && opts.categories) || []).find(x => x.name === chosenCat);
+      const hit = c0 && (c0.items || []).find(n => String(n).trim().toLowerCase() === rawName.toLowerCase());
+      if (hit) name = hit;
+    } else {
+      const res = resolveCategoryItem_(rawName, "");
+      name = res.item || rawName; catOut = res.cat || "";
+    }
     const canPay = canPayDir_(dir, boughtChecked);
     const now = new Date().toISOString();
     it.name = name;
-    if (!isInc) it.category = res.cat || (catSel ? catSel.value : "") || "";
-    it.settingsItem = res.item || name;
+    if (!isInc) it.category = catOut;
+    it.settingsItem = name;
     it.amount = amount;
     it.method = canPay && methodSel ? methodSel.value : "";
     it.note = noteInp ? noteInp.value.trim() : "";
@@ -804,6 +871,7 @@
     const t = e.target;
     if (!t) return;
     if (t.id === "plTitleInput" || t.id === "plEditTitle" || t.id === "plAddName" || t.id === "plEditItemName") clearFieldMissing_(t);
+    if (t.id === "plAddAmt" || t.id === "plEditItemAmt") { const ab = t.closest(".amt-box"); if (ab) clearFieldMissing_(ab); }
     if (t.id === "plTitleInput" && newDraft) newDraft.title = t.value;
     if (t.id === "plAddName") {
       // Typing/picking a Category-master item maps its category automatically.
@@ -815,10 +883,12 @@
       renderAddSuggest_();
     }
     if (t.id === "plEditItemName") {
-      const catSel = $("plEditItemCat");
-      if (catSel) {
+      const form = t.closest("form");
+      const catInp = form && form.querySelector("#plEditItemCat");
+      if (form && catInp && !catInp.value) {
+        // Auto-pick a category only when none is chosen; an explicit tile pick is kept.
         const res = resolveCategoryItem_(t.value.trim(), "");
-        if (res.cat && res.cat !== catSel.value) catSel.value = res.cat;
+        if (res.cat) setEditCat_(form, res.cat);
       }
     }
     if (t.dataset && t.dataset.plTrayAmt != null) {
