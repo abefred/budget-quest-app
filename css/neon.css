@@ -1024,7 +1024,7 @@
 
 /* Page and section typography */
 :root[data-theme="neon"] #view-planner .pl-view-title { color: var(--n-ink); font-size: 16px; font-weight: var(--weight-bold); }
-:root[data-theme="neon"] #view-planner .pl-name { color: var(--n-ink); font-size: 15px; font-weight: var(--weight-bold); }
+:root[data-theme="neon"] #view-planner .pl-name { color: var(--n-ink); font-size: var(--text-base); font-weight: var(--weight-semibold); }
 :root[data-theme="neon"] #view-planner .pl-status.ok { color: var(--ok-soft-text); }
 :root[data-theme="neon"] #view-planner .plist-name { color: var(--n-ink); font-size: 15px; font-weight: var(--weight-bold); }
 :root[data-theme="neon"] #view-planner .pl-add-title,

@@ -316,6 +316,9 @@ in the OAuth client, and real `drive.file` visibility rules in a user's Drive. T
 credentials should be done by you once after deploying.
 
 ## Version notes
+### v2.8.10 – Planner: lighter item rows under section headers
+- Checklist item rows are dialled down so they no longer outweigh the slim monochrome section folder icon: name 14px semibold (was 15px bold), row vertical padding 8px (was 12px), and the round item icon tile 30px (was 34px). Row height is now ~47px with the same tap/swipe area.
+
 ### v2.8.9 – Planner fix: section rows rebuilt after collapse/expand animation
 - After the section collapse or expand animation finishes, the open list re-renders its rows from scratch instead of keeping the temporarily moved nodes, so item rows always come back at their normal size/spacing (also while a section contained the Edit item form).
 
