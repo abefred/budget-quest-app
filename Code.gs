@@ -4,7 +4,7 @@ const SETTINGS_SHEET = "Settings";
 const LISTS_SHEET = "Lists";
 const LIST_ITEMS_SHEET = "List Items";
 const LIST_HEADERS = ["List ID", "Title", "Kind", "Date Start", "Date End", "Icon", "Is Template", "Archived", "Notes", "Created At", "Updated At", "Revision", "Color"];
-const LIST_ITEM_HEADERS = ["List ID", "Item ID", "Position", "Name", "Checked", "Amount (RM)", "Category", "Payment Method", "Paid Date", "Section", "Note", "Logged", "Linked Entry ID", "Logged At", "Updated At", "Priority"];
+const LIST_ITEM_HEADERS = ["List ID", "Item ID", "Position", "Name", "Checked", "Amount (RM)", "Category", "Payment Method", "Paid Date", "Section", "Note", "Logged", "Linked Entry ID", "Logged At", "Updated At", "Priority", "Tracked"];
 const LOG_HEADERS = [
   "Date", "Category", "Expense Item", "Description",
   "Payment Method", "Amount (RM)", "Old Payee", "Logged At", "Entry ID", "Receipt File ID"
@@ -1379,13 +1379,18 @@ function readPlannerRows_() {
     const listId = String(r[0] || "").trim();
     const id = String(r[1] || "").trim();
     if (!listId || !id || !byId[listId]) return;
+    const amount = r[5] === "" || r[5] == null ? null : (Number(r[5]) || 0);
+    const logged = plannerBool_(r[11]);
+    const rawTrack = r[16];
     byId[listId].items.push({
       id: id, listId: listId, pos: Number(r[2]) || 0, name: String(r[3] || ""), checked: plannerBool_(r[4]),
-      amount: r[5] === "" || r[5] == null ? null : (Number(r[5]) || 0),
+      amount: amount,
       category: String(r[6] || ""), method: String(r[7] || ""), paidDate: plannerDate_(r[8]),
-      section: String(r[9] || ""), note: String(r[10] || ""), logged: plannerBool_(r[11]),
+      section: String(r[9] || ""), note: String(r[10] || ""), logged: logged,
       linkedEntryId: String(r[12] || ""), loggedAt: String(r[13] || ""), updatedAt: String(r[14] || ""),
-      priority: String(r[15] || "")
+      priority: String(r[15] || ""),
+      // Legacy rows (blank Tracked cell) infer tracking from the old rules: priced or logged = tracked.
+      tracked: (rawTrack === "" || rawTrack == null) ? (logged || Number(amount) > 0) : plannerBool_(rawTrack)
     });
   });
   lists.forEach(l => l.items.sort((a, b) => a.pos - b.pos || a.id.localeCompare(b.id)));
@@ -1404,7 +1409,8 @@ function writePlannerTabs_(listsJson) {
       iRows.push([l.id || "", it.id || "", Number(it.pos != null ? it.pos : idx) || 0, it.name || "",
         it.checked ? "Y" : "N", it.amount === null || it.amount === undefined || it.amount === "" ? "" : Number(it.amount) || 0,
         it.category || "", it.method || "", it.paidDate || "", it.section || "", it.note || "",
-        it.logged ? "Y" : "N", it.linkedEntryId || "", it.loggedAt || "", it.updatedAt || "", it.priority || ""]);
+        it.logged ? "Y" : "N", it.linkedEntryId || "", it.loggedAt || "", it.updatedAt || "", it.priority || "",
+        it.tracked === undefined ? ((it.logged || Number(it.amount) > 0) ? "Y" : "N") : (it.tracked ? "Y" : "N")]);
     });
   });
   const writeTab_ = function (sh, headers, rows) {
@@ -1436,7 +1442,8 @@ function saveList_(a) {
     category: String(it.category || ""), method: String(it.method || ""), paidDate: String(it.paidDate || ""),
     section: String(it.section || ""), note: String(it.note || ""), logged: !!it.logged,
     linkedEntryId: String(it.linkedEntryId || ""), loggedAt: String(it.loggedAt || ""), updatedAt: String(it.updatedAt || now),
-    priority: String(it.priority || "")
+    priority: String(it.priority || ""),
+    tracked: (it.tracked === undefined || it.tracked === null) ? (!!it.logged || Number(it.amount) > 0) : !!it.tracked
   }));
   const saved = {
     id: incoming.id, title: String(incoming.title).trim(), kind: String(incoming.kind || "shopping"),

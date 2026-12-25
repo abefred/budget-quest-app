@@ -316,6 +316,11 @@ in the OAuth client, and real `drive.file` visibility rules in a user's Drive. T
 credentials should be done by you once after deploying.
 
 ## Version notes
+### v2.8.0 – Planner: explicit per-item "Log to Badjet" toggle (plain checklist by default)
+- Items now carry an explicit **Tracked** flag. In Shopping/Wishlist/Packing/Hutang/List forms, the Add item and Edit item composers start as a **plain checklist item** (Name, Note, Section, Priority only — no amount, category or Already-bought fields). Tapping **Log to Badjet** reveals the RM amount (+ Category for expense lists, Pay with / Already bought when relevant) and turns the item into a tracked purchase/income; toggling it off clears the expense fields while keeping the item's done/open state.
+- Behaviour: untracked items tick straight into the inline Done part of their section and never touch the tray/Badjet. Tracked items tick into **Ready-to-log** and are saved to Badjet from the tray; tracked items added without an estimate show a "Log to Badjet" status and, once ticked, stay in the tray with a blank amount — Save to Badjet asks for the missing amount before posting. To-do / Grudge lists have no toggle at all: no amount fields in Add or Edit; they are pure checklists.
+- **Schema:** `List Items` gains a **Tracked** column (`Y`/`N`) in `Code.gs` and `js/google/google-sheet.js`; existing tabs auto-widen, and legacy rows with a blank cell infer tracked = priced (`amount > 0`) or already logged, matching the previous behaviour. Google mode updates with the deploy; Apps Script mode needs the updated `Code.gs` pasted and redeployed.
+
 ### v2.7.6 – Planner Edit item: done checklist tasks are no longer treated as "Already bought"
 - Editing a checked item with **no amount** (a done checklist task on Shopping/Packing/Wishlist/Hutang) now opens with **Already bought / Already repaid OFF**, hides the Pay with select, and shows "Done task — stays a checklist item and won't be logged to Badjet." instead of the "saved to Badjet as an expense" hint.
 - Saving it unchanged keeps it checked/done in its section — nothing is queued or logged to Badjet. Entering an amount with the toggle off turns it into an open estimated-budget item; toggling **Already bought** on (with an amount) still logs it immediately as before. Checked items with an amount (Ready to log) keep the toggle ON as before.
