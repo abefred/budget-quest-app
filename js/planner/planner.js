@@ -439,14 +439,18 @@
     let html = '';
     const curIcon = l.icon || k.ico;
     if (editMode) {
+      // Header row: icon picker + [delete list][save & close]; second row: title + date side by side.
       html += '<div class="pl-sheet-head pl-edit-head">' +
         '<button type="button" class="btn btn--ghost pl-emoji-btn" data-pl-toggle-emoji="1" aria-label="Choose list icon" title="Choose list icon" aria-expanded="' + (emojiOpen ? "true" : "false") + '"><span aria-hidden="true">' + esc(curIcon) + '</span></button>' +
+        '<span class="pl-head-actions pl-edit-actions">' +
+          '<button type="button" class="btn btn--danger btn--icon pl-del-list" data-pl-del-list="' + esc(l.id) + '" aria-label="Delete list" title="Delete list">' + ico_("trash") + '</button>' +
+          '<button type="button" class="btn btn--ghost btn--icon pl-close-btn" data-pl-close="1" aria-label="Save list" title="Save and close">' + ico_("x") + '</button>' +
+        '</span></div>';
+      html += emojiOpen ? emojiPopHtml_(curIcon) : '';
+      html += '<div class="pl-meta-row pl-edit-meta">' +
         '<div class="pl-title-wrap"><input id="plEditTitle" class="field pl-title-input" type="text" value="' + esc(l.title || "") + '" placeholder="Give this list a name" aria-label="List title" maxlength="80">' +
           '<button type="button" class="btn btn--ghost btn--icon pl-title-clear" data-pl-clear-title="1" aria-label="Clear title" title="Clear title">' + ico_("x") + '</button></div>' +
-        '<button type="button" class="btn btn--ghost btn--icon pl-close-btn" data-pl-close="1" aria-label="Save list" title="Save and close">' + ico_("x") + '</button></div>';
-      html += emojiOpen ? emojiPopHtml_(curIcon) : '';
-      html += '<div class="pl-meta-row">' + dateChipHtml_("plEditDate", l.start, "Date") +
-        '<button type="button" class="btn btn--danger btn--icon pl-del-list" data-pl-del-list="' + esc(l.id) + '" aria-label="Delete list" title="Delete list">' + ico_("trash") + '</button></div>';
+        dateChipHtml_("plEditDate", l.start, "Date") + '</div>';
     } else {
       const dt = fmtListDate(l);
       html += '<div class="pl-sheet-head pl-view-head">' +
@@ -534,17 +538,14 @@
       statusCls = "est";
     }
     const est = !logged && !checked && hasAmt && dir !== "none";
-    const actions = (editMode ? '<span class="pl-row-actions">' +
-      (!logged ? '<button type="button" class="btn btn--ghost btn--icon pl-edit-item pl-icon-plain" data-pl-edit-item="' + esc(i.id) + '" aria-label="Edit ' + esc(i.name) + '" title="Edit item">' + ico_("edit") + '</button>' : '') +
-      '<button type="button" class="btn btn--danger btn--icon pl-del" data-pl-del-item="' + esc(i.id) + '" aria-label="Remove ' + esc(i.name) + '" title="Remove item">' + ico_("trash") + '</button>' +
-      '</span>' : '');
+    // Row edit/delete actions now live in the swipe-left tray, so edit mode no longer adds row icons.
     const right = (hasAmt || status)
       ? '<div class="pl-right">' +
           (hasAmt ? '<div class="pl-amount' + (est ? " is-est" : "") + '">' + rm(i.amount) + '</div>' : '') +
           (status ? '<span class="pl-status ' + statusCls + '">' + esc(status) + '</span>' : '') +
         '</div>'
       : '';
-    const end = (right || actions) ? '<div class="pl-end">' + right + actions + '</div>' : '';
+    const end = right ? '<div class="pl-end">' + right + '</div>' : '';
     // Swipe-left tray revealed beneath the row: Edit (not for logged history) + danger Delete.
     const tray = '<span class="pl-swipe-actions" aria-hidden="true">' +
       (!logged ? '<button type="button" tabindex="-1" class="pl-swipe-btn pl-swipe-edit" data-pl-edit-item="' + esc(i.id) + '" aria-label="Edit ' + esc(i.name) + '">' + ico_("edit") + '<span>Edit</span></button>' : '') +

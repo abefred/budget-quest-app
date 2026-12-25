@@ -3697,7 +3697,11 @@ html.derby-profile-open main { position: relative; z-index: 75; }
   gap: var(--space-2);
   margin: 0;
 }
-#view-planner .pl-del-list { margin-left: auto; }
+#view-planner .pl-edit-actions { margin-left: auto; }
+/* Edit mode row 2: title input and date chip share one line. */
+#view-planner .pl-edit-meta { flex-wrap: nowrap; }
+#view-planner .pl-edit-meta .pl-title-wrap { flex: 1; min-width: 0; }
+#view-planner .pl-edit-meta .pl-date-chip { flex: none; }
 #view-planner .pl-edit-done .pl-ico {
   width: var(--icon-sm);
   height: var(--icon-sm);
@@ -4273,23 +4277,6 @@ html.derby-profile-open main { position: relative; z-index: 75; }
   color: var(--danger);
 }
 #view-planner .pl-del .pl-ico { width: var(--icon-sm); height: var(--icon-sm); }
-#view-planner .pl-edit-item {
-  background: transparent;
-  border-color: transparent;
-  color: var(--text-secondary);
-}
-#view-planner .pl-edit-item:hover {
-  background: var(--bg-input);
-  border-color: var(--border-focus);
-  color: var(--text-primary);
-}
-#view-planner .pl-edit-item .pl-ico { width: var(--icon-sm); height: var(--icon-sm); }
-#view-planner .pl-row-actions {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-}
 
 /* ----- row gestures: swipe-to-reveal Edit/Delete, tap-to-edit, hold-drag reorder ----- */
 #view-planner .pl-inline-editor { --pl-row-bg: var(--bg-elevated); }

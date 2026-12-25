@@ -316,6 +316,10 @@ in the OAuth client, and real `drive.file` visibility rules in a user's Drive. T
 credentials should be done by you once after deploying.
 
 ## Version notes
+### v2.6.2 – Badjet Planner: list edit-mode header tidy + no redundant row icons
+- List Edit mode header now has the icon picker on the left and the danger **Delete list** trash button to the left of the **Save & close** ✕ on the right. The title input moved down to the second row and shares one line with the date chip beside it (title flexes, date stays compact; no overflow at 360 px).
+- Edit mode no longer draws per-row pencil/trash icons on item rows — tap-to-edit and the swipe-left Edit/Delete tray cover those actions. The Ready-to-log tray keeps its Edit-mode remove button since tray rows aren't swipeable.
+
 ### v2.6.1 – Reward popup no longer covers the Log form
 - The XP / streak reward banner (`showReward` toast) now docks just under the sticky top bar (top-anchored) instead of floating above the Log dock, so it no longer overlaps the amount field, category suggestions or other inputs while you're logging entries. It stays click-through (`pointer-events: none`) and slides in from the top under the top bar.
 - Other toasts keep their bottom placement (including the tappable Undo toasts).
