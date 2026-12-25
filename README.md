@@ -316,6 +316,9 @@ in the OAuth client, and real `drive.file` visibility rules in a user's Drive. T
 credentials should be done by you once after deploying.
 
 ## Version notes
+### v2.8.9 – Planner fix: section rows rebuilt after collapse/expand animation
+- After the section collapse or expand animation finishes, the open list re-renders its rows from scratch instead of keeping the temporarily moved nodes, so item rows always come back at their normal size/spacing (also while a section contained the Edit item form).
+
 ### v2.8.8 – Planner polish: SVG section icon, filled High star, header breathing room
 - Manual section headers (Flight, Clothing, Essential…) use a monochrome inline SVG folder in the accent cyan instead of the yellow 🗂️ emoji, matching the style guide's chrome-icon rule.
 - The High priority toggle's star fills solid amber when selected, matching the ★ shown on high-priority item rows.

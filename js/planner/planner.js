@@ -452,9 +452,8 @@
         ui.sectionCollapsed[ck] = true;
         if (editInSec) editItemId = null;
         persistUi_();
-        if (editInSec) { renderPlanner_(); return; }
-        unwrapSecAnim_(wrap);
-        body.forEach(n => { if (n.classList && n.classList.contains("pl-swipe")) n.hidden = true; });
+        // Fresh render so rows get the exact same DOM/styles as a normal collapsed list.
+        renderPlanner_();
       };
       const anim = wrap.animate(
         [{ height: fullH + "px", opacity: 1 }, { height: "0px", opacity: 0.2 }],
@@ -482,7 +481,8 @@
       clearTimeout(timer);
       finishToken();
       if (!wrap.isConnected) return;
-      unwrapSecAnim_(wrap);
+      // Fresh render instead of unwrapping the moved rows, so rows are rebuilt exactly as normal.
+      renderPlanner_();
     };
     const anim = wrap.animate(
       [{ height: "0px", opacity: 0.25 }, { height: fullH + "px", opacity: 1 }],
