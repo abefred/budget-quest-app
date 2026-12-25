@@ -316,6 +316,9 @@ in the OAuth client, and real `drive.file` visibility rules in a user's Drive. T
 credentials should be done by you once after deploying.
 
 ## Version notes
+### v2.5.6 – Badjet Planner: close ✕ buttons get their border back
+- Planner close/save ✕ buttons in list, add-item and edit-item headers use the bordered ghost chip again so they stand out; edit pencils stay borderless, and the clear-title ✕ inside the title input stays borderless.
+
 ### v2.5.5 – Badjet Planner: clear-title ✕ stays borderless
 - The ✕ inside the list title input no longer shows a hover/tap background or border in classic or neon themes; only its color changes.
 

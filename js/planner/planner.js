@@ -410,7 +410,7 @@
         '<button type="button" class="btn btn--ghost pl-emoji-btn" data-pl-toggle-emoji="1" aria-label="Choose list icon" title="Choose list icon" aria-expanded="' + (emojiOpen ? "true" : "false") + '"><span aria-hidden="true">' + esc(d.icon) + '</span></button>' +
         '<div class="pl-title-wrap"><input id="plTitleInput" class="field pl-title-input" type="text" placeholder="Give this list a name" aria-label="List title" maxlength="80" value="' + esc(d.title) + '">' +
           '<button type="button" class="btn btn--ghost btn--icon pl-title-clear" data-pl-clear-title="1" aria-label="Clear title" title="Clear title">' + ico_("x") + '</button></div>' +
-        '<button type="button" class="btn btn--ghost btn--icon pl-icon-plain" data-pl-close="1" aria-label="Close" title="Close">' + ico_("x") + '</button>' +
+        '<button type="button" class="btn btn--ghost btn--icon pl-close-btn" data-pl-close="1" aria-label="Close" title="Close">' + ico_("x") + '</button>' +
       '</div>' +
       (emojiOpen ? emojiPopHtml_(d.icon) : '') +
       '<div class="pl-meta-row">' + dateChipHtml_("plNewDate", d.start, "Date") + '</div>' +
@@ -438,7 +438,7 @@
         '<button type="button" class="btn btn--ghost pl-emoji-btn" data-pl-toggle-emoji="1" aria-label="Choose list icon" title="Choose list icon" aria-expanded="' + (emojiOpen ? "true" : "false") + '"><span aria-hidden="true">' + esc(curIcon) + '</span></button>' +
         '<div class="pl-title-wrap"><input id="plEditTitle" class="field pl-title-input" type="text" value="' + esc(l.title || "") + '" placeholder="Give this list a name" aria-label="List title" maxlength="80">' +
           '<button type="button" class="btn btn--ghost btn--icon pl-title-clear" data-pl-clear-title="1" aria-label="Clear title" title="Clear title">' + ico_("x") + '</button></div>' +
-        '<button type="button" class="btn btn--ghost btn--icon pl-icon-plain" data-pl-close="1" aria-label="Save list" title="Save and close">' + ico_("x") + '</button></div>';
+        '<button type="button" class="btn btn--ghost btn--icon pl-close-btn" data-pl-close="1" aria-label="Save list" title="Save and close">' + ico_("x") + '</button></div>';
       html += emojiOpen ? emojiPopHtml_(curIcon) : '';
       html += '<div class="pl-meta-row">' + dateChipHtml_("plEditDate", l.start, "Date") +
         '<button type="button" class="btn btn--danger btn--icon pl-del-list" data-pl-del-list="' + esc(l.id) + '" aria-label="Delete list" title="Delete list">' + ico_("trash") + '</button></div>';
@@ -450,7 +450,7 @@
           (dt ? '<span class="pl-view-date">' + ico_("calendar") + esc(dt) + '</span>' : '') + '</div>' +
         '<span class="pl-head-actions">' +
           '<button type="button" class="btn btn--ghost btn--icon pl-edit-btn pl-icon-plain" data-pl-edit="1" aria-label="Edit list" title="Edit list">' + ico_("edit") + '</button>' +
-          '<button type="button" class="btn btn--ghost btn--icon pl-icon-plain" data-pl-close="1" aria-label="Collapse" title="Collapse">' + ico_("x") + '</button>' +
+          '<button type="button" class="btn btn--ghost btn--icon pl-close-btn" data-pl-close="1" aria-label="Collapse" title="Collapse">' + ico_("x") + '</button>' +
         '</span></div>';
     }
     if (!addOpen) {
@@ -459,7 +459,7 @@
       html += '<form id="plAddForm" class="pl-add-form" data-pl-dir="' + esc(dir) + '" autocomplete="off">' +
         '<div class="pl-add-head">' +
           '<span class="pl-add-title">New item</span>' +
-          '<button type="button" class="btn btn--ghost btn--icon pl-add-close pl-icon-plain" data-pl-toggle-add="1" aria-label="Close add item" title="Close add item">' + ico_("x") + '</button>' +
+          '<button type="button" class="btn btn--ghost btn--icon pl-add-close pl-close-btn" data-pl-toggle-add="1" aria-label="Close add item" title="Close add item">' + ico_("x") + '</button>' +
         '</div>' +
         '<input id="plAddName" class="field pl-name-input" type="text" placeholder="What are you adding?" maxlength="80" aria-label="Item name">' +
         '<div id="plSuggest" class="pl-suggest" hidden></div>' +
@@ -549,7 +549,7 @@
         '<span class="pl-add-title">Edit item</span>' +
         '<span class="pl-head-actions">' +
           '<button type="button" class="btn btn--danger btn--icon pl-del" data-pl-del-item="' + esc(i.id) + '" aria-label="Remove ' + esc(i.name) + '" title="Remove item">' + ico_("trash") + '</button>' +
-          '<button type="button" class="btn btn--ghost btn--icon pl-add-close pl-icon-plain" data-pl-save-edit-item="1" aria-label="Save item" title="Save">' + ico_("x") + '</button>' +
+          '<button type="button" class="btn btn--ghost btn--icon pl-add-close pl-close-btn" data-pl-save-edit-item="1" aria-label="Save item" title="Save">' + ico_("x") + '</button>' +
         '</span>' +
       '</div>' +
       '<input id="plEditItemName" class="field pl-name-input" type="text" placeholder="Item name" maxlength="80" aria-label="Item name" value="' + esc(i.name || "") + '">' +
