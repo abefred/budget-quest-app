@@ -316,6 +316,9 @@ in the OAuth client, and real `drive.file` visibility rules in a user's Drive. T
 credentials should be done by you once after deploying.
 
 ## Version notes
+### v2.5.5 – Badjet Planner: clear-title ✕ stays borderless
+- The ✕ inside the list title input no longer shows a hover/tap background or border in classic or neon themes; only its color changes.
+
 ### v2.5.4 – Badjet Planner: edit item uses swipable category tiles, compact amount and save-on-close
 - Edit item layout is now name → swipeable category icon tiles (same `cat-icon` tiles used in Edit expense) → note → compact amount input without the calculator button.
 - “Already bought / Already repaid” is a pill toggle button in Edit item; toggling it reveals the **Pay with** select beside the amount, and the amount switches between estimated budget and actual paid.

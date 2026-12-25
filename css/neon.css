@@ -1106,9 +1106,11 @@
   box-shadow: none;
   color: var(--soft-text);
 }
-:root[data-theme="neon"] #view-planner .pl-title-clear:hover {
-  background: var(--n-chip);
-  border-color: var(--n-line);
+:root[data-theme="neon"] #view-planner .pl-title-clear:hover,
+:root[data-theme="neon"] #view-planner .pl-title-clear:active {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
   color: var(--text);
 }
 :root[data-theme="neon"] #view-planner .pl-add-toggle {

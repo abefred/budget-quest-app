@@ -3670,11 +3670,14 @@ html.derby-profile-open main { position: relative; z-index: 75; }
   transform: translateY(-50%);
   background: transparent;
   border-color: transparent;
+  box-shadow: none;
   color: var(--text-secondary);
 }
-#view-planner .pl-title-clear:hover {
-  background: var(--bg-elevated);
-  border-color: var(--border-subtle);
+#view-planner .pl-title-clear:hover,
+#view-planner .pl-title-clear:active {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
   color: var(--text-primary);
 }
 #view-planner .pl-title-clear:active { transform: translateY(-50%); }
