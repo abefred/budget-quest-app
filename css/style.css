@@ -3850,6 +3850,10 @@ html.derby-profile-open main { position: relative; z-index: 75; }
   gap: var(--space-2);
   align-items: stretch;
 }
+/* Pay with only appears once the item is marked bought/repaid (two fields otherwise). */
+#view-planner .pl-add-fields.no-pay {
+  grid-template-columns: minmax(110px, 0.8fr) 1fr;
+}
 #view-planner .pl-add-fields > * {
   min-width: 0;
   width: 100%;
@@ -4103,6 +4107,17 @@ html.derby-profile-open main { position: relative; z-index: 75; }
   color: var(--danger);
 }
 #view-planner .pl-del .pl-ico { width: var(--icon-sm); height: var(--icon-sm); }
+#view-planner .pl-edit-item {
+  background: transparent;
+  border-color: transparent;
+  color: var(--text-secondary);
+}
+#view-planner .pl-edit-item:hover {
+  background: var(--bg-input);
+  border-color: var(--border-focus);
+  color: var(--text-primary);
+}
+#view-planner .pl-edit-item .pl-ico { width: var(--icon-sm); height: var(--icon-sm); }
 
 /* ----- ready-to-log tray ----- */
 #view-planner .pl-tray {
@@ -4135,11 +4150,15 @@ html.derby-profile-open main { position: relative; z-index: 75; }
   font-weight: var(--weight-semibold);
 }
 #view-planner .pl-tray-row {
-  display: flex;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-areas:
+    "check name del"
+    "method method amount";
   align-items: center;
   gap: var(--space-2);
   margin: 0;
-  padding: var(--space-1) var(--space-2) var(--space-1) var(--space-3);
+  padding: var(--space-2) var(--space-2) var(--space-2) var(--space-3);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-control);
   background: var(--bg-input);
@@ -4148,6 +4167,7 @@ html.derby-profile-open main { position: relative; z-index: 75; }
   font-weight: var(--weight-medium);
 }
 #view-planner .pl-tray-check {
+  grid-area: check;
   flex: none;
   display: inline-flex;
   color: var(--success-text);
@@ -4157,18 +4177,26 @@ html.derby-profile-open main { position: relative; z-index: 75; }
   height: var(--icon-sm);
 }
 #view-planner .pl-tray-name {
-  flex: 1;
+  grid-area: name;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+#view-planner .pl-tray-method-wrap {
+  grid-area: method;
+  width: 100%;
+  min-width: 0;
+  height: var(--control-h);
+}
 #view-planner .pl-tray-amt-box {
-  flex: 0 0 128px;
+  grid-area: amount;
+  justify-self: end;
   width: 128px;
-  margin-left: auto;
+  margin-left: 0;
 }
 #view-planner .pl-tray-row .pl-del {
+  grid-area: del;
   width: var(--control-h-sm);
   height: var(--control-h-sm);
 }

@@ -316,6 +316,11 @@ in the OAuth client, and real `drive.file` visibility rules in a user's Drive. T
 credentials should be done by you once after deploying.
 
 ## Version notes
+### v2.5.2 – Badjet Planner: edit existing items, Pay with only when bought, estimated budgets
+- Existing open/done Planner items can now be edited from Edit mode (pencil button): name, amount, category, note, Payment ("Pay with") and an **Already bought / Already repaid** toggle that reveals Pay with and saves + logs the item to Badjet in one step.
+- Add item and Edit item forms hide **Pay with** until the item is toggled bought/repaid, since a payment method only applies to an actual purchase or repayment. Amounts on unbought items are labelled **Est. budget** (Est. amount for Hutang) in the form hint and item badge.
+- Ready-to-log tray rows now show a per-item **Pay with** selector alongside the editable amount, and the tray rows wrap into name + controls so the method and amount fit on phone widths.
+
 ### v2.5.1 – Badjet Planner: primary buttons match the app-wide neon style
 - Planner’s full-size primary buttons (New list, Create list, Add item, Save to Badjet) now use the same `.btn.primary` neon recipe as Spend on Badjet and Play Paw Derby on Win: navy→indigo→teal gradient, translucent cyan border, 12px radius, 16px/700 text, 13×16 padding and the layered dark shadow.
 - Compact Done keeps the same primary colors at 36px/12px with Planner’s 10px control radius; hover no longer washes out primary buttons.

@@ -63,6 +63,7 @@
   let emojiOpen = false;
   let editMode = false;   // existing list: header (icon/title/date) + delete controls editable only after Edit
   let addOpen = false;    // existing list: Add item form revealed by its button
+  let editItemId = null;  // existing list: id of the open item currently being edited inline
   let newDraft = null;
 
   const byId = id => lists.find(l => l.id === id) || null;
@@ -224,11 +225,11 @@
 
   // ---------- Inline editor ----------
   function closeSheet_() {
-    activeId = null; editingNew = false; emojiOpen = false; editMode = false; addOpen = false;
+    activeId = null; editingNew = false; emojiOpen = false; editMode = false; addOpen = false; editItemId = null;
     renderPlanner_();
   }
   function openNewList_() {
-    activeId = null; editingNew = true; emojiOpen = false; editMode = false; addOpen = false;
+    activeId = null; editingNew = true; emojiOpen = false; editMode = false; addOpen = false; editItemId = null;
     newDraft = { title: "", start: todayISO(), icon: "📝", kind: "custom" };
     renderPlanner_();
     const inp = $("plTitleInput");
@@ -236,7 +237,7 @@
   }
   function openListSheet_(id) {
     if (!byId(id)) return;
-    activeId = id; editingNew = false; emojiOpen = false; editMode = false; addOpen = false;
+    activeId = id; editingNew = false; emojiOpen = false; editMode = false; addOpen = false; editItemId = null;
     renderPlanner_();
   }
   function kindOptionsHtml_(sel) {
@@ -248,7 +249,41 @@
   }
   function methodOptionsHtml_(sel) {
     const ms = (opts && opts.methods) || [];
-    return '<option value="">Payment</option>' + ms.map(n => '<option value="' + esc(n) + '"' + (n === sel ? " selected" : "") + '>' + esc(n) + '</option>').join("");
+    return '<option value="">Pay with</option>' + ms.map(n => '<option value="' + esc(n) + '"' + (n === sel ? " selected" : "") + '>' + esc(n) + '</option>').join("");
+  }
+  function defaultMethod_() {
+    return ((opts && opts.methods) || [])[0] || "";
+  }
+  // Payment method only means something once an item is bought/repaid (it's the account it was paid from).
+  // Amount is an estimated budget while the item is still open, and the actual amount paid once bought.
+  function amountHint_(dir, bought) {
+    if (dir === "none") return "Amount is optional on this list.";
+    const isInc = dir === "income";
+    if (bought) return isInc ? "Already repaid — this will be saved to Badjet as income." : "Already bought — this will be saved to Badjet as an expense.";
+    return isInc ? "Estimated amount — confirm it with Pay with when repaid." : "Estimated budget — you'll enter the actual amount and Pay with when bought.";
+  }
+  function canPayDir_(dir, bought) { return dir !== "none" && !!bought; }
+  function syncBoughtUi_(form) {
+    if (!form) return;
+    const dir = form.dataset.plDir || "expense";
+    const bought = form.querySelector(".pl-bought-input");
+    const on = !!(bought && bought.checked);
+    const pay = canPayDir_(dir, on);
+    const wrap = form.querySelector(".pl-pay-wrap");
+    if (wrap) wrap.hidden = !pay;
+    const fields = form.querySelector(".pl-add-fields");
+    if (fields) fields.classList.toggle("no-pay", !pay);
+    const hint = form.querySelector(".pl-add-hint");
+    if (hint) hint.textContent = amountHint_(dir, pay);
+    const submitLbl = form.querySelector(".pl-add-submit-lbl");
+    if (submitLbl && form.id === "plEditItemForm") {
+      submitLbl.textContent = pay ? (dir === "income" ? "Save & log income" : "Save & log to Badjet") : "Save changes";
+    }
+    const amt = form.querySelector(".f-amt");
+    if (amt) {
+      const isInc = dir === "income";
+      amt.setAttribute("aria-label", pay ? (isInc ? "Repayment amount" : "Amount paid") : (isInc ? "Estimated amount" : "Estimated budget"));
+    }
   }
   function fmtChipDate_(iso) {
     if (!isIso(iso)) return "Pick date";
@@ -324,6 +359,7 @@
     if (!Array.isArray(l.items)) l.items = [];
     const dir = k.save;
     const items = l.items;
+    if (editItemId && !items.some(i => i.id === editItemId && !i.logged)) editItemId = null;
     const open = items.filter(i => !i.checked);
     const ready = dir === "none" ? [] : items.filter(i => i.checked && !i.logged && Number(i.amount) > 0);
     const doneTasks = items.filter(i => i.checked && !i.logged && (dir === "none" || !(Number(i.amount) > 0)));
@@ -356,40 +392,42 @@
     if (!addOpen) {
       html += '<button type="button" class="btn btn--ghost pl-add-toggle" data-pl-toggle-add="1" aria-expanded="false">' + ico_("plus") + '<span>Add item</span></button>';
     } else {
-      html += '<form id="plAddForm" class="pl-add-form" autocomplete="off">' +
+      html += '<form id="plAddForm" class="pl-add-form" data-pl-dir="' + esc(dir) + '" autocomplete="off">' +
         '<div class="pl-add-head">' +
           '<span class="pl-add-title">New item</span>' +
           '<button type="button" class="btn btn--ghost btn--icon pl-add-close" data-pl-toggle-add="1" aria-label="Close add item" title="Close add item">' + ico_("x") + '</button>' +
         '</div>' +
         '<input id="plAddName" class="field pl-name-input" type="text" placeholder="What are you adding?" maxlength="80" aria-label="Item name">' +
         '<div id="plSuggest" class="pl-suggest" hidden></div>' +
-        '<div class="pl-add-fields">' +
-          '<div class="amt-box pl-amt-box"><span class="amt-rm">RM</span><input type="text" inputmode="decimal" enterkeyhint="done" autocomplete="off" placeholder="0.00" class="f-amt" id="plAddAmt" aria-label="Amount (optional)"><button type="button" class="amt-calc" data-pl-calc="1" aria-label="Open calculator" title="Calculator">' + ico_("calc") + '</button></div>' +
+        '<div class="pl-add-fields no-pay">' +
+          '<div class="amt-box pl-amt-box"><span class="amt-rm">RM</span><input type="text" inputmode="decimal" enterkeyhint="done" autocomplete="off" placeholder="0.00" class="f-amt" id="plAddAmt" aria-label="Estimated budget"><button type="button" class="amt-calc" data-pl-calc="1" aria-label="Open calculator" title="Calculator">' + ico_("calc") + '</button></div>' +
           (dir === "income" ? '<span class="badge pl-income-tag">Income</span>' : '<span class="pl-select-wrap"><select id="plAddCat" class="field pl-select pl-cat-select" aria-label="Category">' + catOptionsHtml_("") + '</select>' + ico_("chevron") + '</span>') +
-          '<span class="pl-select-wrap"><select id="plAddMethod" class="field pl-select pl-method-select" aria-label="Payment method">' + methodOptionsHtml_("") + '</select>' + ico_("chevron") + '</span>' +
+          (showBought ? '<span class="pl-select-wrap pl-pay-wrap" id="plAddMethodWrap" hidden><select id="plAddMethod" class="field pl-select pl-method-select" aria-label="Pay with">' + methodOptionsHtml_("") + '</select>' + ico_("chevron") + '</span>' : '') +
         '</div>' +
         '<input id="plAddNote" class="field pl-note-input" type="text" placeholder="Note / remark (optional)" maxlength="120" aria-label="Note or remark">' +
+        '<p class="pl-tray-note pl-add-hint" id="plAddHint">' + esc(amountHint_(dir, false)) + '</p>' +
         '<div class="pl-add-foot">' +
-          (showBought ? '<label class="pl-bought" title="' + (dir === "income" ? "Log this repayment to Badjet now" : "Log this purchase to Badjet right away") + '"><input type="checkbox" id="plAddBought" class="checkbox"><span>' + (dir === "income" ? "Already repaid" : "Already bought") + '</span></label>' : '<span></span>') +
-          '<button type="submit" class="btn btn--primary pl-add-submit" aria-label="Add item">' + ico_("plus") + '<span>Add item</span></button>' +
+          (showBought ? '<label class="pl-bought" title="' + (dir === "income" ? "Log this repayment to Badjet now" : "Log this purchase to Badjet right away") + '"><input type="checkbox" id="plAddBought" class="checkbox pl-bought-input"><span>' + (dir === "income" ? "Already repaid" : "Already bought") + '</span></label>' : '<span></span>') +
+          '<button type="submit" class="btn btn--primary pl-add-submit" aria-label="Add item">' + ico_("plus") + '<span class="pl-add-submit-lbl">Add item</span></button>' +
         '</div>' +
       '</form>';
     }
     html += '<div class="pl-group">' +
       '<div class="pl-sec"><span>' + esc(openLabel) + '</span><span>' + open.length + (open.length === 1 ? " item" : " items") + '</span></div>' +
-      (open.length ? open.map(i => itemRowHtml_(l, i, false)).join("") : '<div class="pl-empty-note">Nothing here yet — tap Add item above.</div>') +
+      (open.length ? open.map(i => i.id === editItemId ? itemEditFormHtml_(l, i) : itemRowHtml_(l, i, false)).join("") : '<div class="pl-empty-note">Nothing here yet — tap Add item above.</div>') +
     '</div>';
     if (doneTasks.length) {
       html += '<div class="pl-group">' +
         '<div class="pl-sec"><span>Done</span><span>' + doneTasks.length + '</span></div>' +
-        doneTasks.map(i => itemRowHtml_(l, i, false)).join("") +
+        doneTasks.map(i => i.id === editItemId ? itemEditFormHtml_(l, i) : itemRowHtml_(l, i, false)).join("") +
       '</div>';
     }
     if (ready.length) {
       html += '<div class="pl-tray"><div class="pl-tray-head"><b>' + (dir === "income" ? "Ready to save as income" : "Ready to log") + '</b><span>' + ready.length + (ready.length === 1 ? " item" : " items") + ' · <b>' + rm(readySum) + '</b></span></div>';
       html += ready.map(i => '<div class="pl-tray-row"><span class="pl-tray-check" aria-hidden="true">' + ico_("check") + '</span><span class="pl-tray-name">' + esc(i.name) + '</span>' +
-        '<div class="amt-box pl-amt-box pl-tray-amt-box"><span class="amt-rm">RM</span><input type="text" inputmode="decimal" enterkeyhint="done" autocomplete="off" class="f-amt" data-pl-tray-amt="' + esc(i.id) + '" value="' + Number(i.amount).toFixed(2) + '" aria-label="Amount for ' + esc(i.name) + '"><button type="button" class="amt-calc" data-pl-calc="1" aria-label="Open calculator" title="Calculator">' + ico_("calc") + '</button></div>' + (editMode ? '<button type="button" class="btn btn--danger btn--icon pl-del" data-pl-del-item="' + esc(i.id) + '" aria-label="Remove ' + esc(i.name) + '" title="Remove item">' + ico_("x") + '</button>' : '') + '</div>').join("");
-      html += '<div class="pl-tray-note">' + (dir === "income" ? "Ticked items with an amount are saved to Badjet as income. Tap an amount to adjust it." : "Only ticked items with an amount are logged — ticked tasks without a price stay as checklist items. Tap an amount to adjust it.") + '</div>';
+        '<span class="pl-select-wrap pl-tray-method-wrap"><select class="field pl-select pl-tray-method" data-pl-tray-method="' + esc(i.id) + '" aria-label="Pay with for ' + esc(i.name) + '">' + methodOptionsHtml_(i.method || defaultMethod_()) + '</select>' + ico_("chevron") + '</span>' +
+        '<div class="amt-box pl-amt-box pl-tray-amt-box"><span class="amt-rm">RM</span><input type="text" inputmode="decimal" enterkeyhint="done" autocomplete="off" class="f-amt" data-pl-tray-amt="' + esc(i.id) + '" value="' + Number(i.amount).toFixed(2) + '" aria-label="Amount paid for ' + esc(i.name) + '"><button type="button" class="amt-calc" data-pl-calc="1" aria-label="Open calculator" title="Calculator">' + ico_("calc") + '</button></div>' + (editMode ? '<button type="button" class="btn btn--danger btn--icon pl-del" data-pl-del-item="' + esc(i.id) + '" aria-label="Remove ' + esc(i.name) + '" title="Remove item">' + ico_("x") + '</button>' : '') + '</div>').join("");
+      html += '<div class="pl-tray-note">' + (dir === "income" ? "Ticked items with an amount are saved to Badjet as income. Tap an amount or Pay with to adjust." : "Only ticked items with an amount are logged — ticked tasks without a price stay as checklist items. Tap an amount or Pay with to adjust.") + '</div>';
       html += '<div class="pl-tray-actions">' +
         '<button type="button" class="btn btn--primary" data-pl-save-tray="' + esc(l.id) + '">' + (dir === "income" ? "Save as income · " + rm(readySum) : "Save " + ready.length + (ready.length === 1 ? " item" : " items") + " to Badjet · " + rm(readySum)) + '</button>' +
         (dir === "income" ? '<button type="button" class="btn btn--ghost" data-pl-mark-repaid="' + esc(l.id) + '">Just mark repaid</button>' : '') +
@@ -416,15 +454,47 @@
     } else if (checked && hasAmt && dir !== "none") {
       sub += '<span class="badge pl-tag ready">Ready to log</span>';
     } else if (hasAmt) {
-      sub += '<span class="badge pl-tag gold">' + esc(KIND[l.kind] ? kindOf(l).label : "List") + '</span>';
+      const estLbl = dir === "none" ? (KIND[l.kind] ? kindOf(l).label : "List") : (dir === "income" ? "Est. amount" : "Est. budget");
+      sub += '<span class="badge pl-tag gold">' + esc(estLbl) + '</span>';
     }
     if (i.note) sub += '<span class="badge pl-tag">' + esc(i.note) + '</span>';
     return '<div class="' + rowCls + '">' +
       '<button type="button" class="pl-cb' + (checked ? " on" : "") + '" data-pl-check="' + esc(i.id) + '"' + (logged ? " disabled" : "") + ' aria-label="' + (checked ? "Uncheck" : "Check") + ' ' + esc(i.name) + '" aria-pressed="' + (checked ? "true" : "false") + '">' + (checked ? ico_("check") : "") + '</button>' +
       '<div class="pl-main"><div class="pl-name">' + esc(i.name) + '</div>' + (sub ? '<div class="pl-sub">' + sub + '</div>' : "") + '</div>' +
       (hasAmt ? '<div class="pl-right"><div class="pl-amount">' + rm(i.amount) + '</div></div>' : '') +
+      (editMode && !logged ? '<button type="button" class="btn btn--ghost btn--icon pl-edit-item" data-pl-edit-item="' + esc(i.id) + '" aria-label="Edit ' + esc(i.name) + '" title="Edit item">' + ico_("edit") + '</button>' : '') +
       (editMode ? '<button type="button" class="btn btn--danger btn--icon pl-del" data-pl-del-item="' + esc(i.id) + '" aria-label="Remove ' + esc(i.name) + '" title="Remove item">' + ico_("x") + '</button>' : '') +
     '</div>';
+  }
+  function itemEditFormHtml_(l, i) {
+    const dir = kindOf(l).save;
+    const isInc = dir === "income";
+    const showBought = dir !== "none";
+    const bought = showBought && !!i.checked;
+    const canPay = canPayDir_(dir, bought);
+    const hasAmt = Number(i.amount) > 0;
+    const amtVal = hasAmt ? Number(i.amount).toFixed(2) : "";
+    const label = isInc ? "Already repaid" : "Already bought";
+    const title = isInc ? "Save this repayment to Badjet as income" : "Save this purchase to Badjet as an expense";
+    const submitLbl = canPay ? (isInc ? "Save & log income" : "Save & log to Badjet") : "Save changes";
+    return '<form id="plEditItemForm" class="pl-add-form pl-item-edit" data-pl-dir="' + esc(dir) + '" data-pl-edit-item-form="' + esc(i.id) + '" autocomplete="off">' +
+      '<div class="pl-add-head">' +
+        '<span class="pl-add-title">Edit item</span>' +
+        '<button type="button" class="btn btn--ghost btn--icon pl-add-close" data-pl-cancel-edit-item="1" aria-label="Cancel editing" title="Cancel">' + ico_("x") + '</button>' +
+      '</div>' +
+      '<input id="plEditItemName" class="field pl-name-input" type="text" placeholder="Item name" maxlength="80" aria-label="Item name" value="' + esc(i.name || "") + '">' +
+      '<div class="pl-add-fields' + (canPay ? '' : ' no-pay') + '">' +
+        '<div class="amt-box pl-amt-box"><span class="amt-rm">RM</span><input type="text" inputmode="decimal" enterkeyhint="done" autocomplete="off" placeholder="0.00" class="f-amt" id="plEditItemAmt" value="' + esc(amtVal) + '" aria-label="' + (canPay ? (isInc ? "Repayment amount" : "Amount paid") : (isInc ? "Estimated amount" : "Estimated budget")) + '"><button type="button" class="amt-calc" data-pl-calc="1" aria-label="Open calculator" title="Calculator">' + ico_("calc") + '</button></div>' +
+        (isInc ? '<span class="badge pl-income-tag">Income</span>' : '<span class="pl-select-wrap"><select id="plEditItemCat" class="field pl-select pl-cat-select" aria-label="Category">' + catOptionsHtml_(i.category || "") + '</select>' + ico_("chevron") + '</span>') +
+        (showBought ? '<span class="pl-select-wrap pl-pay-wrap"' + (canPay ? '' : ' hidden') + '><select id="plEditItemMethod" class="field pl-select pl-method-select" aria-label="Pay with">' + methodOptionsHtml_(i.method || "") + '</select>' + ico_("chevron") + '</span>' : '') +
+      '</div>' +
+      '<input id="plEditItemNote" class="field pl-note-input" type="text" placeholder="Note / remark (optional)" maxlength="120" aria-label="Note or remark" value="' + esc(i.note || "") + '">' +
+      '<p class="pl-tray-note pl-add-hint">' + esc(amountHint_(dir, canPay)) + '</p>' +
+      '<div class="pl-add-foot">' +
+        (showBought ? '<label class="pl-bought" title="' + title + '"><input type="checkbox" id="plEditItemBought" class="checkbox pl-bought-input"' + (bought ? ' checked' : '') + '><span>' + label + '</span></label>' : '<span></span>') +
+        '<button type="submit" class="btn btn--primary pl-add-submit" aria-label="Save item">' + ico_("check") + '<span class="pl-add-submit-lbl">' + submitLbl + '</span></button>' +
+      '</div>' +
+    '</form>';
   }
 
   // ---------- Sheet events ----------
@@ -475,6 +545,7 @@
       syncSheetDraft_();
       editMode = !editMode;
       emojiOpen = false;
+      if (!editMode) editItemId = null;
       renderPlanner_();
       if (editMode) {
         const inp = $("plEditTitle");
@@ -484,6 +555,7 @@
     }
     if (b.dataset.plToggleAdd != null) {
       addOpen = !addOpen;
+      if (addOpen) editItemId = null;
       renderPlanner_();
       if (addOpen) {
         const inp = $("plAddName");
@@ -547,9 +619,26 @@
       localSave(l);
       return;
     }
+    if (b.dataset.plEditItem != null) {
+      const l = byId(activeId);
+      if (!l) return;
+      const it = l.items.find(x => x.id === b.dataset.plEditItem);
+      if (!it || it.logged) return;
+      editItemId = it.id; addOpen = false;
+      renderPlanner_();
+      const inp = $("plEditItemName");
+      if (inp) setTimeout(() => { try { inp.focus({ preventScroll: true }); } catch (e) {} }, 40);
+      return;
+    }
+    if (b.dataset.plCancelEditItem != null) {
+      editItemId = null;
+      renderPlanner_();
+      return;
+    }
     if (b.dataset.plDelItem != null) {
       const l = byId(activeId);
       if (!l) return;
+      if (editItemId === b.dataset.plDelItem) editItemId = null;
       l.items = l.items.filter(x => x.id !== b.dataset.plDelItem);
       localSave(l);
       return;
@@ -565,8 +654,20 @@
       return;
     }
   }
+  function queueItemLog_(l, it, dir) {
+    const row = buildQueueRow_(l, it, dir);
+    queue.push(row);
+    persistQueue();
+    it.logged = true; it.linkedEntryId = row.id; it.loggedAt = row.loggedAt; it.updatedAt = row.loggedAt;
+    localSave(l);
+    if (typeof flushQueue === "function") flushQueue(false);
+    toast("Saving to Badjet…", { ms: 1500 });
+  }
   function onSheetSubmit_(e) {
-    if (!e.target || e.target.id !== "plAddForm") return;
+    const form = e.target;
+    if (!form) return;
+    if (form.id === "plEditItemForm") { e.preventDefault(); submitItemEdit_(form); return; }
+    if (form.id !== "plAddForm") return;
     e.preventDefault();
     const l = byId(activeId);
     if (!l) return;
@@ -578,29 +679,62 @@
     const amount = parseAmount_(amtInp ? amtInp.value : "");
     if (amtInp && amtInp.value.trim() && amount == null) { amtInp.focus(); toast("Enter a valid amount or leave it blank", { ms: 2000 }); return; }
     const dir = saveDir(l);
-    const wantBuy = !!(bought && bought.checked && amount != null && dir !== "none");
+    const boughtChecked = !!(bought && bought.checked && dir !== "none");
+    if (boughtChecked && amount == null) {
+      if (amtInp) amtInp.focus();
+      toast(dir === "income" ? "Enter the amount repaid to log it now" : "Enter the amount paid to log it now", { ms: 2200 });
+      return;
+    }
+    const wantBuy = boughtChecked && amount != null;
     const it = {
       id: uuid(), listId: l.id, name: name, checked: wantBuy, amount: amount,
-      category: res.cat || (catSel ? catSel.value : ""), method: methodSel ? methodSel.value : "",
+      category: res.cat || (catSel ? catSel.value : ""), method: wantBuy && methodSel ? methodSel.value : "",
       paidDate: wantBuy ? todayISO() : "", section: "", note: noteInp ? noteInp.value.trim() : "", logged: false,
       linkedEntryId: "", loggedAt: "", updatedAt: new Date().toISOString(), settingsItem: res.item || name
     };
     l.items.push(it);
-    if (wantBuy) {
-      l.items[l.items.length - 1] = it; // already in array
-      // Log now: enqueue the expense/income and mark the item logged (linked to the entry id).
-      const row = buildQueueRow_(l, it, dir);
-      queue.push(row);
-      persistQueue();
-      it.logged = true; it.linkedEntryId = row.id; it.loggedAt = row.loggedAt;
-      localSave(l);
-      if (typeof flushQueue === "function") flushQueue(false);
-      toast("Saving to Badjet…", { ms: 1500 });
-    } else {
-      localSave(l);
-    }
+    if (wantBuy) queueItemLog_(l, it, dir);
+    else localSave(l);
     const inp = $("plAddName");
     if (inp) setTimeout(() => { try { inp.focus({ preventScroll: true }); } catch (e) {} }, 30);
+  }
+  function submitItemEdit_(form) {
+    const l = byId(activeId);
+    if (!l) return;
+    const it = l.items.find(x => x.id === form.dataset.plEditItemForm);
+    if (!it || it.logged) return;
+    const dir = saveDir(l);
+    const isInc = dir === "income";
+    const showBought = dir !== "none";
+    const nameInp = $("plEditItemName"), amtInp = $("plEditItemAmt"), catSel = $("plEditItemCat"), methodSel = $("plEditItemMethod"), bought = $("plEditItemBought"), noteInp = $("plEditItemNote");
+    const rawName = nameInp ? nameInp.value.trim() : "";
+    if (!rawName) { if (nameInp) nameInp.focus(); return; }
+    const amount = parseAmount_(amtInp ? amtInp.value : "");
+    if (amtInp && amtInp.value.trim() && amount == null) { amtInp.focus(); toast("Enter a valid amount or leave it blank", { ms: 2000 }); return; }
+    const boughtChecked = !!(showBought && bought && bought.checked);
+    if (boughtChecked && amount == null) {
+      if (amtInp) amtInp.focus();
+      toast(isInc ? "Enter the amount repaid to log it now" : "Enter the amount paid to log it now", { ms: 2200 });
+      return;
+    }
+    const res = resolveCategoryItem_(rawName, catSel ? catSel.value : "");
+    const name = res.item || rawName;
+    const canPay = canPayDir_(dir, boughtChecked);
+    const now = new Date().toISOString();
+    it.name = name;
+    if (!isInc) it.category = res.cat || (catSel ? catSel.value : "") || "";
+    it.settingsItem = res.item || name;
+    it.amount = amount;
+    it.method = canPay && methodSel ? methodSel.value : "";
+    it.note = noteInp ? noteInp.value.trim() : "";
+    it.updatedAt = now;
+    if (showBought) {
+      it.checked = boughtChecked;
+      it.paidDate = boughtChecked ? (isIso(it.paidDate) ? it.paidDate : todayISO()) : "";
+    }
+    editItemId = null;
+    if (boughtChecked && amount != null) queueItemLog_(l, it, dir);
+    else localSave(l);
   }
   function renderAddSuggest_() {
     const box = $("plSuggest");
@@ -650,6 +784,13 @@
       }
       renderAddSuggest_();
     }
+    if (t.id === "plEditItemName") {
+      const catSel = $("plEditItemCat");
+      if (catSel) {
+        const res = resolveCategoryItem_(t.value.trim(), "");
+        if (res.cat && res.cat !== catSel.value) catSel.value = res.cat;
+      }
+    }
     if (t.dataset && t.dataset.plTrayAmt != null) {
       // Calculator/dispatch input event on a tray amount: treat like a change so totals update.
       onSheetChange_({ target: t });
@@ -668,13 +809,24 @@
     }
     const l = byId(activeId);
     if (!l) return;
+    if (t.classList && t.classList.contains("pl-bought-input")) {
+      syncBoughtUi_(t.closest("form"));
+      return;
+    }
     if (t.id === "plAddCat") {
       renderAddSuggest_();
       return;
     }
-    if (t.id === "plAddAmt") {
+    if (t.id === "plAddAmt" || t.id === "plEditItemAmt") {
       const amt = parseAmount_(t.value);
       if (amt != null) t.value = amt.toFixed(2);
+      return;
+    }
+    if (t.dataset && t.dataset.plTrayMethod != null) {
+      const it = l.items.find(x => x.id === t.dataset.plTrayMethod);
+      if (!it) return;
+      it.method = t.value;
+      localSave(l, { noSheet: true });
       return;
     }
     if (t.id === "plEditTitle") {
