@@ -316,6 +316,12 @@ in the OAuth client, and real `drive.file` visibility rules in a user's Drive. T
 credentials should be done by you once after deploying.
 
 ## Version notes
+### v2.8.8 – Planner polish: SVG section icon, filled High star, header breathing room
+- Manual section headers (Flight, Clothing, Essential…) use a monochrome inline SVG folder in the accent cyan instead of the yellow 🗂️ emoji, matching the style guide's chrome-icon rule.
+- The High priority toggle's star fills solid amber when selected, matching the ★ shown on high-priority item rows.
+- Top bar gets a few extra pixels of top padding and a slightly wider gap between the status pill and refresh/gear buttons on narrow phones.
+- Add item's helper text already updates dynamically when Log to Badjet is toggled on (shows the amount guidance and reveals the RM/Category fields).
+
 ### v2.8.7 – Planner fix: Edit list ✕ saves back to the expanded list
 - In Edit list mode, the header ✕ (Save list) saves changes and returns to the open expanded list view again, instead of collapsing the whole list panel back to the main Planner page. The view-mode up-chevron still collapses the panel as before.
 

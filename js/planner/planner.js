@@ -65,6 +65,7 @@
     chevron: '<path d="M6 9l6 6 6-6"/>',
     chevronUp: '<path d="M6 15l6-6 6 6"/>',
     star: '<path d="M12 3.6l2.6 5.4 5.9.8-4.3 4.1 1 5.9L12 17l-5.2 2.8 1-5.9L3.5 9.8l5.9-.8z"/>',
+    folder: '<path d="M3.5 7.5a2 2 0 0 1 2-2h4.2l2 2.2h6.8a2 2 0 0 1 2 2v8.8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/>',
     tag: '<path d="M20.6 13.4l-7.2 7.2a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8z"/><circle cx="7.5" cy="7.5" r="1.2"/>'
   };
   function ico_(name) {
@@ -765,15 +766,16 @@
         g.icon = g.key ? (typeof catIcon === "function" ? (catIcon(g.key) || "🏷️") : "🏷️") : "🏷️";
       } else {
         g.label = g.key;
-        g.icon = "🗂️";
+        g.icon = "folder"; // monochrome inline SVG folder (chrome icon, not emoji)
       }
     });
     return order;
   }
   function subsecHeadHtml_(label, icon, count, key, collapsed, draggable) {
+    const icoHtml = ICON_PATHS[icon] ? ico_(icon) : esc(icon || "🏷️");
     return '<button type="button" class="pl-subsec pl-subsec-btn' + (collapsed ? " is-collapsed" : "") + '" data-pl-sec-head="' + esc(key) + '" data-pl-sec-toggle="' + esc(key) + '" aria-expanded="' + (collapsed ? "false" : "true") + '" title="Tap to collapse · hold and drag to reorder section">' +
       (draggable ? '<span class="pl-subsec-grip" aria-hidden="true">⠿</span>' : '') +
-      '<span class="pl-subsec-ico" aria-hidden="true">' + esc(icon || "🏷️") + '</span>' +
+      '<span class="pl-subsec-ico" aria-hidden="true">' + icoHtml + '</span>' +
       '<span class="pl-subsec-label">' + esc(label) + '</span>' +
       '<span class="pl-subsec-count">' + count + '</span>' +
       '<span class="pl-subsec-chev" aria-hidden="true">▾</span>' +
