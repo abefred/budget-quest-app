@@ -4446,6 +4446,8 @@ html.derby-profile-open main { position: relative; z-index: 75; }
 #view-planner .pl-subsec-count { flex: none; color: var(--text-secondary); font-weight: var(--weight-regular); letter-spacing: 0; text-transform: none; }
 #view-planner .pl-subsec-chev { flex: none; font-size: 12px; line-height: 1; letter-spacing: 0; transition: transform 0.15s ease; }
 #view-planner .pl-subsec.is-collapsed .pl-subsec-chev { transform: rotate(-90deg); }
+/* Temporary wrapper used while a section's rows slide closed/open as one block. */
+#view-planner .pl-sec-anim { overflow: hidden; will-change: height, opacity; }
 .pl-sec-ghost {
   position: fixed; z-index: 10000; margin: 0 !important; pointer-events: none;
   border-bottom: 1px solid var(--border-focus) !important; border-radius: 8px;

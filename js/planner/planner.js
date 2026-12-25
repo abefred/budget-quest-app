@@ -86,6 +86,7 @@
   let pendingOpenAnim = null;    // { id, fromH } captured when a list card was clicked, consumed by the next render
   let activeRowH = 0;            // height of the list card the open editor replaced (collapse animation target)
   let plCollapsing = false;      // a collapse animation is in flight
+  let secAnim = null;            // active in-list section collapse/expand animation token
   let newDraft = null;
   let swipedId = null;      // existing list: item row currently swiped open (tray revealed)
   let suppressClickUntil = 0; // swallow the synthetic click that follows a swipe or drag gesture
@@ -236,6 +237,7 @@
   function renderPlanner_() {
     const box = $("plannerLists"), card = $("plannerCard"), empty = $("plannerEmpty");
     if (!box) return;
+    secAnim = null; // full re-render replaces any section wrapper mid-animation
     resetRowGestures_();
     if (activeId && !byId(activeId)) activeId = null;
     const visible = lists.filter(l => !l.isTemplate && !l.archived)
@@ -401,6 +403,93 @@
     );
     anim.onfinish = finish;
     timer = setTimeout(finish, 280); // safety net
+  }
+  function unwrapSecAnim_(wrap) {
+    const parent = wrap.parentNode;
+    if (!parent) return;
+    while (wrap.firstChild) parent.insertBefore(wrap.firstChild, wrap);
+    parent.removeChild(wrap);
+  }
+  // In-list section header toggle: slide the section's rows closed/open as one clipped block.
+  // Returns true when it handles the toggle (either animated or instant fallback); false lets the caller re-render.
+  function toggleSectionAnimated_(head, l, ui, ck, mode, key, willCollapse) {
+    if (secAnim) return true; // let the current motion finish
+    if (reduceMotion_()) return false;
+    const group = head.closest(".pl-group-open");
+    if (!group) return false;
+    const nodes = secBlockNodes_(head);
+    if (nodes.length < 2) return false;
+    const body = nodes.slice(1);
+    if (typeof body[0].animate !== "function") return false;
+    const editInSec = (() => {
+      if (!editItemId) return false;
+      const it = l.items.find(x => x.id === editItemId);
+      return !!(it && secKeyOf_(it, mode === "cat") === key);
+    })();
+    if (!willCollapse && editInSec) return false; // shouldn't happen; fall back to a render
+    // Move the rows/forms into one temporary wrapper so their combined height animates smoothly.
+    const wrap = document.createElement("div");
+    wrap.className = "pl-sec-anim";
+    group.insertBefore(wrap, body[0]);
+    body.forEach(n => wrap.appendChild(n));
+    const token = { wrap: wrap };
+    secAnim = token;
+    const finishToken = () => { if (secAnim === token) secAnim = null; };
+    if (willCollapse) {
+      const fullH = wrap.getBoundingClientRect().height;
+      if (!(fullH > 4)) { unwrapSecAnim_(wrap); finishToken(); return false; }
+      head.classList.add("is-collapsed");
+      head.setAttribute("aria-expanded", "false");
+      wrap.style.pointerEvents = "none";
+      let done = false, timer = 0;
+      const finish = () => {
+        if (done) return;
+        done = true;
+        clearTimeout(timer);
+        finishToken();
+        if (!wrap.isConnected) return; // a re-render replaced the list mid-animation
+        ui.sectionCollapsed[ck] = true;
+        if (editInSec) editItemId = null;
+        persistUi_();
+        if (editInSec) { renderPlanner_(); return; }
+        unwrapSecAnim_(wrap);
+        body.forEach(n => { if (n.classList && n.classList.contains("pl-swipe")) n.hidden = true; });
+      };
+      const anim = wrap.animate(
+        [{ height: fullH + "px", opacity: 1 }, { height: "0px", opacity: 0.2 }],
+        { duration: 190, easing: "cubic-bezier(0.45, 0, 0.75, 0.55)" }
+      );
+      anim.onfinish = finish;
+      timer = setTimeout(finish, 280);
+      return true;
+    }
+    // Expand: reveal the hidden rows inside the wrapper, then grow it from 0 to its natural height.
+    body.forEach(n => { if (n.hidden) n.removeAttribute("hidden"); });
+    const fullH = wrap.getBoundingClientRect().height;
+    if (!(fullH > 4)) { unwrapSecAnim_(wrap); finishToken(); return false; }
+    delete ui.sectionCollapsed[ck];
+    persistUi_();
+    head.classList.remove("is-collapsed");
+    head.setAttribute("aria-expanded", "true");
+    wrap.style.height = "0px";
+    wrap.style.opacity = "0.25";
+    wrap.style.pointerEvents = "none";
+    let done = false, timer = 0;
+    const finish = () => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      finishToken();
+      if (!wrap.isConnected) return;
+      unwrapSecAnim_(wrap);
+    };
+    const anim = wrap.animate(
+      [{ height: "0px", opacity: 0.25 }, { height: fullH + "px", opacity: 1 }],
+      { duration: 220, easing: "cubic-bezier(0.22, 0.8, 0.28, 1)" }
+    );
+    anim.onfinish = finish;
+    timer = setTimeout(finish, 300);
+    return true;
   }
   function kindOptionsHtml_(sel) {
     return KIND_ORDER.map(k => '<option value="' + k + '"' + (k === sel ? " selected" : "") + '>' + KIND[k].ico + " " + KIND[k].label + '</option>').join("");
@@ -1555,6 +1644,7 @@
       const key = b.dataset.plSecToggle;
       const ck = l.id + "|" + mode + "|" + key;
       const willCollapse = !ui.sectionCollapsed[ck];
+      if (toggleSectionAnimated_(b, l, ui, ck, mode, key, willCollapse)) return;
       if (willCollapse && editItemId) {
         const it = l.items.find(x => x.id === editItemId);
         if (it && secKeyOf_(it, mode === "cat") === key) editItemId = null;
