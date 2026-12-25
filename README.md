@@ -316,11 +316,14 @@ in the OAuth client, and real `drive.file` visibility rules in a user's Drive. T
 credentials should be done by you once after deploying.
 
 ## Version notes
+### v2.8.7 – Planner fix: Edit list ✕ saves back to the expanded list
+- In Edit list mode, the header ✕ (Save list) saves changes and returns to the open expanded list view again, instead of collapsing the whole list panel back to the main Planner page. The view-mode up-chevron still collapses the panel as before.
+
 ### v2.8.6 – Planner: smooth section collapse/expand
 - Tapping a section header inside an open list now slides its item rows closed (~190ms) or open (~220ms) as one clipped block instead of snapping, with the header chevron rotating at the same time. Long sections fold smoothly; the state is saved the same way and reduced-motion users still get the instant toggle.
 
 ### v2.8.5 – Planner: collapse arrow + expand/collapse animation
-- The list panel's view-mode close ✕ is now an up chevron (collapse), matching what the button does. Edit list mode keeps ✕ as save & close.
+- The list panel's view-mode close ✕ is now an up chevron (collapse), matching what the button does. Edit list mode keeps ✕ as save & close back to the expanded list view.
 - Opening a list card animates the panel growing from the card's height to its full height (~220ms); collapsing shrinks the panel back to the card height (~190ms) before the card fades back in. Inner content clips rather than squashes during the motion, and reduced-motion users get the instant version. Animations only run on open/close transitions, not on re-renders while a list is open.
 
 ### v2.8.4 – Planner: Edit item scrolls into view

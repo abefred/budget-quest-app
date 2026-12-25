@@ -1708,9 +1708,10 @@
     }
     if (b.dataset.plClose != null) {
       if (activeId && editMode) {
+        // Edit mode ✕ saves list changes and returns to the expanded list view (not back to main page).
         if (!commitListEdit_()) return;
         editMode = false; editItemId = null;
-        collapseActiveEditor_();
+        renderPlanner_();
       } else if (activeId) collapseActiveEditor_();
       else closeSheet_();
       return;
