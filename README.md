@@ -316,6 +316,12 @@ in the OAuth client, and real `drive.file` visibility rules in a user's Drive. T
 credentials should be done by you once after deploying.
 
 ## Version notes
+### v2.6.0 – Badjet Planner: swipe actions, tap-to-edit and drag reorder
+- Planner item rows are now wrapped in a swipe surface: swipe left reveals an **Edit** button and a solid danger-red **Delete** button in a tray under the row (logged history rows show Delete only). One row open at a time; tapping elsewhere or scrolling closes it. Swiping right slides the tray back. The open list editor now owns horizontal swipes, so the app's tab swipe only runs on the main Planner list page.
+- Tapping the row body (checkbox and other controls excluded) opens the item's inline editor directly. **Item Delete no longer asks for a confirmation** — the swipe + deliberate red button is the confirmation; deleting a whole list still prompts.
+- Hold-and-drag an **Open** section row (420 ms long-press, haptic tick) to reorder it vertically within the section, with a floating ghost and edge auto-scroll; the new order is saved through the existing item position column. Drag works with mouse too, and desktop can mouse-drag a row left to reveal the tray.
+- Edit-mode row pencils/trash and all existing behaviours are unchanged.
+
 ### v2.5.9 – Badjet Planner: tidy edit-mode item rows
 - In Edit mode the per-row pencil/trash actions now stack in the right-hand column under the amount/status instead of sitting beside it, so item names and notes keep their width and no longer wrap or truncate on phones.
 - Rows with no amount keep the actions alone at the right edge; non-edit rows are unchanged.

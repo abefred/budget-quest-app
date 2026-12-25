@@ -736,7 +736,9 @@
     let swipeAnimating = false;
     const swipeBlocked = target => {
       if (!target || !target.closest) return true;
-      if (target.closest("textarea, select, [contenteditable], .modal, .sheet-back, .batch-bar, .tr-svg, .seg, .opt-row, .chips, .date-controls, .log-dock, .tabbar")) return true;
+      // An open Planner list editor owns horizontal swipes (row swipe-to-reveal + drag reorder), so the
+      // tab swipe only runs on the main Planner list page.
+      if (target.closest("textarea, select, [contenteditable], .modal, .sheet-back, .batch-bar, .tr-svg, .seg, .opt-row, .chips, .date-controls, .log-dock, .tabbar, .pl-inline-editor")) return true;
       // Text inputs keep their normal caret/selection drag, but the Log amount field is a swipe surface too.
       if (target.closest("input") && !target.closest("input.f-amt")) return true;
       let el = target;

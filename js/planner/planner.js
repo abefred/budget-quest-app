@@ -65,6 +65,9 @@
   let addOpen = false;    // existing list: Add item form revealed by its button
   let editItemId = null;  // existing list: id of the open item currently being edited inline
   let newDraft = null;
+  let swipedId = null;      // existing list: item row currently swiped open (tray revealed)
+  let suppressClickUntil = 0; // swallow the synthetic click that follows a swipe or drag gesture
+  let rowGesture = null;    // in-progress row swipe / long-press / vertical drag reorder
 
   const byId = id => lists.find(l => l.id === id) || null;
   const isIso = s => /^\d{4}-\d{2}-\d{2}$/.test(String(s || ""));
@@ -167,6 +170,7 @@
       listBox.addEventListener("input", onSheetInput_);
       listBox.addEventListener("focusin", onSheetFocusIn_);
       listBox.addEventListener("focusout", onSheetFocusOut_);
+      initRowGestures_(listBox);
     }
     renderPlanner_();
   }
@@ -175,6 +179,7 @@
   function renderPlanner_() {
     const box = $("plannerLists"), card = $("plannerCard"), empty = $("plannerEmpty");
     if (!box) return;
+    resetRowGestures_();
     if (activeId && !byId(activeId)) activeId = null;
     const visible = lists.filter(l => !l.isTemplate && !l.archived)
       .sort((a, b) => String(b.updatedAt || "").localeCompare(String(a.updatedAt || "")));
@@ -478,7 +483,7 @@
     }
     html += '<div class="pl-group">' +
       '<div class="pl-sec"><span>' + esc(openLabel) + '</span><span>' + open.length + (open.length === 1 ? " item" : " items") + '</span></div>' +
-      (open.length ? open.map(i => i.id === editItemId ? itemEditFormHtml_(l, i) : itemRowHtml_(l, i, false)).join("") : '<div class="pl-empty-note">Nothing here yet — tap Add item above.</div>') +
+      (open.length ? open.map(i => i.id === editItemId ? itemEditFormHtml_(l, i) : itemRowHtml_(l, i, false, editItemId == null)).join("") : '<div class="pl-empty-note">Nothing here yet — tap Add item above.</div>') +
     '</div>';
     if (doneTasks.length) {
       html += '<div class="pl-group">' +
@@ -505,7 +510,7 @@
     }
     return html;
   }
-  function itemRowHtml_(l, i, logged) {
+  function itemRowHtml_(l, i, logged, sortable) {
     const dir = kindOf(l).save;
     const hasAmt = Number(i.amount) > 0;
     const checked = !!i.checked;
@@ -540,15 +545,23 @@
         '</div>'
       : '';
     const end = (right || actions) ? '<div class="pl-end">' + right + actions + '</div>' : '';
-    return '<div class="' + rowCls + '">' +
-      '<button type="button" class="pl-cb' + (checked ? " on" : "") + '" data-pl-check="' + esc(i.id) + '"' + (logged ? " disabled" : "") + ' aria-label="' + (checked ? "Uncheck" : "Check") + ' ' + esc(i.name) + '" aria-pressed="' + (checked ? "true" : "false") + '">' + (checked ? ico_("check") : "") + '</button>' +
-      '<span class="pl-item-ico" aria-hidden="true">' + esc(ico) + '</span>' +
-      '<div class="pl-main">' +
-        '<div class="pl-name">' + esc(i.name) + '</div>' +
-        (metaParts.length ? '<div class="pl-meta">' + esc(metaParts.join(" · ")) + '</div>' : '') +
-        (i.note ? '<div class="pl-note">' + esc(i.note) + '</div>' : '') +
+    // Swipe-left tray revealed beneath the row: Edit (not for logged history) + danger Delete.
+    const tray = '<span class="pl-swipe-actions" aria-hidden="true">' +
+      (!logged ? '<button type="button" tabindex="-1" class="pl-swipe-btn pl-swipe-edit" data-pl-edit-item="' + esc(i.id) + '" aria-label="Edit ' + esc(i.name) + '">' + ico_("edit") + '<span>Edit</span></button>' : '') +
+      '<button type="button" tabindex="-1" class="pl-swipe-btn pl-swipe-del" data-pl-del-item="' + esc(i.id) + '" aria-label="Delete ' + esc(i.name) + '">' + ico_("trash") + '<span>Delete</span></button>' +
+    '</span>';
+    return '<div class="pl-swipe" data-pl-swipe="' + esc(i.id) + '"' + (sortable ? ' data-pl-sort="1"' : '') + '>' +
+      tray +
+      '<div class="' + rowCls + '" data-pl-row="' + esc(i.id) + '">' +
+        '<button type="button" class="pl-cb' + (checked ? " on" : "") + '" data-pl-check="' + esc(i.id) + '"' + (logged ? " disabled" : "") + ' aria-label="' + (checked ? "Uncheck" : "Check") + ' ' + esc(i.name) + '" aria-pressed="' + (checked ? "true" : "false") + '">' + (checked ? ico_("check") : "") + '</button>' +
+        '<span class="pl-item-ico" aria-hidden="true">' + esc(ico) + '</span>' +
+        '<div class="pl-main">' +
+          '<div class="pl-name">' + esc(i.name) + '</div>' +
+          (metaParts.length ? '<div class="pl-meta">' + esc(metaParts.join(" · ")) + '</div>' : '') +
+          (i.note ? '<div class="pl-note">' + esc(i.note) + '</div>' : '') +
+        '</div>' +
+        end +
       '</div>' +
-      end +
     '</div>';
   }
   function itemEditFormHtml_(l, i) {
@@ -584,6 +597,289 @@
     '</form>';
   }
 
+  // ---------- Row gestures: swipe-to-reveal, tap-to-edit, long-press-drag reorder ----------
+  function swipeWrap_(id) {
+    if (!id) return null;
+    const list = document.querySelectorAll("#view-planner .pl-swipe");
+    for (let k = 0; k < list.length; k++) if (list[k].dataset.plSwipe === id) return list[k];
+    return null;
+  }
+  function swipeWidth_(wrap) {
+    const acts = wrap ? wrap.querySelector(".pl-swipe-actions") : null;
+    return acts ? acts.offsetWidth : 0;
+  }
+  function setSwipeTray_(wrap, on) {
+    if (!wrap) return;
+    wrap.classList.toggle("is-open", !!on);
+    const acts = wrap.querySelector(".pl-swipe-actions");
+    if (!acts) return;
+    acts.setAttribute("aria-hidden", on ? "false" : "true");
+    Array.prototype.forEach.call(acts.querySelectorAll("button"), b => { b.tabIndex = on ? 0 : -1; });
+  }
+  function settleSwipe_(wrap) {
+    if (!wrap) return;
+    wrap.classList.remove("is-swiping");
+    wrap.classList.add("is-settling");
+    clearTimeout(wrap._plSettle);
+    wrap._plSettle = setTimeout(() => wrap.classList.remove("is-settling"), 240);
+  }
+  function closeSwipe_(instant) {
+    if (!swipedId) return;
+    const wrap = swipeWrap_(swipedId);
+    swipedId = null;
+    if (!wrap) return;
+    const row = wrap.querySelector(".pl-item");
+    setSwipeTray_(wrap, false);
+    if (row) {
+      if (instant) {
+        row.style.transition = "none";
+        row.style.transform = "";
+        requestAnimationFrame(() => { row.style.transition = ""; });
+      } else {
+        row.style.transform = "";
+      }
+    }
+    settleSwipe_(wrap);
+  }
+  function resetRowGestures_() {
+    swipedId = null;
+    if (rowGesture) {
+      const g = rowGesture;
+      clearTimeout(g.timer);
+      if (g.ghost && g.ghost.parentNode) g.ghost.parentNode.removeChild(g.ghost);
+      if (g.wrap) g.wrap.classList.remove("drag-source", "is-swiping");
+      document.documentElement.classList.remove("reorder-drag");
+      rowGesture = null;
+    }
+  }
+  // Which `.pl-swipe` wrapper hosts this touch/click target? Controls (checkbox, inputs, links) are excluded.
+  function swipeWrapFor_(target) {
+    if (!target || !target.closest) return null;
+    if (target.closest(".pl-swipe-actions")) return null;
+    if (target.closest("button, input, select, textarea, a, label, form")) return null;
+    return target.closest(".pl-swipe");
+  }
+  function openItemEdit_(id) {
+    const l = byId(activeId);
+    if (!l) return;
+    const it = l.items.find(x => x.id === id);
+    if (!it || it.logged) return;
+    swipedId = null;
+    editItemId = it.id; addOpen = false;
+    renderPlanner_();
+  }
+
+  function gestureStart_(wrap, x, y, touch, touchId) {
+    if (rowGesture || !wrap) return;
+    const row = wrap.querySelector(".pl-item");
+    if (!row) return;
+    const openNow = swipedId === wrap.dataset.plSwipe;
+    const baseX = openNow ? -swipeWidth_(wrap) : 0;
+    const sortable = wrap.dataset.plSort === "1" && wrap.parentElement &&
+      wrap.parentElement.querySelectorAll('.pl-swipe[data-pl-sort="1"]').length > 1;
+    const g = {
+      wrap: wrap, row: row, id: wrap.dataset.plSwipe, touch: !!touch, touchId: touchId,
+      startX: x, startY: y, lastX: x, lastY: y, baseX: baseX, width: swipeWidth_(wrap),
+      mode: "", moved: false, dx: 0, tx: baseX, timer: 0, ghost: null, grabX: 0, grabY: 0, startOrder: ""
+    };
+    rowGesture = g;
+    // Long-press on an Open-section row starts drag reorder (mirrors the Log page hold-to-drag).
+    if (sortable && !openNow) {
+      g.timer = setTimeout(() => { if (rowGesture === g && !g.mode) startRowDrag_(g); }, 420);
+    }
+  }
+  function gestureMove_(x, y, ev) {
+    const g = rowGesture;
+    if (!g) return;
+    g.lastX = x; g.lastY = y;
+    if (g.mode === "drag") {
+      if (ev && ev.cancelable) ev.preventDefault();
+      dragRowMove_(g, x, y);
+      return;
+    }
+    const dx = x - g.startX, dy = y - g.startY;
+    g.dx = dx;
+    if (!g.mode) {
+      if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
+      clearTimeout(g.timer);
+      // Direction lock: horizontal = swipe reveal (leftward, or rightward when a row is already open).
+      if (Math.abs(dx) > Math.abs(dy) && (dx < 0 || g.baseX < 0)) {
+        g.mode = "swipe";
+        if (swipedId && swipedId !== g.id) closeSwipe_(true);
+        g.wrap.classList.add("is-swiping");
+      } else {
+        g.mode = "scroll";
+        rowGesture = null;
+        return;
+      }
+    }
+    if (g.mode === "swipe") {
+      if (ev && ev.cancelable) ev.preventDefault();
+      g.moved = true;
+      const tx = Math.max(-g.width, Math.min(0, g.baseX + dx));
+      g.tx = tx;
+      g.row.style.transform = "translate3d(" + tx + "px,0,0)";
+    }
+  }
+  function gestureEnd_(cancelled) {
+    const g = rowGesture;
+    if (!g) return;
+    clearTimeout(g.timer);
+    if (g.mode === "drag") { finishRowDrag_(g, !cancelled); return; }
+    rowGesture = null;
+    if (g.mode !== "swipe") return;
+    const wrap = g.wrap;
+    const keepOpen = cancelled ? g.baseX < 0
+      : (g.baseX < 0 ? g.dx < g.width * 0.4 : g.tx <= -g.width * 0.45);
+    if (keepOpen) {
+      swipedId = g.id;
+      setSwipeTray_(wrap, true);
+      g.row.style.transform = "translate3d(" + (-g.width) + "px,0,0)";
+    } else {
+      if (swipedId === g.id) swipedId = null;
+      setSwipeTray_(wrap, false);
+      g.row.style.transform = "";
+    }
+    settleSwipe_(wrap);
+    suppressClickUntil = Date.now() + 350;
+  }
+
+  function startRowDrag_(g) {
+    if (rowGesture !== g || g.mode) return;
+    g.mode = "drag";
+    g.moved = false;
+    const rect = g.row.getBoundingClientRect();
+    const ed = g.wrap.closest(".pl-inline-editor");
+    let bg = ed ? String(getComputedStyle(ed).getPropertyValue("--pl-row-bg") || "").trim() : "";
+    if (!bg) bg = "var(--bg-elevated)";
+    const ghost = g.row.cloneNode(true);
+    ghost.classList.add("drag-ghost", "pl-drag-ghost");
+    ghost.removeAttribute("data-pl-row");
+    ghost.style.width = rect.width + "px";
+    ghost.style.height = rect.height + "px";
+    ghost.style.left = "0px";
+    ghost.style.top = "0px";
+    ghost.style.background = bg;
+    // Keep the ghost inside #view-planner so the planner-scoped row styles apply to it.
+    (document.getElementById("view-planner") || document.body).appendChild(ghost);
+    g.ghost = ghost;
+    g.grabX = g.lastX - rect.left;
+    g.grabY = g.lastY - rect.top;
+    g.startOrder = Array.from(g.wrap.parentElement.querySelectorAll('.pl-swipe[data-pl-sort="1"]'))
+      .map(w => w.dataset.plSwipe).join("|");
+    g.wrap.classList.add("drag-source");
+    document.documentElement.classList.add("reorder-drag");
+    dragRowMove_(g, g.lastX, g.lastY);
+    try { if (navigator.vibrate) navigator.vibrate(10); } catch (e) {}
+  }
+  function dragRowMove_(g, x, y) {
+    if (!g.ghost) return;
+    g.ghost.style.transform = "translate3d(" + (x - g.grabX) + "px," + (y - g.grabY) + "px,0) scale(1.03)";
+    const vh = window.innerHeight || 0;
+    if (y < 90) window.scrollBy(0, -12);
+    else if (vh && y > vh - 120) window.scrollBy(0, 12);
+    const under = document.elementFromPoint(x, y);
+    const target = under && under.closest ? under.closest('.pl-swipe[data-pl-sort="1"]') : null;
+    const container = g.wrap.parentElement;
+    if (!target || target === g.wrap || !container || !container.contains(target)) return;
+    const r = target.getBoundingClientRect();
+    g.moved = true;
+    if (y > r.top + r.height / 2) container.insertBefore(g.wrap, target.nextSibling);
+    else container.insertBefore(g.wrap, target);
+  }
+  function finishRowDrag_(g, commit) {
+    rowGesture = null;
+    if (g.ghost && g.ghost.parentNode) g.ghost.parentNode.removeChild(g.ghost);
+    if (g.wrap) g.wrap.classList.remove("drag-source");
+    document.documentElement.classList.remove("reorder-drag");
+    suppressClickUntil = Date.now() + 400;
+    const container = g.wrap && g.wrap.parentElement;
+    const order = container
+      ? Array.from(container.querySelectorAll('.pl-swipe[data-pl-sort="1"]')).map(w => w.dataset.plSwipe).join("|")
+      : "";
+    const l = activeId ? byId(activeId) : null;
+    if (!commit || !g.moved || order === g.startOrder || !l) { if (l) renderPlanner_(); else resetRowGestures_(); return; }
+    const map = {};
+    l.items.forEach(it => { map[it.id] = it; });
+    const open = order.split("|").map(id => map[id]).filter(Boolean);
+    if (open.length !== l.items.filter(it => !it.checked).length) { renderPlanner_(); return; }
+    // Open items take the new order; ticked/done/logged items keep their relative order.
+    l.items = open.concat(l.items.filter(it => it.checked));
+    localSave(l);
+  }
+  function initRowGestures_(listBox) {
+    listBox.addEventListener("touchstart", e => {
+      if (e.touches.length !== 1 || rowGesture) return;
+      const t = e.touches[0];
+      if (swipedId) {
+        if (e.target.closest && e.target.closest(".pl-swipe-actions")) return; // tray buttons stay tappable
+        const openWrap = swipeWrapFor_(e.target);
+        if (openWrap && openWrap.dataset.plSwipe === swipedId) {
+          // Touching the open row itself: a tap closes it, a rightward drag slides it closed.
+          gestureStart_(openWrap, t.clientX, t.clientY, true, t.identifier);
+          return;
+        }
+        closeSwipe_();
+        suppressClickUntil = Date.now() + 350;
+        return;
+      }
+      const wrap = swipeWrapFor_(e.target);
+      if (wrap) gestureStart_(wrap, t.clientX, t.clientY, true, t.identifier);
+    }, { passive: true });
+    listBox.addEventListener("touchmove", e => {
+      const g = rowGesture;
+      if (!g || !g.touch) return;
+      const list = e.touches && e.touches.length ? Array.from(e.touches) : [];
+      const t = list.find(x => x.identifier === g.touchId) || list[0];
+      if (t) gestureMove_(t.clientX, t.clientY, e);
+    }, { passive: false });
+    listBox.addEventListener("touchend", e => {
+      const g = rowGesture;
+      if (!g || !g.touch) return;
+      const changed = e.changedTouches && Array.from(e.changedTouches);
+      if (changed && !changed.some(x => x.identifier === g.touchId)) return;
+      gestureEnd_(false);
+    }, { passive: true });
+    listBox.addEventListener("touchcancel", () => {
+      const g = rowGesture;
+      if (!g || !g.touch) return;
+      gestureEnd_(true);
+    }, { passive: true });
+    // Mouse equivalents so desktop can reveal the tray by dragging and can hold-to-reorder too.
+    listBox.addEventListener("mousedown", e => {
+      if (e.button !== 0 || rowGesture) return;
+      if (swipedId) {
+        if (e.target.closest && e.target.closest(".pl-swipe-actions")) return;
+        const openWrap = swipeWrapFor_(e.target);
+        if (openWrap && openWrap.dataset.plSwipe === swipedId) {
+          gestureStart_(openWrap, e.clientX, e.clientY, false, 0);
+          return;
+        }
+        closeSwipe_();
+        suppressClickUntil = Date.now() + 300;
+        return;
+      }
+      const wrap = swipeWrapFor_(e.target);
+      if (wrap) gestureStart_(wrap, e.clientX, e.clientY, false, 0);
+    });
+    document.addEventListener("mousemove", e => {
+      const g = rowGesture;
+      if (!g || g.touch) return;
+      gestureMove_(e.clientX, e.clientY, e);
+    });
+    document.addEventListener("mouseup", () => {
+      const g = rowGesture;
+      if (!g || g.touch) return;
+      gestureEnd_(false);
+    });
+    window.addEventListener("blur", () => {
+      if (rowGesture && !rowGesture.touch) gestureEnd_(true);
+    });
+    window.addEventListener("scroll", () => {
+      if (!rowGesture && swipedId) closeSwipe_();
+    }, true);
+  }
+
   // ---------- Sheet events ----------
   function parseAmount_(v) {
     const s = String(v == null ? "" : v).replace(/[^0-9.]/g, "");
@@ -592,6 +888,15 @@
     return isFinite(n) && n > 0 ? Math.round(n * 100) / 100 : null;
   }
   function onSheetClick_(e) {
+    // Synthetic click tail of a swipe/drag/long-press gesture — swallow it.
+    if (Date.now() < suppressClickUntil) return;
+    // Tap the row body (not the checkbox or any control) to edit the item inline.
+    const rowEl = e.target.closest ? e.target.closest(".pl-item[data-pl-row]") : null;
+    if (rowEl && !e.target.closest("button, input, select, textarea, a, label, form")) {
+      if (swipedId) { closeSwipe_(); return; }
+      openItemEdit_(rowEl.dataset.plRow);
+      return;
+    }
     // Whole date chip opens the native picker (not just the input overlay area).
     const chip = e.target.closest ? e.target.closest(".pl-date-chip") : null;
     if (chip) {
@@ -604,6 +909,7 @@
     }
     const b = e.target.closest("button");
     if (!b) return;
+    if (swipedId) closeSwipe_();
     if (b.dataset.plCalc != null) {
       const box = b.closest(".pl-tray-row") || b.closest("form") || b.closest(".pl-add-form");
       if (box && typeof openCalc === "function") openCalc(box);
@@ -726,18 +1032,15 @@
       return;
     }
     if (b.dataset.plEditItem != null) {
-      const l = byId(activeId);
-      if (!l) return;
-      const it = l.items.find(x => x.id === b.dataset.plEditItem);
-      if (!it || it.logged) return;
-      editItemId = it.id; addOpen = false;
-      renderPlanner_();
+      swipedId = null;
+      openItemEdit_(b.dataset.plEditItem);
       return;
     }
     if (b.dataset.plDelItem != null) {
       const l = byId(activeId);
       if (!l) return;
       if (editItemId === b.dataset.plDelItem) editItemId = null;
+      swipedId = null;
       l.items = l.items.filter(x => x.id !== b.dataset.plDelItem);
       localSave(l);
       return;
