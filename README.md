@@ -316,6 +316,9 @@ in the OAuth client, and real `drive.file` visibility rules in a user's Drive. T
 credentials should be done by you once after deploying.
 
 ## Version notes
+### v2.5.7 – Badjet Planner: Add item no longer auto-focuses the name input
+- Opening the Add item composer and submitting a new item no longer focus the name field, so the phone keyboard stays down until you tap a field.
+
 ### v2.5.6 – Badjet Planner: close ✕ buttons get their border back
 - Planner close/save ✕ buttons in list, add-item and edit-item headers use the bordered ghost chip again so they stand out; edit pencils stay borderless, and the clear-title ✕ inside the title input stays borderless.
 

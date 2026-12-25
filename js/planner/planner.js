@@ -649,10 +649,6 @@
       addOpen = !addOpen;
       if (addOpen) editItemId = null;
       renderPlanner_();
-      if (addOpen) {
-        const inp = $("plAddName");
-        if (inp) setTimeout(() => { try { inp.focus({ preventScroll: true }); } catch (e) {} }, 40);
-      }
       return;
     }
     if (b.dataset.plToggleEmoji != null) {
@@ -780,8 +776,6 @@
     l.items.push(it);
     if (wantBuy) queueItemLog_(l, it, dir);
     else localSave(l);
-    const inp = $("plAddName");
-    if (inp) setTimeout(() => { try { inp.focus({ preventScroll: true }); } catch (e) {} }, 30);
   }
   function submitItemEdit_(form) {
     const l = byId(activeId);
