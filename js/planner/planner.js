@@ -322,10 +322,11 @@
   }
   // Payment method only means something once an item is bought/repaid (it's the account it was paid from).
   // Amount is an estimated budget while the item is still open, and the actual amount paid once bought.
-  function amountHint_(dir, bought) {
+  function amountHint_(dir, bought, doneTask) {
     if (dir === "none") return "Amount is optional on this list.";
     const isInc = dir === "income";
     if (bought) return isInc ? "Already repaid — this will be saved to Badjet as income." : "Already bought — this will be saved to Badjet as an expense.";
+    if (doneTask) return "Done task — stays a checklist item and won't be logged to Badjet.";
     return isInc ? "Estimated amount — confirm it with Pay with when repaid." : "Estimated budget — you'll enter the actual amount and Pay with when bought.";
   }
   function canPayDir_(dir, bought) { return dir !== "none" && !!bought; }
@@ -347,7 +348,7 @@
     const amtRow = form.querySelector(".pl-amt-row");
     if (amtRow) amtRow.classList.toggle("has-pay", pay);
     const hint = form.querySelector(".pl-add-hint");
-    if (hint) hint.textContent = amountHint_(dir, pay);
+    if (hint) hint.textContent = amountHint_(dir, pay, form.dataset.plDoneTask === "1");
     const amt = form.querySelector(".f-amt");
     if (amt) {
       const isInc = dir === "income";
@@ -731,14 +732,17 @@
     const dir = kindOf(l).save;
     const isInc = dir === "income";
     const showBought = dir !== "none";
-    const bought = showBought && !!i.checked;
-    const canPay = canPayDir_(dir, bought);
     const hasAmt = Number(i.amount) > 0;
+    // Only a checked item WITH an amount is a purchase waiting to be logged. A checked amountless
+    // item is just a done checklist task — it must not show as "Already bought" / save to Badjet.
+    const doneTask = showBought && !!i.checked && !hasAmt;
+    const bought = showBought && !!i.checked && hasAmt;
+    const canPay = canPayDir_(dir, bought);
     const amtVal = hasAmt ? Number(i.amount).toFixed(2) : "";
     const label = isInc ? "Already repaid" : "Already bought";
     const title = isInc ? "Save this repayment to Badjet as income" : "Save this purchase to Badjet as an expense";
-    const hint = '<p class="pl-tray-note pl-add-hint">' + esc(amountHint_(dir, canPay)) + '</p>';
-    return '<form id="plEditItemForm" class="pl-add-form pl-item-edit" data-pl-dir="' + esc(dir) + '" data-pl-edit-item-form="' + esc(i.id) + '" autocomplete="off">' +
+    const hint = '<p class="pl-tray-note pl-add-hint">' + esc(amountHint_(dir, canPay, doneTask)) + '</p>';
+    return '<form id="plEditItemForm" class="pl-add-form pl-item-edit" data-pl-dir="' + esc(dir) + '" data-pl-edit-item-form="' + esc(i.id) + '"' + (doneTask ? ' data-pl-done-task="1"' : '') + ' autocomplete="off">' +
       '<div class="pl-add-head">' +
         '<span class="pl-add-title">Edit item</span>' +
         '<span class="pl-head-actions">' +
@@ -1576,6 +1580,7 @@
     const dir = saveDir(l);
     const isInc = dir === "income";
     const showBought = dir !== "none";
+    const wasDoneTask = showBought && !!it.checked && !(Number(it.amount) > 0);
     const nameInp = $("plEditItemName"), amtInp = $("plEditItemAmt"), catSel = $("plEditItemCat"), methodSel = $("plEditItemMethod"), noteInp = $("plEditItemNote"), secInp = $("plEditItemSection");
     const rawName = nameInp ? nameInp.value.trim() : "";
     if (!rawName) { markFieldMissing_(nameInp); toast("Item name is required.", { ms: 2200 }); return; }
@@ -1612,8 +1617,16 @@
     it.priority = priOn_(form) ? "high" : "";
     it.updatedAt = now;
     if (showBought) {
-      it.checked = boughtChecked;
-      it.paidDate = boughtChecked ? (isIso(it.paidDate) ? it.paidDate : todayISO()) : "";
+      // Editing a done checklist task (checked, no amount) without marking it bought keeps it done;
+      // it is never sent to Badjet unless an amount is entered and "Already bought" is turned on.
+      if (wasDoneTask && !boughtChecked && amount == null) {
+        it.checked = true;
+        it.paidDate = isIso(it.paidDate) ? it.paidDate : todayISO();
+        it.method = "";
+      } else {
+        it.checked = boughtChecked;
+        it.paidDate = boughtChecked ? (isIso(it.paidDate) ? it.paidDate : todayISO()) : "";
+      }
     }
     editItemId = null;
     if (boughtChecked && amount != null) queueItemLog_(l, it, dir);

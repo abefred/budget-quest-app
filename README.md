@@ -316,6 +316,10 @@ in the OAuth client, and real `drive.file` visibility rules in a user's Drive. T
 credentials should be done by you once after deploying.
 
 ## Version notes
+### v2.7.6 – Planner Edit item: done checklist tasks are no longer treated as "Already bought"
+- Editing a checked item with **no amount** (a done checklist task on Shopping/Packing/Wishlist/Hutang) now opens with **Already bought / Already repaid OFF**, hides the Pay with select, and shows "Done task — stays a checklist item and won't be logged to Badjet." instead of the "saved to Badjet as an expense" hint.
+- Saving it unchanged keeps it checked/done in its section — nothing is queued or logged to Badjet. Entering an amount with the toggle off turns it into an open estimated-budget item; toggling **Already bought** on (with an amount) still logs it immediately as before. Checked items with an amount (Ready to log) keep the toggle ON as before.
+
 ### v2.7.5 – Planner: done tasks stay inside their section; Group by category hidden for now
 - **Inline done tasks:** the separate global **Done** block is gone. Done tasks now stay inside their section (manual Section or category grouping), rendered right after that section's open items with a quiet success tint (green-tinted row/icon, green struck-through name, green **Done** / **Packed** / **Repaid** status). Lists without sections show open tasks then done tasks below them the same way.
 - Section headers show an open/total count while a section has done items (e.g. `1/3`); a section with only done items stays in place and shows `0/n`. Unticking returns the item to the open part of the same section (priority order applies); ticking moves it into the done part. Done rows are not draggable (they never break the open-then-done split), tap-to-edit / swipe actions / section collapse still work, and row drag, section drag and cross-section drops now persist the full task order so done rows travel with their section. Ready-to-log tray and Logged blocks are unchanged.
