@@ -533,6 +533,13 @@
       (!logged ? '<button type="button" class="btn btn--ghost btn--icon pl-edit-item pl-icon-plain" data-pl-edit-item="' + esc(i.id) + '" aria-label="Edit ' + esc(i.name) + '" title="Edit item">' + ico_("edit") + '</button>' : '') +
       '<button type="button" class="btn btn--danger btn--icon pl-del" data-pl-del-item="' + esc(i.id) + '" aria-label="Remove ' + esc(i.name) + '" title="Remove item">' + ico_("trash") + '</button>' +
       '</span>' : '');
+    const right = (hasAmt || status)
+      ? '<div class="pl-right">' +
+          (hasAmt ? '<div class="pl-amount' + (est ? " is-est" : "") + '">' + rm(i.amount) + '</div>' : '') +
+          (status ? '<span class="pl-status ' + statusCls + '">' + esc(status) + '</span>' : '') +
+        '</div>'
+      : '';
+    const end = (right || actions) ? '<div class="pl-end">' + right + actions + '</div>' : '';
     return '<div class="' + rowCls + '">' +
       '<button type="button" class="pl-cb' + (checked ? " on" : "") + '" data-pl-check="' + esc(i.id) + '"' + (logged ? " disabled" : "") + ' aria-label="' + (checked ? "Uncheck" : "Check") + ' ' + esc(i.name) + '" aria-pressed="' + (checked ? "true" : "false") + '">' + (checked ? ico_("check") : "") + '</button>' +
       '<span class="pl-item-ico" aria-hidden="true">' + esc(ico) + '</span>' +
@@ -541,11 +548,7 @@
         (metaParts.length ? '<div class="pl-meta">' + esc(metaParts.join(" · ")) + '</div>' : '') +
         (i.note ? '<div class="pl-note">' + esc(i.note) + '</div>' : '') +
       '</div>' +
-      ((hasAmt || status) ? '<div class="pl-right">' +
-        (hasAmt ? '<div class="pl-amount' + (est ? " is-est" : "") + '">' + rm(i.amount) + '</div>' : '') +
-        (status ? '<span class="pl-status ' + statusCls + '">' + esc(status) + '</span>' : '') +
-      '</div>' : '') +
-      actions +
+      end +
     '</div>';
   }
   function itemEditFormHtml_(l, i) {

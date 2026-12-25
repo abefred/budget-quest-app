@@ -4215,9 +4215,16 @@ html.derby-profile-open main { position: relative; z-index: 75; }
   text-overflow: ellipsis;
   word-break: break-word;
 }
-#view-planner .pl-right {
+#view-planner .pl-end {
   flex: none;
   margin-left: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--space-1);
+}
+#view-planner .pl-right {
+  flex: none;
   display: flex;
   flex-direction: column;
   align-items: flex-end;
