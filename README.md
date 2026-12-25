@@ -316,6 +316,10 @@ in the OAuth client, and real `drive.file` visibility rules in a user's Drive. T
 credentials should be done by you once after deploying.
 
 ## Version notes
+### v2.8.11 – Planner: calmer item checkbox, slightly larger section folder icon
+- Checklist item checkboxes shrink to 16px (new `--checkbox-size-item` token) with a softer neon glow and smaller tick, so they don't fill most of the slimmer row height. Tap area stays enlarged via the existing `::after` hit zone.
+- The section header's monochrome folder icon grows from 16px to 18px to sit better against the rows.
+
 ### v2.8.10 – Planner: lighter item rows under section headers
 - Checklist item rows are dialled down so they no longer outweigh the slim monochrome section folder icon: name 14px semibold (was 15px bold), row vertical padding 8px (was 12px), and the round item icon tile 30px (was 34px). Row height is now ~47px with the same tap/swipe area.
 

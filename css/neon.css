@@ -1261,13 +1261,21 @@
   box-shadow: 0 0 12px var(--n-glow);
 }
 :root[data-theme="neon"] #view-planner .checkbox:checked::after { border-color: var(--pl-check-mark); left: 8px; top: 4px; width: 6px; height: 11px; }
+:root[data-theme="neon"] #view-planner .pl-cb {
+  width: var(--checkbox-size-item);
+  height: var(--checkbox-size-item);
+  box-shadow: 0 0 6px var(--n-glow), inset 0 0 6px var(--n-glow);
+}
+:root[data-theme="neon"] #view-planner .pl-cb:hover {
+  box-shadow: 0 0 10px var(--n-glow), inset 0 0 6px var(--n-glow);
+}
 :root[data-theme="neon"] #view-planner .pl-cb.on {
   border-color: var(--pl-check-bg);
   background: var(--pl-check-bg);
   color: var(--pl-check-mark);
-  box-shadow: 0 0 12px var(--n-glow);
+  box-shadow: 0 0 8px var(--n-glow);
 }
-:root[data-theme="neon"] #view-planner .pl-cb .pl-ico { width: 16px; height: 16px; }
+:root[data-theme="neon"] #view-planner .pl-cb .pl-ico { width: 13px; height: 13px; }
 :root[data-theme="neon"] #view-planner .pl-cb::after { inset: -8px; }
 
 /* Tags / pills: outlined dark badges with cyan text like the reference */
