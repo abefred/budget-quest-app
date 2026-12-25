@@ -1109,6 +1109,13 @@
   border-color: var(--danger);
   background: var(--n-input);
 }
+:root[data-theme="neon"] #view-planner .btn--danger.pl-del.armed,
+:root[data-theme="neon"] #view-planner .btn--danger.pl-del.armed:hover,
+:root[data-theme="neon"] #view-planner .btn--danger.pl-del.armed:active {
+  width: auto; padding: 0 10px; gap: 6px;
+  background: #dc2626; border-color: #dc2626; color: #fff;
+  box-shadow: 0 0 12px rgba(220, 38, 38, 0.35);
+}
 :root[data-theme="neon"] #view-planner .btn--danger.pl-del {
   background: transparent;
   color: var(--soft-text);

@@ -4297,6 +4297,15 @@ html.derby-profile-open main { position: relative; z-index: 75; }
   color: var(--danger);
 }
 #view-planner .pl-del .pl-ico { width: var(--icon-sm); height: var(--icon-sm); }
+/* Edit-item header trash: first tap arms it (solid red + "Tap again"), second tap deletes. */
+#view-planner .pl-del-arm-lbl { display: none; font-size: var(--text-xs); font-weight: var(--weight-bold); line-height: 1; white-space: nowrap; letter-spacing: 0; text-transform: none; }
+#view-planner .btn--icon.pl-del.armed {
+  width: auto; padding: 0 10px; gap: 6px;
+  background: #dc2626; border-color: #dc2626; color: #fff;
+}
+#view-planner .btn--icon.pl-del.armed .pl-del-arm-lbl { display: inline; }
+#view-planner .btn--icon.pl-del.armed:hover,
+#view-planner .btn--icon.pl-del.armed:active { background: #991b1b; border-color: #991b1b; color: #fff; }
 
 /* ----- pastel list colors (tokens stored on the list; accent bar + icon tint) ----- */
 #view-planner [data-color="mint"] { --pl-list-accent: #8fd9b6; --pl-list-tint: rgba(143, 217, 182, 0.2); }

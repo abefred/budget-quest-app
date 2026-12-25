@@ -316,6 +316,10 @@ in the OAuth client, and real `drive.file` visibility rules in a user's Drive. T
 credentials should be done by you once after deploying.
 
 ## Version notes
+### v2.7.2 – Planner Edit item: two-tap delete confirmation
+- The trash button in the Edit item header (next to the Save ✕) now uses the same two-tap confirm as the Expense edit Delete button: the first tap arms it (solid red button expands to show **Tap again**, aria-label/title update) without deleting; the second tap removes the item. In neon it gets a red glow so the armed state is obvious.
+- Swipe-tray **Delete** and the Ready-to-log tray remove button remain one-tap (the swipe itself is the first deliberate action).
+
 ### v2.7.1 – Badjet Planner: collapsible sections, drag sections, move items between sections
 - **In-list section headers are buttons now:** tap a section header (manual sections like Breakfast/Party, or category groups) to collapse/expand the rows under it. A chevron shows the state (▾ open / ▸ collapsed), and collapse state is remembered per device in `bq.plannerUi` keyed by list + mode + section (`sectionCollapsed`), separately for manual sections and Group-by-category mode. Collapsing a section that holds the inline item editor closes that editor; rows stay in the DOM hidden so drag targets/order remain intact.
 - **Drag a whole section:** long-press (~0.42 s) a section header (grip ⠿ shown when there are 2+ sections) and drag up/down to reorder sections as a unit — the header and all its rows travel together (shown as a floating header ghost, source dimmed). Works over another section's header or its rows and for collapsed sections; dropping inside your own section is a no-op. The new section order is saved by writing the open items' array order, so no schema change.

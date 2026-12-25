@@ -725,7 +725,7 @@
       '<div class="pl-add-head">' +
         '<span class="pl-add-title">Edit item</span>' +
         '<span class="pl-head-actions">' +
-          '<button type="button" class="btn btn--danger btn--icon pl-del" data-pl-del-item="' + esc(i.id) + '" aria-label="Remove ' + esc(i.name) + '" title="Remove item">' + ico_("trash") + '</button>' +
+          '<button type="button" class="btn btn--danger btn--icon pl-del pl-del-arm" data-pl-del-item="' + esc(i.id) + '" data-pl-del-confirm="1" aria-label="Delete ' + esc(i.name) + '" title="Delete item">' + ico_("trash") + '<span class="pl-del-arm-lbl" aria-hidden="true">Tap again</span></button>' +
           '<button type="button" class="btn btn--ghost btn--icon pl-add-close pl-close-btn" data-pl-save-edit-item="1" aria-label="Save item" title="Save">' + ico_("x") + '</button>' +
         '</span>' +
       '</div>' +
@@ -1457,6 +1457,16 @@
     if (b.dataset.plDelItem != null) {
       const l = byId(activeId);
       if (!l) return;
+      // Trash inside the Edit item header: two-tap confirm (mirrors the expense edit Delete button).
+      // Swipe-tray Delete and the Ready-to-log tray remove button stay one-tap.
+      if (b.dataset.plDelConfirm != null && b.getAttribute("data-armed") !== "1") {
+        b.setAttribute("data-armed", "1");
+        b.classList.add("armed");
+        const nm = (l.items.find(x => x.id === b.dataset.plDelItem) || {}).name || "";
+        b.setAttribute("aria-label", "Tap again to delete " + nm);
+        b.title = "Tap again to delete";
+        return;
+      }
       if (editItemId === b.dataset.plDelItem) editItemId = null;
       swipedId = null;
       l.items = l.items.filter(x => x.id !== b.dataset.plDelItem);
