@@ -316,6 +316,9 @@ in the OAuth client, and real `drive.file` visibility rules in a user's Drive. T
 credentials should be done by you once after deploying.
 
 ## Version notes
+### v2.7.3 – Planner list Edit: two-tap Delete list
+- The **Delete list** trash button beside Save & close in list Edit mode now uses the same two-tap confirm as Edit item / Expense edit instead of an immediate delete or blocking prompt: first tap arms it (solid red **Tap again** pill, aria-label/title updated) and nothing is deleted; second tap deletes the list. Deleting a list still never touches its logged Badjet entries.
+
 ### v2.7.2 – Planner Edit item: two-tap delete confirmation
 - The trash button in the Edit item header (next to the Save ✕) now uses the same two-tap confirm as the Expense edit Delete button: the first tap arms it (solid red button expands to show **Tap again**, aria-label/title update) without deleting; the second tap removes the item. In neon it gets a red glow so the armed state is obvious.
 - Swipe-tray **Delete** and the Ready-to-log tray remove button remain one-tap (the swipe itself is the first deliberate action).

@@ -565,7 +565,7 @@
       html += '<div class="pl-sheet-head pl-edit-head">' +
         '<button type="button" class="btn btn--ghost pl-emoji-btn" data-pl-toggle-emoji="1" aria-label="Choose list icon" title="Choose list icon" aria-expanded="' + (emojiOpen ? "true" : "false") + '"><span aria-hidden="true">' + esc(curIcon) + '</span></button>' +
         '<span class="pl-head-actions pl-edit-actions">' +
-          '<button type="button" class="btn btn--danger btn--icon pl-del-list" data-pl-del-list="' + esc(l.id) + '" aria-label="Delete list" title="Delete list">' + ico_("trash") + '</button>' +
+          '<button type="button" class="btn btn--danger btn--icon pl-del pl-del-list pl-del-arm" data-pl-del-list="' + esc(l.id) + '" aria-label="Delete list" title="Delete list">' + ico_("trash") + '<span class="pl-del-arm-lbl" aria-hidden="true">Tap again</span></button>' +
           '<button type="button" class="btn btn--ghost btn--icon pl-close-btn" data-pl-close="1" aria-label="Save list" title="Save and close">' + ico_("x") + '</button>' +
         '</span></div>';
       html += emojiOpen ? emojiPopHtml_(curIcon) : '';
@@ -1435,7 +1435,15 @@
     if (b.dataset.plDelList != null) {
       const l = byId(b.dataset.plDelList);
       if (!l) return;
-      if (typeof confirm === "function" && !confirm('Delete "' + l.title + '"? Its logged Badjet entries stay.')) return;
+      // Delete list (Edit mode header, beside Save & close): two-tap confirm instead of an immediate
+      // delete or blocking prompt. Logged Badjet entries are never touched by deleting a list.
+      if (b.getAttribute("data-armed") !== "1") {
+        b.setAttribute("data-armed", "1");
+        b.classList.add("armed");
+        b.setAttribute("aria-label", "Tap again to delete " + (l.title || "list"));
+        b.title = "Tap again to delete list · logged Badjet entries stay";
+        return;
+      }
       localDelete(l.id);
       return;
     }
