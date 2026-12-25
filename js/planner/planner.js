@@ -230,7 +230,7 @@
     const ui = ui_();
     const editorHtml_ = l => '<div class="pl-inline-editor" data-pl-editor="' + esc(l.id) + '" data-color="' + esc(colorId_(l)) + '">' + editorListHtml_(l) + '</div>';
     let html = "";
-    if (editingNew) html += '<div class="pl-inline-editor" data-pl-editor="new">' + editorNewHtml_() + '</div>';
+    if (editingNew) html += '<div class="pl-inline-editor" data-pl-editor="new" data-color="' + esc(colorId_(newDraft || {})) + '">' + editorNewHtml_() + '</div>';
     // Main page: group lists by kind (Shopping, Wishlist, Packing, ...) under collapsible headers.
     const effKind = l => KIND[l.kind] ? l.kind : "shopping";
     KIND_ORDER.forEach(k => {
@@ -294,7 +294,7 @@
   }
   function openNewList_() {
     activeId = null; editingNew = true; emojiOpen = false; editMode = false; addOpen = false; editItemId = null;
-    newDraft = { title: "", start: todayISO(), icon: "📝", kind: "custom" };
+    newDraft = { title: "", start: todayISO(), icon: "📝", kind: "custom", color: "" };
     renderPlanner_();
     const inp = $("plTitleInput");
     if (inp) setTimeout(() => { try { inp.focus({ preventScroll: true }); } catch (e) {} }, 60);
@@ -532,7 +532,8 @@
     '</button>';
   }
   function editorNewHtml_() {
-    const d = newDraft || (newDraft = { title: "", start: todayISO(), icon: "📝", kind: "custom" });
+    const d = newDraft || (newDraft = { title: "", start: todayISO(), icon: "📝", kind: "custom", color: "" });
+    if (d.color == null) d.color = "";
     return '<div class="pl-sheet-head pl-edit-head">' +
         '<button type="button" class="btn btn--ghost pl-emoji-btn" data-pl-toggle-emoji="1" aria-label="Choose list icon" title="Choose list icon" aria-expanded="' + (emojiOpen ? "true" : "false") + '"><span aria-hidden="true">' + esc(d.icon) + '</span></button>' +
         '<div class="pl-title-wrap"><input id="plTitleInput" class="field pl-title-input" type="text" placeholder="Give this list a name" aria-label="List title" maxlength="80" value="' + esc(d.title) + '">' +
@@ -541,6 +542,7 @@
       '</div>' +
       (emojiOpen ? emojiPopHtml_(d.icon) : '') +
       '<div class="pl-meta-row">' + dateChipHtml_("plNewDate", d.start, "Date") + '</div>' +
+      colorSwatchesHtml_(colorId_(d)) +
       '<p class="pl-sheet-note">Pick an icon for the list. Items can be plain tasks or priced purchases — priced ticked items can be saved to Badjet.</p>' +
       '<button type="button" class="btn btn--primary btn--block" data-pl-create="1">Create list</button>';
   }
@@ -1289,6 +1291,14 @@
     if (!b) return;
     if (swipedId) closeSwipe_();
     if (b.dataset.plSetColor != null) {
+      if (!activeId) {
+        // New list panel: keep the picked color on the draft so it survives icon/date edits.
+        if (!newDraft) newDraft = { title: "", start: todayISO(), icon: "📝", kind: "custom", color: "" };
+        syncSheetDraft_();
+        newDraft.color = b.dataset.plSetColor;
+        renderPlanner_();
+        return;
+      }
       const l = byId(activeId);
       if (!l) return;
       syncSheetDraft_();
@@ -1404,7 +1414,8 @@
       const e = b.dataset.plEmoji, kind = b.dataset.plEmojiKind || "custom";
       emojiOpen = false;
       if (!activeId) {
-        if (!newDraft) newDraft = { title: "", start: todayISO(), icon: "📝", kind: "custom" };
+        if (!newDraft) newDraft = { title: "", start: todayISO(), icon: "📝", kind: "custom", color: "" };
+        if (newDraft.color == null) newDraft.color = "";
         newDraft.icon = e; newDraft.kind = kind;
         renderPlanner_();
       } else {
@@ -1417,13 +1428,13 @@
       const titleInp = $("plTitleInput");
       const title = titleInp ? titleInp.value.trim() : "";
       if (!title) { markFieldMissing_(titleInp); toast("List name is required.", { ms: 2200 }); return; }
-      const d = newDraft || { start: todayISO(), icon: "📝", kind: "custom" };
+      const d = newDraft || { start: todayISO(), icon: "📝", kind: "custom", color: "" };
       const dateInp = $("plNewDate");
       const now = new Date().toISOString();
       const choice = choiceFor(d.icon);
       const l = {
         id: uuid(), title: title, kind: d.kind || choice.kind || "custom", start: dateInp ? dateInp.value : (d.start || ""), end: "",
-        icon: d.icon || "📝", isTemplate: false, archived: false, notes: "", createdAt: now, updatedAt: now, revision: 0, color: "", items: []
+        icon: d.icon || "📝", isTemplate: false, archived: false, notes: "", createdAt: now, updatedAt: now, revision: 0, color: colorId_(d), items: []
       };
       lists.push(l); persist();
       activeId = l.id; editingNew = false; emojiOpen = false; editMode = false; addOpen = true;
@@ -1653,7 +1664,7 @@
   function onSheetChange_(e) {
     const t = e.target;
     if (!activeId) {
-      if (!newDraft) newDraft = { title: "", start: todayISO(), icon: "📝", kind: "custom" };
+      if (!newDraft) newDraft = { title: "", start: todayISO(), icon: "📝", kind: "custom", color: "" };
       if (t.id === "plNewDate") {
         newDraft.start = t.value;
         const chip = t.closest(".date-chip"), dc = chip && chip.querySelector(".dc-text");

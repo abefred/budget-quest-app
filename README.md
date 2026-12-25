@@ -316,6 +316,9 @@ in the OAuth client, and real `drive.file` visibility rules in a user's Drive. T
 credentials should be done by you once after deploying.
 
 ## Version notes
+### v2.7.4 – Planner New list: pick a color when creating
+- The **New list** panel now shows the same 7 pastel color swatches (None, Mint, Sky, Lilac, Peach, Butter, Rose) under the date chip. Selecting one keeps it on the draft (survives icon/date edits) and previews the accent bar + tinted icon right in the composer; **Create list** saves `color` on the new list so it syncs through the existing Color column. Reopening New list starts with no color.
+
 ### v2.7.3 – Planner list Edit: two-tap Delete list
 - The **Delete list** trash button beside Save & close in list Edit mode now uses the same two-tap confirm as Edit item / Expense edit instead of an immediate delete or blocking prompt: first tap arms it (solid red **Tap again** pill, aria-label/title updated) and nothing is deleted; second tap deletes the list. Deleting a list still never touches its logged Badjet entries.
 
