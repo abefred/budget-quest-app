@@ -316,6 +316,11 @@ in the OAuth client, and real `drive.file` visibility rules in a user's Drive. T
 credentials should be done by you once after deploying.
 
 ## Version notes
+### v2.8.3 – Planner: compact Edit item panel
+- Edit item now reads header → Name → Note → one meta row (Section chip, High priority, Log to Badjet) → hint, matching the mockup. Section keeps typing/suggestions with a chevron hint that swaps to the ✕ clear when filled.
+- When Log to Badjet is on, the Category tiles, RM amount (+ Pay with when bought) and Already bought toggle appear directly under the meta row, above the hint. The off-state hint is the compact "Tick to complete • Tap Log to Badjet" line; lists that never log show "Tick to complete".
+- Log to Badjet's pressed state now tints its tag icon with the accent colour so on/off is obvious.
+
 ### v2.8.2 – Planner: no strikeout on done rows; quick-clear ✕ on Edit item fields
 - Done Planner item rows keep their quiet success tint but the item name is no longer struck through.
 - Edit item's keyboard fields (Name, Note, Section) show a small ✕ clear button while they have text; tapping it empties the field and keeps focus/keyboard in place.

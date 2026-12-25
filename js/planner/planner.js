@@ -347,6 +347,12 @@
     if (!on) return "Plain checklist item — tick it when done; nothing is logged to Badjet.";
     return amountHint_(dir, pay);
   }
+  // Compact copy for the Edit item panel: one line under the meta row.
+  function editHintText_(dir, showBought, on, pay) {
+    if (!showBought) return "Tick to complete";
+    if (!on) return "Tick to complete • Tap Log to Badjet";
+    return amountHint_(dir, pay);
+  }
   function syncLogUi_(form) {
     if (!form) return;
     const dir = form.dataset.plDir || "expense";
@@ -356,7 +362,9 @@
     form.querySelectorAll("[data-pl-log-only]").forEach(el => { el.hidden = !on; });
     if (on) { syncBoughtUi_(form); return; }
     const hint = form.querySelector(".pl-add-hint");
-    if (hint) hint.textContent = logHintText_(dir, showBought, false, false);
+    if (hint) hint.textContent = form.id === "plEditItemForm"
+      ? editHintText_(dir, showBought, false, false)
+      : logHintText_(dir, showBought, false, false);
   }
   function canPayDir_(dir, bought) { return dir !== "none" && !!bought; }
   function isBoughtOn_(form) {
@@ -519,13 +527,17 @@
   function clearFieldBtnHtml_(id, label, hasVal) {
     return '<button type="button" class="btn btn--ghost btn--icon pl-field-clear" data-pl-clear-field="' + esc(id) + '" aria-label="Clear ' + esc(label) + '" title="Clear ' + esc(label) + '"' + (hasVal ? "" : " hidden") + '>' + ico_("x") + '</button>';
   }
-  function itemExtrasHtml_(prefix, section, pri, clearable) {
-    const secInput = '<input id="' + prefix + 'Section" class="field pl-section-input" type="text" placeholder="Section (optional)" maxlength="40" list="plSectionList" aria-label="Section" value="' + esc(section || "") + '">';
-    return '<div class="pl-extra-row">' +
-      (clearable
-        ? '<div class="pl-input-wrap">' + secInput + clearFieldBtnHtml_(prefix + "Section", "section", !!section) + '</div>'
-        : secInput) +
+  function itemExtrasHtml_(prefix, section, pri, clearable, extraHtml) {
+    const secInput = '<input id="' + prefix + 'Section" class="field pl-section-input" type="text" placeholder="' + (clearable ? "Section" : "Section (optional)") + '" maxlength="40" list="plSectionList" aria-label="Section" value="' + esc(section || "") + '">';
+    const secField = clearable
+      ? '<div class="pl-input-wrap pl-section-wrap' + (section ? " has-val" : "") + '">' + secInput +
+          '<span class="pl-sec-chev" aria-hidden="true">' + ico_("chevron") + '</span>' +
+          clearFieldBtnHtml_(prefix + "Section", "section", !!section) + '</div>'
+      : secInput;
+    return '<div class="pl-extra-row' + (clearable ? " pl-item-meta" : "") + '">' +
+      secField +
       '<button type="button" class="pl-pri-toggle" data-pl-pri-toggle="1" aria-pressed="' + (pri ? "true" : "false") + '" aria-label="High priority" title="High priority">' + ico_("star") + '<span>High</span></button>' +
+      (extraHtml || "") +
     '</div>';
   }
   const priOn_ = form => {
@@ -792,9 +804,11 @@
     const amtVal = hasAmt ? Number(i.amount).toFixed(2) : "";
     const label = isInc ? "Already repaid" : "Already bought";
     const title = isInc ? "Save this repayment to Badjet as income" : "Save this purchase to Badjet as an expense";
-    const hintTxt = logHintText_(dir, showBought, tracked, canPay);
+    const hintTxt = editHintText_(dir, showBought, tracked, canPay);
     const hideLog = tracked ? "" : " hidden";
-    const logToggle = '<button type="button" class="pl-log-toggle" data-pl-log-toggle="1" aria-pressed="' + (tracked ? "true" : "false") + '" title="' + (isInc ? "Track this item and log it to Badjet as income" : "Track this item and log it to Badjet as an expense") + '">' + ico_("tag") + '<span>Log to Badjet</span></button>';
+    const logToggle = showBought
+      ? '<button type="button" class="pl-log-toggle" data-pl-log-toggle="1" aria-pressed="' + (tracked ? "true" : "false") + '" title="' + (isInc ? "Track this item and log it to Badjet as income" : "Track this item and log it to Badjet as an expense") + '">' + ico_("tag") + '<span>Log to Badjet</span></button>'
+      : '';
     return '<form id="plEditItemForm" class="pl-add-form pl-item-edit" data-pl-dir="' + esc(dir) + '" data-pl-edit-item-form="' + esc(i.id) + '" data-pl-item-checked="' + (i.checked ? "1" : "0") + '" autocomplete="off">' +
       '<div class="pl-add-head">' +
         '<span class="pl-add-title">Edit item</span>' +
@@ -805,11 +819,11 @@
       '</div>' +
       '<div class="pl-input-wrap"><input id="plEditItemName" class="field pl-name-input" type="text" placeholder="Item name" maxlength="80" aria-label="Item name" value="' + esc(i.name || "") + '">' +
         clearFieldBtnHtml_("plEditItemName", "item name", !!i.name) + '</div>' +
-      (isInc ? '' : '<div' + (showBought ? ' data-pl-log-fields' + hideLog : '') + '>' + editCategoryTilesHtml_(i.category || "") + '</div>') +
-      '<input type="hidden" id="plEditItemCat" value="' + esc(i.category || "") + '">' +
       '<div class="pl-input-wrap"><input id="plEditItemNote" class="field pl-note-input" type="text" placeholder="Note / remark (optional)" maxlength="120" aria-label="Note or remark" value="' + esc(i.note || "") + '">' +
         clearFieldBtnHtml_("plEditItemNote", "note", !!i.note) + '</div>' +
-      itemExtrasHtml_("plEditItem", i.section || "", i.priority === "high", true) + sectionOptionsHtml_(l) +
+      itemExtrasHtml_("plEditItem", i.section || "", i.priority === "high", true, logToggle) + sectionOptionsHtml_(l) +
+      (isInc ? '' : '<div' + (showBought ? ' data-pl-log-fields' + hideLog : '') + '>' + editCategoryTilesHtml_(i.category || "") + '</div>') +
+      '<input type="hidden" id="plEditItemCat" value="' + esc(i.category || "") + '">' +
       (showBought
         ? '<div class="pl-amt-row' + (canPay ? ' has-pay' : '') + '" data-pl-log-fields' + hideLog + '>' +
             '<div class="amt-box pl-amt-box pl-amt-compact"><span class="amt-rm">RM</span><input type="text" inputmode="decimal" enterkeyhint="done" autocomplete="off" placeholder="0.00" class="f-amt" id="plEditItemAmt" value="' + esc(amtVal) + '" aria-label="' + (canPay ? (isInc ? "Repayment amount" : "Amount paid") : (isInc ? "Estimated amount" : "Estimated budget")) + '"></div>' +
@@ -820,7 +834,6 @@
         (showBought ? '<button type="button" class="pl-bought-toggle" id="plEditItemBought" data-pl-bought-toggle="1" data-pl-log-only aria-pressed="' + (bought ? "true" : "false") + '"' + hideLog + ' title="' + title + '">' + label + '</button>' : '') +
         '<p class="pl-tray-note pl-add-hint">' + esc(hintTxt) + '</p>' +
       '</div>' +
-      (showBought ? logToggle : '') +
     '</form>';
   }
 
@@ -1380,6 +1393,8 @@
       if (inp) {
         inp.value = "";
         clearFieldMissing_(inp);
+        const wrap = b.closest(".pl-input-wrap");
+        if (wrap) wrap.classList.remove("has-val");
         b.hidden = true;
         try { inp.focus({ preventScroll: true }); } catch (err) {}
       }
@@ -1778,6 +1793,7 @@
     if (clearWrap) {
       const clr = clearWrap.querySelector("[data-pl-clear-field]");
       if (clr) clr.hidden = !t.value;
+      if (clearWrap.classList.contains("pl-section-wrap")) clearWrap.classList.toggle("has-val", !!t.value);
     }
     if (t.id === "plTitleInput" || t.id === "plEditTitle" || t.id === "plAddName" || t.id === "plEditItemName") clearFieldMissing_(t);
     if (t.id === "plAddAmt" || t.id === "plEditItemAmt") { const ab = t.closest(".amt-box"); if (ab) clearFieldMissing_(ab); }
