@@ -4229,6 +4229,20 @@ html.derby-profile-open main { position: relative; z-index: 75; }
   text-decoration: line-through;
   text-decoration-color: var(--border-default);
 }
+/* Done tasks stay inside their section, ordered after the open items, with a quiet success tint. */
+#view-planner .pl-swipe.is-done { background: var(--success-bg); }
+#view-planner .pl-swipe.is-done .pl-item-ico {
+  opacity: 1;
+  background: var(--success-bg);
+  border-color: transparent;
+}
+#view-planner .pl-swipe.is-done .pl-name {
+  color: var(--success-text);
+  opacity: 0.8;
+  text-decoration-color: currentColor;
+}
+#view-planner .pl-swipe.is-done .pl-meta,
+#view-planner .pl-swipe.is-done .pl-note { opacity: 0.78; }
 #view-planner .pl-meta {
   color: var(--text-secondary);
   font-size: var(--text-sm);

@@ -16,6 +16,8 @@
     custom:   { label: "List",     ico: "📝", pill: "cyan", row: "", save: "expense" }
   };
   const KIND_ORDER = ["shopping", "wishlist", "packing", "todo", "hutang", "grudge", "custom"];
+  // Group-by-category is hidden from the UI for now (manual sections only); flip to true to bring the chip back.
+  const SHOW_GROUP_BY_CATEGORY = false;
   // Icon picker: each emoji carries the list behaviour (Shopping/Packing → expense, Hutang → income,
   // To-do/Grudge → no logging; extra emojis behave like a plain List).
   const ICON_CHOICES = [
@@ -494,16 +496,25 @@
     const b = form && form.querySelector("[data-pl-pri-toggle]");
     return !!(b && b.getAttribute("aria-pressed") === "true");
   };
-  // Open-section groups: manual item.section groups, or categories when "Group by category" is on.
-  // High-priority items sort to the top of their section (stable, so manual order is kept within a tier).
+  // Open + Done task groups: manual item.section groups, or categories when "Group by category" is on.
+  // Within each section, open items come first (high-priority on top, stable), then done items inline.
   const secKeyOf_ = (it, autoCat) => autoCat ? String(it.category || "").trim() : String(it.section || "").trim();
-  function buildOpenGroups_(open, autoCat) {
+  function isDoneTask_(l, it) {
+    if (!it || !it.checked || it.logged) return false;
+    const dir = kindOf(l).save;
+    return dir === "none" || !(Number(it.amount) > 0);
+  }
+  // Every item rendered inside the sectioned task list (open + done tasks; Ready-to-log / Logged excluded).
+  function taskItems_(l) {
+    return (l.items || []).filter(it => !it.logged && (!it.checked || isDoneTask_(l, it)));
+  }
+  function buildTaskGroups_(taskItems, autoCat) {
     const keyOf = it => secKeyOf_(it, autoCat);
     const map = {}, order = [];
-    open.forEach(it => {
+    taskItems.forEach(it => {
       const k = keyOf(it);
       let g = map[k];
-      if (!g) { g = { key: k, label: "", icon: "", items: [] }; map[k] = g; order.push(g); }
+      if (!g) { g = { key: k, label: "", icon: "", items: [], openItems: [], doneItems: [] }; map[k] = g; order.push(g); }
       g.items.push(it);
     });
     if (!autoCat) {
@@ -511,7 +522,9 @@
       if (emptyIdx > 0) order.unshift(order.splice(emptyIdx, 1)[0]);
     }
     order.forEach(g => {
-      g.items.sort((a, b) => (b.priority === "high" ? 1 : 0) - (a.priority === "high" ? 1 : 0));
+      g.openItems = g.items.filter(it => !it.checked);
+      g.doneItems = g.items.filter(it => it.checked);
+      g.openItems.sort((a, b) => (b.priority === "high" ? 1 : 0) - (a.priority === "high" ? 1 : 0));
       if (autoCat) {
         g.label = g.key || "Uncategorized";
         g.icon = g.key ? (typeof catIcon === "function" ? (catIcon(g.key) || "🏷️") : "🏷️") : "🏷️";
@@ -554,7 +567,7 @@
     if (editItemId && !items.some(i => i.id === editItemId && !i.logged)) editItemId = null;
     const open = items.filter(i => !i.checked);
     const ready = dir === "none" ? [] : items.filter(i => i.checked && !i.logged && Number(i.amount) > 0);
-    const doneTasks = items.filter(i => i.checked && !i.logged && (dir === "none" || !(Number(i.amount) > 0)));
+    const taskItems = taskItems_(l);
     const logged = items.filter(i => i.logged);
     const readySum = ready.reduce((s, i) => s + (Number(i.amount) || 0), 0);
     const openLabel = l.kind === "shopping" || l.kind === "wishlist" ? "To buy" : l.kind === "packing" ? "To pack" : l.kind === "hutang" ? "Outstanding" : l.kind === "grudge" ? "People" : "Open";
@@ -611,34 +624,33 @@
         '</div>' +
       '</form>';
     }
-    const canAutoCat = dir === "expense";
+    const canAutoCat = SHOW_GROUP_BY_CATEGORY && dir === "expense";
     const gbc = canAutoCat && !!ui_().groupByCat[l.id];
     if (canAutoCat && !editMode) {
       html += '<div class="pl-group-opts"><button type="button" class="pl-gbc-chip' + (gbc ? " on" : "") + '" data-pl-toggle-gbc="' + esc(l.id) + '" aria-pressed="' + (gbc ? "true" : "false") + '" title="Group open items by their category">' +
         '<span aria-hidden="true">' + esc(kindOf(l).ico) + '</span><span>Group by category</span></button></div>';
     }
-    const openGroups = buildOpenGroups_(open, gbc);
+    const taskGroups = buildTaskGroups_(taskItems, gbc);
     const uiState = ui_();
     const secMode = gbc ? "cat" : "sec";
-    const headed = openGroups.filter(g => gbc || g.key);
+    const headed = taskGroups.filter(g => gbc || g.key);
     const canDragSec = headed.length > 1 && editItemId == null;
     html += '<div class="pl-group pl-group-open">' +
       '<div class="pl-sec"><span>' + esc(openLabel) + '</span><span>' + open.length + (open.length === 1 ? " item" : " items") + '</span></div>' +
-      (open.length ? openGroups.map(g => {
+      (taskItems.length ? taskGroups.map(g => {
         const hasHead = gbc || !!g.key;
         const ck = l.id + "|" + secMode + "|" + g.key;
         const collapsed = hasHead && !!uiState.sectionCollapsed[ck];
-        const head = hasHead ? subsecHeadHtml_(g.label, g.icon, g.items.length, g.key, collapsed, canDragSec) : "";
+        // Header count is open/total while a section has done items (e.g. 1/3), total otherwise.
+        const countTxt = g.doneItems.length ? (g.openItems.length + "/" + g.items.length) : String(g.items.length);
+        const head = hasHead ? subsecHeadHtml_(g.label, g.icon, countTxt, g.key, collapsed, canDragSec) : "";
         // Collapsed section rows stay in the DOM (hidden) so drag order/cross-section targets keep working.
-        return head + g.items.map(i => i.id === editItemId ? itemEditFormHtml_(l, i) : itemRowHtml_(l, i, false, editItemId == null, { sec: g.key, hidden: collapsed })).join("");
+        // Done tasks stay inside their section, rendered after open items and styled as settled.
+        const openHtml = g.openItems.map(i => i.id === editItemId ? itemEditFormHtml_(l, i) : itemRowHtml_(l, i, false, editItemId == null, { sec: g.key, hidden: collapsed })).join("");
+        const doneHtml = g.doneItems.map(i => i.id === editItemId ? itemEditFormHtml_(l, i) : itemRowHtml_(l, i, false, false, { sec: g.key, hidden: collapsed, done: true })).join("");
+        return head + openHtml + doneHtml;
       }).join("") : '<div class="pl-empty-note">Nothing here yet — tap Add item above.</div>') +
     '</div>';
-    if (doneTasks.length) {
-      html += '<div class="pl-group">' +
-        '<div class="pl-sec"><span>Done</span><span>' + doneTasks.length + '</span></div>' +
-        doneTasks.map(i => i.id === editItemId ? itemEditFormHtml_(l, i) : itemRowHtml_(l, i, false)).join("") +
-      '</div>';
-    }
     if (ready.length) {
       html += '<div class="pl-tray"><div class="pl-tray-head"><b>' + (dir === "income" ? "Ready to save as income" : "Ready to log") + '</b><span>' + ready.length + (ready.length === 1 ? " item" : " items") + ' · <b>' + rm(readySum) + '</b></span></div>';
       html += ready.map(i => '<div class="pl-tray-row"><span class="pl-tray-check" aria-hidden="true">' + ico_("check") + '</span><span class="pl-tray-name">' + esc(i.name) + '</span>' +
@@ -678,6 +690,9 @@
       statusCls = "ok";
     } else if (checked && hasAmt && dir !== "none") {
       status = dir === "income" ? "Ready to save" : "Ready to log"; statusCls = "ok";
+    } else if (checked) {
+      status = l.kind === "packing" ? "Packed" : l.kind === "hutang" ? "Repaid" : "Done";
+      statusCls = "ok";
     } else if (hasAmt) {
       if (dir === "income") status = "Est. amount";
       else if (dir === "none") status = KIND[l.kind] ? kindOf(l).label : "List";
@@ -698,7 +713,7 @@
       (!logged ? '<button type="button" tabindex="-1" class="pl-swipe-btn pl-swipe-edit" data-pl-edit-item="' + esc(i.id) + '" aria-label="Edit ' + esc(i.name) + '">' + ico_("edit") + '<span>Edit</span></button>' : '') +
       '<button type="button" tabindex="-1" class="pl-swipe-btn pl-swipe-del" data-pl-del-item="' + esc(i.id) + '" aria-label="Delete ' + esc(i.name) + '">' + ico_("trash") + '<span>Delete</span></button>' +
     '</span>';
-    return '<div class="pl-swipe" data-pl-swipe="' + esc(i.id) + '"' + sortAttrs + (sm.hidden ? " hidden" : "") + '>' +
+    return '<div class="pl-swipe' + (sm.done ? " is-done" : "") + '" data-pl-swipe="' + esc(i.id) + '"' + sortAttrs + (sm.hidden ? " hidden" : "") + '>' +
       tray +
       '<div class="' + rowCls + '" data-pl-row="' + esc(i.id) + '">' +
         '<button type="button" class="pl-cb' + (checked ? " on" : "") + '" data-pl-check="' + esc(i.id) + '"' + (logged ? " disabled" : "") + ' aria-label="' + (checked ? "Uncheck" : "Check") + ' ' + esc(i.name) + '" aria-pressed="' + (checked ? "true" : "false") + '">' + (checked ? ico_("check") : "") + '</button>' +
@@ -866,7 +881,7 @@
     const baseX = openNow ? -swipeWidth_(wrap) : 0;
     const sortable = canDragSort_(wrap);
     const l0 = activeId ? byId(activeId) : null;
-    const autoCat = !!(l0 && saveDir(l0) === "expense" && ui_().groupByCat[l0.id]);
+    const autoCat = !!(SHOW_GROUP_BY_CATEGORY && l0 && saveDir(l0) === "expense" && ui_().groupByCat[l0.id]);
     const g = {
       wrap: wrap, row: row, id: wrap.dataset.plSwipe, touch: !!touch, touchId: touchId,
       startX: x, startY: y, lastX: x, lastY: y, baseX: baseX, width: swipeWidth_(wrap),
@@ -978,8 +993,11 @@
     if (head && container.contains(head)) {
       if (String(head.dataset.plSecHead) === String(g.wrap.dataset.plSec || "")) return;
       const nodes = secBlockNodes_(head);
-      const last = nodes[nodes.length - 1];
-      const ref = last.nextSibling;
+      // Append to the open part of the section (before its first done row, if any).
+      let ref = nodes[nodes.length - 1].nextSibling;
+      for (let k = 1; k < nodes.length; k++) {
+        if (nodes[k].classList && nodes[k].classList.contains("is-done")) { ref = nodes[k]; break; }
+      }
       if (ref === g.wrap) return;
       g.moved = true;
       g.dropSec = String(head.dataset.plSecHead);
@@ -1000,6 +1018,20 @@
     if (y > r.top + r.height / 2) container.insertBefore(g.wrap, target.nextSibling);
     else container.insertBefore(g.wrap, target);
   }
+  // Persist the DOM order of all task rows in the open group (open + done tasks). Ready-to-log and
+  // Logged items stay in their existing relative order after them.
+  function commitTaskOrder_(l, container) {
+    if (!l || !container) return false;
+    const rows = Array.from(container.querySelectorAll(".pl-swipe[data-pl-swipe]"));
+    const map = {};
+    l.items.forEach(it => { map[it.id] = it; });
+    const ordered = rows.map(w => map[w.dataset.plSwipe]).filter(Boolean);
+    if (ordered.length !== taskItems_(l).length) return false;
+    const inDom = {};
+    ordered.forEach(it => { inDom[it.id] = true; });
+    l.items = ordered.concat(l.items.filter(it => !inDom[it.id]));
+    return true;
+  }
   function finishRowDrag_(g, commit) {
     rowGesture = null;
     if (g.ghost && g.ghost.parentNode) g.ghost.parentNode.removeChild(g.ghost);
@@ -1013,14 +1045,9 @@
     const l = activeId ? byId(activeId) : null;
     const secChanged = !!(g.dropSet && String(g.dropSec || "") !== String(g.startSec || ""));
     if (!l || !commit || !g.moved || (order === g.startOrder && !secChanged)) { if (l) renderPlanner_(); else resetRowGestures_(); return; }
-    const map = {};
-    l.items.forEach(it => { map[it.id] = it; });
-    const open = order.split("|").map(id => map[id]).filter(Boolean);
-    if (open.length !== l.items.filter(it => !it.checked).length) { renderPlanner_(); return; }
-    // Open items take the new order; ticked/done/logged items keep their relative order.
-    l.items = open.concat(l.items.filter(it => it.checked));
+    if (!commitTaskOrder_(l, container)) { renderPlanner_(); return; }
     if (secChanged) {
-      const moved = map[g.id];
+      const moved = l.items.find(it => it.id === g.id);
       if (moved) {
         const key = String(g.dropSec || "");
         if (g.autoCat) moved.category = key;            // category mode: section == category
@@ -1116,13 +1143,8 @@
     if (!commit || !l || !g.head.isConnected) { if (l) renderPlanner_(); return; }
     const order = Array.from(box.querySelectorAll(".pl-subsec[data-pl-sec-head]")).map(h => h.dataset.plSecHead).join("|");
     if (order === g.startOrder) { renderPlanner_(); return; }
-    const map = {};
-    l.items.forEach(it => { map[it.id] = it; });
-    const ids = Array.from(box.querySelectorAll('.pl-swipe[data-pl-sort="1"]')).map(w => w.dataset.plSwipe);
-    const open = ids.map(id => map[id]).filter(Boolean);
-    if (open.length !== l.items.filter(it => !it.checked).length) { renderPlanner_(); return; }
-    // The rows now sit in the dragged section order; saving that array order persists the sections.
-    l.items = open.concat(l.items.filter(it => it.checked));
+    // Open + done rows now sit in the dragged section order; saving that array order persists the sections.
+    if (!commitTaskOrder_(l, box)) { renderPlanner_(); return; }
     localSave(l);
   }
   function initSectionGestures_(listBox) {
@@ -1317,7 +1339,7 @@
       const l = byId(activeId);
       if (!l) return;
       const ui = ui_();
-      const mode = (saveDir(l) === "expense" && ui.groupByCat[l.id]) ? "cat" : "sec";
+      const mode = (SHOW_GROUP_BY_CATEGORY && saveDir(l) === "expense" && ui.groupByCat[l.id]) ? "cat" : "sec";
       const key = b.dataset.plSecToggle;
       const ck = l.id + "|" + mode + "|" + key;
       const willCollapse = !ui.sectionCollapsed[ck];

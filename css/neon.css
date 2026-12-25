@@ -1012,6 +1012,14 @@
   color: var(--soft-text);
   border: 1px solid var(--n-line);
 }
+/* Inline done tasks: quiet success tint + green struck name/icon (beats the neon row defaults). */
+:root[data-theme="neon"] #view-planner .pl-swipe.is-done { background: var(--success-bg); }
+:root[data-theme="neon"] #view-planner .pl-swipe.is-done .pl-item-ico {
+  background: var(--success-bg);
+  color: var(--success-text);
+  border-color: transparent;
+}
+:root[data-theme="neon"] #view-planner .pl-swipe.is-done .pl-name { color: var(--success-text); }
 :root[data-theme="neon"] #view-planner .pl-tray { --pl-cut: 12px; --pl-hud-fill: var(--n-panel); }
 
 /* Page and section typography */
