@@ -316,6 +316,13 @@ in the OAuth client, and real `drive.file` visibility rules in a user's Drive. T
 credentials should be done by you once after deploying.
 
 ## Version notes
+### v2.8.13 – Planner: quieter, calmer sync
+- Planner autosave no longer flashes the global "Syncing…" pill/load bar: `api()` takes a `quiet` option that skips the in-flight counter, and `saveList` / `deleteList` / `getLists` calls from the Planner use it (background list autosave, not a user-submitted expense).
+- List saves now wait for a ~1.2 s pause in editing (was 250 ms) before going out, so a burst of ticks/edits collapses into one request. Pending edits are still persisted locally, and a hidden/closed page flushes them immediately (`pagehide` / `visibilitychange`).
+- Fixed two sync-queue races: a save in flight is now removed by identity (`pending.filter(p => p !== op)`) so an edit made while the request was running is not dropped by `shift()`, and a sync requested while one is busy is queued and re-run afterwards instead of being ignored. A pull already in flight also counts for an explicit refresh instead of pulling twice.
+- Opening the Planner tab no longer calls `getLists` every time: the tab-open pull is now `"auto"` and reuses a pull younger than 60 s (boot and manual refresh still force one), and an unchanged pull result skips the re-render.
+- Typing in a Ready-to-log tray amount no longer re-renders the whole editor on every keystroke (which could drop the caret); the total and Save button label update live while the amount is silently saved through the normal debounce, and an empty/invalid value is restored on blur/change.
+
 ### v2.8.12 – Planner ↔ Expense delete stays in sync
 - Deleting an expense entry (Entries list swipe Delete, Edit → Delete, bulk Delete, or removing a pending/unsynced entry) now un-logs any Planner item that was logged from it: the item leaves the Logged section and returns to the Ready-to-log tray (checked, amount kept) so it no longer claims "Logged" for a deleted entry, and can be re-logged or deleted on purpose. A toast names the item and list when that happens; the expense Undo window still means a true undo (un-logging happens only when the delete commits).
 - Swipe Delete on a **logged** Planner item that is linked to a Badjet entry now asks first: **Remove from list only** (the expense stays in Badjet) or **Remove & delete expense** (removes the item and deletes its linked entry; unsent queued entries are dropped from the offline queue instead). Cancel closes without changing anything. Logged items with no linked entry and plain/unlogged items keep their existing one-tap delete.

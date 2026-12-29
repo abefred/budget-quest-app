@@ -1,7 +1,7 @@
 "use strict";
 /*! Budget Quest · © 2026 Abe Luther · MIT License */
 // core.js — constants, helpers, shared state, backend interface, toast and privacy toggle.
-  const APP_VERSION = "2.8.12"; // shown in Settings and the "Check for update" toast; keep in step with sw.js VERSION
+  const APP_VERSION = "2.8.13"; // shown in Settings and the "Check for update" toast; keep in step with sw.js VERSION
   // Public OAuth Client ID for Google mode (safe to ship in client-side code — there is NO client secret).
   // Read from config.js (gitignored, see config.example.js) so the real client id is not in the repo;
   // falls back to the placeholder, which keeps Google mode disabled with a friendly message.
@@ -157,16 +157,16 @@
   // Both implement the same action names and return the same response shapes as Code.gs API_ACTIONS.
   const currentMode = () => (cfg && cfg.mode === "google" ? "google" : "apps");
 
-  async function api(action, args, timeoutMs) {
+  // opts.quiet: background autosave (Planner list saves/pulls) — does not drive the Syncing pill/load bar.
+  async function api(action, args, timeoutMs, opts) {
     if (!cfg) throw new ApiError("Not connected", "no_cfg");
-    inflight++;
-    renderPill();
+    const quiet = !!(opts && opts.quiet);
+    if (!quiet) { inflight++; renderPill(); }
     try {
       if (currentMode() === "google") return await googleBackend.call(action, args, timeoutMs);
       return await appsScriptCall(action, args, timeoutMs);
     } finally {
-      inflight--;
-      renderPill();
+      if (!quiet) { inflight--; renderPill(); }
     }
   }
 

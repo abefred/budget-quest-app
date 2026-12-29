@@ -139,23 +139,48 @@
     renderPlanner_();
     scheduleSync_();
   }
+  const SYNC_IDLE_MS = 1200;   // wait for a pause in editing before sending the list save
+  const PULL_MIN_MS = 60 * 1000; // opening the Planner tab reuses a recent pull instead of calling getLists
   let syncTimer = 0;
+  let lastPullAt = 0;
+  let syncAgain = false, syncPullAgain = false, activePull = false;
   function scheduleSync_() {
     clearTimeout(syncTimer);
-    syncTimer = setTimeout(() => { plannerSync_(false); }, 250);
+    syncTimer = setTimeout(() => { plannerSync_(false); }, SYNC_IDLE_MS);
   }
+  // Pending edits are persisted in localStorage; flushing when the page is hidden/closed just
+  // sends them sooner (a request cut short by the OS stays queued and retries next launch).
+  function initPlannerSyncFlush_() {
+    const flush = () => {
+      if (!pending.length) return;
+      clearTimeout(syncTimer);
+      plannerSync_(false);
+    };
+    window.addEventListener("pagehide", flush);
+    document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") flush(); });
+  }
+  // pull: true = pull now, false = push pending only, "auto" = pull only if the last pull is stale.
   async function plannerSync_(pull) {
-    if (!cfg || busy) return;
+    if (!cfg) return;
+    if (busy) {
+      syncAgain = true;
+      // A pull already in flight covers this request; "auto" never queues an extra pull.
+      if (pull === true && !activePull) syncPullAgain = true;
+      return;
+    }
     busy = true;
     try {
       while (pending.length) {
         const op = pending[0];
         let res;
-        if (op.op === "delete") res = await api("deleteList", { listId: op.listId });
-        else res = await api("saveList", { list: op.list });
+        if (op.op === "delete") res = await api("deleteList", { listId: op.listId }, undefined, { quiet: true });
+        else res = await api("saveList", { list: op.list }, undefined, { quiet: true });
+        // Remove exactly the op that was sent: an edit made while the request was in flight replaced
+        // it in `pending` with a newer snapshot, and that newer snapshot must stay queued.
+        pending = pending.filter(p => p !== op);
+        persistQ();
         if (res && res.ok === false) {
           if (res.message) toast("⚠️ " + esc(res.message), { ms: 4000 });
-          pending.shift(); persistQ();
           continue;
         }
         if (op.op === "save" && res && res.list) {
@@ -166,14 +191,21 @@
             persist();
           }
         }
-        pending.shift(); persistQ();
       }
-      if (pull !== false) {
-        const res = await api("getLists");
+      const doPull = pull === true || (pull === "auto" && Date.now() - lastPullAt > PULL_MIN_MS);
+      if (doPull) {
+        activePull = true;
+        let res;
+        try { res = await api("getLists", undefined, undefined, { quiet: true }); }
+        finally { activePull = false; }
+        lastPullAt = Date.now();
         if (res && Array.isArray(res.lists) && !pending.length) {
-          lists = res.lists;
-          persist();
-          renderPlanner_();
+          const fresh = JSON.stringify(res.lists);
+          if (fresh !== JSON.stringify(lists)) {
+            lists = res.lists;
+            persist();
+            renderPlanner_();
+          }
         }
       }
     } catch (e) {
@@ -181,6 +213,11 @@
       // network/offline: keep the local cache + pending queue; it retries on the next refresh/tap
     } finally {
       busy = false;
+      if (syncAgain) {
+        const p = syncPullAgain;
+        syncAgain = false; syncPullAgain = false;
+        plannerSync_(p ? true : false);
+      }
     }
   }
   function plannerInit_() {
@@ -190,6 +227,7 @@
     pending = load(K.listsQ, []) || [];
     if (!Array.isArray(lists)) lists = [];
     if (!Array.isArray(pending)) pending = [];
+    initPlannerSyncFlush_();
     initDelLoggedModal_();
     const newBtn = $("plannerNewBtn");
     if (newBtn) newBtn.addEventListener("click", openNewList_);
@@ -2130,8 +2168,38 @@
       }
     }
     if (t.dataset && t.dataset.plTrayAmt != null) {
-      // Calculator/dispatch input event on a tray amount: treat like a change so totals update.
-      onSheetChange_({ target: t });
+      // Typing (or the calculator's input event): keep the remembered amount and tray totals live,
+      // without re-rendering mid-edit so the caret stays in the input; the debounced save picks it up.
+      const l = activeId ? byId(activeId) : null;
+      if (!l) return;
+      const it = l.items.find(x => x.id === t.dataset.plTrayAmt);
+      if (!it) return;
+      const amt = parseAmount_(t.value);
+      if (amt != null && Number(it.amount) !== amt) {
+        it.amount = amt;
+        localSave(l, { silent: true });
+      }
+      refreshTrayTotals_(l, it.id, amt != null ? amt : 0);
+    }
+  }
+  // Live tray total + Save button label while an amount is being typed. liveId/liveAmt preview the
+  // value currently in that input (an empty/unparseable field previews as 0).
+  function refreshTrayTotals_(l, liveId, liveAmt) {
+    const ready = readyItems_(l);
+    if (!ready.length) return;
+    let sum = 0;
+    ready.forEach(it => {
+      sum += it.id === liveId ? (Number(liveAmt) || 0) : (Number(it.amount) || 0);
+    });
+    const box = $("plannerLists");
+    if (!box) return;
+    const head = box.querySelector(".pl-tray-head span b");
+    if (head) head.textContent = rm(sum);
+    const btn = box.querySelector('[data-pl-save-tray="' + l.id + '"]');
+    if (btn) {
+      btn.textContent = kindOf(l).save === "income"
+        ? "Save as income · " + rm(sum)
+        : "Save " + ready.length + (ready.length === 1 ? " item" : " items") + " to Badjet · " + rm(sum);
     }
   }
   function onSheetChange_(e) {
@@ -2188,12 +2256,21 @@
       return;
     }
     if (t.dataset && t.dataset.plTrayAmt != null) {
+      // Blur/commit: restore the previous amount if the field was left empty/invalid, otherwise
+      // keep the live-edited value (already stored on input) and refresh the totals.
       const it = l.items.find(x => x.id === t.dataset.plTrayAmt);
       if (!it) return;
       const amt = parseAmount_(t.value);
-      if (amt == null) { t.value = Number(it.amount) > 0 ? Number(it.amount).toFixed(2) : ""; return; }
-      it.amount = amt;
-      localSave(l);
+      if (amt == null) {
+        t.value = Number(it.amount) > 0 ? Number(it.amount).toFixed(2) : "";
+        refreshTrayTotals_(l);
+        return;
+      }
+      if (Number(it.amount) !== amt) {
+        it.amount = amt;
+        localSave(l, { silent: true });
+      }
+      refreshTrayTotals_(l);
     }
   }
 

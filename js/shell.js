@@ -495,7 +495,8 @@
     if (name === "game") renderGame();
     if (name === "planner") {
       if (typeof renderPlanner_ === "function") renderPlanner_();
-      if (typeof plannerSync_ === "function") plannerSync_(true);
+      // "auto": only pulls getLists when the last pull is stale, so re-opening the tab doesn't hit the API.
+      if (typeof plannerSync_ === "function") plannerSync_("auto");
     }
     if (name === "settings") renderConnection();
     if (name === "items") renderItemsEditor();
