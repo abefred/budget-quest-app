@@ -40,6 +40,11 @@
   const choiceFor = e => ICON_CHOICES.find(c => c.e === e) || ICON_CHOICES[0];
   const kindOf = l => KIND[l && l.kind] || KIND.shopping;
   const saveDir = l => kindOf(l).save;
+  // Heading for the list's open (not yet bought/done) items, e.g. "To buy" / "Outstanding".
+  function openLabelOf_(l) {
+    const k = l && l.kind;
+    return k === "shopping" || k === "wishlist" ? "To buy" : k === "packing" ? "To pack" : k === "hutang" ? "Outstanding" : k === "grudge" ? "People" : "Open";
+  }
   // Pastel list color tokens (stored on the list as a token, styled per theme in CSS).
   const LIST_COLORS = [
     { id: "", name: "No color" },
@@ -847,7 +852,7 @@
     const taskItems = taskItems_(l);
     const logged = items.filter(i => i.logged);
     const readySum = ready.reduce((s, i) => s + (Number(i.amount) || 0), 0);
-    const openLabel = l.kind === "shopping" || l.kind === "wishlist" ? "To buy" : l.kind === "packing" ? "To pack" : l.kind === "hutang" ? "Outstanding" : l.kind === "grudge" ? "People" : "Open";
+    const openLabel = openLabelOf_(l);
     const boughtLabel = dir === "income" ? "Already repaid — log as income" : "Already bought — log now";
     const showBought = dir !== "none";
     let html = '';
@@ -1896,7 +1901,7 @@
       }
       unlogItem_(it);
       localSave(l);
-      toast("↩️ Un-logged “" + esc(it.name || "item") + "” · back in " + readyLabel_(l), { ms: 2600 });
+      toast("↩️ Un-logged “" + esc(it.name || "item") + "” · back in " + openLabelOf_(l), { ms: 2600 });
       return;
     }
     if (b.dataset.plSaveTray != null) {
@@ -1955,7 +1960,7 @@
     const text = $("plDelLoggedText");
     if (text) {
       text.textContent = unlog
-        ? "“" + name + "” was logged to Badjet as " + what + amt + ". Un-logging deletes that " + entryWhat + " from Badjet and puts the item back in " + readyLabel_(l) + " so you can edit or log it again."
+        ? "“" + name + "” was logged to Badjet as " + what + amt + ". Un-logging deletes that " + entryWhat + " from Badjet and puts the item back in " + openLabelOf_(l) + " as not bought, so you can edit it and tick it again to log."
         : "“" + name + "” was logged to Badjet as " + what + amt + ". Keep that entry and remove only the list item, or delete both.";
     }
     const both = $("plDelLoggedBoth");
@@ -1969,14 +1974,16 @@
     if (only) { only.hidden = unlog; only.disabled = unlog; }
     modal.hidden = false;
   }
-  function readyLabel_(l) {
-    return kindOf(l).save === "income" ? "Ready to save as income" : "Ready to log";
-  }
-  // Clears the logged link so the item returns to the Ready-to-log tray (checked + amount kept).
+  // Un-logs an item back to a normal, editable open row: unticks "already bought" (and clears the
+  // paid date) so it sits in the open list where tap/swipe Edit work, and ticking it again moves
+  // it to Ready to log. Amount/category/method/note are kept.
   function unlogItem_(it) {
     it.logged = false;
     it.linkedEntryId = "";
     it.loggedAt = "";
+    it.checked = false;
+    it.paidDate = "";
+    it.tracked = true;
     it.updatedAt = new Date().toISOString();
   }
   // Dashboard/game/search follow an entry deleted from the Planner side.
@@ -2029,13 +2036,14 @@
       ? "🗑 Removed “" + esc(ctx.itemName) + "” and deleted its " + what
       : "Removed “" + esc(ctx.itemName) + "” from the list · " + what + " was already gone", { ms: 2800 });
   }
-  // Un-log keeps the item: it goes back to Ready to log (checked, amount kept) so it can be
-  // edited or logged again — same delete-its-expense step as "Remove & delete expense" though.
+  // Un-log keeps the item: it goes back to the open list unticked (amount kept) where it can be
+  // edited like any other item, and ticking it again moves it to Ready to log — same
+  // delete-its-expense step as "Remove & delete expense" though.
   async function unlogItemWithEntry_(ctx) {
     if (delLoggedBusy) return;
     const l0 = byId(ctx.listId);
     if (!l0) return;
-    const readyLabel = readyLabel_(l0);
+    const openLabel = openLabelOf_(l0);
     const entryId = String(ctx.entryId || "").trim();
     const what = ctx.isIncome ? "income entry" : "expense";
     // Entries still waiting in the offline queue have no Sheet row yet: drop them from the queue.
@@ -2048,7 +2056,7 @@
       if (typeof renderPending === "function") renderPending();
       if (typeof renderDashboard === "function") renderDashboard();
       if (typeof renderEntries === "function") renderEntries();
-      toast("↩️ Un-logged “" + esc(ctx.itemName) + "” · back in " + readyLabel, { ms: 2800 });
+      toast("↩️ Un-logged “" + esc(ctx.itemName) + "” · back in " + openLabel, { ms: 2800 });
       return;
     }
     if (typeof offline === "function" && offline()) { toast("📴 Un-logging this item needs a connection to delete its expense", { ms: 3200 }); return; }
@@ -2070,7 +2078,7 @@
     localSave(l);
     refreshAfterEntryDelete_();
     toast(deleted
-      ? "↩️ Un-logged “" + esc(ctx.itemName) + "” · deleted its " + what + " · back in " + readyLabel
+      ? "↩️ Un-logged “" + esc(ctx.itemName) + "” · deleted its " + what + " · back in " + openLabel
       : "↩️ Un-logged “" + esc(ctx.itemName) + "” · " + what + " was already gone", { ms: 3200 });
   }
   function queueItemLog_(l, it, dir) {
@@ -2448,8 +2456,8 @@
   }
 
   // Called when a Badjet entry is deleted (Entries list, Search, pending tray): any planner item
-  // linked to it (linkedEntryId === Entry ID) is un-logged so it stops claiming "Logged" and
-  // returns to the Ready-to-log tray, where it can be re-logged or deleted deliberately.
+  // linked to it (linkedEntryId === Entry ID) is un-logged back to an open, unticked row so it
+  // stops claiming "Logged" and can be edited, re-ticked or deleted deliberately.
   // Returns { listTitle, itemName } for the caller's toast, or null when no planner item was linked.
   function plannerOnEntryDeleted_(entryId) {
     const id = String(entryId || "").trim();
@@ -2458,10 +2466,7 @@
     lists.forEach(l => {
       const it = (l.items || []).find(x => x.logged && String(x.linkedEntryId || "") === id);
       if (!it) return;
-      it.logged = false;
-      it.linkedEntryId = "";
-      it.loggedAt = "";
-      it.updatedAt = new Date().toISOString();
+      unlogItem_(it);
       localSave(l, { silent: true });
       hit = { listTitle: l.title || "list", itemName: it.name || "item" };
     });

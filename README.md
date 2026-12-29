@@ -316,6 +316,11 @@ in the OAuth client, and real `drive.file` visibility rules in a user's Drive. T
 credentials should be done by you once after deploying.
 
 ## Version notes
+### v2.8.15 – Planner: un-logging also unticks "already bought"
+- Un-log now returns the item to the open list as an unticked row (checked/paidDate cleared, amount/category/method/note kept, tracked stays on). It lands in its usual section (To buy / To pack / Outstanding / Open) showing "Est. budget", where tap-to-edit and swipe Edit/Delete work like any other item; ticking it again moves it to Ready to log with the amount filled in.
+- The Edit item form opens with **Already bought / Already repaid OFF**, so fixing the name/category/note and saving never logs anything by itself — logging stays an explicit tick + Save to Badjet.
+- The same applies when an expense is deleted from Badjet (Entries/Search/pending): the linked Planner item un-logs back to its open, unticked state. Modal and toast wording updated to the list's open section name.
+
 ### v2.8.14 – Planner: Un-log a logged item
 - Swipe-left tray on a **Logged** item now shows **Un-log** (amber, undo icon) beside Delete. Un-logging puts the item back in **Ready to log** (checked, amount/category/method kept) so it can be edited, re-logged or removed deliberately.
 - A logged item linked to a Badjet entry confirms first: **Un-log & delete expense** deletes the linked entry (same `deleteExpenseByEntryId` action; an unsent queued entry is dropped from the queue), then un-logs the item and refreshes the Dashboard/game/search. Cancel leaves everything as it was.
