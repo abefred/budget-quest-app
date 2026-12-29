@@ -4594,6 +4594,13 @@ html.derby-profile-open main { position: relative; z-index: 75; }
 }
 #view-planner .pl-swipe-edit:hover,
 #view-planner .pl-swipe-edit:active { background: var(--badge-text); color: var(--badge-bg); }
+#view-planner .pl-swipe-unlog {
+  background: var(--warn-soft);
+  color: var(--warn-soft-text);
+  border-left: 1px solid var(--border-subtle);
+}
+#view-planner .pl-swipe-unlog:hover,
+#view-planner .pl-swipe-unlog:active { background: var(--warn-soft-text); color: var(--warn-soft); }
 #view-planner .pl-swipe-del {
   background: #dc2626;
   color: #ffffff;

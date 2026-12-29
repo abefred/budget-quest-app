@@ -316,6 +316,12 @@ in the OAuth client, and real `drive.file` visibility rules in a user's Drive. T
 credentials should be done by you once after deploying.
 
 ## Version notes
+### v2.8.14 – Planner: Un-log a logged item
+- Swipe-left tray on a **Logged** item now shows **Un-log** (amber, undo icon) beside Delete. Un-logging puts the item back in **Ready to log** (checked, amount/category/method kept) so it can be edited, re-logged or removed deliberately.
+- A logged item linked to a Badjet entry confirms first: **Un-log & delete expense** deletes the linked entry (same `deleteExpenseByEntryId` action; an unsent queued entry is dropped from the queue), then un-logs the item and refreshes the Dashboard/game/search. Cancel leaves everything as it was.
+- Logged items with no linked entry ("Just mark repaid" / legacy rows) un-log immediately with a toast — there is no expense to delete.
+- Un-log uses the same confirm dialog as logged Delete (title/body/buttons swap; "Remove from list only" hides in un-log mode).
+
 ### v2.8.13 – Planner: quieter, calmer sync
 - Planner autosave no longer flashes the global "Syncing…" pill/load bar: `api()` takes a `quiet` option that skips the in-flight counter, and `saveList` / `deleteList` / `getLists` calls from the Planner use it (background list autosave, not a user-submitted expense).
 - List saves now wait for a ~1.2 s pause in editing (was 250 ms) before going out, so a burst of ticks/edits collapses into one request. Pending edits are still persisted locally, and a hidden/closed page flushes them immediately (`pagehide` / `visibilitychange`).

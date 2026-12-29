@@ -66,7 +66,8 @@
     chevronUp: '<path d="M6 15l6-6 6 6"/>',
     star: '<path d="M12 3.6l2.6 5.4 5.9.8-4.3 4.1 1 5.9L12 17l-5.2 2.8 1-5.9L3.5 9.8l5.9-.8z"/>',
     folder: '<path d="M3.5 7.5a2 2 0 0 1 2-2h4.2l2 2.2h6.8a2 2 0 0 1 2 2v8.8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/>',
-    tag: '<path d="M20.6 13.4l-7.2 7.2a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8z"/><circle cx="7.5" cy="7.5" r="1.2"/>'
+    tag: '<path d="M20.6 13.4l-7.2 7.2a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8z"/><circle cx="7.5" cy="7.5" r="1.2"/>',
+    unlog: '<path d="M9 14l-4-4 4-4"/><path d="M5 10h9a5 5 0 0 1 0 10h-2"/>'
   };
   function ico_(name) {
     return '<svg class="pl-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">' + (ICON_PATHS[name] || "") + '</svg>';
@@ -992,9 +993,11 @@
         '</div>'
       : '';
     const end = right ? '<div class="pl-end">' + right + '</div>' : '';
-    // Swipe-left tray revealed beneath the row: Edit (not for logged history) + danger Delete.
+    // Swipe-left tray revealed beneath the row: Edit (or Un-log for logged history) + danger Delete.
     const tray = '<span class="pl-swipe-actions" aria-hidden="true">' +
-      (!logged ? '<button type="button" tabindex="-1" class="pl-swipe-btn pl-swipe-edit" data-pl-edit-item="' + esc(i.id) + '" aria-label="Edit ' + esc(i.name) + '">' + ico_("edit") + '<span>Edit</span></button>' : '') +
+      (!logged
+        ? '<button type="button" tabindex="-1" class="pl-swipe-btn pl-swipe-edit" data-pl-edit-item="' + esc(i.id) + '" aria-label="Edit ' + esc(i.name) + '">' + ico_("edit") + '<span>Edit</span></button>'
+        : '<button type="button" tabindex="-1" class="pl-swipe-btn pl-swipe-unlog" data-pl-unlog-item="' + esc(i.id) + '" aria-label="Un-log ' + esc(i.name) + '">' + ico_("unlog") + '<span>Un-log</span></button>') +
       '<button type="button" tabindex="-1" class="pl-swipe-btn pl-swipe-del" data-pl-del-item="' + esc(i.id) + '" aria-label="Delete ' + esc(i.name) + '">' + ico_("trash") + '<span>Delete</span></button>' +
     '</span>';
     return '<div class="pl-swipe' + (sm.done ? " is-done" : "") + '" data-pl-swipe="' + esc(i.id) + '"' + sortAttrs + (sm.hidden ? " hidden" : "") + '>' +
@@ -1860,7 +1863,7 @@
       // unlinked logged items and plain items keep the existing behaviour below.
       if (it.logged && it.linkedEntryId && !b.dataset.plDelConfirm) {
         swipedId = null;
-        openDelLoggedModal_(l, it);
+        openDelLoggedModal_(l, it, "delete");
         return;
       }
       // Trash inside the Edit item header: two-tap confirm (mirrors the expense edit Delete button).
@@ -1877,6 +1880,23 @@
       swipedId = null;
       l.items = l.items.filter(x => x.id !== b.dataset.plDelItem);
       localSave(l);
+      return;
+    }
+    if (b.dataset.plUnlogItem != null) {
+      const l = byId(activeId);
+      if (!l) return;
+      const it = l.items.find(x => x.id === b.dataset.plUnlogItem);
+      if (!it || !it.logged) return;
+      swipedId = null;
+      // Linked to a Badjet entry: deleting that entry is part of un-logging, so confirm first.
+      // Unlinked logged items ("Just mark repaid" / legacy) simply move back to Ready to log.
+      if (it.linkedEntryId) {
+        openDelLoggedModal_(l, it, "unlog");
+        return;
+      }
+      unlogItem_(it);
+      localSave(l);
+      toast("↩️ Un-logged “" + esc(it.name || "item") + "” · back in " + readyLabel_(l), { ms: 2600 });
       return;
     }
     if (b.dataset.plSaveTray != null) {
@@ -1910,24 +1930,62 @@
     if (both) both.addEventListener("click", () => {
       const ctx = delLoggedCtx;
       close();
-      if (ctx) deleteLoggedItemWithEntry_(ctx);
+      if (!ctx) return;
+      if (ctx.mode === "unlog") unlogItemWithEntry_(ctx);
+      else deleteLoggedItemWithEntry_(ctx);
     });
   }
-  function openDelLoggedModal_(l, it) {
+  // mode "delete": remove the list item (keep or delete its Badjet entry).
+  // mode "unlog": keep the list item and move it back to Ready to log (deleting its Badjet entry).
+  function openDelLoggedModal_(l, it, mode) {
     const modal = $("plDelLoggedModal");
     if (!modal) return;
     const isInc = kindOf(l).save === "income";
+    const unlog = mode === "unlog";
+    const what = isInc ? "income" : "an expense";
+    const entryWhat = isInc ? "income entry" : "expense";
     const amt = Number(it.amount) > 0 ? " (" + rm(it.amount) + ")" : "";
+    const name = it.name || "This item";
     delLoggedCtx = {
+      mode: unlog ? "unlog" : "delete",
       listId: l.id, itemId: it.id, entryId: it.linkedEntryId, itemName: it.name || "item", isIncome: isInc
     };
+    const title = $("plDelLoggedTitle");
+    if (title) title.textContent = unlog ? "Un-log item?" : "Remove logged item?";
     const text = $("plDelLoggedText");
-    if (text) text.textContent = "“" + (it.name || "This item") + "” was logged to Badjet as " + (isInc ? "income" : "an expense") + amt + ". Keep that entry and remove only the list item, or delete both.";
+    if (text) {
+      text.textContent = unlog
+        ? "“" + name + "” was logged to Badjet as " + what + amt + ". Un-logging deletes that " + entryWhat + " from Badjet and puts the item back in " + readyLabel_(l) + " so you can edit or log it again."
+        : "“" + name + "” was logged to Badjet as " + what + amt + ". Keep that entry and remove only the list item, or delete both.";
+    }
     const both = $("plDelLoggedBoth");
-    if (both) { both.textContent = isInc ? "Remove & delete income" : "Remove & delete expense"; both.disabled = false; }
+    if (both) {
+      both.textContent = unlog
+        ? (isInc ? "Un-log & delete income" : "Un-log & delete expense")
+        : (isInc ? "Remove & delete income" : "Remove & delete expense");
+      both.disabled = false;
+    }
     const only = $("plDelLoggedOnly");
-    if (only) only.disabled = false;
+    if (only) { only.hidden = unlog; only.disabled = unlog; }
     modal.hidden = false;
+  }
+  function readyLabel_(l) {
+    return kindOf(l).save === "income" ? "Ready to save as income" : "Ready to log";
+  }
+  // Clears the logged link so the item returns to the Ready-to-log tray (checked + amount kept).
+  function unlogItem_(it) {
+    it.logged = false;
+    it.linkedEntryId = "";
+    it.loggedAt = "";
+    it.updatedAt = new Date().toISOString();
+  }
+  // Dashboard/game/search follow an entry deleted from the Planner side.
+  function refreshAfterEntryDelete_() {
+    if (typeof invalidateDashboard === "function") invalidateDashboard();
+    if (typeof loadDashboard === "function") loadDashboard();
+    if (typeof refreshGame === "function") refreshGame();
+    const si = $("searchInput");
+    if (si && si.value.trim().length >= 2 && typeof runSearch === "function") runSearch();
   }
   // Drops the item from its list and saves (queues the list sync). Returns true if it was found.
   function removeLoggedItem_(ctx) {
@@ -1966,14 +2024,54 @@
       return;
     } finally { delLoggedBusy = false; }
     if (!removeLoggedItem_(ctx)) return;
-    if (typeof invalidateDashboard === "function") invalidateDashboard();
-    if (typeof loadDashboard === "function") loadDashboard();
-    if (typeof refreshGame === "function") refreshGame();
-    const si = $("searchInput");
-    if (si && si.value.trim().length >= 2 && typeof runSearch === "function") runSearch();
+    refreshAfterEntryDelete_();
     toast(deleted
       ? "🗑 Removed “" + esc(ctx.itemName) + "” and deleted its " + what
       : "Removed “" + esc(ctx.itemName) + "” from the list · " + what + " was already gone", { ms: 2800 });
+  }
+  // Un-log keeps the item: it goes back to Ready to log (checked, amount kept) so it can be
+  // edited or logged again — same delete-its-expense step as "Remove & delete expense" though.
+  async function unlogItemWithEntry_(ctx) {
+    if (delLoggedBusy) return;
+    const l0 = byId(ctx.listId);
+    if (!l0) return;
+    const readyLabel = readyLabel_(l0);
+    const entryId = String(ctx.entryId || "").trim();
+    const what = ctx.isIncome ? "income entry" : "expense";
+    // Entries still waiting in the offline queue have no Sheet row yet: drop them from the queue.
+    const isPending = typeof queue !== "undefined" && Array.isArray(queue) && queue.some(q => q.id === entryId);
+    if (isPending) {
+      if (typeof removePending_ === "function") removePending_(entryId);
+      // removePending_ already un-logs the linked item via plannerOnEntryDeleted_ (which renders).
+      const it = (byId(ctx.listId) || { items: [] }).items.find(x => x.id === ctx.itemId);
+      if (it && it.logged) { unlogItem_(it); localSave(byId(ctx.listId)); }
+      if (typeof renderPending === "function") renderPending();
+      if (typeof renderDashboard === "function") renderDashboard();
+      if (typeof renderEntries === "function") renderEntries();
+      toast("↩️ Un-logged “" + esc(ctx.itemName) + "” · back in " + readyLabel, { ms: 2800 });
+      return;
+    }
+    if (typeof offline === "function" && offline()) { toast("📴 Un-logging this item needs a connection to delete its expense", { ms: 3200 }); return; }
+    delLoggedBusy = true;
+    let deleted = true;
+    try {
+      const res = await api("deleteExpenseByEntryId", { entryId: entryId });
+      if (!res || res.ok === false) throw new ApiError((res && res.message) || "Delete refused", "server");
+      deleted = res.deleted !== false;
+    } catch (e) {
+      if (!handleAuth(e)) toast("⚠️ Couldn't un-log the item: " + esc(e.code === "network" ? "no connection. Nothing was changed." : (e.message || friendlyError(e))), { ms: 6500 });
+      return;
+    } finally { delLoggedBusy = false; }
+    // Re-read after the await: the list might have been closed or edited meanwhile.
+    const l = byId(ctx.listId);
+    const it = l && (l.items || []).find(x => x.id === ctx.itemId);
+    if (!l || !it) return;
+    unlogItem_(it);
+    localSave(l);
+    refreshAfterEntryDelete_();
+    toast(deleted
+      ? "↩️ Un-logged “" + esc(ctx.itemName) + "” · deleted its " + what + " · back in " + readyLabel
+      : "↩️ Un-logged “" + esc(ctx.itemName) + "” · " + what + " was already gone", { ms: 3200 });
   }
   function queueItemLog_(l, it, dir) {
     const row = buildQueueRow_(l, it, dir);
