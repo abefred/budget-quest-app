@@ -487,7 +487,7 @@
     async call(action, args, timeoutMs) {
       const a = args || {};
       gTimeoutMs = timeoutMs || 25000;
-      gRetry5xx = !(action === "appendExpenses" || action === "updateExpense" || action === "deleteExpense" || action === "updateExpenses" || action === "deleteExpenses" || action === "saveSettings" || action === "saveList" || action === "deleteList");
+      gRetry5xx = !(action === "appendExpenses" || action === "updateExpense" || action === "deleteExpense" || action === "deleteExpenseByEntryId" || action === "updateExpenses" || action === "deleteExpenses" || action === "saveSettings" || action === "saveList" || action === "deleteList");
       await googleEnsureUpgrades_();
       switch (action) {
         case "ping": await sheetMeta_(true); return { pong: true, time: new Date().toISOString() };
@@ -499,6 +499,7 @@
         case "appendExpenses": return appendExpensesImpl_(a);
         case "updateExpense": return updateExpense_(a);
         case "deleteExpense": return deleteExpense_(a);
+        case "deleteExpenseByEntryId": return deleteExpenseByEntryId_(a);
         case "updateExpenses": return updateExpenses_(a);
         case "deleteExpenses": return deleteExpenses_(a);
         case "getSettings": return getSettings_();

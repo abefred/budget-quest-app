@@ -25,6 +25,8 @@
     if (dropped.receiptFileId && receiptMode()) driveTrashReceipt_(dropped.receiptFileId);
     if (dropped.pendingReceipt) { try { receiptBlobDelete_(dropped.id); } catch (e) { /* best effort */ } }
     persistQueue();
+    // If this queued entry came from the Planner, un-log its item so it can be logged again.
+    if (typeof plannerOnEntryDeleted_ === "function") plannerOnEntryDeleted_(id);
     return true;
   }
   // Two-tap confirmation for removing a queued entry (matching the Edit modal's delete): the first

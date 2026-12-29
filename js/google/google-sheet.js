@@ -1160,6 +1160,29 @@
     return { ok: true, message: "Entry deleted." };
   }
 
+  // Port of Code.gs deleteExpenseByEntryId: finds the row whose Entry ID (column I) matches and
+  // deletes it. Idempotent: an entry that's already gone returns ok with deleted:false.
+  async function deleteExpenseByEntryId_(payload) {
+    const meta = await sheetMeta_();
+    const sh = meta.sheets[SHEET_NAME];
+    if (!sh) return { ok: false, message: "Expense Log not found." };
+    const entryId = String((payload && payload.entryId) || "").trim();
+    if (!entryId) return { ok: false, message: "Missing entry ID." };
+    const data = await readGrid_(SHEET_NAME, Math.min(10, sh.columnCount || 26));
+    let row = 0, receipt = "";
+    for (let i = 1; i < data.length; i++) {
+      if (String(data[i][8] == null ? "" : data[i][8]).trim() === entryId) {
+        row = i + 1;
+        receipt = String(data[i][9] || "").trim();
+        break;
+      }
+    }
+    if (!row) return { ok: true, deleted: false, message: "Entry was already gone." };
+    await sheetsBatchUpdate_([{ deleteDimension: { range: { sheetId: sh.sheetId, dimension: "ROWS", startIndex: row - 1, endIndex: row } } }]);
+    if (receipt) await driveTrashReceipt_(receipt);
+    return { ok: true, deleted: true, message: "Entry deleted." };
+  }
+
   // Port of Code.gs updateExpenses. Same read-before-write stale guard per row; updates don't
   // shift rows so they apply in any order. Receipts (column J) are intentionally left alone —
   // bulk actions never change them. No server lock: two devices can still race, the later write wins.

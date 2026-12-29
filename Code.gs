@@ -95,6 +95,7 @@ const API_ACTIONS = {
   appendExpenses: a => appendExpenses(a),
   updateExpense: a => updateExpense(a),
   deleteExpense: a => deleteExpense(a),
+  deleteExpenseByEntryId: a => deleteExpenseByEntryId(a),
   updateExpenses: a => updateExpenses(a),
   deleteExpenses: a => deleteExpenses(a),
   exportAll: () => exportAll_(),
@@ -966,7 +967,8 @@ function getExpensesInRange(startDateStr, endDateStr) {
     return { ok: true, rows: [] };
   }
 
-  const data = sheet.getRange(2, 1, sheet.getLastRow() - 1, 8).getValues(); // A..H (H = Logged At)
+  const cols = Math.min(10, sheet.getMaxColumns());
+  const data = sheet.getRange(2, 1, sheet.getLastRow() - 1, cols).getValues(); // A..J (H = Logged At, I = Entry ID)
 
   const rows = [];
   for (let i = 0; i < data.length; i++) {
@@ -979,6 +981,7 @@ function getExpensesInRange(startDateStr, endDateStr) {
       rows.push({
         row: i + 2,
         date: dateStr,
+        id: String(data[i][8] != null ? data[i][8] : "").trim(),
         category: String(data[i][1] || "Uncategorized"),
         expenseItem: String(data[i][2] || ""),
         description: String(data[i][3] || ""),
@@ -1028,7 +1031,7 @@ function searchExpenses(query) {
   const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEET_NAME);
   if (!sheet || sheet.getLastRow() < 2) return searchRows_([], query);
 
-  const cols = Math.min(7, sheet.getMaxColumns());
+  const cols = Math.min(10, sheet.getMaxColumns());
   const data = sheet.getRange(2, 1, sheet.getLastRow() - 1, cols).getValues();
   const rows = [];
   data.forEach((r, i) => {
@@ -1037,6 +1040,7 @@ function searchExpenses(query) {
     rows.push({
       row: i + 2,
       date: date,
+      id: String(r[8] != null ? r[8] : "").trim(),
       category: String(r[1] || ""),
       expenseItem: String(r[2] || ""),
       description: String(r[3] || ""),
@@ -1113,6 +1117,28 @@ function deleteExpense(payload) {
     }
     sheet.deleteRow(payload.row);
     return { ok: true, message: "Entry deleted." };
+  });
+}
+
+// Deletes the entry whose Entry ID (column I) matches. The Planner stores only the Entry ID on a
+// logged item (not the sheet row), so removing a logged item together with its expense looks it up here.
+// Idempotent: an entry that's already gone returns ok with deleted:false.
+function deleteExpenseByEntryId(payload) {
+  return withLock_(() => {
+    const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEET_NAME);
+    if (!sheet) return { ok: false, message: "Expense Log not found." };
+    const entryId = String((payload && payload.entryId) || "").trim();
+    if (!entryId) return { ok: false, message: "Missing entry ID." };
+    const last = sheet.getLastRow();
+    if (last < 2 || sheet.getMaxColumns() < 9) return { ok: true, deleted: false, message: "Entry was already gone." };
+    const ids = sheet.getRange(2, 9, last - 1, 1).getValues();
+    let row = 0;
+    for (let i = 0; i < ids.length; i++) {
+      if (String(ids[i][0] == null ? "" : ids[i][0]).trim() === entryId) { row = i + 2; break; }
+    }
+    if (!row) return { ok: true, deleted: false, message: "Entry was already gone." };
+    sheet.deleteRow(row);
+    return { ok: true, deleted: true, message: "Entry deleted." };
   });
 }
 

@@ -190,6 +190,7 @@
     pending = load(K.listsQ, []) || [];
     if (!Array.isArray(lists)) lists = [];
     if (!Array.isArray(pending)) pending = [];
+    initDelLoggedModal_();
     const newBtn = $("plannerNewBtn");
     if (newBtn) newBtn.addEventListener("click", openNewList_);
     const card = $("plannerCard");
@@ -1815,6 +1816,15 @@
     if (b.dataset.plDelItem != null) {
       const l = byId(activeId);
       if (!l) return;
+      const it = l.items.find(x => x.id === b.dataset.plDelItem);
+      if (!it) return;
+      // A logged item linked to a Badjet entry asks whether the expense goes too (swipe Delete);
+      // unlinked logged items and plain items keep the existing behaviour below.
+      if (it.logged && it.linkedEntryId && !b.dataset.plDelConfirm) {
+        swipedId = null;
+        openDelLoggedModal_(l, it);
+        return;
+      }
       // Trash inside the Edit item header: two-tap confirm (mirrors the expense edit Delete button).
       // Swipe-tray Delete and the Ready-to-log tray remove button stay one-tap.
       if (b.dataset.plDelConfirm != null && b.getAttribute("data-armed") !== "1") {
@@ -1841,6 +1851,91 @@
       if (l) saveTray_(l, true);
       return;
     }
+  }
+  // ---------- Removing a logged item: keep the Badjet entry, or delete it with the item ----------
+  let delLoggedCtx = null;
+  let delLoggedBusy = false;
+  function initDelLoggedModal_() {
+    const modal = $("plDelLoggedModal");
+    if (!modal) return;
+    const close = () => { modal.hidden = true; delLoggedCtx = null; };
+    const closeBtn = $("plDelLoggedClose"), cancelBtn = $("plDelLoggedCancel");
+    if (closeBtn) closeBtn.addEventListener("click", close);
+    if (cancelBtn) cancelBtn.addEventListener("click", close);
+    modal.addEventListener("click", e => { if (e.target === modal) close(); });
+    const only = $("plDelLoggedOnly"), both = $("plDelLoggedBoth");
+    if (only) only.addEventListener("click", () => {
+      const ctx = delLoggedCtx;
+      close();
+      if (ctx && removeLoggedItem_(ctx)) toast("Removed “" + esc(ctx.itemName) + "” from the list · Badjet entry kept", { ms: 2600 });
+    });
+    if (both) both.addEventListener("click", () => {
+      const ctx = delLoggedCtx;
+      close();
+      if (ctx) deleteLoggedItemWithEntry_(ctx);
+    });
+  }
+  function openDelLoggedModal_(l, it) {
+    const modal = $("plDelLoggedModal");
+    if (!modal) return;
+    const isInc = kindOf(l).save === "income";
+    const amt = Number(it.amount) > 0 ? " (" + rm(it.amount) + ")" : "";
+    delLoggedCtx = {
+      listId: l.id, itemId: it.id, entryId: it.linkedEntryId, itemName: it.name || "item", isIncome: isInc
+    };
+    const text = $("plDelLoggedText");
+    if (text) text.textContent = "“" + (it.name || "This item") + "” was logged to Badjet as " + (isInc ? "income" : "an expense") + amt + ". Keep that entry and remove only the list item, or delete both.";
+    const both = $("plDelLoggedBoth");
+    if (both) { both.textContent = isInc ? "Remove & delete income" : "Remove & delete expense"; both.disabled = false; }
+    const only = $("plDelLoggedOnly");
+    if (only) only.disabled = false;
+    modal.hidden = false;
+  }
+  // Drops the item from its list and saves (queues the list sync). Returns true if it was found.
+  function removeLoggedItem_(ctx) {
+    const l = byId(ctx.listId);
+    if (!l) return false;
+    if (editItemId === ctx.itemId) editItemId = null;
+    swipedId = null;
+    l.items = (l.items || []).filter(x => x.id !== ctx.itemId);
+    localSave(l);
+    return true;
+  }
+  async function deleteLoggedItemWithEntry_(ctx) {
+    if (delLoggedBusy) return;
+    const entryId = String(ctx.entryId || "").trim();
+    const what = ctx.isIncome ? "income entry" : "expense";
+    // Entries still waiting in the offline queue have no Sheet row yet: drop them from the queue.
+    const isPending = typeof queue !== "undefined" && Array.isArray(queue) && queue.some(q => q.id === entryId);
+    if (isPending) {
+      if (typeof removePending_ === "function") removePending_(entryId);
+      if (!removeLoggedItem_(ctx)) return;
+      if (typeof renderPending === "function") renderPending();
+      if (typeof renderDashboard === "function") renderDashboard();
+      if (typeof renderEntries === "function") renderEntries();
+      toast("🗑 Removed “" + esc(ctx.itemName) + "” and its unsent " + what, { ms: 2800 });
+      return;
+    }
+    if (typeof offline === "function" && offline()) { toast("📴 Deleting the expense needs a connection", { ms: 3000 }); return; }
+    delLoggedBusy = true;
+    let deleted = true;
+    try {
+      const res = await api("deleteExpenseByEntryId", { entryId: entryId });
+      if (!res || res.ok === false) throw new ApiError((res && res.message) || "Delete refused", "server");
+      deleted = res.deleted !== false;
+    } catch (e) {
+      if (!handleAuth(e)) toast("⚠️ Couldn't delete the " + what + ": " + esc(e.code === "network" ? "no connection. Nothing was changed." : (e.message || friendlyError(e))), { ms: 6500 });
+      return;
+    } finally { delLoggedBusy = false; }
+    if (!removeLoggedItem_(ctx)) return;
+    if (typeof invalidateDashboard === "function") invalidateDashboard();
+    if (typeof loadDashboard === "function") loadDashboard();
+    if (typeof refreshGame === "function") refreshGame();
+    const si = $("searchInput");
+    if (si && si.value.trim().length >= 2 && typeof runSearch === "function") runSearch();
+    toast(deleted
+      ? "🗑 Removed “" + esc(ctx.itemName) + "” and deleted its " + what
+      : "Removed “" + esc(ctx.itemName) + "” from the list · " + what + " was already gone", { ms: 2800 });
   }
   function queueItemLog_(l, it, dir) {
     const row = buildQueueRow_(l, it, dir);
@@ -2177,9 +2272,32 @@
     }
   }
 
+  // Called when a Badjet entry is deleted (Entries list, Search, pending tray): any planner item
+  // linked to it (linkedEntryId === Entry ID) is un-logged so it stops claiming "Logged" and
+  // returns to the Ready-to-log tray, where it can be re-logged or deleted deliberately.
+  // Returns { listTitle, itemName } for the caller's toast, or null when no planner item was linked.
+  function plannerOnEntryDeleted_(entryId) {
+    const id = String(entryId || "").trim();
+    if (!id) return null;
+    let hit = null;
+    lists.forEach(l => {
+      const it = (l.items || []).find(x => x.logged && String(x.linkedEntryId || "") === id);
+      if (!it) return;
+      it.logged = false;
+      it.linkedEntryId = "";
+      it.loggedAt = "";
+      it.updatedAt = new Date().toISOString();
+      localSave(l, { silent: true });
+      hit = { listTitle: l.title || "list", itemName: it.name || "item" };
+    });
+    if (hit) renderPlanner_();
+    return hit;
+  }
+
   window.plannerInit_ = plannerInit_;
   window.plannerSync_ = plannerSync_;
   window.plannerDirty = plannerDirty;
   window.plannerOnSynced_ = plannerOnSynced_;
+  window.plannerOnEntryDeleted_ = plannerOnEntryDeleted_;
   window.renderPlanner_ = renderPlanner_;
 })();

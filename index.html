@@ -1108,6 +1108,19 @@
       </div>
     </div>
 
+    <!-- Planner: removing a logged item — keep the Badjet entry, or delete it too -->
+    <div class="modal" id="plDelLoggedModal" hidden>
+      <div class="modal-box pl-del-logged-box" role="dialog" aria-modal="true" aria-labelledby="plDelLoggedTitle">
+        <h3 id="plDelLoggedTitle">Remove logged item?</h3>
+        <p class="pl-del-logged-text" id="plDelLoggedText"></p>
+        <div class="pl-del-logged-actions">
+          <button type="button" class="btn soft" id="plDelLoggedOnly">Remove from list only</button>
+          <button type="button" class="btn danger-soft" id="plDelLoggedBoth">Remove &amp; delete expense</button>
+          <button type="button" class="btn pl-del-logged-cancel" id="plDelLoggedCancel">Cancel</button>
+        </div>
+      </div>
+    </div>
+
     <!-- All categories sheet (Log → More) -->
     <div class="modal sheet-back" id="catSheet" hidden>
       <div class="sheet" role="dialog" aria-modal="true" aria-label="All categories">

@@ -554,6 +554,9 @@
         const res = await api("deleteExpense", { row: target.row, original: originalOf(target) });
         if (!res.ok) throw new ApiError(res.message || "Delete refused", "server");
         afterEdit();
+        // A planner item logged from this entry goes back to Ready-to-log instead of claiming "Logged".
+        const hit = typeof plannerOnEntryDeleted_ === "function" ? plannerOnEntryDeleted_(target.id) : null;
+        if (hit) toast("📝 Also un-logged “" + esc(hit.itemName) + "” in " + esc(hit.listTitle), { ms: 3200 });
       } catch (e) { failEdit(snap, "delete that entry", e); if ($("searchInput").value.trim().length >= 2) runSearch(); }
     };
     pendingDelete = job;
@@ -915,7 +918,8 @@
     }
     if (offline()) { toast("📴 Deleting needs a connection", { ms: 3000 }); return; }
     del.disabled = true; del.textContent = "Deleting…";
-    const items = bulkSelected_().map(r => ({ row: r.row, original: originalOf(r) }));
+    const sel = bulkSelected_();
+    const items = sel.map(r => ({ row: r.row, original: originalOf(r) }));
     try {
       const res = await api("deleteExpenses", { items });
       if (!res.ok) {
@@ -926,15 +930,26 @@
         del.disabled = false;
         return;
       }
-      const ok = res.results.filter(x => x.ok).length;
+      const okRows = new Set(res.results.filter(x => x.ok).map(x => x.row));
+      const ok = okRows.size;
       const failed = res.results.filter(x => !x.ok).length;
+      // Planner items logged from the deleted entries go back to Ready-to-log.
+      const unlogged = [];
+      sel.forEach(r => {
+        if (!okRows.has(r.row)) return;
+        const hit = typeof plannerOnEntryDeleted_ === "function" ? plannerOnEntryDeleted_(r.id) : null;
+        if (hit) unlogged.push(hit);
+      });
+      const unTxt = unlogged.length === 1
+        ? ` · also un-logged “${esc(unlogged[0].itemName)}” in ${esc(unlogged[0].listTitle)}`
+        : (unlogged.length ? ` · also un-logged ${unlogged.length} Planner items` : "");
       // Deletes shift sheet rows below the removed ones, so the row numbers are stale now — leave
       // select mode and re-query so the list shows fresh, correctly-numbered rows.
       bulkSetMode_(false);
       if ($("searchInput").value.trim().length >= 2) runSearch();
       invalidateDashboard(); loadDashboard(); refreshGame();
-      if (failed) toast(`⚠️ ${ok} deleted, ${failed} skipped (changed elsewhere)`, { ms: 5000 });
-      else toast(`🗑 Deleted ${ok} ${ok === 1 ? "entry" : "entries"}`, { ms: 2200 });
+      if (failed) toast(`⚠️ ${ok} deleted, ${failed} skipped (changed elsewhere)` + unTxt, { ms: 5000 });
+      else toast(`🗑 Deleted ${ok} ${ok === 1 ? "entry" : "entries"}` + unTxt, { ms: unTxt ? 3000 : 2200 });
     } catch (e) {
       if (handleAuth(e)) {
         bulkDeleteArmed = false;

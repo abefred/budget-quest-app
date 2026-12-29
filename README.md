@@ -316,6 +316,12 @@ in the OAuth client, and real `drive.file` visibility rules in a user's Drive. T
 credentials should be done by you once after deploying.
 
 ## Version notes
+### v2.8.12 – Planner ↔ Expense delete stays in sync
+- Deleting an expense entry (Entries list swipe Delete, Edit → Delete, bulk Delete, or removing a pending/unsynced entry) now un-logs any Planner item that was logged from it: the item leaves the Logged section and returns to the Ready-to-log tray (checked, amount kept) so it no longer claims "Logged" for a deleted entry, and can be re-logged or deleted on purpose. A toast names the item and list when that happens; the expense Undo window still means a true undo (un-logging happens only when the delete commits).
+- Swipe Delete on a **logged** Planner item that is linked to a Badjet entry now asks first: **Remove from list only** (the expense stays in Badjet) or **Remove & delete expense** (removes the item and deletes its linked entry; unsent queued entries are dropped from the offline queue instead). Cancel closes without changing anything. Logged items with no linked entry and plain/unlogged items keep their existing one-tap delete.
+- Dashboard/search rows now include the Entry ID (column I) in Apps Script mode too, and both backends gained a `deleteExpenseByEntryId` action (idempotent: an entry that's already gone returns `deleted: false`) for deleting by the Planner's linked Entry ID rather than a sheet row number.
+- `tests/backend-bulk.test.cjs` covers `deleteExpenseByEntryId` and the Entry ID returned by `getExpensesInRange`.
+
 ### v2.8.11 – Planner: calmer item checkbox, slightly larger section folder icon
 - Checklist item checkboxes shrink to 16px (new `--checkbox-size-item` token) with a softer neon glow and smaller tick, so they don't fill most of the slimmer row height. Tap area stays enlarged via the existing `::after` hit zone.
 - The section header's monochrome folder icon grows from 16px to 18px to sit better against the rows.

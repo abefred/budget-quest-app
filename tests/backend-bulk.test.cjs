@@ -61,12 +61,14 @@ function boot(rows) {
     dataRows: () => sheet.data.slice(1), // entries only, header stripped
     updateExpenses: sandbox.updateExpenses,
     deleteExpenses: sandbox.deleteExpenses,
+    deleteExpenseByEntryId: sandbox.deleteExpenseByEntryId,
+    getExpensesInRange: sandbox.getExpensesInRange,
     items: sandbox.__items
   };
 }
 
-const entry = (date, category, item, amount, oldPayee) =>
-  [date, category, item, "desc", "Cash", amount, oldPayee, "", "id", ""];
+const entry = (date, category, item, amount, oldPayee, id) =>
+  [date, category, item, "desc", "Cash", amount, oldPayee, "", id || "id", ""];
 
 let failed = 0;
 function check(label, fn) {
@@ -164,6 +166,41 @@ check("deleteExpenses validates all rows first: a stale row is skipped, valid ro
   assert.equal(res.results.find(r => r.row === 3).ok, false);
   assert.equal(res.results.find(r => r.row === 2).ok, true);
   assert.deepEqual(ctx.dataRows().map(r => r[2]), ["Item-B", "Item-C"]); // only A removed
+});
+
+check("deleteExpenseByEntryId deletes only the row whose Entry ID matches", () => {
+  const ctx = boot([
+    entry("2026-12-01", "Food & Dining", "Item-A", 1, "", "entry-a"),
+    entry("2026-12-02", "Food & Dining", "Item-B", 2, "", "entry-b"),
+    entry("2026-12-03", "Food & Dining", "Item-C", 3, "", "entry-c")
+  ]);
+  const res = ctx.deleteExpenseByEntryId({ entryId: "entry-b" });
+  assert.equal(res.ok, true);
+  assert.equal(res.deleted, true);
+  assert.deepEqual(ctx.dataRows().map(r => r[2]), ["Item-A", "Item-C"]);
+  assert.deepEqual(ctx.dataRows().map(r => r[8]), ["entry-a", "entry-c"]);
+});
+
+check("deleteExpenseByEntryId is idempotent when the entry is already gone", () => {
+  const ctx = boot([
+    entry("2026-12-01", "Food & Dining", "Item-A", 1, "", "entry-a")
+  ]);
+  const res = ctx.deleteExpenseByEntryId({ entryId: "entry-missing" });
+  assert.equal(res.ok, true);
+  assert.equal(res.deleted, false);
+  assert.equal(ctx.dataRows().length, 1);
+  const empty = ctx.deleteExpenseByEntryId({});
+  assert.equal(empty.ok, false);
+});
+
+check("getExpensesInRange includes the Entry ID (column I)", () => {
+  const ctx = boot([
+    entry("2026-12-01", "Food & Dining", "Item-A", 10, "", "entry-a"),
+    entry("2026-12-02", "Transport", "Fuel", 20, "", "entry-b")
+  ]);
+  const res = ctx.getExpensesInRange("2026-12-01", "2026-12-31");
+  assert.equal(res.ok, true);
+  assert.deepEqual(Array.from(res.rows, r => r.id), ["entry-a", "entry-b"]);
 });
 
 if (failed) {
