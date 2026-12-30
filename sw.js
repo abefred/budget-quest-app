@@ -1,6 +1,6 @@
 // Budget Quest service worker: opens instantly and works offline.
 // Bump VERSION whenever you change any file in SHELL so phones pick up the update.
-const VERSION = "bq-v2.8.17";
+const VERSION = "bq-v2.8.18";
 // Large, rarely-changing runtime engines (on-device OCR ~26 MB + PDF.js ~4 MB) live in their own
 // cache so an app version bump does NOT force a re-download on the next receipt scan. Bump this
 // only if those files actually change.
@@ -122,7 +122,8 @@ const SHELL = [
   "icons/icon-192.png",
   "icons/icon-512.png",
   "icons/icon-maskable-512.png",
-  "icons/apple-touch-icon.png"
+  "icons/apple-touch-icon.png",
+  "icons/badjet-logo.webp"
 ];
 
 // An update installs but waits here instead of taking over silently: the page shows a

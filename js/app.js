@@ -380,6 +380,26 @@
       dashCatClick_(row);
     });
     $("entryFilter").addEventListener("input", renderEntries);
+    $("entryCatChips").addEventListener("click", e => {
+      const b = e.target.closest("[data-entry-cat]");
+      if (!b) return;
+      activeCat = b.dataset.entryCat || "";
+      renderCategories();
+      renderEntries();
+    });
+    $("reviewBanner").addEventListener("click", e => {
+      if (e.target.closest("[data-review-dismiss]")) {
+        reviewDismissed = true;
+        renderReviewBanner_();
+        return;
+      }
+      if (!e.target.closest("[data-review-queue]")) return;
+      showTab("log");
+      setTimeout(() => {
+        const card = document.getElementById("pendingCard");
+        if (card && !card.hidden) card.scrollIntoView({ behavior: "smooth", block: "start" });
+      }, 120);
+    });
     $("entryReceiptFilter").addEventListener("click", () => {
       entryReceiptOnly = !entryReceiptOnly;
       renderEntries();

@@ -397,16 +397,18 @@
     const overBudget = listOverBudget_(l, totalSum);
     let sub = "";
     if (budget > 0) {
-      // No date here: the count and remaining budget are what matter, and they must not truncate.
-      const left = budget - totalSum;
-      sub = total + (total === 1 ? " item" : " items") + " · " +
-        (left >= 0 ? rm(left) + " left" : rm(-left) + " over budget");
+      // Budget lists: checked/total in the sub-line, RM remaining in the pill on the right.
+      sub = checked + " / " + total + " " + doneWord;
     } else if (ready.length) sub = (dated ? dated + " · " : "") + progress + " · " + (dir === "income" ? "ready to log" : rm(readySum) + " ready");
     else if (loggedSum > 0) sub = (dated ? dated + " · " : "") + progress + " · " + rm(loggedSum) + " logged";
     else sub = (dated ? dated + " · " : "") + progress + (l.kind === "todo" || l.kind === "grudge" ? " · no costs" : "");
     const pct = total ? Math.max(4, Math.round((checked / total) * 100)) : 0;
     let pill = k.label, pillCls = k.pill;
-    if (ready.length && (l.kind === "shopping" || l.kind === "wishlist" || l.kind === "custom")) {
+    if (budget > 0) {
+      const left = budget - totalSum;
+      pill = left >= 0 ? rm(left) + " left" : rm(-left) + " over";
+      pillCls = left >= 0 ? "budget" : "over";
+    } else if (ready.length && (l.kind === "shopping" || l.kind === "wishlist" || l.kind === "custom")) {
       pill = ready.length + " ready"; pillCls = "gold";
     } else if (ready.length && dir === "income") {
       pill = rm(readySum) + " in"; pillCls = "green";

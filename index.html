@@ -274,7 +274,7 @@
     </div>
 
     <header class="topbar">
-      <div class="brand"><span class="brand-ico">🪙</span> Badjet <span class="brand-plane" aria-hidden="true">✈️</span><span id="seasonIco" class="season-ico" aria-hidden="true" hidden></span></div>
+      <div class="brand brand-logo"><img src="icons/badjet-logo.webp" alt="Badjet" width="32" height="32"></div>
       <div class="top-right">
         <span id="syncPill" class="pill">…</span>
         <button id="refreshBtn" type="button" class="icon-btn" aria-label="Refresh">↻</button>
@@ -297,7 +297,7 @@
       <div id="views">
       <!-- LOG -->
       <section id="view-log" class="view">
-        <div class="page-head"><div><h2>Badjet <span class="page-plane" aria-hidden="true">✈️</span></h2><p>Log spending &amp; income</p></div></div>
+        <div class="page-head"><h2>Badjet</h2></div>
         <div id="seasonMsg" class="season-msg" hidden><span class="season-msg-wrap"><span id="seasonMsgText" aria-hidden="true"></span><span id="seasonMsgSr" class="sr-only"></span></span><button type="button" id="seasonMsgX" class="season-x" aria-label="Dismiss for today">✕</button></div>
         <div id="logHint" class="msg log-hint" hidden></div>
         <div id="batchBar" class="batch-bar" hidden></div>
@@ -314,10 +314,9 @@
 
       <!-- PLANNER -->
       <section id="view-planner" class="view" hidden>
-        <div class="page-head page-head-row"><div><h2>Planner</h2><p>Lists for shopping, trips &amp; to-dos</p></div><button id="plannerNewBtn" type="button" class="btn btn--primary rev-act"><svg class="pl-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 5v14M5 12h14"/></svg><span>New list</span></button></div>
+        <div class="page-head page-head-row"><h2>Planner</h2><button id="plannerNewBtn" type="button" class="btn btn--primary rev-act"><svg class="pl-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 5v14M5 12h14"/></svg><span>New list</span></button></div>
         <div id="plannerMsg" class="msg log-hint" hidden></div>
         <div id="plannerCard" class="card">
-          <div class="card-title card-title-row"><span>Your lists</span></div>
           <div id="plannerLists"></div>
         </div>
         <div id="plannerEmpty" class="card planner-empty" hidden>
@@ -368,6 +367,13 @@
           </div>
         </div>
 
+        <div class="review-banner" id="reviewBanner" hidden>
+          <span class="rb-dot" aria-hidden="true"></span>
+          <span class="rb-text" id="reviewText"></span>
+          <button type="button" class="link-btn rb-btn" data-review-queue="1">Review</button>
+          <button type="button" class="rb-x" data-review-dismiss="1" aria-label="Dismiss" title="Dismiss">×</button>
+        </div>
+
         <div class="card" id="cashCard" hidden>
           <div class="card-title-row cash-head">
             <div>
@@ -413,6 +419,7 @@
             <input type="search" class="field" id="entryFilter" placeholder="Filter these entries..." autocomplete="off">
             <button type="button" class="chip" id="entryReceiptFilter" aria-pressed="false" aria-label="Only entries with a receipt" title="Only entries with a receipt" hidden>🧾</button>
           </div>
+          <div class="entry-chips" id="entryCatChips" role="group" aria-label="Filter entries by category" hidden></div>
           <div class="filter-info" id="entryInfo" hidden></div>
           <div id="txList"></div>
         </div>
@@ -420,7 +427,7 @@
 
       <!-- GAME -->
       <section id="view-game" class="view" hidden>
-        <div class="page-head"><div><h2>Win</h2><p>Achievements, level &amp; Paw Derby</p></div></div>
+        <div class="page-head"><h2>Win</h2></div>
         <div id="progressHint" class="msg log-hint" hidden></div>
         <div class="card game-card">
           <div class="lvl-row">

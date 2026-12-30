@@ -529,9 +529,17 @@
       same_day_10: sameDayCount >= 10,
       responsible: chestMonths >= 1
     };
-    const badges = BADGES.map(b => ({
+    // Progress toward each badge (shown on locked cards in the Progress tab).
+    const badgeProgress = {
+      first_log: { cur: eligible.length >= 1 ? 1 : 0, target: 1 },
+      streak7: { cur: Math.min(sk.longest, 7), target: 7 },
+      streak30: { cur: Math.min(sk.longest, 30), target: 30 },
+      same_day_10: { cur: Math.min(sameDayCount, 10), target: 10 },
+      responsible: chestMonths >= 1 ? { cur: 1, target: 1 } : { cur: bills.length ? cleared : 0, target: bills.length || 1 }
+    };
+    const badges = BADGES.map(b => Object.assign({
       id: b.id, icon: b.icon, name: b.name, desc: b.desc, earned: !!earnedIds[b.id]
-    }));
+    }, badgeProgress[b.id] || {}));
 
     // Monthly plan summary from Settings
     let plannedOutflow = 0, everydayBudget = 0;

@@ -27,6 +27,7 @@ input.money { font-variant-numeric: tabular-nums; }
   --shadow: 0 8px 24px rgba(0, 0, 0, 0.25);
   --inc: #1f9d63;
   --exp: #c8795a;
+  --cf-bills: #8b5cf6; /* cash flow: fixed/monthly bills segment */
   --seg-exp: #b04a3d; /* active Expense/Income segment fills (white text passes contrast) */
   --seg-inc: #1d7a4d;
   --tabh: 58px; /* tab bar height; the Log dock and toast are positioned from it */
@@ -83,10 +84,12 @@ h3 { margin: 0 0 12px; color: var(--head); }
 .topbar {
   position: sticky; top: 0; z-index: 20;
   display: flex; justify-content: space-between; align-items: center;
-  padding: calc(14px + env(safe-area-inset-top)) 14px 10px;
+  padding: calc(9px + env(safe-area-inset-top)) 14px 8px;
   background: var(--primary); color: #fff;
 }
 .brand { font-weight: 800; font-size: 18px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.brand-logo { display: inline-flex; align-items: center; flex: none; overflow: visible; }
+.brand-logo img { display: block; width: 32px; height: 32px; border-radius: 9px; box-shadow: 0 1px 5px rgba(0, 0, 0, 0.28), 0 0 0 1px rgba(255, 255, 255, 0.22); }
 .top-right { display: flex; align-items: center; gap: 14px; flex-shrink: 0; }
 .loadbar { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; overflow: hidden; background: rgba(255,255,255,0.18); }
 .loadbar::after { content: ""; position: absolute; top: 0; bottom: 0; width: 40%; background: #86efac; border-radius: 3px; animation: bq-load 1.1s ease-in-out infinite; }
@@ -134,20 +137,30 @@ main { max-width: 720px; margin: 0 auto; padding: 12px 12px calc(96px + env(safe
   background: none; border: none; color: var(--muted);
   padding: 8px 0 7px; font-size: 11px; font-weight: 700; cursor: pointer;
   display: flex; flex-direction: column; align-items: center; gap: 2px;
+  transition: color 0.22s ease;
 }
 .tabbar button { position: relative; min-height: var(--tabh); }
-/* Custom cyberpunk neon SVG icons: muted when inactive, full colour + per-tab neon glow + pop when active. */
-.tab-ico { width: 27px; height: 27px; display: block; line-height: 0; opacity: 0.62; filter: saturate(0.6); transition: opacity 0.18s ease, filter 0.18s ease, transform 0.18s ease; }
+/* Top active indicator: always present, fades/scales in so switching tabs is smooth. */
+.tabbar button::before {
+  content: ""; position: absolute; top: 0; left: 50%;
+  width: 34px; height: 3px; border-radius: 0 0 3px 3px; background: var(--accent);
+  opacity: 0; transform: translateX(-50%) scaleX(0.4);
+  transition: opacity 0.22s ease, transform 0.22s ease, background-color 0.22s ease;
+}
+.tabbar button.active::before { opacity: 1; transform: translateX(-50%) scaleX(1); }
+/* Custom tab SVG icons: muted/flat (greyscale) when inactive; full colour + per-tab glow + slight
+   pop when active, so the selected section is obvious at a glance. The base and active filters use
+   the same function list (grayscale + drop-shadow) so CSS can interpolate them smoothly. */
+.tab-ico { width: 27px; height: 27px; display: block; line-height: 0; opacity: 0.5; filter: grayscale(1) drop-shadow(0 0 0 rgba(0, 0, 0, 0)); transition: opacity 0.22s ease, filter 0.26s ease, transform 0.26s cubic-bezier(0.22, 1, 0.36, 1); }
 .tab-ico svg { width: 100%; height: 100%; display: block; }
-.tabbar button.active .tab-ico { opacity: 1; transform: translateY(-1px); animation: tabPop 0.28s ease; }
-.tabbar button[data-tab="log"].active .tab-ico { filter: drop-shadow(0 0 5px rgba(255, 79, 216, 0.5)); }
-.tabbar button[data-tab="dashboard"].active .tab-ico { filter: drop-shadow(0 0 5px rgba(34, 211, 238, 0.6)); }
-.tabbar button[data-tab="game"].active .tab-ico { filter: drop-shadow(0 0 5px rgba(253, 224, 71, 0.55)); }
+.tabbar button.active .tab-ico { opacity: 1; transform: translateY(-1px) scale(1.06); animation: tabPop 0.28s ease; }
+.tabbar button[data-tab="log"].active .tab-ico { filter: grayscale(0) drop-shadow(0 0 5px rgba(255, 79, 216, 0.5)); }
+.tabbar button[data-tab="dashboard"].active .tab-ico { filter: grayscale(0) drop-shadow(0 0 5px rgba(34, 211, 238, 0.6)); }
+.tabbar button[data-tab="game"].active .tab-ico { filter: grayscale(0) drop-shadow(0 0 5px rgba(253, 224, 71, 0.55)); }
 .tabbar button:active .tab-ico { transform: scale(0.93); }
-@keyframes tabPop { 0% { transform: scale(0.85) translateY(0); } 60% { transform: scale(1.06) translateY(-1px); } 100% { transform: scale(1) translateY(-1px); } }
-@media (prefers-reduced-motion: reduce) { .tab-ico { transition: none !important; } .tabbar button.active .tab-ico { animation: none; } }
+@keyframes tabPop { 0% { transform: scale(0.85) translateY(0); } 60% { transform: scale(1.1) translateY(-1px); } 100% { transform: scale(1.06) translateY(-1px); } }
+@media (prefers-reduced-motion: reduce) { .tab-ico, .tabbar button, .tabbar button::before { transition: none !important; } .tabbar button.active .tab-ico { animation: none; } }
 .tabbar button.active { color: var(--head); }
-.tabbar button.active::before { content: ""; position: absolute; top: 0; left: 50%; transform: translateX(-50%); width: 34px; height: 3px; border-radius: 0 0 3px 3px; background: var(--accent); }
 
 .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 14px; margin-bottom: 14px; }
 .card-title { font-size: 13px; font-weight: 800; color: var(--text); margin-bottom: 8px; }
@@ -652,10 +665,10 @@ html.reorder-drag body { cursor: grabbing; }
 .search-bar {
   display: flex; align-items: center; gap: 9px;
   width: 100%; box-sizing: border-box;
-  padding: 12px 14px; margin: 0 0 12px;
+  padding: 9px 12px; margin: 0 0 10px;
   border: 1px solid var(--border); border-radius: 12px;
   background: var(--card); color: var(--muted);
-  font: inherit; font-size: 15px; font-weight: 600; text-align: left; cursor: pointer;
+  font: inherit; font-size: 14px; font-weight: 600; text-align: left; cursor: pointer;
 }
 .search-bar:active { background: var(--soft); }
 .search-bar .sb-ico { font-size: 16px; line-height: 1; }
@@ -699,10 +712,15 @@ body[data-tab="derby"] .search-bar { display: none; }
 .p-lab { font-size: 11px; color: var(--muted); margin-top: 2px; }
 .badges { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 10px; }
 .badge { border: 1px solid var(--border); border-radius: 10px; padding: 10px; text-align: center; background: var(--row); }
-.badge.locked { opacity: 0.4; filter: grayscale(1); }
+.badge.locked { opacity: 0.82; }
 .b-icon { font-size: 26px; }
 .b-name { font-size: 13px; font-weight: 700; margin-top: 2px; }
 .b-desc { font-size: 11px; color: var(--muted); margin-top: 2px; }
+.b-status { font-size: 11px; font-weight: 700; color: var(--inc); margin-top: 6px; }
+.b-prog { margin-top: 8px; }
+.b-prog-bg { height: 5px; border-radius: 999px; background: var(--track); overflow: hidden; }
+.b-prog-fill { display: block; height: 100%; border-radius: inherit; background: var(--accent); }
+.b-prog-txt { font-size: 11px; color: var(--muted); margin-top: 4px; font-variant-numeric: tabular-nums; }
 
 /* ---------- Paw Derby mini-game ---------- */
 .derby-wallet { display: inline-flex; align-items: center; gap: 4px; padding: 4px 10px; border-radius: 999px; background: var(--soft); color: var(--soft-text); font-size: 12.5px; font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -2593,7 +2611,7 @@ code { background: var(--soft); padding: 1px 5px; border-radius: 4px; font-size:
 .seg { display: grid; grid-template-columns: repeat(3, 1fr); background: var(--field); border: 1px solid var(--border); border-radius: 12px; padding: 3px; gap: 3px; }
 .seg button { border: none; background: transparent; color: var(--text); font: inherit; font-size: 14px; font-weight: 600; padding: 9px 0; border-radius: 10px; cursor: pointer; }
 .seg button.on { background: var(--sel-soft); color: var(--sel-text); font-weight: 800; box-shadow: inset 0 0 0 1px var(--sel); }
-.period-nav { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 12px 0 4px; }
+.period-nav { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 8px 0 2px; }
 .period-title { text-align: center; font-weight: 800; font-size: 17px; color: var(--text); min-width: 0; }
 .period-nav .icon-btn { width: 40px; height: 40px; font-size: 22px; flex: 0 0 auto; }
 .period-nav .icon-btn:disabled { opacity: 0.3; cursor: default; }
@@ -2604,7 +2622,7 @@ code { background: var(--soft); padding: 1px 5px; border-radius: 4px; font-size:
 .opt-rows .chip { padding: 5px 11px; font-size: 13px; }
 .opt-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 .opt-row .chip.on { font-weight: 800; }
-.dash-total-label { margin-top: 10px; font-size: 12px; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); }
+.dash-total-label { margin-top: 8px; font-size: 12px; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); }
 .total-row { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 12px; margin-top: 2px; }
 .total-row .hero-total { margin: 0; }
 .delta-pill { font-size: 13px; font-weight: 800; padding: 6px 10px; border-radius: 999px; background: var(--soft); color: var(--soft-text); white-space: nowrap; }
@@ -2688,7 +2706,31 @@ code { background: var(--soft); padding: 1px 5px; border-radius: 4px; font-size:
 @keyframes cf-grow { from { transform: scaleX(0); } to { transform: scaleX(1); } }
 .cf-bar i { display: block; border-radius: 999px; min-width: 6px; }
 .cf-bar .i { background: var(--inc); }
+.cf-bar .b { background: var(--cf-bills); }
 .cf-bar .e { background: var(--exp); }
+.cf-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 9px; font-size: 12px; color: var(--muted); }
+.cf-legend span { display: inline-flex; align-items: center; gap: 5px; }
+.cf-legend i { width: 8px; height: 8px; border-radius: 50%; display: inline-block; flex: none; }
+.cf-legend .s { background: var(--inc); }
+.cf-legend .b { background: var(--cf-bills); }
+.cf-legend .e { background: var(--exp); }
+
+/* "Entries need review" banner on Home (stuck queued entries). */
+.review-banner {
+  display: flex; align-items: center; gap: 8px;
+  margin: 0 0 12px; padding: 10px 12px;
+  border: 1px solid var(--warn-soft-text); border-radius: 12px;
+  background: var(--warn-soft); color: var(--warn-soft-text);
+  font-size: 13px; font-weight: 600;
+}
+.rb-dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; flex: none; }
+.rb-text { flex: 1; min-width: 0; }
+.review-banner .rb-btn { color: inherit; font-weight: 800; text-decoration: underline; }
+.review-banner .rb-x { background: none; border: none; color: inherit; font-size: 16px; line-height: 1; padding: 4px; cursor: pointer; }
+
+/* Quick category filter chips above the Entries list on Home. */
+.entry-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 2px; }
+.entry-chips .chip { padding: 5px 10px; font-size: 12px; }
 .cf-info { margin-top: 10px; font-size: 12px; color: var(--muted); }
 .cf-info summary { cursor: pointer; list-style: none; display: inline-block; }
 .cf-info summary::-webkit-details-marker { display: none; }
@@ -2897,9 +2939,9 @@ details.adv .conn-actions { margin-top: 8px; }
 .toast-undo { margin-left: 12px; padding: 4px 12px; border: 1px solid rgba(255,255,255,0.6); border-radius: 999px; background: transparent; color: inherit; font: inherit; font-weight: 700; cursor: pointer; }
 
 /* Dashboard companion line + summary strip + collapsible secondary cards */
-.companion { display: flex; align-items: center; gap: 8px; margin: 0 0 10px; padding: 9px 12px; border: 1px solid var(--border); border-radius: 14px; background: var(--card); color: var(--text); font-size: 13px; font-weight: 600; line-height: 1.35; }
+.companion { display: flex; align-items: center; gap: 7px; margin: 0 0 8px; padding: 7px 10px; border: 1px solid var(--border); border-radius: 12px; background: var(--card); color: var(--text); font-size: 12.5px; font-weight: 600; line-height: 1.35; }
 .companion[hidden] { display: none !important; }
-.companion-ico { flex: none; font-size: 20px; line-height: 1; }
+.companion-ico { flex: none; font-size: 18px; line-height: 1; }
 .companion-text { min-width: 0; }
 :root[data-theme="neon"] .companion { background: linear-gradient(135deg, rgba(124, 92, 255, 0.16), rgba(34, 211, 238, 0.12)); border-color: var(--n-line); }
 .dash-summary { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 10px 0 2px; }
@@ -3192,8 +3234,8 @@ html.derby-profile-open main { position: relative; z-index: 75; }
 /* ======================= Badjet revamp: page heads & Planner ======================= */
 .brand-plane { font-size: 14px; margin-left: 2px; display: inline-block; transform: translateY(-1px) rotate(-8deg); }
 .tabbar { grid-template-columns: repeat(4, 1fr); }
-.tabbar button[data-tab="planner"].active .tab-ico { filter: drop-shadow(0 0 5px rgba(167, 139, 250, 0.6)); }
-.page-head { display: flex; align-items: center; gap: 10px; margin: 2px 2px 12px; }
+.tabbar button[data-tab="planner"].active .tab-ico { filter: grayscale(0) drop-shadow(0 0 5px rgba(167, 139, 250, 0.6)); }
+.page-head { display: flex; align-items: center; gap: 10px; margin: 0 2px 10px; }
 .page-head h2 { margin: 0; font-size: 22px; }
 .page-head p { margin: 2px 0 0; font-size: 12px; color: var(--muted); font-weight: 600; }
 .page-head .page-plane { font-size: 17px; }
@@ -3221,12 +3263,11 @@ html.derby-profile-open main { position: relative; z-index: 75; }
   display: flex;
   align-items: center;
   gap: var(--space-3);
-  margin: 0 0 var(--space-4);
+  margin: 0 0 var(--space-3);
   padding: 0;
 }
 #view-planner .page-head h2 {
   margin: 0;
-  color: var(--text-primary);
   font-size: var(--text-xl);
   font-weight: var(--weight-bold);
   line-height: 1.2;
@@ -3608,6 +3649,8 @@ html.derby-profile-open main { position: relative; z-index: 75; }
   line-height: 1.2;
   white-space: nowrap;
 }
+#view-planner .plist-pill.budget { background: var(--ok-soft); color: var(--ok-soft-text); }
+#view-planner .plist-pill.over { background: var(--danger-soft); color: var(--danger-soft-text); }
 
 /* ----- inline editor (expanded list) ----- */
 #view-planner .pl-inline-editor {

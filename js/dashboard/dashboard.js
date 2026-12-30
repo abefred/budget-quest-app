@@ -9,6 +9,17 @@
   let billsExpanded = false; // Bills chart group expanded to show its bill categories
   let entryScope = "today"; // "today" or "period" in the Entries card
   let entryReceiptOnly = false; // only entries with a receipt photo
+  let reviewDismissed = false; // "entries need review" banner dismissed for this session
+
+  // Home banner: only shown when queued entries are stuck with an error and need attention.
+  function renderReviewBanner_() {
+    const bar = $("reviewBanner"), txt = $("reviewText");
+    if (!bar || !txt) return;
+    const bad = (typeof queue !== "undefined" && Array.isArray(queue)) ? queue.filter(q => q.error) : [];
+    if (!bad.length || reviewDismissed) { bar.hidden = true; return; }
+    txt.textContent = bad.length + (bad.length === 1 ? " entry needs review" : " entries need review");
+    bar.hidden = false;
+  }
   const dayState = {}; // user expand/collapse overrides per date for the Entries list
   let customInputsFor = ""; // "cs|ce" currently written into the From/To inputs, so a late re-render can't overwrite a date being typed
   let dashSeq = 0;
@@ -409,6 +420,9 @@
     const bar = $("dashCompanion"), txt = $("dashCompanionText"), ico = $("dashCompanionIco");
     if (!bar || !txt) return;
     if (ico) ico.textContent = document.documentElement.dataset.theme === "classic" ? "🐾" : "🐱";
+    // One reminder at a time: when a hint banner is showing, the companion stays quiet.
+    const hintEl = $("dashHint");
+    if (hintEl && !hintEl.hidden && (hintEl.textContent || "").trim()) { bar.hidden = true; return; }
     let msg = "";
     if (!dash.loaded) {
       msg = "Hi! I'm your Badjet companion. Log an expense and I'll help you keep an eye on the month.";
@@ -447,6 +461,7 @@
     applyDashCollapse_();
     renderHints_();
     renderCompanion_();
+    renderReviewBanner_();
     const pill = $("deltaPill");
 
     if (!dash.loaded) { // nothing real to show yet: dashes and one skeleton, never a fake RM 0.00
@@ -519,16 +534,28 @@
         '<button type="button" class="btn soft block cf-cta" data-act="log-income">Collect income</button>';
       return;
     }
-    const net = inc - exp, tot = inc + exp;
-    const ip = Math.round(inc / tot * 100), ep = 100 - ip;
+    const net = inc - exp;
+    // Three-part composition: what's kept (savings) + fixed/variable bills + everyday spending.
+    const expRows = cfRows.filter(r => !isTransfer(r) && !isIncome(r));
+    const billsExp = sumOf(expRows.filter(billRow));
+    const dailyExp = Math.max(0, exp - billsExp);
+    const savings = Math.max(0, net);
     const kept = net > 0 ? `Kept ${Math.round(net / inc * 100)}% of income` : "Spending is more than the income logged so far";
     const byLine = net === 0 ? "" : ` by <span class="cf-net">${esc(rmv(Math.abs(net)))}</span>`;
+    const segTotal = savings + billsExp + dailyExp;
+    const segs = [];
+    if (savings > 0) segs.push('<i class="i" style="flex:' + savings + '"></i>');
+    if (billsExp > 0) segs.push('<i class="b" style="flex:' + billsExp + '"></i>');
+    if (dailyExp > 0) segs.push('<i class="e" style="flex:' + dailyExp + '"></i>');
+    const pc = n => segTotal > 0 ? Math.round(n / segTotal * 100) : 0;
+    const aria = "Savings " + pc(savings) + "%, bills " + pc(billsExp) + "%, daily spend " + pc(dailyExp) + "%";
     body.innerHTML =
       `<div class="cf-head ${net >= 0 ? "pos" : "neg"}">${net > 0 ? "You're ahead" : net < 0 ? "You're behind" : "You're breaking even"}${byLine}</div>` +
       `<div class="cf-sub">${esc(kept)}</div>` +
       `<div class="cf-stats"><div class="cf-stat inc"><div class="cf-k">Income received</div><div class="cf-v">${esc(rmv(inc))}</div></div>` +
       `<div class="cf-stat exp"><div class="cf-k">Expenses paid</div><div class="cf-v">${esc(rmv(exp))}</div></div></div>` +
-      `<div class="cf-bar${animate ? " cf-anim" : ""}" role="img" aria-label="Income ${ip}% of the total, expenses ${ep}%"><i class="i" style="flex:${inc}"></i><i class="e" style="flex:${exp}"></i></div>` +
+      `<div class="cf-bar${animate ? " cf-anim" : ""}" role="img" aria-label="${esc(aria)}">${segs.join("")}</div>` +
+      `<div class="cf-legend" aria-hidden="true"><span><i class="s"></i>Savings</span><span><i class="b"></i>Bills</span><span><i class="e"></i>Daily spend</span></div>` +
       '<details class="cf-info"><summary>What\'s counted?</summary><div>Expenses include bills and periodic payments. Transfers are not counted.</div></details>';
   }
 
@@ -763,6 +790,31 @@
     const listBox = $("txList"), info = $("entryInfo"), seg = $("entryScopeSeg"), receiptChip = $("entryReceiptFilter");
     // Entries is the full diary for the selected period (bills and periodic items included too).
     const base = currentRows.slice();
+    // Quick category filter chips: the period's top spending categories (+ All).
+    const chipBox = $("entryCatChips");
+    if (chipBox) {
+      const byCat = {};
+      let billsTot = 0;
+      currentRows.filter(counts).forEach(r => {
+        if (billRow(r)) billsTot += r.amount;
+        else byCat[r.category] = (byCat[r.category] || 0) + r.amount;
+      });
+      let chips = Object.keys(byCat).map(c => ({ key: c, label: c, amt: byCat[c] }));
+      if (billsTot > 0) chips.push({ key: "__bills__", label: "Bills", amt: billsTot });
+      if (activeCat && activeCat.indexOf("__billcat__:") !== 0 && activeCat !== "__other__" && !chips.some(x => x.key === activeCat)) {
+        chips.push({ key: activeCat, label: activeCat === "__bills__" ? "Bills" : activeCat, amt: 0 });
+      }
+      chips.sort((a, b) => b.amt - a.amt);
+      chips = chips.slice(0, 5);
+      if (chips.length && base.length) {
+        chipBox.innerHTML = '<button type="button" class="chip' + (!activeCat ? " on" : "") + '" data-entry-cat="" aria-pressed="' + (!activeCat ? "true" : "false") + '">All</button>' +
+          chips.map(x => '<button type="button" class="chip' + (activeCat === x.key ? " on" : "") + '" data-entry-cat="' + esc(x.key) + '" aria-pressed="' + (activeCat === x.key ? "true" : "false") + '">' + esc(x.label) + '</button>').join("");
+        chipBox.hidden = false;
+      } else {
+        chipBox.innerHTML = "";
+        chipBox.hidden = true;
+      }
+    }
     const today = todayISO();
     const includesToday = !!P && today >= P.curEff.start && today <= P.curEff.end;
     const terms = $("entryFilter").value.trim().toLowerCase().split(/\s+/).filter(Boolean);

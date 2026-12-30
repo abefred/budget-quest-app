@@ -14,6 +14,7 @@
         </div>
         <button type="button" class="link-btn danger" aria-label="Remove">✕</button>
       </div>`).join("");
+    if (typeof renderReviewBanner_ === "function") renderReviewBanner_();
   }
 
   // Removes a queued entry (from either the pending card or the Entries list): drops it from the

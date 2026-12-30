@@ -266,5 +266,6 @@
       clearTimeout(logNudgeTimer); logNudgeTimer = 0;
     }
     if (dirty) save(K.hints, seen);
+    if (typeof renderCompanion_ === "function") renderCompanion_(); // keep the Home companion in step with hint visibility
   }
 

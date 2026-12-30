@@ -95,12 +95,35 @@
       $("planCard").hidden = true;
     }
 
-    $("badges").innerHTML = g.badges.map(x => `
+    $("badges").innerHTML = g.badges.map(x => {
+      const p = badgeProgress_(g, x);
+      const extra = x.earned
+        ? '<div class="b-status">✓ Unlocked</div>'
+        : (p ? '<div class="b-prog" role="progressbar" aria-label="' + esc(x.name + " progress") + '" aria-valuemin="0" aria-valuemax="' + p.target + '" aria-valuenow="' + p.cur + '"><div class="b-prog-bg"><span class="b-prog-fill" style="width:' + p.pct + '%"></span></div></div><div class="b-prog-txt">' + esc(p.label) + '</div>' : "");
+      return `
       <div class="badge ${x.earned ? "" : "locked"}">
-        <div class="b-icon">${esc(x.icon)}</div><div class="b-name">${esc(x.name)}</div><div class="b-desc">${esc(x.desc)}</div>
-      </div>`).join("");
+        <div class="b-icon">${esc(x.icon)}</div><div class="b-name">${esc(x.name)}</div><div class="b-desc">${esc(x.desc)}</div>${extra}
+      </div>`;
+    }).join("");
     if (typeof renderRecurringLog_ === "function") renderRecurringLog_();
     if (typeof renderDerby_ === "function") renderDerby_();
+  }
+
+  // Progress toward a locked badge, e.g. "2 / 30 days". Prefers the cur/target the game state
+  // computes; falls back to streak/bills values when an older cached state lacks them.
+  function badgeProgress_(g, x) {
+    if (!x || x.earned || x.id === "first_log") return null;
+    let cur = typeof x.cur === "number" ? x.cur : null;
+    let target = Number(x.target) > 0 ? Number(x.target) : null;
+    if (cur == null || !target) {
+      if (x.id === "streak7") { cur = Math.min((g.streak && g.streak.longest) || 0, 7); target = 7; }
+      else if (x.id === "streak30") { cur = Math.min((g.streak && g.streak.longest) || 0, 30); target = 30; }
+      else if (x.id === "responsible" && g.bills && g.bills.total > 0) { cur = g.bills.cleared; target = g.bills.total; }
+    }
+    if (cur == null || !target) return null;
+    const pct = Math.max(0, Math.min(100, Math.round((cur / target) * 100)));
+    const unit = x.id === "same_day_10" ? "entries" : x.id === "responsible" ? "bills this month" : "days";
+    return { cur: cur, target: target, pct: pct, label: cur + " / " + target + " " + unit };
   }
 
   let connKey = null; // mode|target last drawn, so a plain re-render doesn't wipe Test/Sign-in results
