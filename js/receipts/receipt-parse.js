@@ -40,7 +40,8 @@
   // "Suo/Sob/S0b Total" are garbled "Sub Total" (O/B swaps on thermal prints) — always excluded so
   // a subtotal never wins over the NET/JUMLAH total. Runs against the space-normalised line.
   const RECEIPT_EXCLUDED_TOTAL = /\b(?:s(?:ub|u[o0]|[o0]b)\s*-?\s*total|total\s+(?:tax|gst|sst|qty|quantity|item|items|discount)|(?:tax|gst|sst)\s+total)\b/i;
-  const RECEIPT_TOTAL_STRONG = /(?:GRANDT[O0]TAL|NETT?T?[O0]TAL|AMOUNTDUE|AMOUNTPAYABLE|BALANCEDUE|TOTALDUE|TOTALBAYAR|JUMLAH(?:BAYAR|PERLU)?)/;
+  // TCT[AI1]L: "TOTAL" with the O misread as C on thermal print ("Tctaloeo … RM 53.00").
+  const RECEIPT_TOTAL_STRONG = /(?:GRANDT[O0]TAL|NETT?T?[O0]TAL|AMOUNTDUE|AMOUNTPAYABLE|BALANCEDUE|TOTALDUE|TOTALBAYAR|JUMLAH(?:BAYAR|PERLU)?|TCT[AI1]L)/;
   const RECEIPT_TOTAL_WEAK = /(?:^|\s)TOTAL(?:\s|$)/;
   const RECEIPT_DATE_SKIP = /expir|valid|return|warranty|guarantee|promo|offer|until/i;
   // "please proceed to the pick-up counter" style lines print before the store name on fast-food slips.
@@ -322,7 +323,8 @@
       let m;
       const reIso = /\b(20\d{2})[-\/.](\d{1,2})[-\/.](\d{1,2})\b/g;
       while ((m = reIso.exec(line))) addDate(+m[1], +m[2], +m[3], idx, line);
-      const reDmy = /\b(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{2,4})\b/g;
+      // OCR sometimes leaves a space after a separator: "25-12- 26".
+      const reDmy = /\b(\d{1,2})\s*[\/\-.]\s*(\d{1,2})\s*[\/\-.]\s*(\d{2,4})\b/g;
       while ((m = reDmy.exec(line))) {
         let a = +m[1], b = +m[2], y = +m[3];
         if (y < 100) y += 2000;
@@ -359,7 +361,7 @@
       const clean = cleanMerchant(raw);
       return clean.length >= 2 ? clean.slice(0, 60) : "";
     };
-    let merchant = "";
+    let merchant = "", firstMerchant = "";
     for (let li = 0; li < lines.slice(0, 10).length; li++) {
       const line = lines[li];
       if (confs && typeof confs[li] === "number" && confs[li] < 0.8) continue;
@@ -377,14 +379,20 @@
       if (!cand) continue;
       const letters = (cand.match(/[A-Za-z]/g) || []).length;
       if (letters < 2) continue;
-      if (letters / cand.replace(/\s/g, "").length < 0.55) continue;
+      // Business/legal lines may carry initials and punctuation ("MR. D.I.Y. (M) SDN. BHD."), so they get
+      // a slightly lower letter-ratio bar; a line like a member name ("ABELUTHER") is only a fallback.
+      if (letters / cand.replace(/\s/g, "").length < (businessish ? 0.45 : 0.55)) continue;
       // Keep numeric brand names such as "99 SPEED MART"; digits at the end still suggest a price/code,
       // but a short trailing branch number ("KFC Cyberjaya 2") is part of the name.
       const candNoBranch = cand.replace(/([A-Za-z]{3,})\s+\d{1,2}$/, "$1");
       if (/[A-Za-z][^A-Za-z]*\d/.test(candNoBranch) && !/^\s*\d{1,3}\s+[A-Za-z]/.test(candNoBranch)) continue;
       const clean = cleanMerchant(cand);
-      if (clean.length >= 2) { merchant = clean.slice(0, 60); break; }
+      if (clean.length >= 2) {
+        if (!firstMerchant) firstMerchant = clean.slice(0, 60);
+        if (businessish) { merchant = clean.slice(0, 60); break; }
+      }
     }
+    if (!merchant) merchant = firstMerchant;
     // "Powered by EV Connection Sdn Bhd" / "Operated by ...": use it when it names a real company.
     let powered = "";
     for (let li = 0; li < lines.length && !powered; li++) {

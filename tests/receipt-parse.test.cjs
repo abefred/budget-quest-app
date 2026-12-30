@@ -103,6 +103,11 @@ const CASES = [
     name: "Garbled 99 Speedmart thermal receipt picks NET TOTAL over cash/change/subtotal",
     file: "99speedmart-garbled.txt", today: "2026-12-23",
     expect: { amount: 28.4, date: "2026-12-23", merchant: "99 SPEED MART SDN. BHD.", payment: null, category: "Food & Dining", item: "Groceries" }
+  },
+  {
+    name: "ML Kit OCR of a thermal MR. D.I.Y. receipt (garbled TCTAL total, spaced date, initials in shop name)",
+    file: "mr-diy-mlkit.txt", today: "2026-12-30",
+    expect: { amount: 53, date: "2026-12-25", merchant: "MR. D.I.Y. (M) SDN. BH)", payment: { kind: "cash" } }
   }
 ];
 
