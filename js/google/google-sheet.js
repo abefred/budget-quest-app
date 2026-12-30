@@ -12,7 +12,7 @@
   const SETTINGS_SHEET = "Settings";
   const LISTS_SHEET = "Lists";
   const LIST_ITEMS_SHEET = "List Items";
-  const LIST_HEADERS = ["List ID", "Title", "Kind", "Date Start", "Date End", "Icon", "Is Template", "Archived", "Notes", "Created At", "Updated At", "Revision", "Color"];
+  const LIST_HEADERS = ["List ID", "Title", "Kind", "Date Start", "Date End", "Icon", "Is Template", "Archived", "Notes", "Created At", "Updated At", "Revision", "Color", "Budget (RM)"];
   const LIST_ITEM_HEADERS = ["List ID", "Item ID", "Position", "Name", "Checked", "Amount (RM)", "Category", "Payment Method", "Paid Date", "Section", "Note", "Logged", "Linked Entry ID", "Logged At", "Updated At", "Priority", "Tracked"];
   const LOG_HEADERS = [
     "Date", "Category", "Expense Item", "Description",
@@ -1372,13 +1372,13 @@
       meta.sheets[title] = { sheetId: p ? p.sheetId : 0, columnCount: cols, rowCount: 1000 };
       await sheetUpdate_(`'${title}'!A1:${endCol}1`, [headers], "RAW");
     };
-    await ensure(LISTS_SHEET, LIST_HEADERS, 13, "M");
+    await ensure(LISTS_SHEET, LIST_HEADERS, 14, "N");
     await ensure(LIST_ITEMS_SHEET, LIST_ITEM_HEADERS, 17, "Q");
     return meta;
   }
   async function readPlannerRows_() {
     await ensurePlannerTabs_();
-    const lv = await readGrid_(LISTS_SHEET, 13);
+    const lv = await readGrid_(LISTS_SHEET, 14);
     const iv = await readGrid_(LIST_ITEMS_SHEET, 17);
     const lists = [];
     const byId = {};
@@ -1392,6 +1392,7 @@
         isTemplate: plannerBool_(r[6]), archived: plannerBool_(r[7]), notes: String(r[8] || ""),
         createdAt: String(r[9] || ""), updatedAt: String(r[10] || ""), revision: Number(r[11]) || 0,
         color: String(r[12] || ""),
+        budget: (r[13] === "" || r[13] == null) ? null : (Number(r[13]) || 0),
         items: []
       };
       lists.push(list);
@@ -1426,7 +1427,7 @@
     listsJson.forEach(l => {
       lRows.push([l.id || "", l.title || "", l.kind || "shopping", l.start || "", l.end || "", l.icon || "",
         l.isTemplate ? "Y" : "N", l.archived ? "Y" : "N", l.notes || "", l.createdAt || "", l.updatedAt || "", Number(l.revision) || 0,
-        l.color || ""]);
+        l.color || "", l.budget === null || l.budget === undefined || l.budget === "" ? "" : Number(l.budget) || 0]);
       (l.items || []).forEach((it, idx) => {
         iRows.push([l.id || "", it.id || "", Number(it.pos != null ? it.pos : idx) || 0, it.name || "",
           it.checked ? "Y" : "N", it.amount === null || it.amount === undefined || it.amount === "" ? "" : Number(it.amount) || 0,
@@ -1441,7 +1442,7 @@
       const values = [headers].concat(rows);
       await sheetUpdate_(`'${title}'!A1:${endCol}${values.length}`, values, "RAW");
     };
-    await writeTab(LISTS_SHEET, LIST_HEADERS, lRows, "M");
+    await writeTab(LISTS_SHEET, LIST_HEADERS, lRows, "N");
     await writeTab(LIST_ITEMS_SHEET, LIST_ITEM_HEADERS, iRows, "Q");
   }
   async function getLists_() {
@@ -1469,7 +1470,8 @@
       start: String(incoming.start || ""), end: String(incoming.end || ""), icon: String(incoming.icon || ""),
       isTemplate: !!incoming.isTemplate, archived: !!incoming.archived, notes: String(incoming.notes || ""),
       createdAt: keep ? keep.createdAt : (incoming.createdAt || now),
-      updatedAt: now, revision: (keep ? keep.revision : 0) + 1, color: String(incoming.color || ""), items: items
+      updatedAt: now, revision: (keep ? keep.revision : 0) + 1, color: String(incoming.color || ""),
+      budget: incoming.budget === "" || incoming.budget == null ? null : (Number(incoming.budget) || 0), items: items
     };
     if (idx >= 0) all[idx] = saved; else all.push(saved);
     await writePlannerTabs_(all);

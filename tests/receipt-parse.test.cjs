@@ -108,6 +108,11 @@ const CASES = [
     name: "ML Kit OCR of a thermal MR. D.I.Y. receipt (garbled TCTAL total, spaced date, initials in shop name)",
     file: "mr-diy-mlkit.txt", today: "2026-12-30",
     expect: { amount: 53, date: "2026-12-25", merchant: "MR. D.I.Y. (M) SDN. BH)", payment: { kind: "cash" } }
+  },
+  {
+    name: "ML Kit OCR of a 99 Speedmart receipt after row merge (NET TOTAL on separate column block)",
+    file: "99speedmart-mlkit-rows.txt", today: "2026-12-30",
+    expect: { amount: 76.15, date: "2026-12-30", merchant: "99 SPEED MART SDN. BHD.", payment: null, category: "Food & Dining", item: "Groceries" }
   }
 ];
 

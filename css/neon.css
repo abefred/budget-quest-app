@@ -1342,7 +1342,10 @@
 :root[data-theme="neon"] #view-planner .plist-progress::-webkit-progress-value { background: linear-gradient(90deg, var(--n-cyan), var(--n-pink)); box-shadow: 0 0 6px var(--n-glow); }
 :root[data-theme="neon"] #view-planner .plist-progress::-moz-progress-bar { background: linear-gradient(90deg, var(--n-cyan), var(--n-pink)); }
 :root[data-theme="neon"] #view-planner .pl-empty-note,
-:root[data-theme="neon"] #view-planner .pl-view-date { color: var(--muted); }
+:root[data-theme="neon"] #view-planner .pl-view-date,
+:root[data-theme="neon"] #view-planner .pl-view-summary { color: var(--muted); }
+:root[data-theme="neon"] #view-planner .pl-view-summary.is-over,
+:root[data-theme="neon"] #view-planner .plist-sub.is-over { color: var(--danger); }
 :root[data-theme="neon"] #view-planner .pl-view-date .pl-ico { color: var(--soft-text); }
 :root[data-theme="neon"] #view-planner .planner-empty-ico { color: var(--soft-text); }
 :root[data-theme="neon"] #view-planner .planner-empty-t { color: var(--n-ink); }

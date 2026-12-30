@@ -72,7 +72,9 @@
     star: '<path d="M12 3.6l2.6 5.4 5.9.8-4.3 4.1 1 5.9L12 17l-5.2 2.8 1-5.9L3.5 9.8l5.9-.8z"/>',
     folder: '<path d="M3.5 7.5a2 2 0 0 1 2-2h4.2l2 2.2h6.8a2 2 0 0 1 2 2v8.8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/>',
     tag: '<path d="M20.6 13.4l-7.2 7.2a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8z"/><circle cx="7.5" cy="7.5" r="1.2"/>',
-    unlog: '<path d="M9 14l-4-4 4-4"/><path d="M5 10h9a5 5 0 0 1 0 10h-2"/>'
+    unlog: '<path d="M9 14l-4-4 4-4"/><path d="M5 10h9a5 5 0 0 1 0 10h-2"/>',
+    list: '<path d="M8 6h12M8 12h12M8 18h12"/><path d="M4 6h.01M4 12h.01M4 18h.01"/>',
+    search: '<circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/>'
   };
   function ico_(name) {
     return '<svg class="pl-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">' + (ICON_PATHS[name] || "") + '</svg>';
@@ -99,6 +101,9 @@
   let suppressClickUntil = 0; // swallow the synthetic click that follows a swipe or drag gesture
   let rowGesture = null;    // in-progress row swipe / long-press / vertical drag reorder
   let secGesture = null;    // in-progress section-header long-press drag (reorders whole sections)
+  let catalogOpen = false;  // Add item: "Common items" offline catalogue panel is showing
+  let onlineState = null;   // Add item: { q, loading, results, error } for the online product lookup
+  let onlineReqSeq = 0;     // guards against stale online responses overwriting a newer search
   let plannerUi = null;     // device-local view prefs (collapsed kind groups, per-list "Group by category")
   function ui_() {
     if (plannerUi && typeof plannerUi === "object") return plannerUi;
@@ -275,6 +280,21 @@
       listBox.addEventListener("focusout", onSheetFocusOut_);
       initRowGestures_(listBox);
       initSectionGestures_(listBox);
+      // Keep the focused field above the phone keyboard: re-check once the keyboard has finished
+      // sliding up (focusin timer) and whenever the visible viewport resizes/scrolls for the IME.
+      let plKbTimer = 0;
+      const plKbSoon = ms => { clearTimeout(plKbTimer); plKbTimer = setTimeout(keepPlannerFieldVisible_, ms); };
+      listBox.addEventListener("focusin", e => {
+        const t = e.target;
+        if (!t || !/^(INPUT|TEXTAREA)$/.test(t.tagName)) return;
+        if (/^(date|checkbox|radio|button|file)$/.test(t.type || "")) return;
+        plKbSoon(320);
+        setTimeout(keepPlannerFieldVisible_, 680); // second pass for taller layouts (suggestions, results)
+      });
+      if (window.visualViewport) {
+        window.visualViewport.addEventListener("resize", () => plKbSoon(120));
+        window.visualViewport.addEventListener("scroll", () => plKbSoon(140));
+      }
     }
     renderPlanner_();
   }
@@ -316,6 +336,8 @@
       '</section>';
     });
     box.innerHTML = html;
+    renderCatalogPanel_();
+    renderOnlinePanel_();
     syncEditCatOverflow_();
     const prevActive = renderedActiveId;
     renderedActiveId = activeId;
@@ -329,6 +351,34 @@
     if (editItemId && editItemId !== prevEditId) scrollEditItemIntoView_();
     else if (!editItemId && prevEditId) revealPlannerRow_(prevEditId);
   }
+  // List totals: every item counts (open, ready, logged) and every priced item adds to the total.
+  function listTotals_(l, liveId, liveAmt) {
+    const items = Array.isArray(l.items) ? l.items : [];
+    let sum = 0;
+    items.forEach(it => {
+      const amt = it.id === liveId ? (Number(liveAmt) || 0) : (Number(it.amount) || 0);
+      if (amt > 0) sum += amt;
+    });
+    return { count: items.length, checked: items.filter(i => i.checked).length, sum: sum };
+  }
+  function listBudget_(l) { const b = Number(l && l.budget); return b > 0 ? b : 0; }
+  function listOverBudget_(l, sum) {
+    const budget = listBudget_(l);
+    if (!budget) return false;
+    const spent = sum != null ? Number(sum) : listTotals_(l).sum;
+    return spent > budget;
+  }
+  function listSummaryText_(l, liveId, liveAmt) {
+    const t = listTotals_(l, liveId, liveAmt);
+    const budget = listBudget_(l);
+    if (!t.count) return budget > 0 ? "0 items · " + rm(budget) + " budget" : "";
+    let s = t.count + (t.count === 1 ? " item" : " items") + (t.sum > 0 ? " · " + rm(t.sum) + " total" : "");
+    if (budget > 0) {
+      const left = budget - t.sum;
+      s += left >= 0 ? " · " + rm(left) + " left of " + rm(budget) : " · " + rm(-left) + " over budget";
+    }
+    return s;
+  }
   function listRowHtml_(l) {
     const k = kindOf(l);
     const items = Array.isArray(l.items) ? l.items : [];
@@ -339,11 +389,21 @@
     const readySum = ready.reduce((s, i) => s + (Number(i.amount) || 0), 0);
     const loggedSum = items.filter(i => i.logged && Number(i.amount) > 0).reduce((s, i) => s + (Number(i.amount) || 0), 0);
     const dated = fmtListDate(l);
-    const packedWord = l.kind === "packing" ? "packed" : (l.kind === "hutang" ? "repaid" : "done");
+    const doneWord = l.kind === "packing" ? "packed" : (l.kind === "hutang" ? "repaid" : ((l.kind === "shopping" || l.kind === "wishlist") ? "bought" : "done"));
+    const progress = checked + " / " + total + " " + doneWord;
+    // Collapsed budget lists show the total item count and what is left of the budget.
+    const budget = listBudget_(l);
+    const totalSum = listTotals_(l).sum;
+    const overBudget = listOverBudget_(l, totalSum);
     let sub = "";
-    if (ready.length) sub = (dated ? dated + " · " : "") + checked + " checked · " + (dir === "income" ? "ready to log" : rm(readySum) + " ready");
-    else if (loggedSum > 0) sub = (dated ? dated + " · " : "") + checked + " / " + total + " " + packedWord + " · " + rm(loggedSum) + " logged";
-    else sub = (dated ? dated + " · " : "") + checked + " / " + total + " " + packedWord + (l.kind === "todo" || l.kind === "grudge" ? " · no costs" : "");
+    if (budget > 0) {
+      // No date here: the count and remaining budget are what matter, and they must not truncate.
+      const left = budget - totalSum;
+      sub = total + (total === 1 ? " item" : " items") + " · " +
+        (left >= 0 ? rm(left) + " left" : rm(-left) + " over budget");
+    } else if (ready.length) sub = (dated ? dated + " · " : "") + progress + " · " + (dir === "income" ? "ready to log" : rm(readySum) + " ready");
+    else if (loggedSum > 0) sub = (dated ? dated + " · " : "") + progress + " · " + rm(loggedSum) + " logged";
+    else sub = (dated ? dated + " · " : "") + progress + (l.kind === "todo" || l.kind === "grudge" ? " · no costs" : "");
     const pct = total ? Math.max(4, Math.round((checked / total) * 100)) : 0;
     let pill = k.label, pillCls = k.pill;
     if (ready.length && (l.kind === "shopping" || l.kind === "wishlist" || l.kind === "custom")) {
@@ -355,7 +415,7 @@
       '<span class="plist-ico" aria-hidden="true">' + (l.icon ? esc(l.icon) : k.ico) + '</span>' +
       '<span class="plist-main">' +
         '<span class="plist-name">' + esc(l.title || "Untitled list") + '</span>' +
-        '<span class="plist-sub">' + esc(sub) + '</span>' +
+        '<span class="plist-sub' + (overBudget ? " is-over" : "") + '">' + esc(sub) + '</span>' +
         '<progress class="plist-progress" max="100" value="' + pct + '" aria-hidden="true"></progress>' +
       '</span>' +
       '<span class="badge plist-pill ' + pillCls + '">' + esc(pill) + '</span>' +
@@ -365,12 +425,13 @@
   // ---------- Inline editor ----------
   function closeSheet_() {
     activeId = null; editingNew = false; emojiOpen = false; editMode = false; addOpen = false; editItemId = null;
-    activeRowH = 0; pendingOpenAnim = null;
+    activeRowH = 0; pendingOpenAnim = null; catalogOpen = false; onlineState = null;
     renderPlanner_();
   }
   function openNewList_() {
     activeId = null; editingNew = true; emojiOpen = false; editMode = false; addOpen = false; editItemId = null;
-    newDraft = { title: "", start: todayISO(), icon: "📝", kind: "custom", color: "" };
+    catalogOpen = false; onlineState = null;
+    newDraft = { title: "", start: todayISO(), icon: "📝", kind: "custom", color: "", budget: null };
     renderPlanner_();
     const inp = $("plTitleInput");
     if (inp) setTimeout(() => { try { inp.focus({ preventScroll: true }); } catch (e) {} }, 60);
@@ -385,6 +446,7 @@
     }
     pendingOpenAnim = activeRowH > 0 ? { id: id, fromH: activeRowH } : null;
     activeId = id; editingNew = false; emojiOpen = false; editMode = false; addOpen = false; editItemId = null;
+    catalogOpen = false; onlineState = null;
     renderPlanner_();
   }
   const reduceMotion_ = () => (typeof reducedMotion === "function" ? reducedMotion() : !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches));
@@ -660,6 +722,12 @@
     return '<label class="date-chip pl-date-chip">' + ico_("calendar") + '<span class="dc-text">' + esc(fmtChipDate_(iso)) + '</span>' +
       '<input type="date" id="' + id + '" value="' + esc(isIso(iso) ? iso : "") + '" aria-label="' + esc(label) + '"></label>';
   }
+  // Optional list budget field (Edit list / New list). Amounts are compared against the list total.
+  function budgetFieldHtml_(id, val) {
+    const has = Number(val) > 0;
+    return '<div class="amt-box pl-amt-box pl-budget-box"><span class="amt-rm">RM</span>' +
+      '<input type="text" inputmode="decimal" enterkeyhint="done" autocomplete="off" class="f-amt" id="' + id + '" placeholder="Budget (optional)" aria-label="List budget" value="' + (has ? Number(val).toFixed(2) : "") + '"></div>';
+  }
   function emojiPopHtml_(cur) {
     return '<div class="pl-emoji-pop" role="listbox" aria-label="Choose list icon">' +
       ICON_CHOICES.map(c => '<button type="button" class="pl-emoji-opt' + (c.e === cur ? " on" : "") + '" data-pl-emoji="' + esc(c.e) + '" data-pl-emoji-kind="' + c.kind + '" title="' + esc(c.name) + '" aria-label="' + esc(c.name) + '" aria-pressed="' + (c.e === cur ? "true" : "false") + '"><span aria-hidden="true">' + c.e + '</span><small>' + esc(c.name) + '</small></button>').join("") +
@@ -700,11 +768,14 @@
       if (newDraft) {
         const t = $("plTitleInput"); if (t) newDraft.title = t.value;
         const d = $("plNewDate"); if (d) newDraft.start = d.value;
+        const b = $("plNewBudget"); if (b) newDraft.budget = parseAmount_(b.value);
       }
     } else {
       const l = byId(activeId);
       const t = $("plEditTitle");
       if (l && t && t.value.trim()) l.title = t.value.trim();
+      const b = $("plEditBudget");
+      if (l && b) l.budget = parseAmount_(b.value);
     }
   }
   function markFieldMissing_(el) { if (el) el.classList.add("field-missing"); }
@@ -727,6 +798,19 @@
     }
     const d = $("plEditDate");
     if (d && isIso(d.value) && d.value !== l.start) { l.start = d.value; changed = true; }
+    const b = $("plEditBudget");
+    if (b) {
+      const raw = b.value.trim();
+      const amt = parseAmount_(raw);
+      if (raw && amt == null) {
+        markFieldMissing_(b.closest(".amt-box"));
+        toast("Enter a valid budget or leave it blank", { ms: 2200 });
+        return false;
+      }
+      clearFieldMissing_(b.closest(".amt-box"));
+      const prev = listBudget_(l) || null;
+      if (prev !== amt) { l.budget = amt; changed = true; }
+    }
     if (changed) localSave(l, { noSheet: true });
     return true;
   }
@@ -836,7 +920,7 @@
         '<button type="button" class="btn btn--ghost btn--icon pl-close-btn" data-pl-close="1" aria-label="Close" title="Close">' + ico_("x") + '</button>' +
       '</div>' +
       (emojiOpen ? emojiPopHtml_(d.icon) : '') +
-      '<div class="pl-meta-row">' + dateChipHtml_("plNewDate", d.start, "Date") + '</div>' +
+      '<div class="pl-meta-row">' + dateChipHtml_("plNewDate", d.start, "Date") + budgetFieldHtml_("plNewBudget", d.budget) + '</div>' +
       colorSwatchesHtml_(colorId_(d)) +
       '<p class="pl-sheet-note">Pick an icon for the list. Items can be plain tasks or priced purchases — priced ticked items can be saved to Badjet.</p>' +
       '<button type="button" class="btn btn--primary btn--block" data-pl-create="1">Create list</button>';
@@ -855,6 +939,9 @@
     const openLabel = openLabelOf_(l);
     const boughtLabel = dir === "income" ? "Already repaid — log as income" : "Already bought — log now";
     const showBought = dir !== "none";
+    // Lists with a budget track prices by default: opening Add item shows the price field (and the
+    // Log to Badjet toggle is already on) so every priced item deducts from the remaining budget.
+    const defaultLog = showBought && listBudget_(l) > 0;
     let html = '';
     const curIcon = l.icon || k.ico;
     if (editMode) {
@@ -870,13 +957,19 @@
         '<div class="pl-title-wrap"><input id="plEditTitle" class="field pl-title-input" type="text" value="' + esc(l.title || "") + '" placeholder="Give this list a name" aria-label="List title" maxlength="80">' +
           '<button type="button" class="btn btn--ghost btn--icon pl-title-clear" data-pl-clear-title="1" aria-label="Clear title" title="Clear title">' + ico_("x") + '</button></div>' +
         dateChipHtml_("plEditDate", l.start, "Date") + '</div>';
+      html += '<div class="pl-budget-row">' + budgetFieldHtml_("plEditBudget", l.budget) + '</div>';
       html += colorSwatchesHtml_(colorId_(l));
     } else {
       const dt = fmtListDate(l);
+      const summary = listSummaryText_(l);
+      const over = listOverBudget_(l);
       html += '<div class="pl-sheet-head pl-view-head">' +
         '<span class="pl-view-ico" aria-hidden="true">' + esc(curIcon) + '</span>' +
         '<div class="pl-view-main"><div class="pl-view-title">' + esc(l.title || "Untitled list") + '</div>' +
-          (dt ? '<span class="pl-view-date">' + ico_("calendar") + esc(dt) + '</span>' : '') + '</div>' +
+          ((dt || summary) ? '<span class="pl-view-meta">' +
+            (dt ? '<span class="pl-view-date">' + ico_("calendar") + esc(dt) + '</span>' : '') +
+            (summary ? '<span class="pl-view-summary' + (over ? " is-over" : "") + '" data-pl-summary>' + esc(summary) + '</span>' : '') +
+          '</span>' : '') + '</div>' +
         '<span class="pl-head-actions">' +
           '<button type="button" class="btn btn--ghost btn--icon pl-edit-btn pl-icon-plain" data-pl-edit="1" aria-label="Edit list" title="Edit list">' + ico_("edit") + '</button>' +
           '<button type="button" class="btn btn--ghost btn--icon pl-close-btn" data-pl-close="1" aria-label="Collapse" title="Collapse">' + ico_("chevronUp") + '</button>' +
@@ -891,11 +984,17 @@
           '<button type="button" class="btn btn--ghost btn--icon pl-add-close pl-close-btn" data-pl-toggle-add="1" aria-label="Close add item" title="Close add item">' + ico_("x") + '</button>' +
         '</div>' +
         '<input id="plAddName" class="field pl-name-input" type="text" placeholder="What are you adding?" maxlength="80" aria-label="Item name">' +
+        '<div class="pl-lookup-row">' +
+          '<button type="button" class="pl-lookup-btn" data-pl-catalog-toggle="1" aria-expanded="' + (catalogOpen ? "true" : "false") + '">' + ico_("list") + '<span>Common items</span></button>' +
+          (lookupCfg_().enabled ? '<button type="button" class="pl-lookup-btn" data-pl-online-lookup="1">' + ico_("search") + '<span>Look up online</span></button>' : '') +
+        '</div>' +
         '<div id="plSuggest" class="pl-suggest" hidden></div>' +
+        '<div id="plCatalog" class="pl-catalog" hidden></div>' +
+        '<div id="plOnline" class="pl-online" hidden></div>' +
         '<input id="plAddNote" class="field pl-note-input" type="text" placeholder="Note / remark (optional)" maxlength="120" aria-label="Note or remark">' +
         itemExtrasHtml_("plAdd", "", false) + sectionOptionsHtml_(l) +
         (showBought
-          ? '<div class="pl-add-fields no-pay" data-pl-log-fields hidden>' +
+          ? '<div class="pl-add-fields no-pay" data-pl-log-fields' + (defaultLog ? '' : ' hidden') + '>' +
               '<div class="amt-box pl-amt-box"><span class="amt-rm">RM</span><input type="text" inputmode="decimal" enterkeyhint="done" autocomplete="off" placeholder="0.00" class="f-amt" id="plAddAmt" aria-label="Estimated budget"><button type="button" class="amt-calc" data-pl-calc="1" aria-label="Open calculator" title="Calculator">' + ico_("calc") + '</button></div>' +
               (dir === "income" ? '<span class="badge pl-income-tag">Income</span>' : '<span class="pl-select-wrap"><select id="plAddCat" class="field pl-select pl-cat-select" aria-label="Category">' + catOptionsHtml_("") + '</select>' + ico_("chevron") + '</span>') +
               '<span class="pl-select-wrap pl-pay-wrap" id="plAddMethodWrap" hidden><select id="plAddMethod" class="field pl-select pl-method-select" aria-label="Pay with">' + methodOptionsHtml_("") + '</select>' + ico_("chevron") + '</span>' +
@@ -903,10 +1002,10 @@
           : '<div class="pl-add-fields single">' +
               '<span class="pl-select-wrap"><select id="plAddCat" class="field pl-select pl-cat-select" aria-label="Category">' + catOptionsHtml_("") + '</select>' + ico_("chevron") + '</span>' +
             '</div>') +
-        '<p class="pl-tray-note pl-add-hint" id="plAddHint">' + esc(logHintText_(dir, showBought, false, false)) + '</p>' +
-        (showBought ? '<label class="pl-bought pl-add-bought-row" data-pl-log-only hidden title="' + (dir === "income" ? "Log this repayment to Badjet now" : "Log this purchase to Badjet right away") + '"><input type="checkbox" id="plAddBought" class="checkbox pl-bought-input"><span>' + (dir === "income" ? "Already repaid" : "Already bought") + '</span></label>' : '') +
+        '<p class="pl-tray-note pl-add-hint" id="plAddHint">' + esc(logHintText_(dir, showBought, defaultLog, false)) + '</p>' +
+        (showBought ? '<label class="pl-bought pl-add-bought-row" data-pl-log-only' + (defaultLog ? '' : ' hidden') + ' title="' + (dir === "income" ? "Log this repayment to Badjet now" : "Log this purchase to Badjet right away") + '"><input type="checkbox" id="plAddBought" class="checkbox pl-bought-input"><span>' + (dir === "income" ? "Already repaid" : "Already bought") + '</span></label>' : '') +
         '<div class="pl-add-foot">' +
-          (showBought ? '<button type="button" class="pl-log-toggle" data-pl-log-toggle="1" aria-pressed="false" title="' + (dir === "income" ? "Track this item and log it to Badjet as income" : "Track this item and log it to Badjet as an expense") + '">' + ico_("tag") + '<span>Log to Badjet</span></button>' : '') +
+          (showBought ? '<button type="button" class="pl-log-toggle" data-pl-log-toggle="1" aria-pressed="' + (defaultLog ? "true" : "false") + '" title="' + (dir === "income" ? "Track this item and log it to Badjet as income" : "Track this item and log it to Badjet as an expense") + '">' + ico_("tag") + '<span>Log to Badjet</span></button>' : '') +
           '<button type="submit" class="btn btn--primary pl-add-submit" aria-label="Add item">' + ico_("plus") + '<span class="pl-add-submit-lbl">Add item</span></button>' +
         '</div>' +
       '</form>';
@@ -1023,7 +1122,8 @@
     const dir = kindOf(l).save;
     const isInc = dir === "income";
     const showBought = dir !== "none";
-    const tracked = showBought && isTracked_(l, i);
+    // Budget lists always show the price field when editing an item.
+    const tracked = showBought && (isTracked_(l, i) || listBudget_(l) > 0);
     const hasAmt = Number(i.amount) > 0;
     const bought = tracked && !!i.checked;
     const canPay = canPayDir_(dir, bought);
@@ -1142,14 +1242,35 @@
     editItemId = it.id; addOpen = false;
     renderPlanner_();
   }
-  // Visible scroll area below the sticky top bar (shrinks on phones when the keyboard is up).
+  // Visible scroll area below the sticky top bar and above the tab bar / software keyboard.
   function viewBounds_() {
     let bar = null;
     document.querySelectorAll(".topbar").forEach(b => { if (!bar && b.getClientRects().length) bar = b; });
     const top = (bar ? bar.getBoundingClientRect().bottom : 0) + 8;
     const vv = window.visualViewport;
-    const bottom = vv ? (vv.offsetTop + vv.height) : window.innerHeight;
+    let bottom = vv ? (vv.offsetTop + vv.height) : window.innerHeight;
+    const tabs = document.querySelector(".tabbar");
+    if (tabs && tabs.getClientRects().length) {
+      const tr = tabs.getBoundingClientRect().top;
+      if (tr > top && tr < bottom) bottom = tr;
+    }
     return { top, bottom };
+  }
+  // Keep the focused Planner text/amount input comfortably above the keyboard (with room below it
+  // for suggestions/results). Runs after the keyboard has slid up, not on every keystroke.
+  function keepPlannerFieldVisible_() {
+    const el = document.activeElement;
+    if (!el || !el.closest || !el.closest("#plannerLists")) return;
+    if (!/^(INPUT|TEXTAREA)$/.test(el.tagName)) return;
+    if (/^(date|checkbox|radio|button|file)$/.test(el.type || "")) return;
+    const r = el.getBoundingClientRect();
+    if (!r.width && !r.height) return;
+    const { top, bottom } = viewBounds_();
+    const avail = Math.max(120, bottom - top);
+    const roomBelow = Math.min(avail * 0.3, 140);
+    if (r.top >= top + 8 && r.bottom <= bottom - 12 - roomBelow) return;
+    const wantTop = top + Math.min(avail * 0.25, 90);
+    window.scrollBy({ top: Math.round(r.top - wantTop), behavior: "smooth" });
   }
   function scrollEditItemIntoView_() {
     requestAnimationFrame(() => {
@@ -1751,6 +1872,59 @@
       if (inp) inp.value = b.dataset.plSugg;
       if (catSel && b.dataset.plSuggCat) catSel.value = b.dataset.plSuggCat;
       if (box) { box.hidden = true; box.innerHTML = ""; }
+      catalogOpen = false; onlineState = null;
+      renderCatalogPanel_(); renderOnlinePanel_();
+      const ct = document.querySelector("#plAddForm .pl-lookup-btn[data-pl-catalog-toggle]");
+      if (ct) ct.setAttribute("aria-expanded", "false");
+      const amt = $("plAddAmt");
+      if (amt) setTimeout(() => { try { amt.focus({ preventScroll: true }); } catch (e) {} }, 20);
+      return;
+    }
+    if (b.dataset.plCatalogToggle != null) {
+      catalogOpen = !catalogOpen;
+      renderCatalogPanel_();
+      const ct = document.querySelector("#plAddForm .pl-lookup-btn[data-pl-catalog-toggle]");
+      if (ct) ct.setAttribute("aria-expanded", catalogOpen ? "true" : "false");
+      return;
+    }
+    if (b.dataset.plOnlineLookup != null) {
+      const inp = $("plAddName");
+      const q = inp ? inp.value.trim() : "";
+      if (!q) { if (inp) inp.focus(); toast("Type a product name first, e.g. Milo", { ms: 2400 }); return; }
+      onlineLookup_(q);
+      return;
+    }
+    if (b.dataset.plOnlineClose != null) {
+      onlineState = null;
+      renderOnlinePanel_();
+      return;
+    }
+    if (b.dataset.plOnlinePick != null) {
+      const r = onlineState && onlineState.results[Number(b.dataset.plOnlinePick)];
+      if (!r) return;
+      const form = b.closest("form");
+      const inp = $("plAddName"), catSel = $("plAddCat");
+      let nm = r.name + (r.qty && r.name.toLowerCase().indexOf(r.qty.toLowerCase()) < 0 ? " " + r.qty : "");
+      nm = nm.trim().slice(0, 80);
+      if (inp) inp.value = nm;
+      if (catSel) {
+        const res = resolveCategoryItem_(nm, "");
+        const guessed = res.cat || guessCatalogCategory_(nm);
+        if (guessed) catSel.value = guessed;
+      }
+      // A store price fills the price field and opens it (Log to Badjet on) so it counts against the budget.
+      if (r.price > 0 && form) {
+        const amt = $("plAddAmt");
+        if (amt) amt.value = Number(r.price).toFixed(2);
+        const tg = form.querySelector("[data-pl-log-toggle]");
+        if (tg && tg.getAttribute("aria-pressed") !== "true") {
+          tg.setAttribute("aria-pressed", "true");
+          syncLogUi_(form);
+        }
+      }
+      onlineState = null; catalogOpen = false;
+      renderOnlinePanel_(); renderCatalogPanel_();
+      const box = $("plSuggest"); if (box) { box.hidden = true; box.innerHTML = ""; }
       const amt = $("plAddAmt");
       if (amt) setTimeout(() => { try { amt.focus({ preventScroll: true }); } catch (e) {} }, 20);
       return;
@@ -1786,6 +1960,7 @@
     if (b.dataset.plToggleAdd != null) {
       addOpen = !addOpen;
       if (addOpen) editItemId = null;
+      catalogOpen = false; onlineState = null;
       renderPlanner_();
       return;
     }
@@ -1816,14 +1991,17 @@
       if (!title) { markFieldMissing_(titleInp); toast("List name is required.", { ms: 2200 }); return; }
       const d = newDraft || { start: todayISO(), icon: "📝", kind: "custom", color: "" };
       const dateInp = $("plNewDate");
+      const budgetInp = $("plNewBudget");
+      const budgetVal = budgetInp ? parseAmount_(budgetInp.value) : (Number(d.budget) > 0 ? Number(d.budget) : null);
       const now = new Date().toISOString();
       const choice = choiceFor(d.icon);
       const l = {
         id: uuid(), title: title, kind: d.kind || choice.kind || "custom", start: dateInp ? dateInp.value : (d.start || ""), end: "",
-        icon: d.icon || "📝", isTemplate: false, archived: false, notes: "", createdAt: now, updatedAt: now, revision: 0, color: colorId_(d), items: []
+        icon: d.icon || "📝", isTemplate: false, archived: false, notes: "", createdAt: now, updatedAt: now, revision: 0, color: colorId_(d), budget: budgetVal, items: []
       };
       lists.push(l); persist();
       activeId = l.id; editingNew = false; emojiOpen = false; editMode = false; addOpen = true;
+      catalogOpen = false; onlineState = null;
       localSave(l);
       const addInp = $("plAddName");
       if (addInp) setTimeout(() => { try { addInp.focus({ preventScroll: true }); } catch (e) {} }, 60);
@@ -2106,6 +2284,7 @@
     const secOut = secInp ? secInp.value.trim().slice(0, 40) : "";
     const noteOut = noteInp ? noteInp.value.trim() : "";
     const priOut = priOn_(form) ? "high" : "";
+    catalogOpen = false; onlineState = null;
     const tracked = showBought && logOn_(form);
     if (!tracked) {
       // Plain checklist item: no amount, no category/payment, never logged to Badjet.
@@ -2208,6 +2387,200 @@
     if (boughtChecked && amount != null) queueItemLog_(l, it, dir);
     else localSave(l);
   }
+  // ---------- Add item helpers: bundled Malaysian catalogue + online product lookup ----------
+  function catalogItems_() {
+    const list = Array.isArray(window.BQ_GROCERIES_MY) ? window.BQ_GROCERIES_MY : [];
+    return list.filter(x => x && x.n);
+  }
+  function catalogMatches_(q) {
+    const all = catalogItems_();
+    const s = String(q || "").trim().toLowerCase();
+    if (!s) return all;
+    return all.filter(x => (String(x.n) + " " + String(x.a || "") + " " + String(x.k || "")).toLowerCase().indexOf(s) >= 0);
+  }
+  function catalogChipHtml_(x) {
+    return '<button type="button" class="pl-sugg" data-pl-sugg="' + esc(x.n) + '" data-pl-sugg-cat="' + esc(x.c || "") + '">' + esc(x.n) + '</button>';
+  }
+  function guessCatalogCategory_(text) {
+    const t = String(text || "").toLowerCase();
+    if (!t) return "";
+    const hit = catalogItems_().find(x => {
+      const keys = String(x.k || "").split(/\s+/).concat([String(x.n || "")]);
+      return keys.some(k => k && k.length >= 3 && t.indexOf(String(k).toLowerCase()) >= 0);
+    });
+    return hit ? (hit.c || "") : "";
+  }
+  function renderCatalogPanel_() {
+    const box = $("plCatalog");
+    if (!box) return;
+    if (!catalogOpen) { box.hidden = true; box.innerHTML = ""; return; }
+    const inp = $("plAddName");
+    const q = inp ? inp.value.trim().toLowerCase() : "";
+    const items = catalogMatches_(q);
+    if (!items.length) {
+      box.innerHTML = '<div class="pl-online-note">No common items match “' + esc(q) + '”. Try “Look up online”.</div>';
+      box.hidden = false;
+      return;
+    }
+    let html = '<div class="pl-catalog-head"><span class="pl-lookup-title">Common items</span>' +
+      '<button type="button" class="btn btn--ghost btn--icon pl-panel-close" data-pl-catalog-toggle="1" aria-label="Close common items" title="Close">' + ico_("x") + '</button></div>';
+    if (q) {
+      html += '<div class="pl-suggest">' + items.slice(0, 40).map(catalogChipHtml_).join("") + '</div>';
+    } else {
+      const groups = [], idx = {};
+      items.forEach(x => {
+        const a = String(x.a || "Other");
+        if (idx[a] == null) { idx[a] = groups.length; groups.push({ a: a, items: [] }); }
+        groups[idx[a]].items.push(x);
+      });
+      html += '<div class="pl-catalog-list">' + groups.map(g =>
+        '<div class="pl-catalog-group"><div class="pl-catalog-aisle">' + esc(g.a) + '</div>' +
+        '<div class="pl-suggest">' + g.items.map(catalogChipHtml_).join("") + '</div></div>'
+      ).join("") + '</div>';
+    }
+    box.innerHTML = html;
+    box.hidden = false;
+  }
+  function lookupCfg_() {
+    const c = (window.BQ_CONFIG && window.BQ_CONFIG.productLookup) || {};
+    return {
+      enabled: c.enabled !== false,
+      priceUrl: String(c.priceUrl != null ? c.priceUrl : "https://www.jayagrocer.com/search/suggest.json"),
+      store: String(c.store || "Jaya Grocer"),
+      url: String(c.url || "https://search.openfoodfacts.org/search"),
+      timeoutMs: Number(c.timeoutMs) > 0 ? Number(c.timeoutMs) : 8000
+    };
+  }
+  // GET JSON. On Android use CapacitorHttp (native request, no CORS limit on storefronts that don't
+  // send Access-Control-Allow-Origin); on the web/PWA fall back to fetch (Open Food Facts is CORS-open).
+  async function httpGetJson_(url, timeoutMs) {
+    const cap = window.Capacitor;
+    const native = cap && typeof cap.isNativePlatform === "function" && cap.isNativePlatform() &&
+      cap.Plugins && cap.Plugins.CapacitorHttp && typeof cap.Plugins.CapacitorHttp.get === "function";
+    if (native) {
+      const res = await cap.Plugins.CapacitorHttp.get({
+        url: url,
+        headers: { Accept: "application/json" },
+        connectTimeout: timeoutMs,
+        readTimeout: timeoutMs
+      });
+      const status = Number(res && res.status) || 0;
+      if (status && (status < 200 || status >= 300)) throw new Error("HTTP " + status);
+      const data = res && res.data;
+      const out = typeof data === "string" ? JSON.parse(data) : data;
+      if (!out) throw new Error("Empty response");
+      return out;
+    }
+    const ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
+    const timer = setTimeout(() => { try { if (ctrl) ctrl.abort(); } catch (e) {} }, timeoutMs);
+    try {
+      const res = await fetch(url, { method: "GET", headers: { Accept: "application/json" }, signal: ctrl ? ctrl.signal : undefined });
+      if (!res.ok) throw new Error("HTTP " + res.status);
+      return await res.json();
+    } finally { clearTimeout(timer); }
+  }
+  // Malaysian storefront lookup: Shopify search-suggest JSON returns title, vendor and price (RM).
+  async function priceLookup_(q, c) {
+    if (!c.priceUrl) return [];
+    const url = c.priceUrl + (c.priceUrl.indexOf("?") >= 0 ? "&" : "?") +
+      "q=" + encodeURIComponent(q) + "&resources%5Btype%5D=product&resources%5Blimit%5D=8";
+    const data = await httpGetJson_(url, c.timeoutMs);
+    const prods = (data && data.resources && data.resources.results && data.resources.results.products) || [];
+    const seen = {}, results = [];
+    prods.forEach(p => {
+      const name = String((p && p.title) || "").trim();
+      if (!name) return;
+      const key = name.toLowerCase();
+      if (seen[key]) return;
+      seen[key] = 1;
+      const priceNum = Number(p.price != null && p.price !== "" ? p.price : p.price_min);
+      const compare = Number(p.compare_at_price_max || p.compare_at_price_min);
+      results.push({
+        name: name, brand: String((p && p.vendor) || "").trim(), qty: "",
+        price: isFinite(priceNum) && priceNum > 0 ? priceNum : null,
+        was: isFinite(compare) && compare > priceNum ? compare : null,
+        my: true, store: c.store
+      });
+    });
+    return results.slice(0, 8);
+  }
+  // Name-only fallback (Open Food Facts): no prices, global crowd-sourced product catalogue.
+  async function nameLookup_(q, c) {
+    if (!c.url) return [];
+    const url = c.url + (c.url.indexOf("?") >= 0 ? "&" : "?") +
+      "q=" + encodeURIComponent(q) + "&page_size=8&fields=" + encodeURIComponent("code,product_name,brands,quantity,countries");
+    const data = await httpGetJson_(url, c.timeoutMs);
+    const hits = (data && data.hits) || [];
+    const seen = {}, results = [];
+    hits.forEach(h => {
+      const name = String((h && h.product_name) || "").trim();
+      if (!name) return;
+      const brands = (Array.isArray(h.brands) ? h.brands : []).map(b => String(b).replace(/^[a-z]{2}:/i, "").trim()).filter(Boolean)
+        .map(b => b.charAt(0).toUpperCase() + b.slice(1));
+      const qty = String((h && h.quantity) || "").trim();
+      const countries = (Array.isArray(h.countries) ? h.countries : []).map(x => String(x).replace(/^[a-z]{2}:/i, "").trim().toLowerCase());
+      const key = (name + "|" + (brands[0] || "") + "|" + qty).toLowerCase();
+      if (seen[key]) return;
+      seen[key] = 1;
+      results.push({ name: name, brand: brands[0] || "", qty: qty, price: null, was: null, my: countries.indexOf("malaysia") !== -1, store: "" });
+    });
+    results.sort((a, b) => (b.my ? 1 : 0) - (a.my ? 1 : 0));
+    return results.slice(0, 8);
+  }
+  async function onlineLookup_(q) {
+    const c = lookupCfg_();
+    const seq = ++onlineReqSeq;
+    if (!c.enabled) {
+      onlineState = { q: q, loading: false, results: [], error: "Online lookup is turned off.", store: "" };
+      renderOnlinePanel_();
+      return;
+    }
+    onlineState = { q: q, loading: true, results: [], error: "", store: "" };
+    renderOnlinePanel_();
+    try {
+      if (typeof navigator !== "undefined" && navigator.onLine === false) throw new Error("offline");
+      let results = [];
+      try { results = await priceLookup_(q, c); } catch (e) { results = []; }
+      if (seq !== onlineReqSeq) return;
+      let store = results.length && results.some(r => r.price != null) ? c.store : "";
+      if (!results.length) {
+        try { results = await nameLookup_(q, c); } catch (e) { results = []; }
+        if (seq !== onlineReqSeq) return;
+      }
+      onlineState = { q: q, loading: false, results: results, error: "", store: store };
+    } catch (e) {
+      if (seq !== onlineReqSeq) return;
+      const msg = e && e.name === "AbortError" ? "Online lookup timed out — try again." : "Couldn’t reach online lookup. Check your connection.";
+      onlineState = { q: q, loading: false, results: [], error: msg, store: "" };
+    }
+    renderOnlinePanel_();
+  }
+  function renderOnlinePanel_() {
+    const box = $("plOnline");
+    if (!box) return;
+    if (!onlineState) { box.hidden = true; box.innerHTML = ""; return; }
+    let inner = '<div class="pl-online-head"><span class="pl-lookup-title">Online · “' + esc(onlineState.q) + '”</span>' +
+      '<button type="button" class="btn btn--ghost btn--icon pl-panel-close" data-pl-online-close="1" aria-label="Close online results" title="Close">' + ico_("x") + '</button></div>';
+    if (onlineState.loading) inner += '<div class="pl-online-note">Searching online…</div>';
+    else if (onlineState.error) inner += '<div class="pl-online-note">' + esc(onlineState.error) + '</div>';
+    else if (!onlineState.results.length) inner += '<div class="pl-online-note">No products found for “' + esc(onlineState.q) + '”.</div>';
+    else {
+      const priced = !!onlineState.store;
+      inner += '<div class="pl-online-list">' + onlineState.results.map((r, idx) =>
+        '<button type="button" class="pl-online-row" data-pl-online-pick="' + idx + '">' +
+          '<span class="pl-online-info">' +
+            '<span class="pl-online-name">' + esc(r.name) + '</span>' +
+            ((r.brand || r.qty || r.my) ? '<span class="pl-online-meta">' + esc([r.brand, r.qty, r.my ? "Malaysia" : ""].filter(Boolean).join(" · ")) + '</span>' : '') +
+          '</span>' +
+          (r.price != null ? '<span class="pl-online-price">' + esc(rm(r.price)) + (r.was ? '<small>' + esc(rm(r.was)) + '</small>' : '') + '</span>' : '') +
+        '</button>').join("") + '</div>' +
+        '<div class="pl-online-note">' + (priced
+          ? 'Prices: ' + esc(onlineState.store) + ' online store · tap a product to fill its name and price'
+          : 'No prices found at ' + esc(lookupCfg_().store) + ' — names from Open Food Facts · tap to fill the name') + '</div>';
+    }
+    box.innerHTML = inner;
+    box.hidden = false;
+  }
   function renderAddSuggest_() {
     const box = $("plSuggest");
     if (!box) return;
@@ -2216,9 +2589,18 @@
     const q = inp.value.trim().toLowerCase();
     const catSel = $("plAddCat");
     const cat = catSel ? catSel.value : "";
+    // Online results belong to the query they were fetched for; drop them when the text changes.
+    if (onlineState && !onlineState.loading && String(onlineState.q).toLowerCase() !== q) { onlineState = null; renderOnlinePanel_(); }
+    renderCatalogPanel_();
     if (!q && !cat) { box.hidden = true; box.innerHTML = ""; return; }
-    const cats = (opts && opts.categories) || [];
     const out = [], seen = {};
+    catalogMatches_(q).forEach(x => {
+      const k = String(x.n).toLowerCase();
+      if (seen[k] || (cat && x.c && x.c !== cat)) return;
+      seen[k] = 1;
+      out.push({ n: x.n, c: x.c || "" });
+    });
+    const cats = (opts && opts.categories) || [];
     cats.forEach(c => {
       if (cat && c.name !== cat) return;
       (c.items || []).forEach(n => {
@@ -2228,7 +2610,7 @@
         out.push({ n: n, c: c.name });
       });
     });
-    box.innerHTML = out.slice(0, 6).map(x => '<button type="button" class="pl-sugg" data-pl-sugg="' + esc(x.n) + '" data-pl-sugg-cat="' + esc(x.c) + '">' + esc(x.n) + '</button>').join("");
+    box.innerHTML = out.slice(0, 8).map(x => '<button type="button" class="pl-sugg" data-pl-sugg="' + esc(x.n) + '" data-pl-sugg-cat="' + esc(x.c) + '">' + esc(x.n) + '</button>').join("");
     box.hidden = !out.length;
   }
   function onSheetFocusIn_(e) {
@@ -2291,14 +2673,19 @@
   // Live tray total + Save button label while an amount is being typed. liveId/liveAmt preview the
   // value currently in that input (an empty/unparseable field previews as 0).
   function refreshTrayTotals_(l, liveId, liveAmt) {
+    const box = $("plannerLists");
+    if (!box) return;
+    const sumEl = box.querySelector("[data-pl-summary]");
+    if (sumEl) {
+      sumEl.textContent = listSummaryText_(l, liveId, liveAmt);
+      sumEl.classList.toggle("is-over", listOverBudget_(l, listTotals_(l, liveId, liveAmt).sum));
+    }
     const ready = readyItems_(l);
     if (!ready.length) return;
     let sum = 0;
     ready.forEach(it => {
       sum += it.id === liveId ? (Number(liveAmt) || 0) : (Number(it.amount) || 0);
     });
-    const box = $("plannerLists");
-    if (!box) return;
     const head = box.querySelector(".pl-tray-head span b");
     if (head) head.textContent = rm(sum);
     const btn = box.querySelector('[data-pl-save-tray="' + l.id + '"]');
@@ -2317,10 +2704,28 @@
         const chip = t.closest(".date-chip"), dc = chip && chip.querySelector(".dc-text");
         if (dc) dc.textContent = fmtChipDate_(t.value);
       }
+      if (t.id === "plNewBudget") {
+        const amt = parseAmount_(t.value);
+        if (amt != null) t.value = amt.toFixed(2);
+        if (t.value.trim() !== "" && amt == null) t.value = Number(newDraft.budget) > 0 ? Number(newDraft.budget).toFixed(2) : "";
+        else newDraft.budget = amt;
+      }
       return;
     }
     const l = byId(activeId);
     if (!l) return;
+    if (t.id === "plEditBudget") {
+      const amt = parseAmount_(t.value);
+      if (t.value.trim() !== "" && amt == null) {
+        t.value = listBudget_(l) > 0 ? listBudget_(l).toFixed(2) : "";
+        return;
+      }
+      if (amt != null) t.value = amt.toFixed(2);
+      clearFieldMissing_(t.closest(".amt-box"));
+      const prev = listBudget_(l) || null;
+      if (prev !== amt) { l.budget = amt; localSave(l, { noSheet: true }); }
+      return;
+    }
     if (t.classList && t.classList.contains("pl-bought-input")) {
       syncBoughtUi_(t.closest("form"));
       return;
