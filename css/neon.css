@@ -589,6 +589,28 @@
 
 /* ---------- dashboard ---------- */
 :root[data-theme="neon"] .dash-head .hero-total { color: var(--text); }
+/* Home hero card (dark Neon only): a soft indigo gradient that blends into the skyline banner above it.
+   This is the one gradient surface in the calm theme; inner controls get purple-tinted chrome. */
+:root[data-scheme="dark"][data-theme="neon"] .dash-head {
+  background: linear-gradient(135deg, #352a70 0%, #2c2262 42%, #1c2f5f 100%);
+  border-color: #463b86;
+}
+:root[data-scheme="dark"][data-theme="neon"] .dash-head .seg { background: rgba(12, 14, 40, 0.42); border-color: rgba(165, 155, 255, 0.22); }
+:root[data-scheme="dark"][data-theme="neon"] .dash-head .seg button { color: #cfc9ee; }
+:root[data-scheme="dark"][data-theme="neon"] .dash-head .seg button.on { background: rgba(103, 232, 249, 0.16); color: #b8f1fb; box-shadow: inset 0 0 0 1px #67e8f9; }
+:root[data-scheme="dark"][data-theme="neon"] .dash-head .icon-btn.plain { background: rgba(255, 255, 255, 0.06); border-color: rgba(170, 160, 255, 0.25); color: #cfc9ee; }
+:root[data-scheme="dark"][data-theme="neon"] .dash-head .period-title,
+:root[data-scheme="dark"][data-theme="neon"] .dash-head .hero-total,
+:root[data-scheme="dark"][data-theme="neon"] .dash-head .dash-sum-v { color: #f5f3ff; }
+:root[data-scheme="dark"][data-theme="neon"] .dash-head .dash-total-label,
+:root[data-scheme="dark"][data-theme="neon"] .dash-head .muted,
+:root[data-scheme="dark"][data-theme="neon"] .dash-head .dash-sum-k { color: #bdb6e3; }
+:root[data-scheme="dark"][data-theme="neon"] .dash-head .chip { background: rgba(255, 255, 255, 0.07); border-color: rgba(170, 160, 255, 0.28); color: #e9e5ff; }
+:root[data-scheme="dark"][data-theme="neon"] .dash-head .chip.on { background: rgba(103, 232, 249, 0.16); border-color: #67e8f9; color: #b8f1fb; box-shadow: inset 0 0 0 1px #67e8f9; }
+:root[data-scheme="dark"][data-theme="neon"] .dash-head .date-chip { background: rgba(255, 255, 255, 0.07); border-color: rgba(170, 160, 255, 0.28); color: #e9e5ff; }
+:root[data-scheme="dark"][data-theme="neon"] .dash-head .delta-pill { background: rgba(255, 255, 255, 0.08); border-color: rgba(170, 160, 255, 0.28); color: #e9e5ff; }
+:root[data-scheme="dark"][data-theme="neon"] .dash-head .delta-pill.down { background: rgba(16, 185, 129, 0.16); color: #6ee7b7; border-color: rgba(16, 185, 129, 0.4); }
+:root[data-scheme="dark"][data-theme="neon"] .dash-head .delta-pill.up { background: rgba(245, 158, 11, 0.18); color: #fcd34d; border-color: rgba(245, 158, 11, 0.42); }
 :root[data-theme="neon"] .period-title { color: var(--n-ink); }
 :root[data-theme="neon"] .delta-pill { background: var(--n-chip); color: var(--soft-text); border: 1px solid var(--n-line); }
 :root[data-theme="neon"] .delta-pill.down { background: var(--ok-soft); color: var(--ok-soft-text); border-color: rgba(16, 185, 129, 0.4); }
