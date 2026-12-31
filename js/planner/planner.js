@@ -7,15 +7,16 @@
 // (editable amounts, linked Entry ID back on the item for history).
 (function () {
   const KIND = {
-    shopping: { label: "Shopping", ico: "🛒", pill: "gold", row: "gold", save: "expense" },
-    wishlist: { label: "Wishlist", ico: "🎁", pill: "gold", row: "gold", save: "expense" },
-    packing:  { label: "Packing",  ico: "🧳", pill: "cyan", row: "trip", save: "expense" },
-    todo:     { label: "To-do",    ico: "✅", pill: "violet", row: "todo", save: "none" },
-    hutang:   { label: "Hutang",   ico: "💸", pill: "green", row: "green", save: "income" },
-    grudge:   { label: "Grudge",   ico: "😤", pill: "rose", row: "rose", save: "none" },
-    custom:   { label: "List",     ico: "📝", pill: "cyan", row: "", save: "expense" }
+    shopping:  { label: "Shopping",  ico: "🛒", pill: "gold", row: "gold", save: "expense" },
+    wishlist:  { label: "Wishlist",  ico: "🎁", pill: "gold", row: "gold", save: "expense" },
+    packing:   { label: "Packing",   ico: "🧳", pill: "cyan", row: "trip", save: "expense" },
+    itinerary: { label: "Itinerary", ico: "🎒", pill: "cyan", row: "trip", save: "expense" },
+    todo:      { label: "To-do",     ico: "✅", pill: "violet", row: "todo", save: "none" },
+    hutang:    { label: "Hutang",    ico: "💸", pill: "green", row: "green", save: "income" },
+    grudge:    { label: "Grudge",    ico: "😤", pill: "rose", row: "rose", save: "none" },
+    custom:    { label: "List",      ico: "📝", pill: "cyan", row: "", save: "expense" }
   };
-  const KIND_ORDER = ["shopping", "wishlist", "packing", "todo", "hutang", "grudge", "custom"];
+  const KIND_ORDER = ["shopping", "wishlist", "packing", "itinerary", "todo", "hutang", "grudge", "custom"];
   // Group-by-category is hidden from the UI for now (manual sections only); flip to true to bring the chip back.
   const SHOW_GROUP_BY_CATEGORY = false;
   // Icon picker: each emoji carries the list behaviour (Shopping/Packing → expense, Hutang → income,
@@ -33,17 +34,20 @@
     { e: "🍽️", kind: "custom", name: "Food" },
     { e: "🏠", kind: "custom", name: "Home" },
     { e: "🎓", kind: "custom", name: "School" },
-    { e: "🎒", kind: "packing", name: "Trip" },
+    { e: "🎒", kind: "itinerary", name: "Itinerary" },
     { e: "🛠️", kind: "custom", name: "Projects" },
     { e: "💼", kind: "custom", name: "Work" }
   ];
   const choiceFor = e => ICON_CHOICES.find(c => c.e === e) || ICON_CHOICES[0];
-  const kindOf = l => KIND[l && l.kind] || KIND.shopping;
+  // Legacy "Trip" lists were saved as kind=packing with the 🎒 icon; treat them as itineraries.
+  const isLegacyTrip_ = l => !!(l && l.kind === "packing" && l.icon === "🎒");
+  const kindKeyOf_ = l => isLegacyTrip_(l) ? "itinerary" : (l && KIND[l.kind] ? l.kind : "shopping");
+  const kindOf = l => (isLegacyTrip_(l) ? KIND.itinerary : (KIND[l && l.kind] || KIND.shopping));
   const saveDir = l => kindOf(l).save;
   // Heading for the list's open (not yet bought/done) items, e.g. "To buy" / "Outstanding".
   function openLabelOf_(l) {
-    const k = l && l.kind;
-    return k === "shopping" || k === "wishlist" ? "To buy" : k === "packing" ? "To pack" : k === "hutang" ? "Outstanding" : k === "grudge" ? "People" : "Open";
+    const k = kindKeyOf_(l);
+    return k === "shopping" || k === "wishlist" ? "To buy" : k === "packing" ? "To pack" : k === "itinerary" ? "Itinerary" : k === "hutang" ? "Outstanding" : k === "grudge" ? "People" : "Open";
   }
   // Pastel list color tokens (stored on the list as a token, styled per theme in CSS).
   const LIST_COLORS = [
@@ -111,6 +115,7 @@
     if (!plannerUi.collapsedKinds || typeof plannerUi.collapsedKinds !== "object") plannerUi.collapsedKinds = {};
     if (!plannerUi.groupByCat || typeof plannerUi.groupByCat !== "object") plannerUi.groupByCat = {};
     if (!plannerUi.sectionCollapsed || typeof plannerUi.sectionCollapsed !== "object") plannerUi.sectionCollapsed = {};
+    if (!plannerUi.activeSection || typeof plannerUi.activeSection !== "object") plannerUi.activeSection = {};
     return plannerUi;
   }
   function persistUi_() { save("bq.plannerUi", plannerUi || {}); }
@@ -133,6 +138,7 @@
   function localSave(list, opts) {
     const o = opts || {};
     const idx = lists.findIndex(l => l.id === list.id);
+    if (isLegacyTrip_(list)) list.kind = "itinerary"; // migrate old 🎒 Trip packing lists on first save
     list.updatedAt = new Date().toISOString();
     if (idx >= 0) lists[idx] = list; else lists.push(list);
     pending = pending.filter(p => p.listId !== list.id);
@@ -316,7 +322,7 @@
     let html = "";
     if (editingNew) html += '<div class="pl-inline-editor" data-pl-editor="new" data-color="' + esc(colorId_(newDraft || {})) + '">' + editorNewHtml_() + '</div>';
     // Main page: group lists by kind (Shopping, Wishlist, Packing, ...) under collapsible headers.
-    const effKind = l => KIND[l.kind] ? l.kind : "shopping";
+    const effKind = l => kindKeyOf_(l);
     KIND_ORDER.forEach(k => {
       const items = visible.filter(l => effKind(l) === k);
       if (!items.length) return;
@@ -381,6 +387,7 @@
   }
   function listRowHtml_(l) {
     const k = kindOf(l);
+    const kk = kindKeyOf_(l);
     const items = Array.isArray(l.items) ? l.items : [];
     const total = items.length;
     const checked = items.filter(i => i.checked).length;
@@ -389,7 +396,7 @@
     const readySum = ready.reduce((s, i) => s + (Number(i.amount) || 0), 0);
     const loggedSum = items.filter(i => i.logged && Number(i.amount) > 0).reduce((s, i) => s + (Number(i.amount) || 0), 0);
     const dated = fmtListDate(l);
-    const doneWord = l.kind === "packing" ? "packed" : (l.kind === "hutang" ? "repaid" : ((l.kind === "shopping" || l.kind === "wishlist") ? "bought" : "done"));
+    const doneWord = kk === "packing" ? "packed" : (kk === "hutang" ? "repaid" : ((kk === "shopping" || kk === "wishlist") ? "bought" : "done"));
     const progress = checked + " / " + total + " " + doneWord;
     // Collapsed budget lists show the total item count and what is left of the budget.
     const budget = listBudget_(l);
@@ -401,14 +408,16 @@
       sub = checked + " / " + total + " " + doneWord;
     } else if (ready.length) sub = (dated ? dated + " · " : "") + progress + " · " + (dir === "income" ? "ready to log" : rm(readySum) + " ready");
     else if (loggedSum > 0) sub = (dated ? dated + " · " : "") + progress + " · " + rm(loggedSum) + " logged";
-    else sub = (dated ? dated + " · " : "") + progress + (l.kind === "todo" || l.kind === "grudge" ? " · no costs" : "");
+    else sub = (dated ? dated + " · " : "") + progress + (kk === "todo" || kk === "grudge" ? " · no costs" : "");
     const pct = total ? Math.max(4, Math.round((checked / total) * 100)) : 0;
-    let pill = k.label, pillCls = k.pill;
+    // No kind badge on the row: the group header above already names the kind. Only show a pill
+    // when it carries real status (budget left/over, items ready).
+    let pill = "", pillCls = k.pill;
     if (budget > 0) {
       const left = budget - totalSum;
       pill = left >= 0 ? rm(left) + " left" : rm(-left) + " over";
       pillCls = left >= 0 ? "budget" : "over";
-    } else if (ready.length && (l.kind === "shopping" || l.kind === "wishlist" || l.kind === "custom")) {
+    } else if (ready.length && (kk === "shopping" || kk === "wishlist" || kk === "custom")) {
       pill = ready.length + " ready"; pillCls = "gold";
     } else if (ready.length && dir === "income") {
       pill = rm(readySum) + " in"; pillCls = "green";
@@ -420,7 +429,7 @@
         '<span class="plist-sub' + (overBudget ? " is-over" : "") + '">' + esc(sub) + '</span>' +
         '<progress class="plist-progress" max="100" value="' + pct + '" aria-hidden="true"></progress>' +
       '</span>' +
-      '<span class="badge plist-pill ' + pillCls + '">' + esc(pill) + '</span>' +
+      (pill ? '<span class="badge plist-pill ' + pillCls + '">' + esc(pill) + '</span>' : '') +
     '</button>';
   }
 
@@ -927,8 +936,23 @@
       '<p class="pl-sheet-note">Pick an icon for the list. Items can be plain tasks or priced purchases — priced ticked items can be saved to Badjet.</p>' +
       '<button type="button" class="btn btn--primary btn--block" data-pl-create="1">Create list</button>';
   }
+  function timeFieldHtml_(id, value) {
+    return '<div class="pl-input-wrap pl-time-wrap' + (value ? " has-val" : "") + '">' +
+      '<input id="' + id + '" class="field pl-time-input" type="text" placeholder="Time (optional) — e.g. 7:00 am" maxlength="24" aria-label="Time" value="' + esc(value || "") + '"></div>';
+  }
+  // Itinerary day tabs: one tab per section, showing the section's name and open/total count.
+  function tabsHtml_(groups, activeKey, editable) {
+    return '<div class="pl-tabs" role="tablist" aria-label="Sections">' + groups.map(g => {
+      const label = g.key || "Other";
+      const count = g.doneItems.length ? (g.openItems.length + "/" + g.items.length) : String(g.items.length);
+      const on = g.key === activeKey;
+      return '<button type="button" class="pl-tab' + (on ? " on" : "") + '" role="tab" aria-selected="' + (on ? "true" : "false") + '" data-pl-sec-tab="' + esc(g.key) + '">' +
+        '<span class="pl-tab-label">' + esc(label) + '</span><span class="pl-tab-count">' + esc(count) + '</span></button>';
+    }).join("") + '</div>';
+  }
   function editorListHtml_(l) {
     const k = kindOf(l);
+    const itin = k === KIND.itinerary;
     if (!Array.isArray(l.items)) l.items = [];
     const dir = k.save;
     const items = l.items;
@@ -977,6 +1001,19 @@
           '<button type="button" class="btn btn--ghost btn--icon pl-close-btn" data-pl-close="1" aria-label="Collapse" title="Collapse">' + ico_("chevronUp") + '</button>' +
         '</span></div>';
     }
+    const canAutoCat = SHOW_GROUP_BY_CATEGORY && dir === "expense";
+    const gbc = canAutoCat && !editMode && !!ui_().groupByCat[l.id];
+    const taskGroups = buildTaskGroups_(taskItems, gbc);
+    const uiState = ui_();
+    const secMode = gbc ? "cat" : "sec";
+    // Itinerary lists with sections show them as day tabs instead of collapsible accordions.
+    const tabMode = itin && !gbc && taskGroups.some(g => g.key);
+    let activeSec = "";
+    if (tabMode) {
+      const savedSec = uiState.activeSection ? uiState.activeSection[l.id] : undefined;
+      activeSec = (savedSec !== undefined && taskGroups.some(g => g.key === savedSec))
+        ? savedSec : (taskGroups.find(g => g.key) || taskGroups[0] || { key: "" }).key;
+    }
     if (!addOpen) {
       html += '<button type="button" class="btn btn--ghost pl-add-toggle" data-pl-toggle-add="1" aria-expanded="false">' + ico_("plus") + '<span>Add item</span></button>';
     } else {
@@ -986,6 +1023,7 @@
           '<button type="button" class="btn btn--ghost btn--icon pl-add-close pl-close-btn" data-pl-toggle-add="1" aria-label="Close add item" title="Close add item">' + ico_("x") + '</button>' +
         '</div>' +
         '<input id="plAddName" class="field pl-name-input" type="text" placeholder="What are you adding?" maxlength="80" aria-label="Item name">' +
+        (itin ? timeFieldHtml_("plAddTime", "") : '') +
         '<div class="pl-lookup-row">' +
           '<button type="button" class="pl-lookup-btn" data-pl-catalog-toggle="1" aria-expanded="' + (catalogOpen ? "true" : "false") + '">' + ico_("list") + '<span>Common items</span></button>' +
           (lookupCfg_().enabled ? '<button type="button" class="pl-lookup-btn" data-pl-online-lookup="1">' + ico_("search") + '<span>Look up online</span></button>' : '') +
@@ -994,7 +1032,7 @@
         '<div id="plCatalog" class="pl-catalog" hidden></div>' +
         '<div id="plOnline" class="pl-online" hidden></div>' +
         '<input id="plAddNote" class="field pl-note-input" type="text" placeholder="Note / remark (optional)" maxlength="120" aria-label="Note or remark">' +
-        itemExtrasHtml_("plAdd", "", false) + sectionOptionsHtml_(l) +
+        itemExtrasHtml_("plAdd", tabMode ? activeSec : "", false) + sectionOptionsHtml_(l) +
         (showBought
           ? '<div class="pl-add-fields no-pay" data-pl-log-fields' + (defaultLog ? '' : ' hidden') + '>' +
               '<div class="amt-box pl-amt-box"><span class="amt-rm">RM</span><input type="text" inputmode="decimal" enterkeyhint="done" autocomplete="off" placeholder="0.00" class="f-amt" id="plAddAmt" aria-label="Estimated budget"><button type="button" class="amt-calc" data-pl-calc="1" aria-label="Open calculator" title="Calculator">' + ico_("calc") + '</button></div>' +
@@ -1012,30 +1050,27 @@
         '</div>' +
       '</form>';
     }
-    const canAutoCat = SHOW_GROUP_BY_CATEGORY && dir === "expense";
-    const gbc = canAutoCat && !!ui_().groupByCat[l.id];
     if (canAutoCat && !editMode) {
       html += '<div class="pl-group-opts"><button type="button" class="pl-gbc-chip' + (gbc ? " on" : "") + '" data-pl-toggle-gbc="' + esc(l.id) + '" aria-pressed="' + (gbc ? "true" : "false") + '" title="Group open items by their category">' +
         '<span aria-hidden="true">' + esc(kindOf(l).ico) + '</span><span>Group by category</span></button></div>';
     }
-    const taskGroups = buildTaskGroups_(taskItems, gbc);
-    const uiState = ui_();
-    const secMode = gbc ? "cat" : "sec";
     const headed = taskGroups.filter(g => gbc || g.key);
-    const canDragSec = headed.length > 1 && editItemId == null;
+    const canDragSec = headed.length > 1 && editItemId == null && !tabMode;
     html += '<div class="pl-group pl-group-open">' +
       '<div class="pl-sec"><span>' + esc(openLabel) + '</span><span>' + open.length + (open.length === 1 ? " item" : " items") + '</span></div>' +
-      (taskItems.length ? taskGroups.map(g => {
+      (taskItems.length ? (tabMode ? tabsHtml_(taskGroups, activeSec, canDragSec) : "") + taskGroups.map(g => {
         const hasHead = gbc || !!g.key;
         const ck = l.id + "|" + secMode + "|" + g.key;
         const collapsed = hasHead && !!uiState.sectionCollapsed[ck];
         // Header count is open/total while a section has done items (e.g. 1/3), total otherwise.
         const countTxt = g.doneItems.length ? (g.openItems.length + "/" + g.items.length) : String(g.items.length);
-        const head = hasHead ? subsecHeadHtml_(g.label, g.icon, countTxt, g.key, collapsed, canDragSec) : "";
-        // Collapsed section rows stay in the DOM (hidden) so drag order/cross-section targets keep working.
+        const head = (hasHead && !tabMode) ? subsecHeadHtml_(g.label, g.icon, countTxt, g.key, collapsed, canDragSec) : "";
+        // Rows stay in the DOM (hidden) while collapsed / on another day tab, so drag targets keep working.
         // Done tasks stay inside their section, rendered after open items and styled as settled.
-        const openHtml = g.openItems.map(i => i.id === editItemId ? itemEditFormHtml_(l, i) : itemRowHtml_(l, i, false, editItemId == null, { sec: g.key, hidden: collapsed })).join("");
-        const doneHtml = g.doneItems.map(i => i.id === editItemId ? itemEditFormHtml_(l, i) : itemRowHtml_(l, i, false, false, { sec: g.key, hidden: collapsed, done: true })).join("");
+        const hidden = tabMode ? g.key !== activeSec : collapsed;
+        const sortable = editItemId == null && !tabMode;
+        const openHtml = g.openItems.map(i => i.id === editItemId ? itemEditFormHtml_(l, i) : itemRowHtml_(l, i, false, sortable, { sec: g.key, hidden })).join("");
+        const doneHtml = g.doneItems.map(i => i.id === editItemId ? itemEditFormHtml_(l, i) : itemRowHtml_(l, i, false, false, { sec: g.key, hidden, done: true })).join("");
         return head + openHtml + doneHtml;
       }).join("") : '<div class="pl-empty-note">Nothing here yet — tap Add item above.</div>') +
     '</div>';
@@ -1066,6 +1101,7 @@
     const sm = sortMeta || {};
     const sortAttrs = (sortable ? ' data-pl-sort="1" data-pl-sec="' + esc(sm.sec != null ? sm.sec : "") + '"' + (isHigh ? ' data-pl-pri="1"' : "") : "");
     const rowCls = "pl-item" + (checked ? " done" : "") + (logged ? " logged" : "");
+    const itin = kindOf(l) === KIND.itinerary;
     const ico = i.category
       ? (typeof catIcon === "function" ? catIcon(i.category) : "🏷️")
       : (kindOf(l).ico || "🏷️");
@@ -1079,7 +1115,8 @@
     } else if (checked && hasAmt && dir !== "none") {
       status = dir === "income" ? "Ready to save" : "Ready to log"; statusCls = "ok";
     } else if (checked) {
-      status = l.kind === "packing" ? "Packed" : l.kind === "hutang" ? "Repaid" : "Done";
+      const kk = kindKeyOf_(l);
+      status = kk === "packing" ? "Packed" : kk === "hutang" ? "Repaid" : "Done";
       statusCls = "ok";
     } else if (hasAmt) {
       if (dir === "income") status = "Est. amount";
@@ -1110,7 +1147,9 @@
       tray +
       '<div class="' + rowCls + '" data-pl-row="' + esc(i.id) + '">' +
         '<button type="button" class="pl-cb' + (checked ? " on" : "") + '" data-pl-check="' + esc(i.id) + '"' + (logged ? " disabled" : "") + ' aria-label="' + (checked ? "Uncheck" : "Check") + ' ' + esc(i.name) + '" aria-pressed="' + (checked ? "true" : "false") + '">' + (checked ? ico_("check") : "") + '</button>' +
-        '<span class="pl-item-ico" aria-hidden="true">' + esc(ico) + '</span>' +
+        (itin
+          ? (i.time ? '<span class="pl-time">' + esc(i.time) + '</span>' : '')
+          : '<span class="pl-item-ico" aria-hidden="true">' + esc(ico) + '</span>') +
         '<div class="pl-main">' +
           '<div class="pl-name">' + (isHigh ? '<span class="pl-pri-star" aria-label="High priority" title="High priority">★</span>' : '') + esc(i.name) + '</div>' +
           (metaParts.length ? '<div class="pl-meta">' + esc(metaParts.join(" · ")) + '</div>' : '') +
@@ -1147,6 +1186,7 @@
       '</div>' +
       '<div class="pl-input-wrap"><input id="plEditItemName" class="field pl-name-input" type="text" placeholder="Item name" maxlength="80" aria-label="Item name" value="' + esc(i.name || "") + '">' +
         clearFieldBtnHtml_("plEditItemName", "item name", !!i.name) + '</div>' +
+      (kindOf(l) === KIND.itinerary ? timeFieldHtml_("plEditItemTime", i.time || "") : '') +
       '<div class="pl-input-wrap"><input id="plEditItemNote" class="field pl-note-input" type="text" placeholder="Note / remark (optional)" maxlength="120" aria-label="Note or remark" value="' + esc(i.note || "") + '">' +
         clearFieldBtnHtml_("plEditItemNote", "note", !!i.note) + '</div>' +
       itemExtrasHtml_("plEditItem", i.section || "", i.priority === "high", true, logToggle) + sectionOptionsHtml_(l) +
@@ -1808,6 +1848,16 @@
       b.setAttribute("aria-pressed", on ? "false" : "true");
       return;
     }
+    if (b.dataset.plSecTab != null) {
+      const l = byId(activeId);
+      if (!l) return;
+      const ui = ui_();
+      ui.activeSection[l.id] = b.dataset.plSecTab;
+      editItemId = null;
+      persistUi_();
+      renderPlanner_();
+      return;
+    }
     if (b.dataset.plSecToggle != null) {
       const l = byId(activeId);
       if (!l) return;
@@ -2280,11 +2330,12 @@
     if (!l) return;
     const dir = saveDir(l);
     const showBought = dir !== "none";
-    const nameInp = $("plAddName"), amtInp = $("plAddAmt"), catSel = $("plAddCat"), methodSel = $("plAddMethod"), bought = $("plAddBought"), noteInp = $("plAddNote"), secInp = $("plAddSection");
+    const nameInp = $("plAddName"), amtInp = $("plAddAmt"), catSel = $("plAddCat"), methodSel = $("plAddMethod"), bought = $("plAddBought"), noteInp = $("plAddNote"), secInp = $("plAddSection"), timeInp = $("plAddTime");
     const rawName = nameInp ? nameInp.value.trim() : "";
     if (!rawName) { markFieldMissing_(nameInp); if (nameInp) nameInp.focus(); toast("Item name is required.", { ms: 2200 }); return; }
     const secOut = secInp ? secInp.value.trim().slice(0, 40) : "";
     const noteOut = noteInp ? noteInp.value.trim() : "";
+    const timeOut = timeInp ? timeInp.value.trim().slice(0, 24) : "";
     const priOut = priOn_(form) ? "high" : "";
     catalogOpen = false; onlineState = null;
     const tracked = showBought && logOn_(form);
@@ -2295,7 +2346,7 @@
       const cat = dir === "none" ? (res.cat || (catSel ? catSel.value : "")) : "";
       const it = {
         id: uuid(), listId: l.id, name: name, checked: false, amount: null,
-        category: cat, method: "", paidDate: "", section: secOut, note: noteOut, logged: false,
+        category: cat, method: "", paidDate: "", section: secOut, note: noteOut, time: timeOut, logged: false,
         linkedEntryId: "", loggedAt: "", updatedAt: new Date().toISOString(), settingsItem: name,
         priority: priOut, tracked: false
       };
@@ -2317,7 +2368,7 @@
     const it = {
       id: uuid(), listId: l.id, name: name, checked: wantBuy, amount: amount,
       category: res.cat || (catSel ? catSel.value : ""), method: wantBuy && methodSel ? methodSel.value : "",
-      paidDate: wantBuy ? todayISO() : "", section: secOut, note: noteOut, logged: false,
+      paidDate: wantBuy ? todayISO() : "", section: secOut, note: noteOut, time: timeOut, logged: false,
       linkedEntryId: "", loggedAt: "", updatedAt: new Date().toISOString(), settingsItem: res.item || name,
       priority: priOut, tracked: true
     };
@@ -2334,7 +2385,7 @@
     const isInc = dir === "income";
     const showBought = dir !== "none";
     const tracked = showBought && logOn_(form);
-    const nameInp = $("plEditItemName"), amtInp = $("plEditItemAmt"), catSel = $("plEditItemCat"), methodSel = $("plEditItemMethod"), noteInp = $("plEditItemNote"), secInp = $("plEditItemSection");
+    const nameInp = $("plEditItemName"), amtInp = $("plEditItemAmt"), catSel = $("plEditItemCat"), methodSel = $("plEditItemMethod"), noteInp = $("plEditItemNote"), secInp = $("plEditItemSection"), timeInp = $("plEditItemTime");
     const rawName = nameInp ? nameInp.value.trim() : "";
     if (!rawName) { markFieldMissing_(nameInp); toast("Item name is required.", { ms: 2200 }); return; }
     const amount = tracked ? parseAmount_(amtInp ? amtInp.value : "") : null;
@@ -2364,6 +2415,7 @@
     it.name = name;
     it.note = noteInp ? noteInp.value.trim() : "";
     it.section = secInp ? secInp.value.trim().slice(0, 40) : "";
+    if (timeInp) it.time = timeInp.value.trim().slice(0, 24);
     it.priority = priOn_(form) ? "high" : "";
     it.updatedAt = now;
     if (!tracked) {

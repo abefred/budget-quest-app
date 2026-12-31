@@ -422,7 +422,6 @@
     renderPending();
     renderGame();
     applySeason();
-    if (!startApp.burst) { startApp.burst = true; setTimeout(seasonBurst, 500); } // once per page load
     view.anchor = todayISO(); // open on the current month/week
     const want = new URLSearchParams(location.search).get("tab");
     const saved = tabMemory.get();

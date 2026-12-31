@@ -5,6 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#1b4332">
   <meta name="color-scheme" content="light dark">
+  <!-- Light/dark scheme as a data attribute (set before CSS loads, kept live by core.js + the native bridge) -->
+  <script>try{document.documentElement.dataset.scheme=(window.matchMedia&&matchMedia("(prefers-color-scheme: dark)").matches)?"dark":"light";}catch(e){document.documentElement.dataset.scheme="light";}</script>
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="Badjet">
@@ -276,6 +278,7 @@
     <header class="topbar">
       <div class="brand brand-logo"><img src="icons/badjet-logo.webp" alt="Badjet" width="32" height="32"></div>
       <div class="top-right">
+        <button id="topSearchBtn" type="button" class="icon-btn" aria-label="Search entries"><span aria-hidden="true">🔍</span></button>
         <span id="syncPill" class="pill">…</span>
         <button id="refreshBtn" type="button" class="icon-btn" aria-label="Refresh">↻</button>
         <button id="settingsBtn" type="button" class="icon-btn" aria-label="Settings"><span class="gear-ico" aria-hidden="true">⚙️</span></button>
@@ -298,7 +301,6 @@
       <!-- LOG -->
       <section id="view-log" class="view">
         <div class="page-head"><h2>Badjet</h2></div>
-        <div id="seasonMsg" class="season-msg" hidden><span class="season-msg-wrap"><span id="seasonMsgText" aria-hidden="true"></span><span id="seasonMsgSr" class="sr-only"></span></span><button type="button" id="seasonMsgX" class="season-x" aria-label="Dismiss for today">✕</button></div>
         <div id="logHint" class="msg log-hint" hidden></div>
         <div id="batchBar" class="batch-bar" hidden></div>
         <div id="recurringCard" class="recurring-card" hidden></div>
@@ -328,9 +330,7 @@
 
       <!-- DASHBOARD -->
       <section id="view-dashboard" class="view" hidden>
-        <button id="searchBar" type="button" class="search-bar" aria-label="Search entries"><span class="sb-ico" aria-hidden="true">🔍</span><span class="sb-label">Search entries</span></button>
         <div id="dashHint" class="msg log-hint" hidden></div>
-        <div class="companion" id="dashCompanion" hidden><span class="companion-ico" id="dashCompanionIco" aria-hidden="true">🐱</span><span class="companion-text" id="dashCompanionText"></span></div>
         <div class="card dash-head">
           <div class="seg" id="periodSeg" role="group" aria-label="Period">
             <button type="button" data-mode="week">Week</button>
@@ -354,9 +354,9 @@
           </div>
           <div class="muted small" id="txCount">&nbsp;</div>
           <div class="dash-summary" id="dashSummary" hidden>
-            <div class="dash-sum-tile"><span class="dash-sum-k">Spent</span><span class="dash-sum-v" id="dashSumSpent">---</span></div>
-            <div class="dash-sum-tile"><span class="dash-sum-k">Income</span><span class="dash-sum-v" id="dashSumIncome">---</span></div>
-            <div class="dash-sum-tile"><span class="dash-sum-k">Net</span><span class="dash-sum-v" id="dashSumNet">---</span></div>
+            <span class="dash-sum-item"><span class="dash-sum-k">Income</span> <span class="dash-sum-v" id="dashSumIncome">---</span></span>
+            <span class="dash-sum-sep" aria-hidden="true">·</span>
+            <span class="dash-sum-item"><span class="dash-sum-k">Net</span> <span class="dash-sum-v" id="dashSumNet">---</span></span>
           </div>
           <div class="stale" id="staleNote" hidden></div>
           <div class="opt-rows">
@@ -374,6 +374,20 @@
           <button type="button" class="rb-x" data-review-dismiss="1" aria-label="Dismiss" title="Dismiss">×</button>
         </div>
 
+        <div class="card" id="entriesCard">
+          <div class="card-title card-title-row entries-head">
+            <span>Entries</span>
+            <div class="seg mini" id="entryScopeSeg" role="group" aria-label="Entries date range" hidden>
+              <button type="button" data-entry-scope="today">Today</button>
+              <button type="button" data-entry-scope="period">Period</button>
+            </div>
+            <button type="button" class="chip" id="entryReceiptFilter" aria-pressed="false" aria-label="Only entries with a receipt" title="Only entries with a receipt" hidden>🧾</button>
+          </div>
+          <div class="entry-chips" id="entryCatChips" role="group" aria-label="Filter entries by category" hidden></div>
+          <div class="filter-info" id="entryInfo" hidden></div>
+          <div id="txList"></div>
+        </div>
+
         <div class="card" id="cashCard" hidden>
           <div class="card-title-row cash-head">
             <div>
@@ -386,6 +400,7 @@
               <button type="button" class="card-collapse-btn" data-collapse="cash" aria-expanded="true" aria-label="Collapse cash flow" title="Collapse cash flow">▴</button>
             </div>
           </div>
+          <div class="card-collapsed-sum" id="cashSum"></div>
           <div id="cashBody"></div>
         </div>
 
@@ -399,7 +414,7 @@
             <span>Spending by category <span class="hint">tap one to filter entries</span></span>
             <button type="button" class="card-collapse-btn" data-collapse="cat" aria-expanded="true" aria-label="Collapse spending by category" title="Collapse spending by category">▴</button>
           </div>
-          <div class="cat-dist" id="catDist" role="img" hidden></div>
+          <div class="card-collapsed-sum" id="catSum"></div>
           <div id="catBody">
             <div class="legend" id="cmpLegend"></div>
             <div id="categoryBreakdown"></div>
@@ -407,27 +422,13 @@
           </div>
         </div>
 
-        <div class="card">
-          <div class="card-title card-title-row entries-head">
-            <span>Entries</span>
-            <div class="seg mini" id="entryScopeSeg" role="group" aria-label="Entries date range" hidden>
-              <button type="button" data-entry-scope="today">Today</button>
-              <button type="button" data-entry-scope="period">Period</button>
-            </div>
-          </div>
-          <div class="entry-search">
-            <input type="search" class="field" id="entryFilter" placeholder="Filter these entries..." autocomplete="off">
-            <button type="button" class="chip" id="entryReceiptFilter" aria-pressed="false" aria-label="Only entries with a receipt" title="Only entries with a receipt" hidden>🧾</button>
-          </div>
-          <div class="entry-chips" id="entryCatChips" role="group" aria-label="Filter entries by category" hidden></div>
-          <div class="filter-info" id="entryInfo" hidden></div>
-          <div id="txList"></div>
-        </div>
       </section>
 
       <!-- GAME -->
       <section id="view-game" class="view" hidden>
         <div class="page-head"><h2>Win</h2></div>
+        <div id="seasonMsg" class="season-msg" hidden><span class="season-msg-wrap"><span id="seasonMsgText" aria-hidden="true"></span><span id="seasonMsgSr" class="sr-only"></span></span><button type="button" id="seasonMsgX" class="season-x" aria-label="Dismiss for today">✕</button></div>
+        <div class="companion" id="dashCompanion" hidden><span class="companion-ico" id="dashCompanionIco" aria-hidden="true">🐱</span><span class="companion-text" id="dashCompanionText"></span></div>
         <div id="progressHint" class="msg log-hint" hidden></div>
         <div class="card game-card">
           <div class="lvl-row">
@@ -1137,6 +1138,17 @@
         </div>
         <div class="sheet-cats" id="catSheetList"></div>
         <button type="button" class="link-btn sheet-reset" id="catSheetReset" hidden>↺ Reset category order</button>
+      </div>
+    </div>
+
+    <!-- Payment method sheet (Log → Paid with) -->
+    <div class="modal sheet-back" id="methodSheet" hidden>
+      <div class="sheet" role="dialog" aria-modal="true" aria-label="Paid with">
+        <div class="sheet-head">
+          <h3>Paid with</h3>
+          <button type="button" class="icon-btn plain" id="methodSheetClose" aria-label="Close">✕</button>
+        </div>
+        <div class="sheet-cats" id="methodSheetList"></div>
       </div>
     </div>
 

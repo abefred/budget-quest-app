@@ -365,9 +365,23 @@
       b.setAttribute("aria-pressed", on ? "true" : "false");
     });
   }
+  // Light/dark scheme lives in <html data-scheme="light|dark"> so the theme switches live even when the
+  // WebView's own prefers-color-scheme query lags behind a system dark-mode toggle. Set before first paint
+  // by the inline <head> script; updated here (matchMedia change) and by the Android bridge.
+  function setScheme_(dark) {
+    const next = dark ? "dark" : "light";
+    if (document.documentElement.dataset.scheme !== next) document.documentElement.dataset.scheme = next;
+    syncThemeColor_();
+  }
+  function applyScheme_() {
+    setScheme_(!!(window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches));
+  }
   // Keep the phone's status bar strip in step with the theme: Neon uses its own light/dark header colour
   // (seasonal colours only recolor the Classic theme), and updates live when the system switches mode.
   function isDarkScheme_() {
+    const attr = document.documentElement.dataset.scheme;
+    if (attr === "dark") return true;
+    if (attr === "light") return false;
     return !!(window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches);
   }
   function syncThemeColor_() {

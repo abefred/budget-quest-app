@@ -97,8 +97,7 @@
 }
 
 /* Light mode equivalents so Planner stays coherent with both themes. */
-@media (prefers-color-scheme: light) {
-  #view-planner {
+:root[data-scheme="light"] #view-planner {
     --bg-page: #f4f6f5;
     --bg-surface: #ffffff;
     --bg-elevated: #f3f6f4;
@@ -123,7 +122,7 @@
     --pl-check-bg: #1b4332;
     --pl-check-mark: #ffffff;
   }
-  :root[data-theme="neon"] #view-planner {
+:root[data-scheme="light"][data-theme="neon"] #view-planner {
     --bg-page: #eef2ff;
     --bg-surface: #ffffff;
     --bg-elevated: #f3f6ff;
@@ -148,4 +147,3 @@
     --pl-check-bg: #0e7490;
     --pl-check-mark: #ffffff;
   }
-}

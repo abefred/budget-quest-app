@@ -4,7 +4,7 @@ const SETTINGS_SHEET = "Settings";
 const LISTS_SHEET = "Lists";
 const LIST_ITEMS_SHEET = "List Items";
 const LIST_HEADERS = ["List ID", "Title", "Kind", "Date Start", "Date End", "Icon", "Is Template", "Archived", "Notes", "Created At", "Updated At", "Revision", "Color", "Budget (RM)"];
-const LIST_ITEM_HEADERS = ["List ID", "Item ID", "Position", "Name", "Checked", "Amount (RM)", "Category", "Payment Method", "Paid Date", "Section", "Note", "Logged", "Linked Entry ID", "Logged At", "Updated At", "Priority", "Tracked"];
+const LIST_ITEM_HEADERS = ["List ID", "Item ID", "Position", "Name", "Checked", "Amount (RM)", "Category", "Payment Method", "Paid Date", "Section", "Note", "Logged", "Linked Entry ID", "Logged At", "Updated At", "Priority", "Tracked", "Time"];
 const LOG_HEADERS = [
   "Date", "Category", "Expense Item", "Description",
   "Payment Method", "Amount (RM)", "Old Payee", "Logged At", "Entry ID", "Receipt File ID"
@@ -1424,6 +1424,7 @@ function readPlannerRows_() {
       section: String(r[9] || ""), note: String(r[10] || ""), logged: logged,
       linkedEntryId: String(r[12] || ""), loggedAt: String(r[13] || ""), updatedAt: String(r[14] || ""),
       priority: String(r[15] || ""),
+      time: String(r[17] || ""),
       // Legacy rows (blank Tracked cell) infer tracking from the old rules: priced or logged = tracked.
       tracked: (rawTrack === "" || rawTrack == null) ? (logged || Number(amount) > 0) : plannerBool_(rawTrack)
     });
@@ -1445,7 +1446,7 @@ function writePlannerTabs_(listsJson) {
         it.checked ? "Y" : "N", it.amount === null || it.amount === undefined || it.amount === "" ? "" : Number(it.amount) || 0,
         it.category || "", it.method || "", it.paidDate || "", it.section || "", it.note || "",
         it.logged ? "Y" : "N", it.linkedEntryId || "", it.loggedAt || "", it.updatedAt || "", it.priority || "",
-        it.tracked === undefined ? ((it.logged || Number(it.amount) > 0) ? "Y" : "N") : (it.tracked ? "Y" : "N")]);
+        it.tracked === undefined ? ((it.logged || Number(it.amount) > 0) ? "Y" : "N") : (it.tracked ? "Y" : "N"), it.time || ""]);
     });
   });
   const writeTab_ = function (sh, headers, rows) {
@@ -1477,7 +1478,7 @@ function saveList_(a) {
     category: String(it.category || ""), method: String(it.method || ""), paidDate: String(it.paidDate || ""),
     section: String(it.section || ""), note: String(it.note || ""), logged: !!it.logged,
     linkedEntryId: String(it.linkedEntryId || ""), loggedAt: String(it.loggedAt || ""), updatedAt: String(it.updatedAt || now),
-    priority: String(it.priority || ""),
+    priority: String(it.priority || ""), time: String(it.time || "").slice(0, 24),
     tracked: (it.tracked === undefined || it.tracked === null) ? (!!it.logged || Number(it.amount) > 0) : !!it.tracked
   }));
   const saved = {

@@ -162,6 +162,35 @@
     if (on && box.clientWidth && box.scrollWidth > box.clientWidth + 4) {
       box.scrollLeft = Math.max(0, on.offsetLeft - (box.clientWidth - on.offsetWidth) / 2);
     }
+    // One "Paid with" row shows the chosen method; tapping it opens the method sheet.
+    const row = card.querySelector(".pay-row");
+    if (row) {
+      const nameEl = row.querySelector(".pay-name"), icoEl = row.querySelector(".pay-ico");
+      if (nameEl) nameEl.textContent = method ? methodLabel(method) : "Choose method";
+      if (icoEl) icoEl.textContent = method ? methodIcon(method) : "💳";
+      row.classList.toggle("is-empty", !method);
+      row.setAttribute("aria-label", method ? "Paid with " + method : "Payment method — choose a method");
+      row.title = method || "";
+    }
+  }
+
+  // "Paid with" sheet: all payment methods in drag order, current one ticked.
+  let methodSheetCard = null;
+  function openMethodSheet(card) {
+    if (!card) return;
+    methodSheetCard = card;
+    const cur = card.querySelector(".f-method").value;
+    $("methodSheetList").innerHTML = orderedMethods_().map(m => {
+      const label = methodLabel(m);
+      return `<button type="button" class="sheet-cat${m === cur ? " on" : ""}" data-pay-method="${esc(m)}">` +
+        `<span class="ci">${methodIcon(m)}</span><span>${esc(label)}</span></button>`;
+    }).join("");
+    $("methodSheet").hidden = false;
+  }
+
+  function closeMethodSheet() {
+    $("methodSheet").hidden = true;
+    methodSheetCard = null;
   }
 
   function renderItems(card) {
@@ -386,13 +415,15 @@
     if (sheetCat) return { kind: "sheetCats", el: sheetCat, container: sheetCat.parentElement, selector: ".sheet-cat" };
     const itemChip = target.closest(".items-chips .chip[data-item]");
     if (itemChip) return { kind: "items", el: itemChip, container: itemChip.parentElement, selector: ".chip[data-item]" };
+    const methodSheetChip = target.closest("#methodSheetList [data-pay-method]");
+    if (methodSheetChip) return { kind: "methods", el: methodSheetChip, container: methodSheetChip.parentElement, selector: "[data-pay-method]" };
     const methodChip = target.closest(".f-chips .chip[data-m]");
     if (methodChip) return { kind: "methods", el: methodChip, container: methodChip.parentElement, selector: ".chip[data-m]" };
     return null;
   }
 
   function reorderKeys_(st, els) {
-    return els.map(el => st.kind === "items" ? el.dataset.item : st.kind === "methods" ? el.dataset.m : el.dataset.cat);
+    return els.map(el => st.kind === "items" ? el.dataset.item : st.kind === "methods" ? (el.dataset.m != null ? el.dataset.m : el.dataset.payMethod) : el.dataset.cat);
   }
 
   function reorderGhostMove_(st, x, y) {
@@ -468,6 +499,7 @@
         const m = c.querySelector(".f-method").value;
         setMethod(c, opts.methods.indexOf(m) !== -1 ? m : (orderedMethods_()[0] || ""));
       });
+      if (methodSheetCard && !$("methodSheet").hidden) openMethodSheet(methodSheetCard);
       return;
     }
     let full;

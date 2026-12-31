@@ -440,7 +440,6 @@
         </div>
       </div>
       <div class="kind-seg" role="group" aria-label="Entry type"><button type="button" data-kind="expense" class="on" aria-pressed="true"><span class="ki" aria-hidden="true">💸</span>Expense</button><button type="button" data-kind="income" aria-pressed="false"><span class="ki" aria-hidden="true">💵</span>Income</button></div>
-      <div class="kind-seg period-seg" role="group" aria-label="Daily or monthly"><button type="button" data-period="daily" class="on" aria-pressed="true">Daily</button><button type="button" data-period="monthly" aria-pressed="false">Monthly</button></div>
       <div class="amt-box"><span class="amt-rm">RM</span><span class="paw-steps" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span><input type="text" inputmode="decimal" enterkeyhint="done" autocomplete="off" placeholder="0.00" class="f-amt" aria-label="Amount (RM)"><button type="button" class="amt-calc" data-calc-open="1" aria-label="Open calculator" title="Calculator"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><rect x="4" y="2.5" width="16" height="19" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/><rect x="7.5" y="5.5" width="9" height="3.5" rx="1" fill="currentColor"/><circle cx="8.6" cy="13" r="1.15" fill="currentColor"/><circle cx="12" cy="13" r="1.15" fill="currentColor"/><circle cx="15.4" cy="13" r="1.15" fill="currentColor"/><circle cx="8.6" cy="17" r="1.15" fill="currentColor"/><circle cx="12" cy="17" r="1.15" fill="currentColor"/><circle cx="15.4" cy="17" r="1.15" fill="currentColor"/></svg></button></div>
       <div class="cat-grid"></div>
       <input type="hidden" class="f-cat" value="">
@@ -468,6 +467,24 @@
         </div>
         <div class="monthly-hint" hidden></div>
       </div>
+      <div class="monthly-toggle period-seg" role="group" aria-label="Daily or monthly">
+        <button type="button" class="mchk-trigger" data-period="monthly" aria-pressed="false">
+          <span class="mchk-trigger-k">Monthly checklist</span>
+          <span class="mchk-trigger-v"></span>
+        </button>
+        <button type="button" class="mchk-back" data-period="daily" aria-pressed="false">
+          <span class="mchk-trigger-k">Monthly checklist</span>
+          <span class="mchk-trigger-v">Back to daily ›</span>
+        </button>
+      </div>
+      <div class="pay-field">
+        <button type="button" class="pay-row" data-pay-open="1" aria-haspopup="dialog" aria-label="Payment method">
+          <span class="pay-k">Paid with</span>
+          <span class="pay-v"><span class="pay-ico" aria-hidden="true"></span><span class="pay-name"></span><span class="pay-chev" aria-hidden="true">›</span></span>
+        </button>
+        <div class="chips f-chips" hidden></div>
+        <input type="hidden" class="f-method" value="">
+      </div>
       <div class="row-extras">
         <button type="button" class="note-toggle">＋ Add note (optional)</button>
         <button type="button" class="repeat-toggle" aria-pressed="false" title="Add this entry to your Frequent List when you save it">Repeat</button>
@@ -481,11 +498,8 @@
         </div>
         <div class="desc-suggest" hidden></div>
       </div>
-      <div class="pay-field">
-        <div class="chips f-chips"></div>
-        <input type="hidden" class="f-method" value="">
-      </div>
-      <input type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif" capture="environment" class="f-receipt-scan" hidden>
+      <!-- accept must be image/* (not a MIME list): Capacitor only opens the camera when capture is paired with image/* -->
+      <input type="file" accept="image/*" capture="environment" class="f-receipt-scan" hidden>
       <input type="file" accept="image/*" class="f-receipt-photo" hidden>
       <input type="file" accept="application/pdf" class="f-receipt-pdf" hidden>`;
 
@@ -493,6 +507,7 @@
     card._dueTouched = false;
     card._dueEditing = false;
     card._periodPicked = false;
+    card._showLogged = false; // Monthly checklist: logged items start collapsed
     card.dataset.period = "daily";
     const dateInp = card.querySelector(".f-date");
     const dateTxt = card.querySelector(".dc-text");
@@ -751,9 +766,11 @@
   }
 
   // Monthly mode picker: lists the monthly checklist with each item's status so a payment can be
-  // logged in one tap. Also shows the currently picked item as a "Will be added" row when it isn't
-  // on the checklist yet (e.g. an Everyday item switched to Monthly).
+  // logged in one tap. Logged items are collapsed behind an "N of M logged" row; when everything is
+  // logged the picker is just that one row. Also shows the currently picked item as a "Will be added"
+  // row when it isn't on the checklist yet (e.g. an Everyday item switched to Monthly).
   function renderMonthlyPicker_(card) {
+    renderMonthlyTrigger_(card);
     const list = card ? card.querySelector(".mchk-list") : null;
     if (!list) return;
     const itemVal = card.querySelector(".f-item").value;
@@ -780,9 +797,10 @@
       list.innerHTML = '<div class="mchk-empty">No monthly items yet. Add one below to track it every month.</div>';
       return;
     }
-    list.innerHTML = entries.map(e => {
-      const key = String(e.item || "").trim().toLowerCase();
-      const on = !!curItem && key === curItem;
+    const keyOf = e => String(e.item || "").trim().toLowerCase();
+    const isDone = e => monthlyStatus_(e.status).done;
+    const rowHtml = e => {
+      const on = !!curItem && keyOf(e) === curItem;
       const st = monthlyStatus_(e.status);
       const meta = [];
       if (e.category) meta.push(e.category);
@@ -793,8 +811,32 @@
         `<span class="mchk-ico" aria-hidden="true">${billEmoji(e.item, e.category)}</span>` +
         `<span class="mchk-main"><span class="mchk-name">${esc(maskNo(e.item))}</span><span class="mchk-meta">${esc(meta.join(" · "))}</span></span>` +
         `<span class="mchk-status mchk-st-${st.key}">${esc(st.label)}</span></button>`;
-    }).join("");
+    };
+    const openEntries = entries.filter(e => !isDone(e));
+    const loggedEntries = entries.filter(isDone);
+    // Keep the logged group open while the picked item is one of the logged ones.
+    const pickedLogged = !!curItem && loggedEntries.some(e => keyOf(e) === curItem);
+    const expanded = !!card._showLogged || pickedLogged;
+    let html = openEntries.map(rowHtml).join("");
+    if (loggedEntries.length) {
+      html += `<button type="button" class="mchk-more" data-mchk-toggle="1" aria-expanded="${expanded ? "true" : "false"}">` +
+        `<span class="mchk-more-t">${loggedEntries.length} of ${entries.length} logged ✓</span>` +
+        `<span class="mchk-more-chev" aria-hidden="true">${expanded ? "▴" : "▾"}</span></button>`;
+      if (expanded) html += `<div class="mchk-logged">${loggedEntries.map(rowHtml).join("")}</div>`;
+    }
+    list.innerHTML = html;
     list.scrollTop = stTop;
+  }
+
+  // Counts on the "Monthly checklist" row shown on an Expense card in Daily mode.
+  function renderMonthlyTrigger_(card) {
+    const el = card ? card.querySelector(".monthly-toggle .mchk-trigger-v") : null;
+    if (!el) return;
+    const list = monthlyChecklist_();
+    const total = list.length;
+    if (!total) { el.textContent = "None yet ›"; return; }
+    const done = list.filter(e => monthlyStatus_(e.status).done).length;
+    el.textContent = done + " of " + total + " logged ›";
   }
 
   // Due-day display + edit control, quick-fill amount chips and the hint line for a Monthly card.
@@ -928,14 +970,18 @@
     sel.value = String(day >= 1 && day <= 31 ? day : 0);
   }
 
-  // Shows/hides the Daily|Monthly switch, the category grid (Daily) or checklist picker (Monthly),
-  // the due-day row and the Repeat button to match the card.
+  // Shows/hides the monthly checklist row (Daily) or the checklist picker + "Back to daily" row
+  // (Monthly), the category grid / items (Daily), the due-day row and the Repeat button.
   function refreshMonthlyUI_(card) {
     if (!card) return;
     const raw = cardEntryKind_(card);
     const monthly = raw === "expense" && cardPeriod_(card) === "monthly";
-    const seg = card.querySelector(".period-seg");
-    if (seg) seg.hidden = raw !== "expense";
+    const toggle = card.querySelector(".monthly-toggle");
+    if (toggle) toggle.hidden = raw !== "expense";
+    const trig = card.querySelector(".monthly-toggle .mchk-trigger");
+    const back = card.querySelector(".monthly-toggle .mchk-back");
+    if (trig) { trig.hidden = monthly; trig.setAttribute("aria-pressed", monthly ? "true" : "false"); }
+    if (back) { back.hidden = !monthly; back.setAttribute("aria-pressed", monthly ? "true" : "false"); }
     const row = card.querySelector(".monthly-row");
     if (row) row.hidden = !monthly;
     const grid = card.querySelector(".cat-grid");
@@ -957,12 +1003,8 @@
       const picked = card.querySelector(".monthly-picked");
       if (picked) picked.hidden = true;
       if (hintEl) { hintEl.hidden = true; hintEl.textContent = ""; }
+      renderMonthlyTrigger_(card);
     }
-    card.querySelectorAll(".period-seg button").forEach(b => {
-      const on = b.dataset.period === cardPeriod_(card);
-      b.classList.toggle("on", on);
-      b.setAttribute("aria-pressed", on ? "true" : "false");
-    });
   }
 
   // Re-evaluates a card's Daily/Monthly mode after the category, item or settings change.
@@ -1002,6 +1044,7 @@
     card._dueTouched = false;
     card._dueEditing = false;
     if (want === "monthly") {
+      card._showLogged = false;
       setRepeatToggle_(card, false);
       setDueDefault_(card);
     }

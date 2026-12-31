@@ -71,7 +71,7 @@
     }));
     document.querySelectorAll("[data-privacy-toggle]").forEach(b => b.addEventListener("click", togglePrivacy));
     applyPrivacy();
-    $("searchBar").addEventListener("click", () => { if (tab === "search") navBack_(prevTab || "dashboard"); else navTab_("search"); });
+    $("topSearchBtn").addEventListener("click", () => { if (tab === "search") navBack_(prevTab || "dashboard"); else navTab_("search"); });
     $("searchBackBtn").addEventListener("click", () => { if (typeof bulkExitSelect_ === "function") bulkExitSelect_(); navBack_(prevTab || "dashboard"); });
     $("settingsBtn").addEventListener("click", () => { if (tab === "settings") navBack_(prevTab || "dashboard"); else navTab_("settings"); });
     $("settingsBackBtn").addEventListener("click", () => navBack_(prevTab || "dashboard"));
@@ -166,6 +166,17 @@
         const on = repToggle.getAttribute("aria-pressed") !== "true";
         if (typeof setRepeatToggle_ === "function") setRepeatToggle_(card, on);
         if (typeof fxClass_ === "function") fxClass_(repToggle, "fx-pop", 220);
+        return;
+      }
+
+      if (e.target.closest("[data-pay-open]")) {
+        if (typeof openMethodSheet === "function") openMethodSheet(card);
+        return;
+      }
+
+      if (e.target.closest("[data-mchk-toggle]")) {
+        card._showLogged = !card._showLogged;
+        if (typeof renderMonthlyPicker_ === "function") renderMonthlyPicker_(card);
         return;
       }
 
@@ -322,6 +333,19 @@
       if (sheetCard) openMoreSheet(sheetCard);
       toast("↺ Category order reset", { ms: 2000 });
     });
+    $("methodSheetClose").addEventListener("click", closeMethodSheet);
+    $("methodSheet").addEventListener("click", e => { if (e.target.id === "methodSheet") closeMethodSheet(); });
+    $("methodSheetList").addEventListener("click", e => {
+      const b = e.target.closest("[data-pay-method]");
+      if (!b || !methodSheetCard) return;
+      const card = methodSheetCard;
+      card._methodTouched = true;
+      setMethod(card, b.dataset.payMethod);
+      card.querySelector(".f-chips").classList.remove("field-missing");
+      card.classList.remove("invalid");
+      closeMethodSheet();
+      updateSaveLabel();
+    });
     $("renameClose").addEventListener("click", closeRenameModal);
     $("renameCancel").addEventListener("click", closeRenameModal);
     $("renameSave").addEventListener("click", renameSave);
@@ -338,7 +362,7 @@
     if (window.matchMedia) {
       try {
         const darkMq = window.matchMedia("(prefers-color-scheme: dark)");
-        if (darkMq.addEventListener) darkMq.addEventListener("change", syncThemeColor_);
+        if (darkMq.addEventListener) darkMq.addEventListener("change", e => { try { setScheme_(!!e.matches); } catch (err) { syncThemeColor_(); } });
       } catch (e) { /* ignore */ }
     }
     $("catSheetList").addEventListener("click", e => {
@@ -379,7 +403,6 @@
       if (!row) return;
       dashCatClick_(row);
     });
-    $("entryFilter").addEventListener("input", renderEntries);
     $("entryCatChips").addEventListener("click", e => {
       const b = e.target.closest("[data-entry-cat]");
       if (!b) return;
@@ -1070,6 +1093,7 @@
   }
 
   function boot() {
+    applyScheme_();
     applyTheme_();
     migrateAppVersion_();
     wire();

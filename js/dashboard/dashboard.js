@@ -7,7 +7,7 @@
   let activeCat = ""; // category name, "__bills__", "__other__", or "__billcat__:<category>"
   let otherCats = []; // categories currently folded into the Other row
   let billsExpanded = false; // Bills chart group expanded to show its bill categories
-  let entryScope = "today"; // "today" or "period" in the Entries card
+  let entryScope = "period"; // "today" or "period" in the Entries card — recent entries by default
   let entryReceiptOnly = false; // only entries with a receipt photo
   let reviewDismissed = false; // "entries need review" banner dismissed for this session
 
@@ -394,16 +394,15 @@
     applyDashCollapse_();
   }
 
-  // Compact period overview: spent / income / net for the selected period (income & net respect
-  // the privacy toggle the same way Cash flow does).
+  // One-line period overview under the hero total: income and net (the hero already is "spent").
+  // Income and net respect the privacy toggle the same way Cash flow does.
   function renderDashSummary_(curTotal) {
     const box = $("dashSummary");
     if (!box) return;
     box.hidden = false;
     const inc = sumOf(currentRows.filter(isIncome));
     const net = inc - curTotal;
-    const spentEl = $("dashSumSpent"), incEl = $("dashSumIncome"), netEl = $("dashSumNet");
-    if (spentEl) spentEl.textContent = rm(curTotal);
+    const incEl = $("dashSumIncome"), netEl = $("dashSumNet");
     if (incEl) incEl.textContent = rmv(inc);
     if (netEl) netEl.textContent = privacy ? "RM ••••" : (net >= 0 ? "+" : "−") + rm(Math.abs(net));
     if (incEl && incEl.parentElement) incEl.parentElement.classList.toggle("inc", inc > 0);
@@ -411,18 +410,15 @@
       netEl.parentElement.classList.toggle("pos", net >= 0);
       netEl.parentElement.classList.toggle("neg", net < 0);
     }
-    box.title = privacy ? "Income and net are hidden — use the eye in Cash flow to show them." : "Selected period: spent, income received and net (income − spent). Transfers are not counted.";
+    box.title = privacy ? "Income and net are hidden — use the eye in Cash flow to show them." : "Selected period: income received and net (income − spent). Transfers are not counted.";
   }
 
   // Friendly companion line: reacts to the month's spending vs the monthly plan in a calm,
-  // non-judgmental tone. Shown above the dashboard cards (the neon cat gets a voice).
+  // non-judgmental tone. Lives on the Win tab (the neon cat gets a voice).
   function renderCompanion_() {
     const bar = $("dashCompanion"), txt = $("dashCompanionText"), ico = $("dashCompanionIco");
     if (!bar || !txt) return;
     if (ico) ico.textContent = document.documentElement.dataset.theme === "classic" ? "🐾" : "🐱";
-    // One reminder at a time: when a hint banner is showing, the companion stays quiet.
-    const hintEl = $("dashHint");
-    if (hintEl && !hintEl.hidden && (hintEl.textContent || "").trim()) { bar.hidden = true; return; }
     let msg = "";
     if (!dash.loaded) {
       msg = "Hi! I'm your Badjet companion. Log an expense and I'll help you keep an eye on the month.";
@@ -517,17 +513,20 @@
   const signedRm = n => (n < 0 ? "−" : "+") + rmv(Math.abs(n));
 
   function renderCashFlow(animate) {
-    const card = $("cashCard"), body = $("cashBody");
+    const card = $("cashCard"), body = $("cashBody"), sumEl = $("cashSum");
+    const setSum = text => { if (sumEl) sumEl.textContent = text; };
     if (!(opts && (opts.incomes || []).length)) { card.hidden = true; return; } // Settings has no Income item yet
     card.hidden = false;
     $("cashPeriod").textContent = P.cfLabel;
     const { inc, exp } = cashOf(cfRows);
     if (!inc && !exp) {
+      setSum("Nothing logged this month yet");
       body.innerHTML = '<div class="empty">Nothing logged this month yet.</div>' +
         '<div class="cf-bar cf-bar-empty" aria-hidden="true"><i class="e" style="flex:1;opacity:0.18"></i></div>';
       return;
     }
     if (!inc) {
+      setSum(privacy ? "Tap to view" : rm(exp) + " spent");
       body.innerHTML = `<div class="cf-head">${esc(rmv(exp))} spent</div>` +
         '<div class="cf-sub">No income logged this month yet.</div>' +
         '<div class="cf-bar" aria-hidden="true"><i class="e" style="flex:1"></i></div>' +
@@ -535,6 +534,7 @@
       return;
     }
     const net = inc - exp;
+    setSum(privacy ? "Tap to view" : "Net " + signedRm(net));
     // Three-part composition: what's kept (savings) + fixed/variable bills + everyday spending.
     const expRows = cfRows.filter(r => !isTransfer(r) && !isIncome(r));
     const billsExp = sumOf(expRows.filter(billRow));
@@ -673,8 +673,8 @@
       legend.innerHTML = "";
       insight.hidden = true;
       otherCats = [];
-      const distEmpty = $("catDist");
-      if (distEmpty) { distEmpty.innerHTML = ""; distEmpty.hidden = true; }
+      const sumEmpty = $("catSum");
+      if (sumEmpty) sumEmpty.textContent = "";
       return;
     }
     const curBills = cur.filter(billRow), prvBills = prv.filter(billRow);
@@ -710,21 +710,14 @@
     if (rest.length) rows.push({ key: "__other__", label: "Other (" + rest.length + ")", kind: "other", cur: sumOf(rest.map(i => ({ amount: i.cur }))), prev: sumOf(rest.map(i => ({ amount: i.prev }))) });
     const max = Math.max(1, ...rows.map(i => Math.max(i.cur, hasPrev ? i.prev : 0)));
 
-    // Compact share bar (visible while the card is collapsed): one colored segment per category,
-    // sized by its share of this period's spending.
-    const distEl = $("catDist");
-    if (distEl) {
-      const parts = rows.filter(i => i.cur > 0);
-      const tot = parts.reduce((s, i) => s + i.cur, 0);
-      if (!tot) { distEl.innerHTML = ""; distEl.hidden = true; }
-      else {
-        distEl.innerHTML = parts.map((i, idx) => {
-          const pct = i.cur / tot * 100;
-          return '<i style="width:' + pct.toFixed(2) + '%;background:' + CAT_DIST_COLORS[idx % CAT_DIST_COLORS.length] + '" title="' + esc(i.label + " · " + Math.round(pct) + "% · " + rm(i.cur)) + '"></i>';
-        }).join("");
-        distEl.hidden = false;
-        distEl.setAttribute("aria-label", "Spending share: " + parts.map(i => i.label + " " + Math.round(i.cur / tot * 100) + "%").join(", "));
-      }
+    // Collapsed one-line summary (labels the top categories instead of an unlabelled colour strip).
+    const sumEl = $("catSum");
+    if (sumEl) {
+      const parts = rows.filter(i => i.cur > 0 && i.kind !== "billsub")
+        .sort((a, b) => b.cur - a.cur);
+      const top = parts.slice(0, 2).map(i => i.label + " " + rm(i.cur));
+      if (!top.length) sumEl.textContent = "";
+      else sumEl.textContent = top.join(" · ") + (parts.length > 2 ? " · +" + (parts.length - 2) + " more" : "");
     }
 
     legend.innerHTML = hasPrev ? `<span><i class="l-cur"></i>${esc(P.curLegend)}</span><span><i class="l-prev"></i>${esc(P.prevLegend)}</span>` : ""; // a legend only helps when there are two series
@@ -817,15 +810,16 @@
     }
     const today = todayISO();
     const includesToday = !!P && today >= P.curEff.start && today <= P.curEff.end;
-    const terms = $("entryFilter").value.trim().toLowerCase().split(/\s+/).filter(Boolean);
     const receiptOnly = entryReceiptOnly && receiptMode();
-    const filtered = !!(activeCat || terms.length || receiptOnly);
+    const filtered = !!(activeCat || receiptOnly);
     if (receiptChip) {
       receiptChip.hidden = !receiptMode();
       receiptChip.classList.toggle("on", receiptOnly);
       receiptChip.setAttribute("aria-pressed", receiptOnly ? "true" : "false");
+      const receiptWrap = receiptChip.closest(".entry-search");
+      if (receiptWrap) receiptWrap.hidden = receiptChip.hidden;
     }
-    // Searching or picking a category always looks across the whole selected period.
+    // Picking a category or the receipt chip always looks across the whole selected period.
     const scope = (filtered || !includesToday) ? "period" : entryScope;
     if (!base.length) {
       seg.hidden = true;
@@ -842,11 +836,7 @@
         if (activeCat === "__other__") return otherCats.indexOf(r.category) !== -1;
         return r.category === activeCat;
       })
-      .filter(r => !receiptOnly || !!r.receipt)
-      .filter(r => {
-        const hay = [r.date, r.category, r.expenseItem, descOf(r), r.method, r.amount.toFixed(2)].join(" | ").toLowerCase();
-        return terms.every(t => hay.indexOf(t) !== -1);
-      });
+      .filter(r => !receiptOnly || !!r.receipt);
     // Newest day first; within a day the newest logged entry first (Logged At desc, then Sheet row desc).
     const entrySort_ = (a, b) => {
       const dc = b.date.localeCompare(a.date);
@@ -909,7 +899,6 @@
   function clearEntryFilters() {
     activeCat = "";
     entryReceiptOnly = false;
-    $("entryFilter").value = "";
     renderCategories();
     renderEntries();
   }

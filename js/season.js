@@ -282,7 +282,7 @@
       // Check the view, not the box: the box starts hidden, so its own offsetParent is null.
       const view = box.closest(".view");
       const app = $("app");
-      const onLog = !!app && !app.hidden && document.body.dataset.tab === "log" && !!view && !view.hidden && !document.hidden;
+      const onLog = !!app && !app.hidden && document.body.dataset.tab === "game" && !!view && !view.hidden && !document.hidden;
       if (!show) {
         resetSeasonMsg_();
       } else if (onLog && seasonMsgPlayed !== key) {
