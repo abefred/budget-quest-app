@@ -675,6 +675,8 @@
       otherCats = [];
       const sumEmpty = $("catSum");
       if (sumEmpty) sumEmpty.textContent = "";
+      const distEmpty = $("catDist");
+      if (distEmpty) { distEmpty.innerHTML = ""; distEmpty.hidden = true; }
       return;
     }
     const curBills = cur.filter(billRow), prvBills = prv.filter(billRow);
@@ -710,14 +712,27 @@
     if (rest.length) rows.push({ key: "__other__", label: "Other (" + rest.length + ")", kind: "other", cur: sumOf(rest.map(i => ({ amount: i.cur }))), prev: sumOf(rest.map(i => ({ amount: i.prev }))) });
     const max = Math.max(1, ...rows.map(i => Math.max(i.cur, hasPrev ? i.prev : 0)));
 
-    // Collapsed one-line summary (labels the top categories instead of an unlabelled colour strip).
+    // Collapsed card: labelled one-line summary + the colour share strip underneath.
+    const distParts = rows.filter(i => i.cur > 0 && i.kind !== "billsub");
     const sumEl = $("catSum");
     if (sumEl) {
-      const parts = rows.filter(i => i.cur > 0 && i.kind !== "billsub")
-        .sort((a, b) => b.cur - a.cur);
+      const parts = distParts.slice().sort((a, b) => b.cur - a.cur);
       const top = parts.slice(0, 2).map(i => i.label + " " + rm(i.cur));
       if (!top.length) sumEl.textContent = "";
       else sumEl.textContent = top.join(" · ") + (parts.length > 2 ? " · +" + (parts.length - 2) + " more" : "");
+    }
+    const distEl = $("catDist");
+    if (distEl) {
+      const tot = distParts.reduce((s, i) => s + i.cur, 0);
+      if (!tot) { distEl.innerHTML = ""; distEl.hidden = true; }
+      else {
+        distEl.innerHTML = distParts.map((i, idx) => {
+          const pct = i.cur / tot * 100;
+          return '<i style="width:' + pct.toFixed(2) + '%;background:' + CAT_DIST_COLORS[idx % CAT_DIST_COLORS.length] + '" title="' + esc(i.label + " · " + Math.round(pct) + "% · " + rm(i.cur)) + '"></i>';
+        }).join("");
+        distEl.hidden = false;
+        distEl.setAttribute("aria-label", "Spending share: " + distParts.map(i => i.label + " " + Math.round(i.cur / tot * 100) + "%").join(", "));
+      }
     }
 
     legend.innerHTML = hasPrev ? `<span><i class="l-cur"></i>${esc(P.curLegend)}</span><span><i class="l-prev"></i>${esc(P.prevLegend)}</span>` : ""; // a legend only helps when there are two series
