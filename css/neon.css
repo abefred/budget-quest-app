@@ -78,12 +78,12 @@
 /* ---------- tokens: dark (neon night) ---------- */
 :root[data-scheme="dark"][data-theme="neon"] {
     color-scheme: dark;
-    --bg: #080c1c;
-    --card: #10162e;
+    --bg: #0c1729;
+    --card: #1b293b;
     --text: #eef2fb;
-    --muted: #8d97b5;
-    --border: #222b45;
-    --field: #0c1226;
+    --muted: #97a3bf;
+    --border: #2e3e5b;
+    --field: #243349;
     --head: #f5f7ff;
     --primary: #67e8f9;
     --primary-text: #062430;
@@ -91,7 +91,7 @@
     --soft-text: #a5e8f5;
     --accent: #67e8f9;
     --sel: #67e8f9; --sel-soft: rgba(103, 232, 249, 0.14); --sel-text: #b8f1fb;
-    --track: #1c2540;
+    --track: #2a3a55;
     --danger: #fb7185;
     --danger-soft: rgba(244, 63, 94, 0.18);
     --danger-soft-text: #fda4af;
@@ -99,7 +99,7 @@
     --ok-soft-text: #6ee7b7;
     --warn-soft: rgba(245, 158, 11, 0.16);
     --warn-soft-text: #fcd34d;
-    --row: #10162e;
+    --row: #1b293b;
     --shadow: none;
     --inc: #34d399;
     --exp: #fb7185;
@@ -114,26 +114,26 @@
     --n-purple: #8b5cf6;
     --n-violet: #a78bfa;
     --n-gold: #fbbf24;
-    --n-line: #232d4a;
-    --n-line-2: #2b3758;
+    --n-line: #2e3e5b;
+    --n-line-2: #394b6b;
     --n-glow: transparent;
     --n-glow-pink: transparent;
-    --n-surface: #10162e;
-    --n-surface-2: #151d38;
-    --n-panel: #10162e;
-    --n-edge: #232d4a;
-    --n-input: #0c1226;
-    --n-chip: #151d38;
-    --n-top: rgba(8, 12, 28, 0.96);
-    --n-tabbar: rgba(10, 15, 32, 0.98);
+    --n-surface: #1b293b;
+    --n-surface-2: #213048;
+    --n-panel: #1b293b;
+    --n-edge: #2e3e5b;
+    --n-input: #1f2e45;
+    --n-chip: #243349;
+    --n-top: rgba(12, 23, 41, 0.96);
+    --n-tabbar: rgba(13, 24, 43, 0.98);
     --n-ink: #eef2fb;
-    --n-faint-text: #8d97b5;
-    --n-quote-scrim: rgba(8, 12, 28, 0.9);
+    --n-faint-text: #97a3bf;
+    --n-quote-scrim: rgba(12, 23, 41, 0.9);
     --n-quote-shadow: rgba(0, 0, 0, 0.6);
     --n-rim-sheen: transparent;
     --n-btn-primary: #67e8f9;
     --n-btn-primary-text: #062430;
-    --n-game-card: #151d3d;
+    --n-game-card: #1e2f48;
     --n-game-card-text: #eef2fb;
     --n-hero-far: #1b2452;
     --n-hero-near: #131a3d;
@@ -145,7 +145,7 @@
     --n-hero-moon: #ff9bed;
     --n-hero-moon-glow: #a855f7;
     --n-hero-crater: rgba(124, 92, 255, 0.35);
-    --n-bg: #080c1c;
+    --n-bg: #0c1729;
   }
 
 /* ---------- global canvas ---------- */

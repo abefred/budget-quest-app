@@ -3,19 +3,19 @@
    of the app keeps its own theme tokens; the :root block exposes the shared scale. */
 :root {
   /* Surfaces */
-  --bg-page: #090e1a;
-  --bg-surface: #0f1629;
-  --bg-elevated: #141d33;
-  --bg-input: #0b1120;
+  --bg-page: #0c1729;
+  --bg-surface: #1b293b;
+  --bg-elevated: #213048;
+  --bg-input: #1f2e45;
 
   /* Borders */
-  --border-subtle: #1e2f4a;
-  --border-default: #294366;
+  --border-subtle: #2a3a55;
+  --border-default: #33466a;
   --border-focus: #22d3ee;
 
   /* Text */
   --text-primary: #f1f5f9;
-  --text-secondary: #94a3b8;
+  --text-secondary: #97a3bf;
   --text-placeholder: #7b8fa6; /* >= 4.5:1 on --bg-input */
   --text-on-accent: #06131f;
 
@@ -23,7 +23,7 @@
   --accent-primary: #22d3ee;
   --accent-primary-hover: #38e0fa;
   --danger: #f87171;
-  --badge-bg: #17253d;
+  --badge-bg: #243349;
   --badge-text: #bae6fd;
   --success-bg: rgba(16, 185, 129, 0.16);
   --success-text: #6ee7b7;
@@ -71,21 +71,21 @@
 
 /* Planner keeps the dark styleguide palette in dark mode. */
 #view-planner {
-  --bg-page: #090e1a;
-  --bg-surface: #0f1629;
-  --bg-elevated: #141d33;
-  --bg-input: #0b1120;
-  --border-subtle: #1e2f4a;
-  --border-default: #294366;
+  --bg-page: #0c1729;
+  --bg-surface: #1b293b;
+  --bg-elevated: #213048;
+  --bg-input: #1f2e45;
+  --border-subtle: #2a3a55;
+  --border-default: #33466a;
   --border-focus: #22d3ee;
   --text-primary: #f1f5f9;
-  --text-secondary: #94a3b8;
+  --text-secondary: #97a3bf;
   --text-placeholder: #7b8fa6;
   --text-on-accent: #06131f;
   --accent-primary: #22d3ee;
   --accent-primary-hover: #38e0fa;
   --danger: #f87171;
-  --badge-bg: #17253d;
+  --badge-bg: #243349;
   --badge-text: #bae6fd;
   --success-bg: rgba(16, 185, 129, 0.16);
   --success-text: #6ee7b7;
