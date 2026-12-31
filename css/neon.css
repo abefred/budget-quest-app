@@ -669,6 +669,28 @@
 :root[data-theme="neon"] .entry-search .chip.on { background: var(--sel-soft); border-color: var(--n-cyan); color: var(--n-cyan-text); box-shadow: inset 0 0 0 1px var(--n-cyan); }
 
 /* ---------- progress ---------- */
+/* Win page (dark Neon only): violet gradient level card, amber XP bar, mint checklist bar and
+   coloured rings on unlocked badges — the playful palette lives here. */
+:root[data-scheme="dark"][data-theme="neon"] .game-card {
+  background: linear-gradient(135deg, #3f2681 0%, #2e246c 45%, #1c2d5e 100%);
+  border-color: #4f3a8f;
+}
+:root[data-scheme="dark"][data-theme="neon"] .game-card .lvl-title { color: #f5f3ff; }
+:root[data-scheme="dark"][data-theme="neon"] .game-card .lvl-sub { color: #cfc9ee; opacity: 1; }
+:root[data-scheme="dark"][data-theme="neon"] .game-card .streak { background: rgba(255, 255, 255, 0.09); border: 1px solid rgba(170, 160, 255, 0.28); color: #f3d9ff; }
+:root[data-scheme="dark"][data-theme="neon"] .game-card .xp-bg { background: rgba(10, 12, 38, 0.55); }
+:root[data-scheme="dark"][data-theme="neon"] .game-card .xp-fill { background: linear-gradient(90deg, #fb923c, #fbbf24); }
+:root[data-scheme="dark"][data-theme="neon"] .bar-fill.bill-fill { background: linear-gradient(90deg, #f59e0b, #fbbf24); }
+:root[data-scheme="dark"][data-theme="neon"] .bar-fill.bill-fill.done { background: linear-gradient(90deg, #10b981, #6ee7b7); }
+:root[data-scheme="dark"][data-theme="neon"] .chest.got { border: 1px solid rgba(16, 185, 129, 0.35); }
+:root[data-scheme="dark"][data-theme="neon"] #planGrid .p-val { color: #f5f3ff; }
+:root[data-scheme="dark"][data-theme="neon"] #planGrid .p-col-out .p-val { color: #f87dc4; }
+:root[data-scheme="dark"][data-theme="neon"] #planGrid .p-col-sur .p-val { color: #58dfa3; }
+:root[data-scheme="dark"][data-theme="neon"] .badge { background: rgba(255, 255, 255, 0.025); border-width: 1.5px; }
+:root[data-scheme="dark"][data-theme="neon"] .badge:not(.locked) { border-color: var(--bc, #58dfa3); }
+:root[data-scheme="dark"][data-theme="neon"] .badge.locked { opacity: 1; border-color: var(--n-line); }
+:root[data-scheme="dark"][data-theme="neon"] .badge .b-status { color: #58dfa3; }
+:root[data-scheme="dark"][data-theme="neon"] .badge .b-prog-fill { background: #22d3ee; }
 :root[data-theme="neon"] .game-card {
   background: var(--n-game-card);
   border-color: transparent;

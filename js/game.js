@@ -88,26 +88,31 @@
     if (g.plan && g.plan.income > 0) {
       $("planCard").hidden = false;
       $("planGrid").innerHTML = `
-        <div><div class="p-val">${rmv(g.plan.income)}</div><div class="p-lab">Net income</div></div>
-        <div><div class="p-val">${rm(g.plan.plannedOutflow)}</div><div class="p-lab">Planned outflow</div></div>
-        <div><div class="p-val">${rmv(g.plan.plannedSurplus)}</div><div class="p-lab">Planned surplus</div></div>`;
+        <div class="p-col p-col-net"><div class="p-val">${rmv(g.plan.income)}</div><div class="p-lab">Net income</div></div>
+        <div class="p-col p-col-out"><div class="p-val">${rm(g.plan.plannedOutflow)}</div><div class="p-lab">Planned outflow</div></div>
+        <div class="p-col p-col-sur"><div class="p-val">${rmv(g.plan.plannedSurplus)}</div><div class="p-lab">Planned surplus</div></div>`;
     } else {
       $("planCard").hidden = true;
     }
 
-    $("badges").innerHTML = g.badges.map(x => {
+    // Unlocked badges get a coloured ring (one colour per badge); locked ones stay neutral slate.
+    $("badges").innerHTML = g.badges.map((x, idx) => {
       const p = badgeProgress_(g, x);
+      const bc = x.earned ? (BADGE_COLORS[x.id] || BADGE_COLORS_CYCLE[idx % BADGE_COLORS_CYCLE.length]) : "";
       const extra = x.earned
         ? '<div class="b-status">✓ Unlocked</div>'
         : (p ? '<div class="b-prog" role="progressbar" aria-label="' + esc(x.name + " progress") + '" aria-valuemin="0" aria-valuemax="' + p.target + '" aria-valuenow="' + p.cur + '"><div class="b-prog-bg"><span class="b-prog-fill" style="width:' + p.pct + '%"></span></div></div><div class="b-prog-txt">' + esc(p.label) + '</div>' : "");
       return `
-      <div class="badge ${x.earned ? "" : "locked"}">
+      <div class="badge ${x.earned ? "" : "locked"}"${bc ? ' style="--bc:' + bc + '"' : ''}>
         <div class="b-icon">${esc(x.icon)}</div><div class="b-name">${esc(x.name)}</div><div class="b-desc">${esc(x.desc)}</div>${extra}
       </div>`;
     }).join("");
     if (typeof renderRecurringLog_ === "function") renderRecurringLog_();
     if (typeof renderDerby_ === "function") renderDerby_();
   }
+
+  const BADGE_COLORS = { first_log: "#58dfa3", streak7: "#fb923c", streak30: "#38bdf8", same_day_10: "#facc15", responsible: "#a78bfa" };
+  const BADGE_COLORS_CYCLE = ["#58dfa3", "#fb923c", "#facc15", "#a78bfa", "#38bdf8"];
 
   // Progress toward a locked badge, e.g. "2 / 30 days". Prefers the cur/target the game state
   // computes; falls back to streak/bills values when an older cached state lacks them.
