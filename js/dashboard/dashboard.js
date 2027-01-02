@@ -399,6 +399,8 @@
   function renderDashSummary_(curTotal) {
     const box = $("dashSummary");
     if (!box) return;
+    // Tutorial profiles hide income/net until the optional Cash Flow quest is done.
+    if (typeof tutorialHideIncomeUi_ === "function" && tutorialHideIncomeUi_()) { box.hidden = true; return; }
     box.hidden = false;
     const inc = sumOf(currentRows.filter(isIncome));
     const net = inc - curTotal;
@@ -453,6 +455,7 @@
 
   function renderDashboard() {
     rebuildRows();
+    if (typeof tutorialSyncWithData_ === "function") tutorialSyncWithData_();
     renderChrome();
     applyDashCollapse_();
     renderHints_();
@@ -468,6 +471,7 @@
       renderDashStale_();
       $("catCard").hidden = true;
       $("cashCard").hidden = true;
+      if ($("cashInvite")) $("cashInvite").hidden = true;
       $("dashSummary").hidden = true;
       $("entryInfo").hidden = true;
       $("txList").innerHTML = dash.error
@@ -515,6 +519,13 @@
   function renderCashFlow(animate) {
     const card = $("cashCard"), body = $("cashBody"), sumEl = $("cashSum");
     const setSum = text => { if (sumEl) sumEl.textContent = text; };
+    const invite = $("cashInvite");
+    if (typeof tutorialHideIncomeUi_ === "function" && tutorialHideIncomeUi_()) {
+      card.hidden = true;
+      if (invite) invite.hidden = !(typeof tutorialShowIncomeInvite_ === "function" && tutorialShowIncomeInvite_());
+      return;
+    }
+    if (invite) invite.hidden = true;
     if (!(opts && (opts.incomes || []).length)) { card.hidden = true; return; } // Settings has no Income item yet
     card.hidden = false;
     $("cashPeriod").textContent = P.cfLabel;

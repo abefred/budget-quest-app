@@ -331,6 +331,7 @@
 
   function showReward(g) {
     if (!g) return;
+    if (typeof tutorialAbsorbReward_ === "function" && tutorialAbsorbReward_(g)) return;
     const lines = [];
     lines.push(g.xpGained > 0 ? `<div class="t-xp">+${g.xpGained} XP</div>` : `<div class="t-line">✅ ${esc(g.verbPast || "Saved")}</div>`);
     if (g.leveledUp) lines.push(`<div class="t-line">🎉 LEVEL UP! Lv ${g.level} · ${esc(g.title)}</div>`);

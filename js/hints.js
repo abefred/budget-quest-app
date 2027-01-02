@@ -157,6 +157,20 @@
   // Show the single top-ranked hint per view, with a shared per-hint cooldown that resets when the
   // underlying state changes. Setup/sync blockers (severity 1-2) stay visible until resolved.
   function renderHints_() {
+    if (typeof tutorialHintsPaused_ === "function" && tutorialHintsPaused_()) {
+      HINT_VIEWS.forEach(v => {
+        const el = $(v.el);
+        if (!el) return;
+        el.hidden = true;
+        el.innerHTML = "";
+        el.classList.remove("hint-quote", "hint-in", "hint-out");
+        delete el.dataset.hintKey;
+      });
+      if (logNudgeTimer) { clearTimeout(logNudgeTimer); logNudgeTimer = 0; }
+      logNudgePending = false;
+      if (typeof renderCompanion_ === "function") { try { renderCompanion_(); } catch (e) { /* ignore */ } }
+      return;
+    }
     const g = game;
     const base = (g && Array.isArray(g.hints)) ? g.hints.slice() : [];
     const sh = syncHint_();

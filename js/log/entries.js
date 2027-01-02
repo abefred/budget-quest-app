@@ -541,6 +541,7 @@
     const snap = snapshotDash();
     const removeFn = () => null; removeFn.removes = true;
     patchRowsLocal(target.row, removeFn);
+    if (typeof tutorialOnEntryDeleted_ === "function") tutorialOnEntryDeleted_(target.id);
     const sw = document.querySelector('#searchResults .tx-swipe[data-swipe-row="' + Number(target.row) + '"]');
     if (sw) sw.remove();
     else document.querySelectorAll('#searchResults [data-edit="' + Number(target.row) + '"]').forEach(el => el.remove());
@@ -557,7 +558,7 @@
         // A planner item logged from this entry goes back to Ready-to-log instead of claiming "Logged".
         const hit = typeof plannerOnEntryDeleted_ === "function" ? plannerOnEntryDeleted_(target.id) : null;
         if (hit) toast("📝 Also un-logged “" + esc(hit.itemName) + "” in " + esc(hit.listTitle), { ms: 3200 });
-      } catch (e) { failEdit(snap, "delete that entry", e); if ($("searchInput").value.trim().length >= 2) runSearch(); }
+      } catch (e) { failEdit(snap, "delete that entry", e); if (typeof tutorialOnEntryRestored_ === "function") tutorialOnEntryRestored_(target.id); if ($("searchInput").value.trim().length >= 2) runSearch(); }
     };
     pendingDelete = job;
     job.timer = setTimeout(job.flush, 5000);
@@ -567,6 +568,7 @@
       job.done = true; clearTimeout(job.timer);
       if (pendingDelete === job) pendingDelete = null;
       restoreDash(snap);
+      if (typeof tutorialOnEntryRestored_ === "function") tutorialOnEntryRestored_(target.id);
       toast("↩️ Entry restored", { ms: 2000 });
       if ($("searchInput").value.trim().length >= 2) runSearch();
     });
@@ -937,6 +939,7 @@
       const unlogged = [];
       sel.forEach(r => {
         if (!okRows.has(r.row)) return;
+        if (typeof tutorialOnEntryDeleted_ === "function") tutorialOnEntryDeleted_(r.id);
         const hit = typeof plannerOnEntryDeleted_ === "function" ? plannerOnEntryDeleted_(r.id) : null;
         if (hit) unlogged.push(hit);
       });

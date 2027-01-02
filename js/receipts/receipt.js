@@ -487,7 +487,7 @@
       </div>
       <div class="row-extras">
         <button type="button" class="note-toggle">＋ Add note (optional)</button>
-        <button type="button" class="repeat-toggle" aria-pressed="false" title="Add this entry to your Frequent List when you save it">Repeat</button>
+        <button type="button" class="repeat-toggle" aria-pressed="false" title="Add this entry to your Frequent List when you save it">⭐ Frequent</button>
       </div>
       <div class="repeat-hint" role="status" hidden>This entry will also be saved to your Frequent List — pick it there next time to fill the form in one tap.</div>
       <div class="desc-field" hidden>
@@ -580,6 +580,7 @@
     renderItems(card);
     refreshMonthlyUI_(card);
     card.querySelector(".kind-seg:not(.period-seg)").hidden = !incomeCatName(); // nothing to switch to until Settings has an Income item
+    if (typeof tutorialApplyCard_ === "function") tutorialApplyCard_(card);
 
     $("rowsContainer").appendChild(card);
     return card;
@@ -707,6 +708,9 @@
 
   // Monthly checklist info for an item, from the cached game state (tracked = has a budget > 0).
   function billInfo_(item) {
+    if (typeof tutorialDemoActive_ === "function" && tutorialDemoActive_() && typeof tutorialDemoBillInfo_ === "function") {
+      return tutorialDemoBillInfo_(item);
+    }
     const bills = game && game.bills ? game.bills : null;
     if (!bills) return null;
     const name = String(item || "").trim().toLowerCase();
@@ -736,6 +740,9 @@
   // Every monthly checklist entry (tracked bills first from the cached game, then items still at
   // budget 0). Falls back to Settings when the game state hasn't loaded yet.
   function monthlyChecklist_() {
+    if (typeof tutorialDemoActive_ === "function" && tutorialDemoActive_() && typeof tutorialDemoChecklist_ === "function") {
+      return tutorialDemoChecklist_();
+    }
     const bills = game && game.bills ? game.bills : null;
     const out = [], seen = {};
     const add = b => {
@@ -799,6 +806,10 @@
     }
     const keyOf = e => String(e.item || "").trim().toLowerCase();
     const isDone = e => monthlyStatus_(e.status).done;
+    // Optional tutorial quest: spotlight the seeded Rent row first, else the first unset bill.
+    const tutSpot = (typeof tutorialSpotBillItem_ === "function" && tutorialSpotBillItem_())
+      ? (entries.find(e => e.status === "unset" && /rent|mortgage/i.test(String(e.item || ""))) || entries.find(e => e.status === "unset") || null)
+      : null;
     const rowHtml = e => {
       const on = !!curItem && keyOf(e) === curItem;
       const st = monthlyStatus_(e.status);
@@ -807,10 +818,12 @@
       if (e.budget > 0) meta.push(rm(e.budget));
       if (e.dueDay > 0) meta.push("due " + dueOrd_(e.dueDay));
       if (e.status === "new") meta.push("not on checklist yet");
-      return `<button type="button" class="mchk-item${on ? " on" : ""}${st.done ? " is-done" : ""}" data-mitem="${esc(e.item)}" data-mcat="${esc(e.category || "")}" aria-pressed="${on}">` +
+      const btn = `<button type="button" class="mchk-item${on ? " on" : ""}${st.done ? " is-done" : ""}${tutSpot && e === tutSpot ? " tut-spot" : ""}" data-mitem="${esc(e.item)}" data-mcat="${esc(e.category || "")}" data-mchk-status="${st.key}" aria-pressed="${on}">` +
         `<span class="mchk-ico" aria-hidden="true">${billEmoji(e.item, e.category)}</span>` +
         `<span class="mchk-main"><span class="mchk-name">${esc(maskNo(e.item))}</span><span class="mchk-meta">${esc(meta.join(" · "))}</span></span>` +
         `<span class="mchk-status mchk-st-${st.key}">${esc(st.label)}</span></button>`;
+      if (e.status !== "unset") return btn;
+      return `<div class="mchk-row">${btn}<button type="button" class="mchk-x" data-mchk-remove="${esc(e.item)}" data-mchk-cat="${esc(e.category || "")}" aria-label="Remove ${esc(e.item)} from the checklist" title="Remove this seeded bill">✕</button></div>`;
     };
     const openEntries = entries.filter(e => !isDone(e));
     const loggedEntries = entries.filter(isDone);
@@ -990,12 +1003,16 @@
     if (itemsField) itemsField.hidden = monthly ? true : !card.querySelector(".f-cat").value;
     const picker = card.querySelector(".monthly-picker");
     if (picker) picker.hidden = !monthly;
+    const repBlocked = monthly || raw === "transfer";
     const rep = card.querySelector(".repeat-toggle");
-    if (rep) rep.hidden = monthly;
-    const hintEl = card.querySelector(".monthly-hint");
-    if (monthly) {
+    if (rep) rep.hidden = repBlocked;
+    if (repBlocked) {
       const rh = card.querySelector(".repeat-hint");
       if (rh) rh.hidden = true;
+      card._saveRepeat = false;
+    }
+    const hintEl = card.querySelector(".monthly-hint");
+    if (monthly) {
       renderMonthlyControls_(card);
       renderMonthlyPicker_(card);
     } else {
@@ -1005,6 +1022,7 @@
       if (hintEl) { hintEl.hidden = true; hintEl.textContent = ""; }
       renderMonthlyTrigger_(card);
     }
+    if (typeof tutorialApplyCard_ === "function") tutorialApplyCard_(card);
   }
 
   // Re-evaluates a card's Daily/Monthly mode after the category, item or settings change.
@@ -1023,7 +1041,7 @@
     const item = card.querySelector(".f-item").value;
     const type = item && opts && opts.types ? opts.types[item] : "";
     if (itemChanged) { card._dueTouched = false; card._dueEditing = false; }
-    if (!card._periodPicked && isBillType(type) && cardPeriod_(card) !== "monthly") {
+    if (!card._periodPicked && isBillType(type) && cardPeriod_(card) !== "monthly" && !(typeof tutorialCoreActive_ === "function" && tutorialCoreActive_())) {
       card.dataset.period = "monthly";
       card._dueTouched = false;
     }
@@ -1320,6 +1338,21 @@
     }
     logMsg("");
 
+    // Tutorial demo: never queue or sync anything — hand the entries to the sandbox and reset.
+    if (typeof tutorialDemoActive_ === "function" && tutorialDemoActive_()) {
+      const demoEntries = targets.map((x, i) => ({
+        id: "demo-" + Date.now() + "-" + i, loggedAt: new Date().toISOString(),
+        date: x.d.date, category: x.d.category, expenseItem: x.d.expenseItem,
+        description: x.d.description, method: x.d.method, amount: x.d.amount,
+        period: x.d.period, receiptFileId: "", scanned: false
+      }));
+      resetForm();
+      if (typeof refreshLogAssist_ === "function") refreshLogAssist_();
+      if (typeof tutorialOnDemoEntriesSaved_ === "function") tutorialOnDemoEntriesSaved_(demoEntries);
+      if (typeof toast === "function") toast("🧪 Demo only — nothing was logged", { ms: 2200 });
+      return;
+    }
+
     // Monthly mode: make sure the item is on the monthly checklist (type, budget, due day) before
     // the entry is queued. No network is needed when the item is already tracked and unchanged.
     const monthly = targets.filter(x => x.d.period === "monthly" && cardKind_(x.card) === "monthly");
@@ -1431,6 +1464,7 @@
     syncRepeatPills_();
     queue = queue.concat(entries);
     persistQueue();
+    if (typeof tutorialOnEntriesSaved_ === "function") tutorialOnEntriesSaved_(entries);
     resetForm();
     if (typeof refreshLogAssist_ === "function") refreshLogAssist_();
     fxClass_($("saveBtn"), "fx-ok", 540);
@@ -1679,6 +1713,12 @@
       });
     }));
     const verb = entryVerb_([entryKind_(catName)]);
+    if (typeof tutorialDemoActive_ === "function" && tutorialDemoActive_()) {
+      closeQuickBatch();
+      if (typeof tutorialOnDemoEntriesSaved_ === "function") tutorialOnDemoEntriesSaved_(entries);
+      if (typeof toast === "function") toast("🧪 Demo only — nothing was logged", { ms: 2200 });
+      return;
+    }
     entries.forEach(e => {
       lastUsed[e.expenseItem] = { method: e.method, amt: round2_(Number(e.amount) || 0) };
       catCount[e.category] = (catCount[e.category] || 0) + 1;
@@ -1827,7 +1867,9 @@
   }
   function loadRepeats_() {
     try {
-      const raw = load(K.repeats, []);
+      const raw = (typeof tutorialDemoActive_ === "function" && tutorialDemoActive_() && typeof tutorialDemoRepeats_ === "function")
+        ? tutorialDemoRepeats_()
+        : load(K.repeats, []);
       if (!Array.isArray(raw)) return [];
       return raw.filter(t => t && t.category && t.item && Number(t.amount) > 0).map(t => {
         const description = String(t.description || "").trim();
@@ -1840,6 +1882,10 @@
     } catch (e) { return []; }
   }
   function saveRepeats_(list) {
+    if (typeof tutorialDemoActive_ === "function" && tutorialDemoActive_()) {
+      if (typeof tutorialDemoSaveRepeats_ === "function") tutorialDemoSaveRepeats_(list);
+      return;
+    }
     try { save(K.repeats, (list || []).slice(0, 40)); } catch (e) { /* ignore */ }
   }
   function repeatFromEntry_(r) {
@@ -1853,17 +1899,30 @@
       method: String(r.method || "").trim(), amount: amount, ts: Number(r.ts) || Date.now()
     };
   }
+  // Income (Salary etc.) can be saved too; transfers and monthly-checklist items (Fixed/Variable)
+  // have their own flows and stay out of the Frequent List.
   function repeatEligibleEntry_(r) {
     if (!r || r.pending) return false;
     const cat = String(r.category || "").trim();
     const item = String(r.expenseItem || r.item || "").trim();
     if (!cat || !item || !(Number(r.amount) > 0)) return false;
-    if (isIncomeCat(cat) || isTransferCat(cat)) return false;
+    if (isTransferCat(cat)) return false;
     const t = opts && opts.types ? opts.types[item] : "";
-    if (t === "Fixed" || t === "Variable" || t === "Income" || t === "Transfer") return false;
+    if (t === "Fixed" || t === "Variable" || t === "Transfer") return false;
     return true;
   }
+  // True when a repeat template is income — privacy mode masks its amount in the Frequent List.
+  function repeatIsIncome_(t) {
+    if (!t) return false;
+    if (isIncomeCat(t.category)) return true;
+    const item = String(t.item || t.expenseItem || "").trim();
+    if (!item) return false;
+    if (opts && opts.types && opts.types[item] === "Income") return true;
+    const low = item.toLowerCase();
+    return !!((opts && opts.incomes) || []).some(n => String(n).trim().toLowerCase() === low);
+  }
   function upsertRepeatFromEntry_(entry) {
+    if (!repeatEligibleEntry_(entry)) return null;
     const tpl = repeatFromEntry_(entry);
     if (!tpl) return null;
     const list = loadRepeats_();
@@ -1875,6 +1934,7 @@
     }
     list.unshift(tpl);
     saveRepeats_(list);
+    if (typeof tutorialOnRepeatSaved_ === "function") tutorialOnRepeatSaved_(tpl);
     return { added: added, template: tpl };
   }
   function addRepeatFromValues_(vals) {
@@ -1884,7 +1944,82 @@
     if (list.some(t => t.key === tpl.key)) return { ok: false, reason: "dupe", template: tpl };
     list.unshift(tpl);
     saveRepeats_(list);
+    if (typeof tutorialOnRepeatSaved_ === "function") tutorialOnRepeatSaved_(tpl);
     return { ok: true, added: true, template: tpl };
+  }
+  // Add a shortcut without logging: the Frequent List "＋ Add item" form.
+  let repeatAddBusy = false;
+  function repeatAddEligibleItem_(catName, item) {
+    const cat = opts && opts.categories ? opts.categories.find(c => c.name === catName) : null;
+    if (!cat || cat.items.indexOf(item) === -1) return false;
+    if (isTransferCat(catName) || isIncomeCat(catName)) return !isTransferCat(catName) && !/^transfers?$/i.test(item);
+    const t = opts && opts.types ? opts.types[item] : "";
+    return t !== "Fixed" && t !== "Variable" && t !== "Transfer";
+  }
+  function renderRepeatAddItems_() {
+    const catSel = $("ra-cat"), itemSel = $("ra-item");
+    if (!catSel || !itemSel) return;
+    const cats = orderedCategories_().filter(c => !isTransferCat(c.name));
+    const want = catSel.value && cats.some(c => c.name === catSel.value) ? catSel.value : "";
+    catSel.innerHTML = cats.map(c => `<option value="${esc(c.name)}">${esc(c.name)}</option>`).join("");
+    catSel.value = want || (cats[0] ? cats[0].name : "");
+    const cat = cats.find(c => c.name === catSel.value);
+    const items = cat ? orderedItems_(cat).filter(i => repeatAddEligibleItem_(cat.name, i)) : [];
+    itemSel.innerHTML = items.length
+      ? items.map(i => `<option value="${esc(i)}">${esc(i)}</option>`).join("")
+      : '<option value="">No suitable items</option>';
+    if (items.length) itemSel.value = items[0];
+  }
+  function openRepeatAddModal_() {
+    if (!opts || !cfg) return;
+    const modal = $("repeatAddModal");
+    if (!modal) return;
+    const catSel = $("ra-cat"), methodSel = $("ra-method"), msg = $("raMsg");
+    if (msg) { msg.hidden = true; msg.textContent = ""; }
+    if ($("ra-desc")) $("ra-desc").value = "";
+    if ($("ra-amt")) $("ra-amt").value = "";
+    if (catSel) catSel.value = "";
+    renderRepeatAddItems_();
+    if (methodSel) {
+      const methods = orderedMethods_();
+      methodSel.innerHTML = methods.map(m => `<option value="${esc(m)}">${esc(methodLabel(m))}</option>`).join("");
+      const pref = lastUsed && lastUsed.__method && methods.indexOf(lastUsed.__method) !== -1 ? lastUsed.__method : (methods[0] || "");
+      methodSel.value = pref;
+    }
+    repeatAddBusy = false;
+    modal.hidden = false;
+    if ($("ra-amt")) { try { $("ra-amt").focus({ preventScroll: true }); } catch (e) { /* ignore */ } }
+  }
+  function closeRepeatAddModal_() {
+    const modal = $("repeatAddModal");
+    if (modal) modal.hidden = true;
+    repeatAddBusy = false;
+  }
+  function saveRepeatAdd_() {
+    if (repeatAddBusy) return;
+    const msg = $("raMsg");
+    const say = t => { if (!msg) return; msg.hidden = !t; msg.textContent = t || ""; };
+    if (offline() && typeof offline === "function" && !window.BQ_NATIVE) { /* local list still works offline */ }
+    const category = $("ra-cat") ? $("ra-cat").value : "";
+    const item = $("ra-item") ? $("ra-item").value : "";
+    const desc = $("ra-desc") ? $("ra-desc").value.trim() : "";
+    const method = $("ra-method") ? $("ra-method").value : "";
+    const amount = parseFloat(($("ra-amt") && $("ra-amt").value) || "");
+    if (!category || !item) { say("Pick a category and an item."); return; }
+    if (!(amount > 0)) { say("Enter an amount greater than 0."); return; }
+    const vals = { category: category, expenseItem: item, item: item, description: desc, method: method, amount: amount };
+    if (!repeatEligibleEntry_(vals)) { say("That item can't be a shortcut. Transfers and monthly-checklist items stay out of the Frequent List."); return; }
+    const res = addRepeatFromValues_(vals);
+    if (res.ok) {
+      closeRepeatAddModal_();
+      syncRepeatPills_();
+      if (!$("repeatsModal").hidden) renderRepeatsSheet_();
+      if (typeof toast === "function") toast("Added to Frequent List — " + esc(desc || item), { ms: 2200 });
+    } else if (res.reason === "dupe") {
+      say("That shortcut is already in your Frequent List.");
+    } else {
+      say("Couldn't add that shortcut — check the fields and try again.");
+    }
   }
   // Small 🔁 pill on entry rows (Entries list + Search results): 🔁 = add, ✓🔁 = already saved.
   function repeatRowBtnHtml_(r) {
@@ -1970,7 +2105,7 @@
     card._saveRepeat = !!on;
     if (btn) {
       btn.setAttribute("aria-pressed", on ? "true" : "false");
-      btn.textContent = on ? "Repeat ✓" : "Repeat";
+      btn.textContent = on ? "⭐ Frequent ✓" : "⭐ Frequent";
     }
     const hint = card.querySelector(".repeat-hint");
     if (hint) hint.hidden = !on;
@@ -1981,7 +2116,7 @@
     if (!box) return;
     const list = loadRepeats_();
     if (!list.length) {
-      box.innerHTML = '<div class="repeats-empty">Nothing here yet — tap “How it works” for how to add your regular expenses.</div>';
+      box.innerHTML = '<div class="repeats-empty">Nothing here yet — tap “How it works” for how to add your regular expenses or income.</div>';
       return;
     }
     box.innerHTML = list.map(t => {
@@ -1991,7 +2126,7 @@
         '<button type="button" class="repeat-row" data-repeat-use="' + esc(t.key) + '">' +
           '<span class="repeat-row-ico" aria-hidden="true">' + catIcon(t.category) + "</span>" +
           '<span class="repeat-row-main"><span class="repeat-row-name">' + esc(name) + '</span><span class="repeat-row-meta">' + esc(meta) + "</span></span>" +
-          '<span class="repeat-row-amt">' + rm(t.amount) + "</span>" +
+          '<span class="repeat-row-amt">' + esc(repeatIsIncome_(t) ? rmv(t.amount) : rm(t.amount)) + "</span>" +
         "</button>" +
         '<button type="button" class="repeat-row-del" data-repeat-del="' + esc(t.key) + '" aria-label="Remove ' + esc(name) + ' from Frequent List" title="Remove from Frequent List">🗑</button>' +
       "</div>";
@@ -2028,7 +2163,7 @@
     btn.hidden = false;
     btn.classList.toggle("is-saved", saved);
     btn.setAttribute("aria-pressed", saved ? "true" : "false");
-    btn.textContent = saved ? "Repeat ✓" : "Repeat";
+    btn.textContent = saved ? "⭐ Frequent ✓" : "⭐ Frequent";
     btn.title = saved ? "In Frequent List — tap to remove" : "Add this entry to your Frequent List";
   }
   function toggleEditRepeat_() {
@@ -2056,7 +2191,8 @@
     prefillLogEntry_({
       date: todayISO(), category: t.category, item: t.item, description: t.description, method: t.method, amount: t.amount
     });
-    if (typeof toast === "function") toast("📝 Filled — check it and tap Spend", { ms: 2000 });
+    const verb = repeatIsIncome_(t) ? "Collect" : "Spend";
+    if (typeof toast === "function") toast("📝 Filled — check it and tap " + verb, { ms: 2000 });
   }
   function initRepeatsUi_() {
     const modal = $("repeatsModal");
@@ -2084,6 +2220,24 @@
       if (cancel) cancel.addEventListener("click", closeRemoveRepeat_);
       if (ok) ok.addEventListener("click", confirmRemoveRepeat_);
       rm.addEventListener("click", e => { if (e.target === rm) closeRemoveRepeat_(); });
+    }
+    const addBtn = $("repeatAddBtn");
+    if (addBtn && !addBtn.dataset.wired) {
+      addBtn.dataset.wired = "1";
+      addBtn.addEventListener("click", openRepeatAddModal_);
+    }
+    const ra = $("repeatAddModal");
+    if (ra && !ra.dataset.wired) {
+      ra.dataset.wired = "1";
+      const raCancel = $("raCancel"), raSave = $("raSave"), raCat = $("ra-cat");
+      if (raCancel) raCancel.addEventListener("click", closeRepeatAddModal_);
+      if (raSave) raSave.addEventListener("click", saveRepeatAdd_);
+      if (raCat) raCat.addEventListener("change", renderRepeatAddItems_);
+      ra.addEventListener("click", e => { if (e.target === ra) closeRepeatAddModal_(); });
+      ra.addEventListener("keydown", e => {
+        if (e.key === "Escape") closeRepeatAddModal_();
+        else if (e.key === "Enter" && e.target.tagName === "INPUT") { e.preventDefault(); saveRepeatAdd_(); }
+      });
     }
     syncRepeatPills_();
   }
@@ -2167,6 +2321,12 @@
   function renderRecurringLog_() {
     const card = $("recurringCard");
     if (!card) return;
+    if (typeof tutorialDemoActive_ === "function" && tutorialDemoActive_()) {
+      card.hidden = true;
+      card.innerHTML = "";
+      card.classList.remove("is-open");
+      return;
+    }
     const data = recurringBills_();
     const due = data.due;
     // Only surfaces when something is due; the full checklist lives in Progress → Monthly checklist.
@@ -2236,6 +2396,9 @@
     }
     card.dataset.picked = "1";
     card._catTouched = true; card._itemTouched = true; card._methodTouched = true;
+    // Income templates (Salary etc.) switch the card to Income mode first so the kind toggle,
+    // hidden category grid and Collect button all match.
+    if (repeatIsIncome_(tpl) && incomeCatName() && typeof setKind === "function") setKind(card, "income");
     const catName = tpl.category && opts.categories && opts.categories.some(c => c.name === tpl.category) ? tpl.category : "";
     if (catName) {
       chooseCategory(card, catName, false);

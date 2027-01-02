@@ -169,8 +169,25 @@
       if (nameEl) nameEl.textContent = method ? methodLabel(method) : "Choose method";
       if (icoEl) icoEl.textContent = method ? methodIcon(method) : "💳";
       row.classList.toggle("is-empty", !method);
-      row.setAttribute("aria-label", method ? "Paid with " + method : "Payment method — choose a method");
+      syncPayLabel_(card);
+      row.setAttribute("aria-label", method ? (payLabel_(card) + " " + method) : "Payment method — choose a method");
       row.title = method || "";
+    }
+  }
+  // Income entries show "Received via"; expenses keep "Paid with".
+  function payLabel_(card) {
+    const kind = typeof cardEntryKind_ === "function" ? cardEntryKind_(card) : ((card && card.dataset && card.dataset.kind === "income") ? "income" : "expense");
+    return kind === "income" ? "Received via" : "Paid with";
+  }
+  function syncPayLabel_(card) {
+    const k = card && card.querySelector ? card.querySelector(".pay-k") : null;
+    if (!k) return;
+    const lbl = payLabel_(card);
+    if (k.textContent !== lbl) k.textContent = lbl;
+    const row = card.querySelector(".pay-row");
+    if (row) {
+      const m = card.querySelector(".f-method") ? card.querySelector(".f-method").value : "";
+      row.setAttribute("aria-label", m ? (lbl + " " + m) : "Payment method — choose a method");
     }
   }
 
@@ -185,7 +202,11 @@
       return `<button type="button" class="sheet-cat${m === cur ? " on" : ""}" data-pay-method="${esc(m)}">` +
         `<span class="ci">${methodIcon(m)}</span><span>${esc(label)}</span></button>`;
     }).join("");
-    $("methodSheet").hidden = false;
+    const sheet = $("methodSheet");
+    const title = sheet ? sheet.querySelector("h3") : null;
+    if (title) title.textContent = payLabel_(card);
+    if (sheet) sheet.setAttribute("aria-label", payLabel_(card));
+    sheet.hidden = false;
   }
 
   function closeMethodSheet() {
@@ -277,6 +298,10 @@
 
   function openQuickItemModal(card) {
     if (!cfg || !opts) return;
+    if (typeof tutorialDemoActive_ === "function" && tutorialDemoActive_()) {
+      toast("🧪 Demo mode — adding new items is off so your real Settings stay untouched.", { ms: 2800 });
+      return;
+    }
     if (offline()) { toast("📴 Adding an item needs a connection", { ms: 3000 }); return; }
     quickItemCard = card;
     quickItemBusy = false;
@@ -1069,13 +1094,16 @@
     card._periodPicked = false;
     card._dueEditing = false;
     if (typeof syncMonthlyForCard_ === "function") syncMonthlyForCard_(card, true);
+    syncPayLabel_(card);
     updateSaveLabel();
+    if (kind === "income" && card.isConnected && typeof tutorialOnIncomeModeOpened_ === "function") tutorialOnIncomeModeOpened_();
   }
 
   function openMoreSheet(card) {
     sheetCard = card;
     const cur = card.querySelector(".f-cat").value;
-    $("catSheetList").innerHTML = catsEverydayFirst_().filter(c => !isIncomeCat(c.name)).map(c =>
+    const tutCore = typeof tutorialCoreActive_ === "function" && tutorialCoreActive_();
+    $("catSheetList").innerHTML = catsEverydayFirst_().filter(c => !isIncomeCat(c.name) && !(tutCore && isTransferCat(c.name))).map(c =>
       `<button type="button" class="sheet-cat${c.name === cur ? " on" : ""}" data-cat="${esc(c.name)}">` +
       `<span class="ci">${catIcon(c.name)}</span><span>${esc(c.name)}</span></button>`
     ).join("");

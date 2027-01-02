@@ -310,6 +310,7 @@
 
   function tourMaybeAutoStart_() {
     if (tourState.active || !cfg || !opts || !$("app") || $("app").hidden) return;
+    if (typeof tutorialProfile_ === "function" && tutorialProfile_()) return; // tutorial replaces the startup slideshow
     const st = tourReadState_();
     if (st.startup || st.seen !== TOUR_VERSION) tourStart_();
   }

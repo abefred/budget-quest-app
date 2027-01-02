@@ -109,6 +109,8 @@
     }).join("");
     if (typeof renderRecurringLog_ === "function") renderRecurringLog_();
     if (typeof renderDerby_ === "function") renderDerby_();
+    if (typeof tutorialSyncWithData_ === "function") tutorialSyncWithData_();
+    if (typeof renderMovesCard_ === "function") renderMovesCard_();
   }
 
   const BADGE_COLORS = { first_log: "#58dfa3", streak7: "#fb923c", streak30: "#38bdf8", same_day_10: "#facc15", responsible: "#a78bfa" };
@@ -144,6 +146,7 @@
     // storage rather than an email — asking for the email would need a broader sign-in scope.)
     $("connAccount").textContent = g ? "Google Drive (signed in on this device)" : (host || "Apps Script web app");
     $("connMode").textContent = g ? "Google Drive: saved to your own spreadsheet" : "Apps Script: your own web app link";
+    if ($("connVersion")) $("connVersion").textContent = "web v" + APP_VERSION;
     $("openSheetRow").hidden = !g;
     if (g) $("openSheetBtn").href = "https://docs.google.com/spreadsheets/d/" + encodeURIComponent(cfg.spreadsheetId) + "/edit";
     $("signOutBtn").hidden = !g;

@@ -26,6 +26,7 @@
     if (dropped.receiptFileId && receiptMode()) driveTrashReceipt_(dropped.receiptFileId);
     if (dropped.pendingReceipt) { try { receiptBlobDelete_(dropped.id); } catch (e) { /* best effort */ } }
     persistQueue();
+    if (typeof tutorialOnEntryDeleted_ === "function") tutorialOnEntryDeleted_(id);
     // If this queued entry came from the Planner, un-log its item so it can be logged again.
     if (typeof plannerOnEntryDeleted_ === "function") plannerOnEntryDeleted_(id);
     return true;

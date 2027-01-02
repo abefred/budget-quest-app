@@ -283,6 +283,12 @@
 
 /* ---------- top bar ---------- */
 :root[data-theme="neon"] .topbar { background: var(--n-top); color: var(--text); box-shadow: none; backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
+/* Dark Neon Home: the skyline banner runs behind a transparent header at the top of the page, so the
+   dark topbar no longer reads as a black bar cutting off the banner. Once scrolled, the solid
+   topbar backdrop returns so cards never show through the logo and icons. */
+:root[data-scheme="dark"][data-theme="neon"] body[data-tab="dashboard"]:not(.scrolled) #app > .topbar {
+  background: transparent; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none;
+}
 :root[data-theme="neon"] .topbar .brand { color: var(--n-ink); text-shadow: none; }
 :root[data-theme="neon"] .icon-btn {
   background: var(--n-chip); color: var(--muted); border: 1px solid var(--n-line);

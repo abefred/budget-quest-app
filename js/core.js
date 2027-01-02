@@ -1,7 +1,7 @@
 "use strict";
 /*! Budget Quest · © 2026 Abe Luther · MIT License */
 // core.js — constants, helpers, shared state, backend interface, toast and privacy toggle.
-  const APP_VERSION = "2.8.18"; // shown in Settings and the "Check for update" toast; keep in step with sw.js VERSION
+  const APP_VERSION = "2.8.22"; // shown in Settings and the "Check for update" toast; keep in step with sw.js VERSION
   // Public OAuth Client ID for Google mode (safe to ship in client-side code — there is NO client secret).
   // Read from config.js (gitignored, see config.example.js) so the real client id is not in the repo;
   // falls back to the placeholder, which keeps Google mode disabled with a friendly message.
@@ -9,7 +9,7 @@
   // JavaScript origin. Required APIs: Google Sheets API and Google Drive API.
   const GOOGLE_CLIENT_ID = String((window.BQ_CONFIG && window.BQ_CONFIG.googleClientId) || "YOUR_GOOGLE_CLIENT_ID.apps.googleusercontent.com").trim();
   const GOOGLE_SCOPE = "https://www.googleapis.com/auth/drive.file"; // only files this app created — never the broad drive/spreadsheets scopes
-  const K = { cfg: "bq.cfg", queue: "bq.queue", opts: "bq.opts", game: "bq.game", dash: "bq.dash", last: "bq.last", boot: "bq.boot", catCount: "bq.catCount", tab: "bq.tab", view: "bq.view", gschema: "bq.gschema", season: "bq.season", seasonX: "bq.seasonX", hints: "bq.hints", privacy: "bq.private", ocrUsed: "bq.ocrUsed", order: "bq.order", tour: "bq.tour", theme: "bq.theme", recent: "bq.recent", repeats: "bq.repeats", recentSearch: "bq.recentSearch", lists: "bq.lists", listsQ: "bq.listsQ" };
+  const K = { cfg: "bq.cfg", queue: "bq.queue", opts: "bq.opts", game: "bq.game", dash: "bq.dash", last: "bq.last", boot: "bq.boot", catCount: "bq.catCount", tab: "bq.tab", view: "bq.view", gschema: "bq.gschema", season: "bq.season", seasonX: "bq.seasonX", hints: "bq.hints", privacy: "bq.private", ocrUsed: "bq.ocrUsed", order: "bq.order", tour: "bq.tour", theme: "bq.theme", recent: "bq.recent", repeats: "bq.repeats", recentSearch: "bq.recentSearch", lists: "bq.lists", listsQ: "bq.listsQ", tutorial: "bq.tutorial" };
   const FRESH_MS = 3 * 60 * 1000; // skip background refresh if data is newer than this
   const TABS = ["dashboard", "log", "planner", "game", "search", "settings", "items"]; // "search"/"settings" are overlays from the top bar; "items" is the Bills & items editor
   const MAIN_TABS = ["dashboard", "log", "planner", "game"]; // only these are remembered across a reload; overlays always leave you on the tab underneath
@@ -227,6 +227,14 @@
     return false;
   }
 
+  // Tracks whether the page has scrolled so the Neon Home header can be transparent over the
+  // skyline banner at the top and solid again once content starts sliding underneath it.
+  function syncHeaderScroll_() {
+    const b = document.body;
+    if (!b) return;
+    b.classList.toggle("scrolled", (window.scrollY || window.pageYOffset || 0) > 6);
+  }
+
   // Banners above main (reauth / update) sit in normal flow and push main down. Publish their
   // combined height so the Neon theme can shrink main's skyline clearance by the same amount.
   function syncTopBanner_() {
@@ -269,7 +277,7 @@
   function clearAccountCache_() {
     cfg = null; opts = null; game = null; metaCache = null;
     lastUsed = {}; catCount = {}; orderData = normalizeOrder_({});
-    [K.cfg, K.opts, K.game, K.last, K.catCount, K.gschema, K.hints, K.order, K.recent, K.repeats].forEach(k => { try { localStorage.removeItem(k); } catch (e) {} });
+    [K.cfg, K.opts, K.game, K.last, K.catCount, K.gschema, K.hints, K.order, K.recent, K.repeats, K.tutorial].forEach(k => { try { localStorage.removeItem(k); } catch (e) {} });
     clearDashCache();
   }
 
@@ -348,6 +356,7 @@
     renderGame();
     if (dash.loaded) renderDashboard();
     if (trend.open) renderTrend();
+    if ($("repeatsModal") && !$("repeatsModal").hidden && typeof renderRepeatsSheet_ === "function") renderRepeatsSheet_();
   }
 
   // ======================= app theme =======================

@@ -52,6 +52,7 @@
     document.addEventListener("click", trySilentReconnect, { capture: true, passive: true });
     document.addEventListener("keydown", trySilentReconnect, { capture: true, passive: true });
     window.addEventListener("resize", syncTopBanner_);
+    window.addEventListener("scroll", () => { if (typeof syncHeaderScroll_ === "function") syncHeaderScroll_(); }, { passive: true });
     $("testConnBtn").addEventListener("click", testConnection);
     $("signOutBtn").addEventListener("click", signOutGoogle);
     $("switchModeBtn").addEventListener("click", switchMode);
@@ -89,6 +90,7 @@
     if (typeof initRecurringLog_ === "function") initRecurringLog_();
     if (typeof initRepeatsUi_ === "function") initRepeatsUi_();
     if (typeof initBulkEdit_ === "function") initBulkEdit_();
+    if (typeof tutorialWire_ === "function") tutorialWire_();
 
     $("batchBar").addEventListener("click", e => {
       const b = e.target.closest("[data-bb]");
@@ -192,14 +194,28 @@
       if (kindBtn) { setKind(card, kindBtn.dataset.kind); fxClass_(kindBtn, "fx-pop", 240); return; }
 
       // Monthly mode: checklist picker, add monthly item, due-day display/edit, quick-fill amount.
+      const mchkRem = e.target.closest("[data-mchk-remove]");
+      if (mchkRem) {
+        e.preventDefault();
+        if (typeof tutorialRemoveSeededBill_ === "function") tutorialRemoveSeededBill_(mchkRem.dataset.mchkRemove);
+        return;
+      }
       const mrow = e.target.closest(".mchk-item[data-mitem]");
       if (mrow) {
+        if (mrow.dataset.mchkStatus === "unset" && typeof tutorialOpenTrackBill_ === "function") {
+          tutorialOpenTrackBill_(mrow.dataset.mitem, mrow.dataset.mcat);
+          return;
+        }
         if (typeof pickMonthlyItem_ === "function") pickMonthlyItem_(card, mrow.dataset.mitem, mrow.dataset.mcat);
         const onRow = card.querySelector(".mchk-item.on") || mrow;
         fxClass_(onRow, "fx-pop", 240);
         return;
       }
-      if (e.target.closest("[data-addmonthly]")) { openQuickItemModal(card); return; }
+      if (e.target.closest("[data-addmonthly]")) {
+        if (typeof tutorialOpenTrackBill_ === "function") tutorialOpenTrackBill_("", "");
+        else openQuickItemModal(card);
+        return;
+      }
       const dueBtn = e.target.closest("[data-dueedit]");
       if (dueBtn) {
         card._dueEditing = !card._dueEditing;

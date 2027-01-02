@@ -417,6 +417,7 @@
     $("app").hidden = false;
     resetSeasonMsg_(); // each entry into the app (launch, sign-in) may play the seasonal greeting again
     if (cfg && cfg.mode === "google") gAuth.ensureClient().catch(() => {}); // preload GIS so tap-driven sign-in/refresh stays inside the user gesture
+    if (typeof tutorialInit_ === "function") tutorialInit_();
     if (!$("rowsContainer").children.length) resetForm();
     renderPill();
     renderPending();
@@ -473,6 +474,7 @@
     document.querySelectorAll(".tabbar button").forEach(b => b.classList.toggle("active", b.dataset.tab === name));
     $("settingsBtn").classList.toggle("active", name === "settings");
     window.scrollTo(0, 0);
+    if (typeof syncHeaderScroll_ === "function") syncHeaderScroll_();
     if (name === "log") {
       logNudgeReady = false;
       logNudgeSince = Date.now();
@@ -501,6 +503,7 @@
     if (name === "items") renderItemsEditor();
     if (name === "derby" && typeof derbyEnter_ === "function") derbyEnter_();
     if (fromTab === "derby" && name !== "derby" && typeof derbyLeave_ === "function") derbyLeave_();
+    if (typeof tutorialOnShowTab_ === "function") tutorialOnShowTab_(name);
   }
 
   // Overlay screens (Settings, Search, Bills & items, Paw Derby) push in from the right and slide back out
