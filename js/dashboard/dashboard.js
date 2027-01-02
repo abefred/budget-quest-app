@@ -286,6 +286,8 @@
     const repeatBtn = typeof repeatRowBtnHtml_ === "function" ? repeatRowBtnHtml_(r) : "";
     const catEmoji = income ? "💵" : (isTransfer(r) ? "↔" : (typeof catIcon === "function" ? catIcon(r.category) : "🏷️"));
     const amtSign = income ? "+ " : "";
+    // Privacy mode masks income amounts in the entries list / search results too.
+    const amtText = income ? amtSign + rmv(r.amount) : rm(r.amount);
     const rowHtml = `
       <div class="tx-item ${r.pending ? "is-pending" : ""} ${armed ? "is-armed" : ""} ${isTransfer(r) ? "is-transfer" : ""}${income ? " is-income" : ""}${hasReceipt ? " has-receipt" : ""}"${editable ? ` data-edit="${Number(r.row)}" role="button" tabindex="0"` : (removable ? ` data-del="${esc(r.id)}" role="button" tabindex="0" title="Remove this pending entry"` : "")}>
         <span class="tx-check" aria-hidden="true"></span>
@@ -296,7 +298,7 @@
           ${desc ? `<div class="tx-remark" title="${esc(maskNo(desc))}">${esc(maskNo(desc))}</div>` : ""}
         </div>
         <div class="tx-right">
-          <div class="tx-amt">${amtSign}${rm(r.amount)}</div>
+          <div class="tx-amt">${amtText}</div>
           ${r.pending ? (armed ? '<span class="tag-pending">⚠️ Tap again to remove</span>' : '<span class="tag-pending">⏳ waiting to sync</span>')
             : (editable ? '' : '<span class="tag-saved">✓ saved</span>')}
         </div>
