@@ -415,7 +415,15 @@
 :root[data-theme="neon"] .note-toggle { border: 1px solid var(--n-line); background: var(--n-chip); color: var(--muted); }
 
 /* ---------- compact Log rhythm (closer to the HUD mockup) ---------- */
-:root[data-theme="neon"] .row-card { padding: 11px 12px 12px; }
+/* Log form floats directly on the page: no outer row-card panel, so the inputs are the only boxes. */
+:root[data-theme="neon"] .row-card {
+  padding: 0;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  margin-bottom: 14px;
+}
 :root[data-theme="neon"] .row-head { margin-bottom: 4px; }
 :root[data-theme="neon"] .date-chip { padding: 6px 12px; font-size: 13px; }
 :root[data-theme="neon"] .kind-seg { margin-bottom: 9px; gap: 8px; }
