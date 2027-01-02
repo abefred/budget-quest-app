@@ -307,7 +307,6 @@
       <div id="views">
       <!-- LOG -->
       <section id="view-log" class="view">
-        <div class="page-head"><h2>Badjet</h2></div>
         <div id="tutorialHud" class="tut-hud" hidden></div>
         <div id="logHint" class="msg log-hint" hidden></div>
         <div id="batchBar" class="batch-bar" hidden></div>
@@ -324,14 +323,14 @@
 
       <!-- PLANNER -->
       <section id="view-planner" class="view" hidden>
-        <div class="page-head page-head-row"><h2>Planner</h2><button id="plannerNewBtn" type="button" class="btn btn--primary rev-act"><svg class="pl-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 5v14M5 12h14"/></svg><span>New list</span></button></div>
+        <div class="page-head page-head-row planner-actions"><button id="plannerNewBtn" type="button" class="btn btn--primary rev-act"><svg class="pl-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 5v14M5 12h14"/></svg><span>New plan</span></button></div>
         <div id="plannerMsg" class="msg log-hint" hidden></div>
         <div id="plannerCard" class="card">
           <div id="plannerLists"></div>
         </div>
         <div id="plannerEmpty" class="card planner-empty" hidden>
           <div class="planner-empty-ico" aria-hidden="true"><svg class="pl-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="5" y="4.5" width="14" height="16.5" rx="2"/><path d="M9 4.5V3.5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v1M9 10h6M9 14h6M9 18h4"/></svg></div>
-          <div class="planner-empty-t">No lists yet</div>
+          <div class="planner-empty-t">No plans yet</div>
           <div class="muted small">Make a shopping list, a trip packing checklist, a to-do list or a “who owes me” list.</div>
         </div>
       </section>
@@ -448,7 +447,6 @@
 
       <!-- GAME -->
       <section id="view-game" class="view" hidden>
-        <div class="page-head"><h2>Win</h2></div>
         <div id="seasonMsg" class="season-msg" hidden><span class="season-msg-wrap"><span id="seasonMsgText" aria-hidden="true"></span><span id="seasonMsgSr" class="sr-only"></span></span><button type="button" id="seasonMsgX" class="season-x" aria-label="Dismiss for today">✕</button></div>
         <div class="companion" id="dashCompanion" hidden><span class="companion-ico" id="dashCompanionIco" aria-hidden="true">🐱</span><span class="companion-text" id="dashCompanionText"></span></div>
         <div id="progressHint" class="msg log-hint" hidden></div>

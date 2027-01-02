@@ -425,7 +425,7 @@
     return '<button type="button" class="plist-row" data-plist-open="' + esc(l.id) + '" data-color="' + esc(colorId_(l)) + '">' +
       '<span class="plist-ico" aria-hidden="true">' + (l.icon ? esc(l.icon) : k.ico) + '</span>' +
       '<span class="plist-main">' +
-        '<span class="plist-name">' + esc(l.title || "Untitled list") + '</span>' +
+        '<span class="plist-name">' + esc(l.title || "Untitled plan") + '</span>' +
         '<span class="plist-sub' + (overBudget ? " is-over" : "") + '">' + esc(sub) + '</span>' +
         '<progress class="plist-progress" max="100" value="' + pct + '" aria-hidden="true"></progress>' +
       '</span>' +
@@ -926,14 +926,14 @@
     if (d.color == null) d.color = "";
     return '<div class="pl-sheet-head pl-edit-head">' +
         '<button type="button" class="btn btn--ghost pl-emoji-btn" data-pl-toggle-emoji="1" aria-label="Choose list icon" title="Choose list icon" aria-expanded="' + (emojiOpen ? "true" : "false") + '"><span aria-hidden="true">' + esc(d.icon) + '</span></button>' +
-        '<div class="pl-title-wrap"><input id="plTitleInput" class="field pl-title-input" type="text" placeholder="Give this list a name" aria-label="List title" maxlength="80" value="' + esc(d.title) + '">' +
+        '<div class="pl-title-wrap"><input id="plTitleInput" class="field pl-title-input" type="text" placeholder="Give this plan a name" aria-label="List title" maxlength="80" value="' + esc(d.title) + '">' +
           '<button type="button" class="btn btn--ghost btn--icon pl-title-clear" data-pl-clear-title="1" aria-label="Clear title" title="Clear title">' + ico_("x") + '</button></div>' +
         '<button type="button" class="btn btn--ghost btn--icon pl-close-btn" data-pl-close="1" aria-label="Close" title="Close">' + ico_("x") + '</button>' +
       '</div>' +
       (emojiOpen ? emojiPopHtml_(d.icon) : '') +
       '<div class="pl-meta-row">' + dateChipHtml_("plNewDate", d.start, "Date") + budgetFieldHtml_("plNewBudget", d.budget) + '</div>' +
       colorSwatchesHtml_(colorId_(d)) +
-      '<p class="pl-sheet-note">Pick an icon for the list. Items can be plain tasks or priced purchases — priced ticked items can be saved to Badjet.</p>' +
+      '<p class="pl-sheet-note">Pick an icon for this plan. Items can be plain tasks or priced purchases — priced ticked items can be saved to Badjet.</p>' +
       '<button type="button" class="btn btn--primary btn--block" data-pl-create="1">Create list</button>';
   }
   function timeFieldHtml_(id, value) {
@@ -980,7 +980,7 @@
         '</span></div>';
       html += emojiOpen ? emojiPopHtml_(curIcon) : '';
       html += '<div class="pl-meta-row pl-edit-meta">' +
-        '<div class="pl-title-wrap"><input id="plEditTitle" class="field pl-title-input" type="text" value="' + esc(l.title || "") + '" placeholder="Give this list a name" aria-label="List title" maxlength="80">' +
+        '<div class="pl-title-wrap"><input id="plEditTitle" class="field pl-title-input" type="text" value="' + esc(l.title || "") + '" placeholder="Give this plan a name" aria-label="List title" maxlength="80">' +
           '<button type="button" class="btn btn--ghost btn--icon pl-title-clear" data-pl-clear-title="1" aria-label="Clear title" title="Clear title">' + ico_("x") + '</button></div>' +
         dateChipHtml_("plEditDate", l.start, "Date") + '</div>';
       html += '<div class="pl-budget-row">' + budgetFieldHtml_("plEditBudget", l.budget) + '</div>';
@@ -991,7 +991,7 @@
       const over = listOverBudget_(l);
       html += '<div class="pl-sheet-head pl-view-head">' +
         '<span class="pl-view-ico" aria-hidden="true">' + esc(curIcon) + '</span>' +
-        '<div class="pl-view-main"><div class="pl-view-title">' + esc(l.title || "Untitled list") + '</div>' +
+        '<div class="pl-view-main"><div class="pl-view-title">' + esc(l.title || "Untitled plan") + '</div>' +
           ((dt || summary) ? '<span class="pl-view-meta">' +
             (dt ? '<span class="pl-view-date">' + ico_("calendar") + esc(dt) + '</span>' : '') +
             (summary ? '<span class="pl-view-summary' + (over ? " is-over" : "") + '" data-pl-summary>' + esc(summary) + '</span>' : '') +
