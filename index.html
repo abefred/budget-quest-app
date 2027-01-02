@@ -279,6 +279,7 @@
       <div class="brand brand-logo"><img src="icons/badjet-logo.webp" alt="Badjet" width="32" height="32"></div>
       <div class="top-right">
         <button id="topSearchBtn" type="button" class="icon-btn" aria-label="Search entries"><span aria-hidden="true">🔍</span></button>
+        <button id="topPrivacyBtn" type="button" class="icon-btn privacy-toggle" data-privacy-toggle="1" aria-pressed="true" aria-label="Show income &amp; cash flow" title="Show income &amp; cash flow">🙈</button>
         <span id="syncPill" class="pill">…</span>
         <button id="refreshBtn" type="button" class="icon-btn" aria-label="Refresh">↻</button>
         <button id="settingsBtn" type="button" class="icon-btn" aria-label="Settings"><span class="gear-ico" aria-hidden="true">⚙️</span></button>
@@ -417,7 +418,6 @@
             </div>
             <div class="cash-actions">
               <button type="button" class="link-btn" id="trendToggle" aria-expanded="false">Monthly trends ›</button>
-              <button type="button" class="link-btn privacy-toggle" data-privacy-toggle="1" aria-pressed="true" aria-label="Show income &amp; cash flow" title="Show income &amp; cash flow">🙈</button>
               <button type="button" class="card-collapse-btn" data-collapse="cash" aria-expanded="true" aria-label="Collapse cash flow" title="Collapse cash flow">▴</button>
             </div>
           </div>
@@ -473,7 +473,6 @@
           <div class="card-title card-title-row">
             <span>Monthly checklist · <span id="billsMonth"></span></span>
             <div class="bills-actions">
-              <button type="button" class="link-btn privacy-toggle" data-privacy-toggle="1" aria-pressed="true" aria-label="Show income &amp; cash flow" title="Show income &amp; cash flow">🙈</button>
               <button id="editBillsBtn" type="button" class="link-btn">Edit</button>
             </div>
           </div>
@@ -491,7 +490,6 @@
         <div class="card" id="planCard" hidden>
           <div class="card-title-row">
             <div class="card-title">Monthly plan</div>
-            <button type="button" class="link-btn privacy-toggle" data-privacy-toggle="1" aria-pressed="true" aria-label="Show income &amp; cash flow" title="Show income &amp; cash flow">🙈</button>
           </div>
           <div class="plan-grid" id="planGrid"></div>
         </div>

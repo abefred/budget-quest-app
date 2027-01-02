@@ -170,6 +170,8 @@ main { max-width: 720px; margin: 0 auto; padding: 12px 12px calc(96px + env(safe
 .cash-actions { display: flex; align-items: center; gap: 2px; }
 .cash-actions .link-btn { margin: -4px 0 0 0; padding: 2px 6px; }
 .privacy-toggle { color: var(--muted); font-size: 17px; line-height: 1; padding: 4px 6px; }
+/* Global privacy switch lives in the top bar and matches the search/settings icon buttons. */
+.icon-btn.privacy-toggle { padding: 0; color: inherit; font-size: 17px; }
 .bills-actions { display: flex; align-items: center; gap: 10px; flex: none; }
 .bills-actions .link-btn { margin: 0; padding: 4px 2px; }
 .bills-empty { margin-top: 10px; }
